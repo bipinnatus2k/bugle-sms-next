@@ -7,6 +7,7 @@ import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import dev.bipinnatus.messaging.core.data.dao.ConversationDao
+import dev.bipinnatus.messaging.core.data.dao.QueueDao
 import dev.bipinnatus.messaging.core.data.dao.SyncDao
 import dev.bipinnatus.messaging.core.data.db.LegacySchemaSql
 import dev.bipinnatus.messaging.core.data.entity.ConversationEntity
@@ -73,6 +74,12 @@ abstract class BugleDatabase : RoomDatabase() {
      * 同步窗口内本地行的读/计数/落库/删除,语义锚点见 [SyncDao] KDoc。
      */
     abstract fun syncDao(): SyncDao
+
+    /**
+     * 待处理队列 DAO(phase-3 Y2 新增;X3/X4 同款标准 Room 装配追加,不触实体/schema)。
+     * 状态列即队列(ADR-0002)的读/裁决/状态迁移面,语义锚点见 [QueueDao] KDoc。
+     */
+    abstract fun queueDao(): QueueDao
 
     companion object {
         /** 与 legacy `DatabaseHelper.DATABASE_NAME` 同名(X2 接管同一文件)。 */

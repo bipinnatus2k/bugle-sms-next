@@ -1,0 +1,287 @@
+package dev.bipinnatus.messaging.core.data.dao
+
+import androidx.room.Dao
+import androidx.room.Query
+import dev.bipinnatus.messaging.core.data.entity.MessageEntity
+import kotlinx.coroutines.flow.Flow
+
+/**
+ * 待处理队列 DAO(phase-3 Y2):messages 表状态列即队列的读/裁决/状态迁移面。
+ * 语义权威 = ADR-0002 + W1b/W1d 锁定报告;旧操作点逐条对照(行号 = 旧码):
+ *
+ *  - 队列四态与选取排序:`findNextMessageToSend`(ProcessPendingMessagesAction.java:299-381)
+ *    ——可发 = status IN (YET_TO_SEND=4, AWAITING_RETRY=7),在途 = IN (SENDING=5, RESENDING=6),
+ *    排序 `received_timestamp ASC`(先到先发,W1d §2.1);本 DAO 以**单消费协程 + 每次
+ *    peek 一条**复刻 sendingCnt==0 的串行不变式(实现侧保证)。
+ *  - 状态迁移值域:`MessageData.markMessage*`(MessageData.java:745-786)——SENDING(5)/
+ *    RESENDING(6)/COMPLETE(1)/AWAITING_RETRY(7)/FAILED(8)/FAILED_EMERGENCY_NUMBER(9);
+ *    失败终态连带 seen=0(ProcessSentMessageAction.java:250 经 updateMessageAndStatus 的
+ *    clearSeen,W1b §3.7);超窗转 FAILED 只动 status(旧 values 只放 STATUS,
+ *    ProcessPendingMessagesAction.java:333-335)。
+ *  - telephony 先行不变式(W1b §6.4"先 telephony 后本地")由引擎调用顺序保证,DAO 只
+ *    承担本地侧。
+ */
+@Dao
+interface QueueDao {
+
+    /**
+     * 待处理队列深度(全引擎跨 subId;状态 ∈ 4/5/6/7)。QueueEngine.observeQueueDepth 的
+     * 底座,Room 失效自动追踪。
+     */
+    @Query(
+        "SELECT COUNT(*) FROM messages " +
+            "WHERE message_status IN (4, 5, 6, 7)",
+    )
+    fun observeQueueDepth(): Flow<Int>
+
+    /**
+     * 消息 → 所属订阅(经 self 参与者行,ProcessPendingMessagesAction 以 self_id 过滤的
+     * 路由对应物):`messages.self_id → participants.sub_id`。消息不存在返回 null
+     * (enqueue 的 no-op 依据)。
+     */
+    @Query(
+        "SELECT p.sub_id FROM messages m " +
+            "JOIN participants p ON m.self_id = p._id " +
+            "WHERE m._id = :messageId",
+    )
+    suspend fun findSubIdForMessage(messageId: Long): Int?
+
+    /**
+     * subId → self 参与者行 id(旧 ParticipantData.getParticipantId 的 DB 查询对应物;
+     * 返回 null = 该订阅在库内还没有 self 行,与旧"could be happened before refreshing
+     * participant"(ProcessPendingMessagesAction.java:206-209)同型,引擎静默跳过)。
+     */
+    @Query(
+        "SELECT _id FROM participants " +
+            "WHERE sub_id = :subId " +
+            "ORDER BY _id LIMIT 1",
+    )
+    suspend fun findSelfParticipantIdBySubId(subId: Int): Long?
+
+    /**
+     * 在途计数(status IN (5,6) AND self_id = ?;旧 sendingCnt,
+     * ProcessPendingMessagesAction.java:308-316)。
+     */
+    @Query(
+        "SELECT COUNT(*) FROM messages " +
+            "WHERE message_status IN (5, 6) AND self_id = :selfId",
+    )
+    suspend fun countSending(selfId: Long): Int
+
+    /**
+     * 最早待发候选(status IN (4,7) AND self_id = ? ORDER BY received_timestamp ASC
+     * LIMIT 1;旧 findNextMessageToSend 的选取查询,java:319-330)。**不改行**——
+     * 旧选取路径不动任何行(W1d §2.1),裁决在引擎。
+     */
+    @Query(
+        "SELECT _id AS id, conversation_id AS conversationId, sms_message_uri AS smsMessageUri, " +
+            "received_timestamp AS receivedTimestamp, retry_start_timestamp AS retryStartTimestamp, " +
+            "message_status AS status " +
+            "FROM messages " +
+            "WHERE message_status IN (4, 7) AND self_id = :selfId " +
+            "ORDER BY received_timestamp ASC, _id ASC LIMIT 1",
+    )
+    suspend fun peekOldestPending(selfId: Long): QueueMessageRow?
+
+    /**
+     * 会话的发送目标列表(旧 getRecipientsForConversation 的投影等价物:
+     * conversation_participants(不含 self)JOIN participants 取 send_destination,
+     * BugleDatabaseOperations.java:839-851 + getParticipantsForConversation)。
+     */
+    @Query(
+        "SELECT p.send_destination FROM conversation_participants cp " +
+            "JOIN participants p ON cp.participant_id = p._id " +
+            "WHERE cp.conversation_id = :conversationId " +
+            "ORDER BY cp._id ASC",
+    )
+    suspend fun findRecipientsForConversation(conversationId: Long?): List<String?>
+
+    /**
+     * 会话短信中心(旧 getSmsServiceCenterForConversation,
+     * BugleDatabaseOperations.java:854-868;可 null)。
+     */
+    @Query("SELECT sms_service_center FROM conversations WHERE _id = :conversationId")
+    suspend fun findSmsServiceCenter(conversationId: Long?): String?
+
+    // ---------------------------------------------------------------------------
+    // 状态迁移(全部带 from 态守卫:乐观状态机,行已被并发改写时影响行数 = 0)
+    // ---------------------------------------------------------------------------
+
+    /**
+     * 首发 YET_TO_SEND(4) → SENDING(5):sent_timestamp = retry_start_timestamp = now
+     * (旧 markMessageSending 置 sentTimestamp,MessageData.java:758-761;retry_start 在
+     * 旧码由插入时与 received 同值——引擎以"SENDING 时刻"为窗口基准显式落列,票面
+     * "SENDING(标 retry_start_timestamp)";对新鲜插入两者近似相等,行为等价)。
+     */
+    @Query(
+        "UPDATE messages SET message_status = 5, sent_timestamp = :timestamp, " +
+            "retry_start_timestamp = :timestamp " +
+            "WHERE _id = :messageId AND message_status = 4",
+    )
+    suspend fun markSending(messageId: Long, timestamp: Long): Int
+
+    /**
+     * 重发 AWAITING_RETRY(7) → RESENDING(6):只动 status + sent_timestamp,
+     * **retry_start 不动**(旧 markMessageResending,MessageData.java:764-767——重发窗口
+     * 从首发起连续计时,W1d §2.1 锁定的窗口基准语义)。
+     */
+    @Query(
+        "UPDATE messages SET message_status = 6, sent_timestamp = :timestamp " +
+            "WHERE _id = :messageId AND message_status = 7",
+    )
+    suspend fun markResending(messageId: Long, timestamp: Long): Int
+
+    /** 成功 SENDING/RESENDING(5,6) → COMPLETE(1)(旧 markMessageSent,MessageData.java:770-773)。 */
+    @Query(
+        "UPDATE messages SET message_status = 1, sent_timestamp = :timestamp " +
+            "WHERE _id = :messageId AND message_status IN (5, 6)",
+    )
+    suspend fun markComplete(messageId: Long, timestamp: Long): Int
+
+    /**
+     * 自动重试 SENDING/RESENDING(5,6) → AWAITING_RETRY(7):retry_start 不动、seen 不动
+     * (旧 markMessageNotSent + failed=false 路径不 clearSeen,MessageData.java:781-783 +
+     * W1b §3.7)。
+     */
+    @Query(
+        "UPDATE messages SET message_status = 7, sent_timestamp = :timestamp " +
+            "WHERE _id = :messageId AND message_status IN (5, 6)",
+    )
+    suspend fun markAwaitingRetry(messageId: Long, timestamp: Long): Int
+
+    /**
+     * 失败终态 SENDING/RESENDING(5,6) → [status](FAILED=8 / FAILED_EMERGENCY_NUMBER=9)
+     * 且 **seen = 0**(失败行参与错误通知选择,旧 clearSeen=failed 路径,
+     * ProcessSentMessageAction.java:247-252 + SendMessageAction.java:401-405)。
+     */
+    @Query(
+        "UPDATE messages SET message_status = :status, sent_timestamp = :timestamp, seen = 0 " +
+            "WHERE _id = :messageId AND message_status IN (5, 6)",
+    )
+    suspend fun markFailed(messageId: Long, status: Int, timestamp: Long): Int
+
+    /**
+     * 超窗/黑名单裁决:待发(4,7) → FAILED(8),只动 status(W1d §2.1:旧过期候选的
+     * values 只有 STATUS 列,seen 不动,ProcessPendingMessagesAction.java:333-355)。
+     */
+    @Query(
+        "UPDATE messages SET message_status = 8 " +
+            "WHERE _id = :messageId AND message_status IN (4, 7)",
+    )
+    suspend fun markExpiredFailed(messageId: Long): Int
+
+    /** telephony 行丢失时的兜底:待发/在途(4,5,6,7) → FAILED(8)(旧 queueAction 对
+     *  telephony 更新失败的 markMessageFailed 分支,SendMessageAction.java:363-366)。 */
+    @Query(
+        "UPDATE messages SET message_status = 8, sent_timestamp = :timestamp " +
+            "WHERE _id = :messageId AND message_status IN (4, 5, 6, 7)",
+    )
+    suspend fun markTelephonyLostFailed(messageId: Long, timestamp: Long): Int
+
+    // ---------------------------------------------------------------------------
+    // 启动自愈(旧 FixupMessageStatusOnStartupAction.executeAction 的扫描面对应物)
+    // ---------------------------------------------------------------------------
+
+    /**
+     * 启动时的在途残骸行(SENDING/RESENDING;JOIN participants 带出 subId 供 per-subId
+     * 预算裁决)。进程刚启动 ⇒ 无在途工作,这些行必然是上个进程的残骸(旧码前置条件,
+     * FixupMessageStatusOnStartupAction.java:33-34)。
+     */
+    @Query(
+        "SELECT m._id AS id, p.sub_id AS subId, m.retry_start_timestamp AS retryStartTimestamp, " +
+            "m.conversation_id AS conversationId, m.sms_message_uri AS smsMessageUri " +
+            "FROM messages m " +
+            "LEFT JOIN participants p ON m.self_id = p._id " +
+            "WHERE m.message_status IN (5, 6)",
+    )
+    suspend fun staleSendingRows(): List<StaleSendingRow>
+
+    /**
+     * 启动时的下载残骸行(MANUAL/AUTO_DOWNLOADING = 103/105;旧 Fixup java:63-71 →
+     * DOWNLOAD_FAILED=106)。**Phase 4 冻结**:查询与迁移已备,默认由配置门控不执行。
+     */
+    @Query(
+        "SELECT m._id AS id, p.sub_id AS subId, m.retry_start_timestamp AS retryStartTimestamp, " +
+            "m.conversation_id AS conversationId, m.sms_message_uri AS smsMessageUri " +
+            "FROM messages m " +
+            "LEFT JOIN participants p ON m.self_id = p._id " +
+            "WHERE m.message_status IN (103, 105)",
+    )
+    suspend fun staleDownloadingRows(): List<StaleSendingRow>
+
+    /** 自愈:在途(5,6) → AWAITING_RETRY(7)(缺陷修正 b:不直接 FAILED)。 */
+    @Query(
+        "UPDATE messages SET message_status = 7 " +
+            "WHERE _id = :messageId AND message_status IN (5, 6)",
+    )
+    suspend fun healToAwaitingRetry(messageId: Long): Int
+
+    /**
+     * 自愈:在途(5,6) → 终态 [status](FAILED=8),seen = 0(旧 Fixup 直接置 FAILED,
+     * FixupMessageStatusOnStartupAction.java:73-81;seen=0 与失败终态语义一致,
+     * ProcessSentMessageAction 失败路径同款)。
+     */
+    @Query(
+        "UPDATE messages SET message_status = :status, seen = 0 " +
+            "WHERE _id = :messageId AND message_status IN (5, 6)",
+    )
+    suspend fun healToFailed(messageId: Long, status: Int): Int
+
+    /**
+     * 自愈:下载残骸(103,105) → DOWNLOAD_FAILED(106)(旧 Fixup java:63-71 的原样
+     * 语义;Phase 4 冻结,默认不执行)。
+     */
+    @Query(
+        "UPDATE messages SET message_status = 106 " +
+            "WHERE _id = :messageId AND message_status IN (103, 105)",
+    )
+    suspend fun healToDownloadFailed(messageId: Long): Int
+
+    /** 队列行的正文(旧 message.getMessageText = parts 表文本部件;单 part 文本,W1b §3.1.4)。 */
+    @Query(
+        "SELECT text FROM parts " +
+            "WHERE message_id = :messageId AND content_type = 'text/plain' " +
+            "ORDER BY _id LIMIT 1",
+    )
+    suspend fun findMessageText(messageId: Long): String?
+}
+
+/**
+ * [QueueDao.peekOldestPending] / [QueueDao.staleSendingRows] / [QueueDao.staleDownloadingRows]
+ * 的行载体(引擎裁决所需最小列集)。
+ *
+ * @property id                   messages._id。
+ * @property subId                所属订阅(经 self 参与者 JOIN;自愈扫描用)。
+ * @property conversationId       所属会话(收件人/短信中心查询键)。
+ * @property smsMessageUri        telephony 行地址(可 null = 未双写,telephony 兜底路径)。
+ * @property receivedTimestamp    入队时刻(选取排序键)。
+ * @property retryStartTimestamp  重发窗口基准(peek;0 = 旧库遗留哨兵,即刻超窗,W1d §4.2)。
+ * @property status               当前状态(peek:4/7)。
+ */
+data class QueueMessageRow(
+    val id: Long,
+    val subId: Int? = null,
+    val conversationId: Long?,
+    val smsMessageUri: String?,
+    val receivedTimestamp: Long?,
+    val retryStartTimestamp: Long?,
+    val status: Int,
+)
+
+/**
+ * [QueueDao.staleSendingRows] / [QueueDao.staleDownloadingRows] 的行载体(自愈裁决所需
+ * 最小列集;与 [QueueMessageRow] 分型——下载扫描不含选取列,字段均可空以容 LEFT JOIN 落空)。
+ *
+ * @property id                  messages._id(自愈迁移的键)。
+ * @property subId               所属订阅(经 self 参与者 JOIN;null = 无 self 行,保守终态)。
+ * @property retryStartTimestamp 窗口基准(遥测用;Y2 裁决只看预算,见 SendQueueEngine.healNow)。
+ * @property conversationId      所属会话(遥测用)。
+ * @property smsMessageUri       telephony 行地址(遥测用)。
+ */
+data class StaleSendingRow(
+    val id: Long,
+    val subId: Int?,
+    val retryStartTimestamp: Long?,
+    val conversationId: Long?,
+    val smsMessageUri: String?,
+)
