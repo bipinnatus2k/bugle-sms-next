@@ -3,6 +3,10 @@
 // build-logic convention plugins (messaging.android.library / messaging.compose /
 // messaging.hilt), which share the same catalog.
 plugins {
+    // NOTE: all seven aliases are load-bearing. The convention plugins apply
+    // their plugins by id, but the main build's classpath still needs these
+    // declarations: removing them (hilt verified empirically, 2026-09-30)
+    // breaks :app:hiltAggregateDepsDebug with a javapoet linkage error.
     alias(libs.plugins.android.application) apply false
     alias(libs.plugins.android.library) apply false
     alias(libs.plugins.kotlin.android) apply false

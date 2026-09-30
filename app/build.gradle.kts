@@ -39,6 +39,13 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
+    // Match the Java target before the first .kt lands here; without this the
+    // Kotlin plugin defaults to the running JDK (23) and breaks the JVM-target
+    // consistency check against the Java 17 sources.
+    kotlinOptions {
+        jvmTarget = JavaVersion.VERSION_17.toString()
+    }
+
     lint {
         abortOnError = false
         checkReleaseBuilds = false
@@ -56,7 +63,8 @@ dependencies {
     implementation(libs.androidx.annotation)
     implementation(libs.androidx.appcompat)
     implementation(libs.androidx.collection)
-    // 1.19.x requires compileSdk >= 37 + AGP >= 9.1; revisit in Phase 0b scaffold.
+    // 1.19.x requires compileSdk >= 37 + AGP >= 9.1; keep 1.18.0 while this
+    // repo targets compileSdk 36 (reason also recorded in libs.versions.toml).
     implementation(libs.androidx.core)
     implementation(libs.androidx.exifinterface)
     implementation(libs.androidx.fragment)
