@@ -85,10 +85,15 @@ abstract class BugleDatabase : RoomDatabase() {
          * 构建映射 bugle_db 的 Room 实例(不打开;打开发生在首个访问,建议置于工作线程,
          * 与 legacy `Assert.isNotMainThread()` 的纪律一致)。
          *
-         * DAO 自 phase-2 X3 起挂在 [conversationDao](X1 时库内无 DAO);[migrations] 为空:
-         * X1 只对等新库,存量库的接管升级路径由 X2 依据导出的 schemas/ JSON 另行裁决。
-         * [databaseName] 缺省为 legacy 同名文件(X2 接管);SchemaParityTest 用独立文件名
-         * 与 legacy 库并行双开。
+         * DAO 自 phase-2 X3 起挂在 [conversationDao](X1 时库内无 DAO)。[databaseName] 缺省为
+         * legacy 同名文件(X2 接管);SchemaParityTest 用独立文件名与 legacy 库并行双开。
+         *
+         * **[migrations] 死参数处置(phase-2 回写③,Y1 落定)**:该参数是迁移票(Y3/Y4 后)
+         * 的预订位——存量库接管升级届时以 @Migration 对象传入。Y1 的裁决是**保留参数、维持
+         * 默认空列表**(票面给定的两种形态之一):今天没有任何调用方传它,但它带缺省值、
+         * 语义自明、由本注释明确登记为预订位,而非"无人能填的死参数";现在删除、迁移票再加回
+         * 只会造成公共签名反复横跳。默认空列表下行为 = 不注册任何迁移(Room 遇版本不符按
+         * 其默认策略处理),与 X1 以来的实际行为一致。
          */
         @JvmStatic
         @JvmOverloads

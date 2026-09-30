@@ -2,10 +2,15 @@
 // Android library via the messaging.android.library convention (compileSdk /
 // minSdk / Java 17 / lint single-sourced there), Kotlin via kotlin-android,
 // Room annotation processing via KSP.
+// Y1: Hilt wired via the messaging.hilt convention — it only applies the Hilt +
+// KSP Gradle plugins and adds the hilt-android / hilt-android-compiler pair, all
+// of which are module-shape-agnostic (no application-only APIs), so the same
+// convention serves libraries and :app alike (its own header says as much).
 plugins {
     id("messaging.android.library")
     alias(libs.plugins.kotlin.android)
     alias(libs.plugins.ksp)
+    id("messaging.hilt")
 }
 
 android {

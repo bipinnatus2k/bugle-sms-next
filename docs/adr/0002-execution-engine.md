@@ -25,3 +25,11 @@
 
 - `shortService` 不可续期 ⇒ 必须显式超时预算;慢回执场景从"无限等待"变为"超时重试",这是**行为增强**(旧版 `wait()` 无界是隐患),需在特征测试中锁定等价或更优。
 - MMS 的 HTTP 由平台 `SmsManager` 进程外代发(或 ADR-0003 的兜底通道),应用只在等待回执的短窗口内持 FGS。
+
+## Phase 3 确认(2026-10-01)
+
+Y1 票面要求对 Phase 1/2 期间发现的三项结构性事项作出正式裁决记录,本节即该确认;实现落点与测试证据见 `migration-notes/phase3/y1-report.md`。
+
+1. **队列黑洞修正——引擎就绪判定按订阅有效性,而非 `sim_slot_id`**(W1d 惊讶 1 的正式裁决)。旧 `findNextMessageToSend` 经 `ParticipantData.isActiveSubscription()` 按 `sim_slot_id != INVALID_SLOT_ID` 判定 self 是否可发:默认 self 行(slot = -1)以及一切尚未被参与者刷新写入 slot 的行都是"队列黑洞"——其 YET_TO_SEND 消息被直接判 FAILED、永不发送。新引擎(Y2 实现)的就绪判定改为**订阅有效性**:self 的 `sub_id` 出现在 SubscriptionManager 的活动订阅列表中即视为可发,slot 列仅作展示信息。理由:可发性的本质是"该订阅此刻存在且可用",slot 是设备侧插卡位置的偶有属性(热插拔/换槽会漂移),用它当门卫既误杀(未刷新/无 slot 的有效订阅)又语义错位。
+2. **Sync 引擎(备胎,X4 交付)的两项结构性差异维持确认**:a) **失败关窗**——旧 SyncManager 失败路径(SYNC_FAILED)不复位批次窗口,同进程下一次 `startSyncBatch` 直接 AssertionError、同步楔死到进程重启;新引擎同进程常驻,failed 终局显式关闭批次窗口,后续同步可用。b) **orphan 释放互斥维持**——单飞令牌(Mutex tryLock)在 orphan 终局必须释放(orphan 路径不关窗——窗口已属外部抢占者,但令牌必须归还;X4 已按此实现并有 try/finally 兜底)。两项均维持 X4 报告登记的形态,不回退为旧语义。
+3. **Fixup 自愈缺陷修正(进 Y2 实现)**:旧 FixupMessageStatusOnStartup 对卡在 SENDING/RESENDING、AUTO/MANUAL_DOWNLOADING 的消息只有终态 FAILED 路径(OUTGOING_FAILED/INCOMING_DOWNLOAD_FAILED),**没有 AWAITING_RETRY 转出**——崩在半路的消息一律终态化、只能靠用户手动重发。修正:超窗(超过硬超时预算)的在途消息转 `AWAITING_RETRY`(按 `retry_start_timestamp` 的重试窗口语义),重试预算耗尽才落 FAILED;与决定第 3/5 条的硬超时+重试窗口一致。该修正是行为增强,由 Y2 的自愈扫描实现并在特征测试中按"等价或更优"登记。

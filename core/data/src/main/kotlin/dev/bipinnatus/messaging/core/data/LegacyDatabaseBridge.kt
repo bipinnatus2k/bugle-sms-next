@@ -35,9 +35,22 @@ import androidx.sqlite.db.SupportSQLiteDatabase
  * 若未来引入"导入旧包数据文件"之类的路径,必须先走显式迁移/重建,不得直接喂给本桥。
  *
  * 线程约定:句柄只写一次(bootstrap),读写均加锁;[getHandle] 在句柄未就绪时返回 null,
- * 调用方(legacy `DatabaseHelper.getDatabase()`)据此走它自己的过渡兜底。
+ * [awaitHandle](Y1 起 legacy `DatabaseHelper.getDatabase()` 的唯一取句柄路径)则**阻塞等待**
+ * 句柄就绪——这个等待本身就是 Y1 的确定性启动屏障:任何 legacy DB 访问都先于 Room bootstrap
+ * 完成而不可通过(phase-2 回写阻塞项①②:过渡兜底分支已随 Y1 删除,Room 是 bugle_db 唯一
+ * opener,旧 helper 不得自开文件)。
  */
 object LegacyDatabaseBridge {
+
+    /**
+     * [awaitHandle] 的默认预算:bootstrap 只做一次本地文件 open(毫秒级),5s 已高出若干数量级;
+     * 超预算即判定 bootstrap 根本没跑(生产接线断 / 测试环境没走 CharacterizationTestRule),
+     * 快速失败附诊断,胜过静默兜底自开。
+     */
+    const val DEFAULT_AWAIT_TIMEOUT_MILLIS: Long = 5_000L
+
+    /** [awaitHandle] 的轮询间隔(取舍见其 KDoc:简单优先,粒度相对预算可忽略)。 */
+    private const val POLL_INTERVAL_MILLIS: Long = 100L
 
     @Volatile
     private var handle: SQLiteDatabase? = null
@@ -53,6 +66,55 @@ object LegacyDatabaseBridge {
     @JvmStatic
     @Synchronized
     fun getHandle(): SQLiteDatabase? = handle
+
+    /**
+     * 阻塞等待句柄就绪(Y1,phase-2 回写阻塞项①②的落地形态):bootstrap 尚未交棒时,
+     * 以 [POLL_INTERVAL_MILLIS] 轮询直到 [setHandle] 落棒,或在 [timeoutMillis] 预算耗尽时
+     * 抛 [IllegalStateException] 快速失败并附诊断。调用方须为工作线程(legacy
+     * `DatabaseHelper.getDatabase()` 顶部的 `Assert.isNotMainThread()` 保证)。
+     *
+     * **取舍:轮询而非监听回调 + CountDownLatch(票面给的两个选项中"简单优先")**:
+     *  - 回调方案要求桥新增注册/反注册 API,而回调注册本身又是一份跨测试存活的静态状态
+     *    (clearHandle 还得负责唤醒/复位等待者)——正是本迁移屡次踩坑的静态残留类别
+     *    (sHelperInstance、participant 缓存、桥句柄),CharacterizationTestRule 还得逐处适配清理;
+     *  - bootstrap 是毫秒级本地 open,轮询 100ms 的粒度损耗相对 5s 预算可忽略;
+     *  - getHandle() 的锁只覆盖瞬时读,轮询不长期持锁,无死锁面。
+     *
+     * **屏障语义(阻塞项②的论证核心)**:这是"第一次 DB 访问"处的确定性屏障——任何 legacy
+     * SQL 都必经 `DatabaseHelper.getDatabase()` → 本方法,故 Room bootstrap 的 open 严格先于
+     * 一切 legacy 访问完成;主线程永不触达此处(`Assert.isNotMainThread()`),不存在 ANR 面。
+     */
+    @JvmStatic
+    @JvmOverloads
+    fun awaitHandle(timeoutMillis: Long = DEFAULT_AWAIT_TIMEOUT_MILLIS): SQLiteDatabase {
+        val deadline = System.currentTimeMillis() + timeoutMillis
+        while (true) {
+            getHandle()?.let { return it }
+            val remaining = deadline - System.currentTimeMillis()
+            if (remaining <= 0) {
+                throw IllegalStateException(
+                    "LegacyDatabaseBridge: no Room-owned bugle_db handle within " + timeoutMillis +
+                        "ms. Diagnosis: the Room bootstrap must run before any legacy DB access - " +
+                        "in production BugleApplication.bootstrapRoomDatabase() opens the Room " +
+                        "database on a background thread and hands the raw connection to this " +
+                        "bridge; in Robolectric tests CharacterizationTestRule performs the same " +
+                        "handover in setUp. Seeing this means the bootstrap never ran (broken " +
+                        "wiring, or a test environment that bypasses the rule) or Room open " +
+                        "exceeded the budget. Self-opening bugle_db from the legacy helper is " +
+                        "forbidden since Y1 removed that fallback: Room is the sole opener " +
+                        "(ADR-0001) and a second opener would pin a legacy connection / fail " +
+                        "Room's identity check.")
+            }
+            try {
+                Thread.sleep(minOf(POLL_INTERVAL_MILLIS, remaining))
+            } catch (e: InterruptedException) {
+                Thread.currentThread().interrupt()
+                throw IllegalStateException(
+                    "Interrupted while awaiting the Room-owned bugle_db handle (bootstrap handover)",
+                    e)
+            }
+        }
+    }
 
     /** 清除句柄(test teardown / 重建 bootstrap 用;不负责关闭底层连接)。 */
     @JvmStatic
