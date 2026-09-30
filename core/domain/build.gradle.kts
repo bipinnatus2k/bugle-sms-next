@@ -23,7 +23,11 @@ kotlin {
 }
 
 dependencies {
-    // Test-only (W2): exhaustive pure-JUnit4 mapping tests. Main source set
-    // still depends on nothing (phase 1 ticket W2).
+    // X3: ConversationRepository 的接口面返回 kotlinx.coroutines.flow.Flow。coroutines-core
+    // 是纯 JVM 依赖(零 Android),不破坏本模块"零 Android"红线;W2 时代"连 coroutines 也
+    // 不进 main classpath"的纯度主张到此为止(决策记录在 x3-report)。必须 api:接口签名
+    // 里的 Flow 类型对消费方(:core:data 及后续 Phase 3)可见。
+    api(libs.kotlinx.coroutines)
+    // Test-only (W2): exhaustive pure-JUnit4 mapping tests.
     testImplementation(libs.junit4)
 }

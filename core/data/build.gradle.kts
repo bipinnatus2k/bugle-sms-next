@@ -17,6 +17,25 @@ android {
     kotlinOptions {
         jvmTarget = JavaVersion.VERSION_17.toString()
     }
+
+    // X3: Robolectric tests (DAO Flow queries + TelephonySmsGatewayImpl). Config
+    // mirrors :app's testOptions (the only in-repo Robolectric precedent):
+    // merged resources are not strictly needed here but keep the modules
+    // symmetrical, and the JVM args keep Robolectric's temp dir / user.home /
+    // android-all cache on D: (this machine's C: drive is full).
+    testOptions {
+        unitTests {
+            isIncludeAndroidResources = true
+            all { test ->
+                test.maxHeapSize = "2g"
+                test.jvmArgs(
+                    "-Djava.io.tmpdir=D:/Android/gradle-home/tmp",
+                    "-Duser.home=D:/Android/gradle-home/test-user-home",
+                    "-Drobolectric.dependency.dir=D:/Android/gradle-home/robolectric-deps",
+                )
+            }
+        }
+    }
 }
 
 // Room schema export: the generated JSON under schemas/ is COMMITTED (ticket
@@ -34,9 +53,13 @@ dependencies {
 
     implementation(libs.androidx.room.runtime)
     implementation(libs.androidx.room.ktx)
+    implementation(libs.androidx.datastore.preferences)
     implementation(libs.kotlinx.coroutines)
     ksp(libs.androidx.room.compiler)
 
+    // ---- X3: Robolectric test stack (versions single-sourced in the catalog) ----
     testImplementation(libs.junit4)
+    testImplementation(libs.robolectric)
     testImplementation(libs.kotlinx.coroutines.test)
+    testImplementation(libs.turbine)
 }
