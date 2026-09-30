@@ -32,8 +32,10 @@ interface TelephonySmsGateway {
      * 列组 = 旧 ReceiveSmsMessageAction 路径的组包并集(SmsReceiver.java:120-135 +
      * MmsUtils.parseReceivedSmsMessage,MmsUtils.java:986-1011):ADDRESS/BODY/DATE/DATE_SENT/
      * READ/SEEN/SUBSCRIPTION_ID + 可选 PROTOCOL/SUBJECT/REPLY_PATH_PRESENT/SERVICE_CENTER/
-     * ERROR_CODE。thread_id 不传——与旧码一致,由 telephony provider 自行解析
-     * (旧 inbox 插入路径从不写 THREAD_ID)。
+     * ERROR_CODE。Y4 起补写 THREAD_ID:旧 action 在插入前解析线程 id 并写入同一 ContentValues
+     * (ReceiveSmsMessageAction.java:88-89,值经 `MmsSmsUtils.Threads.getOrCreateThreadId`
+     * 查询 telephony;W1c 测试锁定该列随收件箱行落库),故 [IncomingSms.threadId] 非 null 时
+     * 必须写入(X3 首版"不写 THREAD_ID"的注释与 ReceiveSmsMessageAction 路径不符,此处勘误)。
      *
      * @return 新行的 `content://sms/...` 地址(字符串);失败返回 null
      *         (捕获 SQLiteException/IllegalArgumentException,对照 MmsUtils.insertSmsMessage
@@ -173,6 +175,8 @@ interface TelephonySmsGateway {
      * @property replyPathPresent  回路路径标志(旧 Sms.REPLY_PATH_PRESENT;:1006-1007)。
      * @property serviceCenter     短信中心地址(旧 Sms.SERVICE_CENTER;:1008)。
      * @property errorCode         无线层错误码(旧 Sms.ERROR_CODE;:1010)。
+     * @property threadId          telephony 线程 id(旧 Sms.THREAD_ID;Y4 起随收件箱行写入,
+     *                             ReceiveSmsMessageAction.java:88-89;null = 不写该列)。
      */
     data class IncomingSms(
         val subId: Int,
@@ -187,6 +191,7 @@ interface TelephonySmsGateway {
         val replyPathPresent: Boolean? = null,
         val serviceCenter: String? = null,
         val errorCode: Int? = null,
+        val threadId: Long? = null,
     )
 
     /**

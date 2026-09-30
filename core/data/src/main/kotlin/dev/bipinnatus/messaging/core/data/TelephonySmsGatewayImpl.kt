@@ -41,9 +41,13 @@ class TelephonySmsGatewayImpl(
             put(Sms.READ, if (message.read) 1 else 0)
             put(Sms.SEEN, if (message.seen) 1 else 0)
             put(Sms.SUBSCRIPTION_ID, message.subId)
+            // Y4(接收链翻转):旧 action 解析线程 id 后随同一 ContentValues 落库
+            // (ReceiveSmsMessageAction.java:88-89,W1c 特征测试锁定该列)。
+            message.threadId?.let { put(Sms.THREAD_ID, it) }
         }
-        // 旧组包(SmsReceiver.java:120-135 + parseReceivedSmsMessage)不写 THREAD_ID /
-        // DATE 之外的消息框语义;DATE 恒写(旧 deliverSmsMessages 恒置 Inbox.DATE)。
+        // 旧组包(SmsReceiver.java:120-135 + parseReceivedSmsMessage)除 DATE 外的消息框
+        // 语义全部在上方按"键存在才写"落列;DATE 恒写(旧 deliverSmsMessages 恒置
+        // Inbox.DATE)。
         values.put(Sms.DATE, message.dateMillis)
 
         try {

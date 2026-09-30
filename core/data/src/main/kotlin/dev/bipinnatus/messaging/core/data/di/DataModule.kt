@@ -22,11 +22,14 @@ import dev.bipinnatus.messaging.core.data.queue.SendQueueEngine
 import dev.bipinnatus.messaging.core.data.queue.SubscriptionRetryCounter
 import dev.bipinnatus.messaging.core.data.queue.WindowSessions
 import dev.bipinnatus.messaging.core.data.queue.WorkManagerQueueTrigger
+import dev.bipinnatus.messaging.core.data.receive.LegacySmsReceiveOperations
+import dev.bipinnatus.messaging.core.data.receive.ReceiveSmsUseCase
 import dev.bipinnatus.messaging.core.domain.QueueEngine
 import dev.bipinnatus.messaging.core.domain.QueueEngineConfig
 import dev.bipinnatus.messaging.core.domain.QueueEngineLimits
 import dev.bipinnatus.messaging.core.domain.SubscriptionCatalog
 import dev.bipinnatus.messaging.core.domain.SystemEngineClock
+import dev.bipinnatus.messaging.core.domain.TelephonySmsGateway
 import javax.inject.Singleton
 
 /**
@@ -83,6 +86,7 @@ object DataModule {
     fun sendQueueEngine(
         database: BugleDatabase,
         @ApplicationContext context: Context,
+        gateway: TelephonySmsGateway,
     ): SendQueueEngine {
         val appContext = context.applicationContext
         val sendTimeoutMs =
@@ -90,7 +94,7 @@ object DataModule {
             else QueueEngineLimits.SEND_HARD_TIMEOUT_MS
         return SendQueueEngine(
             database = database,
-            gateway = TelephonySmsGatewayImpl(appContext),
+            gateway = gateway,
             transport = PlatformSmsTransport(appContext),
             fgsWindow = FgsWindowImpl(WindowSessions.forDevice(appContext)),
             notifier = QueueNotifierImpl(appContext),
@@ -109,6 +113,27 @@ object DataModule {
     @Provides
     @Singleton
     fun queueEngine(impl: SendQueueEngine): QueueEngine = impl
+
+    /**
+     * telephony SMS 网关(X3;无状态可共享)。Y4 起引擎与接收用例共享同一单例
+     * (原为 sendQueueEngine 内联构造,抽出为图内绑定以避免第二实例)。
+     */
+    @Provides
+    @Singleton
+    fun telephonySmsGateway(@ApplicationContext context: Context): TelephonySmsGateway =
+        TelephonySmsGatewayImpl(context)
+
+    /**
+     * SMS 接收入库用例(Y4 接收链翻转的供给点,ReceiveSmsAccess 经 EntryPoint 取用)。
+     * [LegacySmsReceiveOperations] 的绑定在 :app 侧(legacy `BugleDatabaseOperations.
+     * *InTransaction` 系列只能从 :app 触达,过渡态、Phase 5 随 DB 写路径统一撤除)。
+     */
+    @Provides
+    @Singleton
+    fun receiveSmsUseCase(
+        legacy: LegacySmsReceiveOperations,
+        gateway: TelephonySmsGateway,
+    ): ReceiveSmsUseCase = ReceiveSmsUseCase(legacy, gateway)
 
     /**
      * 活动订阅目录(引擎就绪判定的数据源,ADR-0002 Phase 3 确认 1 的黑洞修正):旧
