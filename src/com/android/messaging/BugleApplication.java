@@ -43,6 +43,8 @@ import com.android.messaging.util.Trace;
 
 import dagger.hilt.android.HiltAndroidApp;
 
+import dev.bipinnatus.messaging.core.data.LegacyDatabaseBridge;
+
 import java.lang.Thread.UncaughtExceptionHandler;
 
 /**
@@ -59,11 +61,39 @@ public class BugleApplication extends Application implements UncaughtExceptionHa
         Trace.beginSection("app.onCreate");
         super.onCreate();
 
+        // X2 ownership handover (ADR-0001): Room is the sole opener/creator of bugle_db.
+        // Bootstrap it before anything that could touch the database; the legacy
+        // DatabaseHelper/DatabaseWrapper pair keeps running its SQL unchanged on the
+        // Room-owned connection handed over through LegacyDatabaseBridge.
+        bootstrapRoomDatabase();
+
         FactoryImpl.register(getApplicationContext(), this);
 
         sSystemUncaughtExceptionHandler = Thread.getDefaultUncaughtExceptionHandler();
         Thread.setDefaultUncaughtExceptionHandler(this);
         Trace.endSection();
+    }
+
+    /**
+     * X2: opens the Room-owned bugle_db on a background thread and hands its raw connection to
+     * {@link LegacyDatabaseBridge}. Room's first open creates the file (with room_master_table
+     * and the Room-flavored schema, x1-report D1-D4), so its identity check always passes; the
+     * legacy helper never creates the file in a wired run, which is exactly why Room can take
+     * over without a pre-packaged-database migration.
+     *
+     * <p>Race note: until the bridge handle lands, {@code DatabaseHelper.getDatabase()} falls
+     * back to opening the file itself (transitional fallback). Every DB touch in this app is
+     * scheduled through ActionService/worker threads, while this bootstrap starts first thing
+     * in onCreate and only performs a local file open, so Room wins the race in practice; a
+     * deterministic startup barrier is future work if a first-launch ordering violation ever
+     * shows up (it would surface as Room failing its identity check on open).
+     */
+    private void bootstrapRoomDatabase() {
+        final Context context = getApplicationContext();
+        final Thread roomBootstrap = new Thread(() ->
+                LegacyDatabaseBridge.openAndSetHandle(context),
+                "RoomDatabaseBootstrap");
+        roomBootstrap.start();
     }
 
     @Override

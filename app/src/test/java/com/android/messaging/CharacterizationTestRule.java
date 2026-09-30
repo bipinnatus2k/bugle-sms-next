@@ -38,6 +38,9 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 
+import dev.bipinnatus.messaging.core.data.BugleDatabase;
+import dev.bipinnatus.messaging.core.data.LegacyDatabaseBridge;
+
 /**
  * JUnit rule that wires the legacy code under test for Robolectric characterization tests.
  *
@@ -46,10 +49,16 @@ import java.util.concurrent.Future;
  *   <li>grabs the Robolectric application context,</li>
  *   <li>closes and clears the {@link DatabaseHelper} singleton via reflection (the sandbox
  *       classloader — and therefore that static — can be reused across tests),</li>
- *   <li>deletes any leftover bugle_db files, so every test starts from an empty database,</li>
+ *   <li>clears the {@link LegacyDatabaseBridge} and deletes any leftover bugle_db files, so
+ *       every test starts from an empty database,</li>
+ *   <li><b>X2 ownership handover:</b> opens the Room {@link BugleDatabase} on the worker
+ *       thread first — Room is now the sole opener/creator of bugle_db, so the file is born
+ *       with the Room schema (identity check passes) — and hands the raw connection to the
+ *       bridge,</li>
  *   <li>registers a fresh {@link TestFactory} (real {@link com.android.messaging.datamodel.DataModelImpl}),
- *       then eagerly opens bugle_db off the main thread so {@code onCreate} builds the five
- *       tables, views and triggers,</li>
+ *       then eagerly calls {@code DataModel.getDatabase()} off the main thread: with the bridge
+ *       in place this returns a {@link DatabaseWrapper} wrapping the Room-owned connection
+ *       (the legacy SQLiteOpenHelper path is never taken),</li>
  *   <li>exposes {@link #runOffMainThread}: a single-worker executor used to run actions and DB
  *       work. Legacy {@code Assert.isNotMainThread()} guards fire on Robolectric's main (test)
  *       thread, so all Action/DB execution MUST go through this.</li>
@@ -65,6 +74,7 @@ public class CharacterizationTestRule implements TestRule {
     private Context mAppContext;
     private TestFactory mFactory;
     private ExecutorService mExecutor;
+    private BugleDatabase mRoomDatabase;
 
     @Override
     public Statement apply(final Statement base, final Description description) {
@@ -85,8 +95,12 @@ public class CharacterizationTestRule implements TestRule {
         mAppContext = RuntimeEnvironment.getApplication();
         resetDatabaseHelperSingleton();
         resetStaticParticipantIdCaches();
-        deleteDatabaseFiles();
-        mFactory = TestFactory.register(mAppContext);
+        // Defensive: a stale handle from a previous test in this sandbox would wrap a closed
+        // connection (the bridge static survives the sandbox classloader, like sHelperInstance).
+        LegacyDatabaseBridge.clearHandle();
+        // Same file name as production: Room and the legacy helper both mean bugle_db, and the
+        // whole point of the handover is that they share one file, one owner.
+        deleteDatabaseFiles(DatabaseHelper.DATABASE_NAME);
 
         mExecutor = Executors.newSingleThreadExecutor(runnable -> {
             final Thread thread = new Thread(runnable, "CharacterizationWorker");
@@ -94,8 +108,19 @@ public class CharacterizationTestRule implements TestRule {
             return thread;
         });
 
-        // Eagerly bootstrap bugle_db (SQLiteOpenHelper.onCreate -> createDatabase) on the
-        // worker thread: DatabaseHelper.getDatabase() asserts !isNotMainThread.
+        // X2: Room opens (and, on a fresh file, creates) bugle_db on the worker thread BEFORE
+        // any legacy access; the raw framework connection is handed to the bridge.
+        runOffMainThread(() -> {
+            mRoomDatabase = BugleDatabase.create(mAppContext, BugleDatabase.DATABASE_NAME);
+            LegacyDatabaseBridge.openAndSetHandle(mRoomDatabase);
+            return null;
+        });
+
+        mFactory = TestFactory.register(mAppContext);
+
+        // Eagerly obtain the DatabaseWrapper on the worker thread: goes through the bridge and
+        // fails loudly here if the handover is broken. (The legacy SQLiteOpenHelper bootstrap
+        // that used to run at this point is gone - Room owns schema creation now.)
         runOffMainThread(() -> {
             mFactory.getDataModel().getDatabase();
             return null;
@@ -107,8 +132,14 @@ public class CharacterizationTestRule implements TestRule {
             mExecutor.shutdownNow();
             mExecutor = null;
         }
-        // Close the SQLiteOpenHelper (releases the SQLiteDatabase) and clear the singleton so
-        // the next test in this sandbox constructs a DatabaseHelper bound to its own context.
+        // Close the Room database (owner of the connection) before dropping the bridge handle,
+        // then clear the legacy helper singleton so the next test in this sandbox constructs a
+        // DatabaseHelper bound to its own context.
+        if (mRoomDatabase != null) {
+            mRoomDatabase.close();
+            mRoomDatabase = null;
+        }
+        LegacyDatabaseBridge.clearHandle();
         resetDatabaseHelperSingleton();
     }
 
@@ -120,6 +151,15 @@ public class CharacterizationTestRule implements TestRule {
     /** The per-test registered factory. */
     public TestFactory getFactory() {
         return mFactory;
+    }
+
+    /**
+     * The Room {@link BugleDatabase} opened for this test (the owner of the bridged bugle_db
+     * connection). Room-side access must also stay off the main thread - wrap usage in
+     * {@link #runOffMainThread}.
+     */
+    public BugleDatabase getRoomDatabase() {
+        return mRoomDatabase;
     }
 
     /**
@@ -172,15 +212,17 @@ public class CharacterizationTestRule implements TestRule {
         field.setAccessible(true);
         final Object oldHelper = field.get(null);
         if (oldHelper instanceof SQLiteOpenHelper) {
-            // close() is idempotent and safe even if the DB file is already gone.
+            // close() is idempotent and safe even if the DB file is already gone. With the X2
+            // bridge in place the helper typically never opened its own handle, so this is a
+            // no-op; it only matters for the transitional no-bridge fallback.
             ((SQLiteOpenHelper) oldHelper).close();
         }
         field.set(null, null);
     }
 
-    private void deleteDatabaseFiles() {
+    private void deleteDatabaseFiles(final String name) {
         for (final String suffix : DB_FILE_SUFFIXES) {
-            final File dbFile = mAppContext.getDatabasePath(DatabaseHelper.DATABASE_NAME + suffix);
+            final File dbFile = mAppContext.getDatabasePath(name + suffix);
             if (dbFile.exists() && !dbFile.delete()) {
                 throw new IllegalStateException("Unable to delete leftover db file " + dbFile);
             }

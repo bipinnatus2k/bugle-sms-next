@@ -12,547 +12,218 @@
  */
 package com.android.messaging.datamodel;
 
-import android.content.Context;
 import android.database.Cursor;
-import android.database.sqlite.SQLiteDatabase;
-import android.database.sqlite.SQLiteOpenHelper;
 
+import androidx.sqlite.db.SimpleSQLiteQuery;
 import androidx.sqlite.db.SupportSQLiteDatabase;
 
 import com.android.messaging.CharacterizationTestApplication;
-import com.android.messaging.TestFactory;
+import com.android.messaging.CharacterizationTestRule;
 
-import org.junit.After;
-import org.junit.Before;
+import org.junit.Rule;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.robolectric.RobolectricTestRunner;
-import org.robolectric.RuntimeEnvironment;
 import org.robolectric.annotation.Config;
 
-import java.io.File;
-import java.lang.reflect.Field;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
-import java.util.Set;
 import java.util.TreeSet;
-import java.util.concurrent.Callable;
-import java.util.concurrent.ExecutionException;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-import java.util.concurrent.Future;
 
-import dev.bipinnatus.messaging.core.data.BugleDatabase;
+import dev.bipinnatus.messaging.core.data.db.LegacySchemaSql;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
 
 /**
- * X1 schema 等价测试:同一应用数据库目录(Robolectric 每用例的沙箱临时目录)里双开库——
- * legacy {@link DatabaseHelper} 一份、Room {@link BugleDatabase} 一份,均在非主线程打开——
- * 然后逐项比对两侧 sqlite_master 与各表 PRAGMA:
+ * X2 改写(原 X1 双开库等价比对)。
  *
+ * <p><b>为什么改写</b>:X1 版在同一目录双开 legacy 与 Room 两份库,逐项比对 sqlite_master
+ * 与 PRAGMA。X2 所有权转移后这一设计**失效**:旧栈的"legacy 连接"经
+ * {@link LegacyDatabaseBridge} 桥接后就是 Room 的连接,两侧恒为同一份 Room 建的 schema,
+ * "与 legacy 对比"不再有第二方。X1 已完成的逐项等价证明(表/视图/触发器/索引/PRAGMA,
+ * 差异 D1–D10 归一)沉淀在 git 历史与本文件改写前的断言里;X2 起改为对唯一所有者 Room 做
+ * <b>单向</b>断言,保住接管后仍然有意义的两项不变量:
  * <ol>
- *   <li>table/view/trigger/index 的 name 集合(表排除 room_master_table、android_metadata
- *       与 sqlite_ 内部表);</li>
- *   <li>view:视图名 + SELECT 体字节一致(包装差异见类注释);trigger:sqlite_master.sql
- *       字节一致(callback 原样执行旧文);index:归一化 SQL 一致;</li>
- *   <li>逐表 PRAGMA table_info 的 (name, type, notnull, dflt_value, pk) 集合,忽略列序;
- *       type 按亲和性归一(旧 `INT`/`STRING` 与 Room 的 `INTEGER`/`TEXT` 亲和相同);
- *       dflt_value 做空白/外层括号归一;</li>
- *   <li>逐表 PRAGMA foreign_key_list 的 (table, from, to, on_update, on_delete) 集合;</li>
- *   <li>逐表唯一约束的列集合(PRAGMA index_list unique=1 + index_info;名字与 origin 差异
- *       已登记,不参与断言);</li>
- *   <li>PRAGMA foreign_keys 表征:legacy 连接为 0(旧 onCreate 在事务内执行该 PRAGMA 是
- *       no-op,DatabaseWrapper 从不重设——legacy 实际从不启用外键),Room 连接为 1
- *       (onOpen 逐连接开启,行为增强)。</li>
+ *   <li>Room 建的 bugle_db 确实带着全部 legacy 对象(表/视图/触发器/命名索引),触发器与
+ *       视图 SQL 与 {@link LegacySchemaSql} 逐字节一致;</li>
+ *   <li>桥接后的唯一连接 PRAGMA foreign_keys=ON(x1-report 的行为增强;legacy 恒 OFF 的
+ *       表征断言随双开设计一并退役——旧栈现在跑在 Room 的连接上,断言对象已不存在)。</li>
  * </ol>
- *
- * <p>包装差异说明:Room 2.8 的 @DatabaseView.value 只接受 SELECT 体,运行时由 Room 包裹
- * `CREATE VIEW IF NOT EXISTS \`名\` AS <体>`;因此视图按"名 + 第一个 " AS " 之后的 SELECT
- * 体字节一致"断言(别名处均为小写 `as`,不会误切)。表与索引的 CREATE 语句 Room 一律带
- * IF NOT EXISTS 与反引号,故按归一化比对(去反引号、去 IF NOT EXISTS、去全部空白);
- * 表级 UNIQUE 内联约束是 Room 结构上表达不了的(以等列唯一索引替代),因此唯一约束按
- * 列集合断言而非 origin/name。
+ * Room 打开即过 identity 校验本身就是另一重断言:本文件每个测试的 setup(Room 建库)若
+ * schema 不完整/不一致都会在此失败。
  */
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk = 34, application = CharacterizationTestApplication.class)
 public class SchemaParityTest {
-    private static final String[] DB_FILE_SUFFIXES = {"", "-journal", "-wal", "-shm"};
-    /** Room 侧文件名(与 legacy 同目录、不同文件,避免互相覆盖)。 */
-    private static final String ROOM_DB_NAME = "bugle_db_room";
 
-    private Context mContext;
-    private ExecutorService mExecutor;
-    private BugleDatabase mRoomDatabase;
-    private SupportSQLiteDatabase mRoomDb;
-    private SQLiteDatabase mLegacyDb;
+    @Rule
+    public final CharacterizationTestRule rule = new CharacterizationTestRule();
 
-    @Before
-    public void setUp() throws Exception {
-        mContext = RuntimeEnvironment.getApplication();
-        // 与 CharacterizationTestRule 相同的引导:注册真实 DataModel,重置 legacy 单例,
-        // 清残留文件,然后在单工作线程上打开两库(legacy 的 Assert.isNotMainThread 要求)。
-        final TestFactory factory = TestFactory.register(mContext);
-        resetDatabaseHelperSingleton();
-        deleteDatabaseFiles(DatabaseHelper.DATABASE_NAME);
-        deleteDatabaseFiles(ROOM_DB_NAME);
+    private static final List<String> EXPECTED_TABLES = List.of(
+            DatabaseHelper.CONVERSATIONS_TABLE,
+            DatabaseHelper.MESSAGES_TABLE,
+            DatabaseHelper.PARTS_TABLE,
+            DatabaseHelper.PARTICIPANTS_TABLE,
+            DatabaseHelper.CONVERSATION_PARTICIPANTS_TABLE);
 
-        mExecutor = Executors.newSingleThreadExecutor(runnable -> {
-            final Thread thread = new Thread(runnable, "SchemaParityWorker");
-            thread.setDaemon(true);
-            return thread;
-        });
+    private static final List<String> EXPECTED_VIEW_NAMES = List.of(
+            "conversation_list_view",
+            "conversation_image_parts_view",
+            "draft_parts_view");
 
-        runOffMainThread(() -> {
-            mLegacyDb = factory.getDataModel().getDatabase().getDatabase();
+    private static final List<String> EXPECTED_TRIGGER_NAMES = List.of(
+            "parts_TRIGGER",
+            "messages_TRIGGER");
+
+    private static final List<String> EXPECTED_LEGACY_NAMED_INDEXES = List.of(
+            "index_conversations_sms_thread_id",
+            "index_conversations_archive_status",
+            "index_conversations_sort_timestamp",
+            "index_messages_sort",
+            "index_messages_status_seen",
+            "index_parts_message_id",
+            "index_conversation_participants_conversation_id");
+
+    /** 1) 五张业务表齐全(排除 room_master_table / android_metadata / sqlite_ 内部表)。 */
+    @Test
+    public void roomOwnedSchemaHasAllLegacyTables() throws Exception {
+        final TreeSet<String> tables = querySqliteNames("table");
+        assertEquals("Room-created bugle_db must contain exactly the legacy business tables",
+                new TreeSet<>(EXPECTED_TABLES), tables);
+    }
+
+    /** 2) 三个视图存在,SELECT 体与 LegacySchemaSql 逐字节一致。 */
+    @Test
+    public void roomOwnedViewsMatchLegacySelectBodiesByteForByte() throws Exception {
+        final TreeSet<String> viewNames = querySqliteNames("view");
+        assertEquals(new TreeSet<>(EXPECTED_VIEW_NAMES), viewNames);
+
+        final SupportSQLiteDatabase room = rule.runOffMainThread(() -> helper());
+        assertSelectBody(room, "conversation_list_view",
+                LegacySchemaSql.CONVERSATION_LIST_VIEW_SELECT);
+        assertSelectBody(room, "conversation_image_parts_view",
+                LegacySchemaSql.CONVERSATION_IMAGE_PARTS_VIEW_SELECT);
+        assertSelectBody(room, "draft_parts_view", LegacySchemaSql.DRAFT_PARTS_VIEW_SELECT);
+    }
+
+    /** 3) 两个触发器存在,sqlite_master.sql 与 LegacySchemaSql 一致(仅语句终结符差异,见下)。 */
+    @Test
+    public void roomOwnedTriggersAreByteIdenticalToLegacy() throws Exception {
+        final TreeSet<String> triggerNames = querySqliteNames("trigger");
+        assertEquals(new TreeSet<>(EXPECTED_TRIGGER_NAMES), triggerNames);
+
+        final SupportSQLiteDatabase room = rule.runOffMainThread(() -> helper());
+        for (final String name : EXPECTED_TRIGGER_NAMES) {
+            final String constant = "parts_TRIGGER".equals(name)
+                    ? LegacySchemaSql.CREATE_PARTS_TRIGGER_SQL
+                    : LegacySchemaSql.CREATE_MESSAGES_TRIGGER_SQL;
+            // sqlite_master 存储的 CREATE 语句**不含语句终结分号**(SQLite 入库时剥掉末尾
+            // ";");X1 的双开比对两侧同经此归一,故恒字节相等,未曾暴露。此处对常量剥一个
+            // 尾分号后比对,其余字节必须严格一致。
+            final String expected = constant.endsWith(";")
+                    ? constant.substring(0, constant.length() - 1) : constant;
+            assertEquals("trigger sql must match the legacy text: " + name,
+                    expected, readSqliteObjectSql(room, "trigger", name));
+        }
+    }
+
+    /** 4) 七个 legacy 命名索引齐全(名字沿用旧名;唯一索引差异见 x1-report D1,不再比对)。 */
+    @Test
+    public void roomOwnedSchemaCarriesAllLegacyNamedIndexes() throws Exception {
+        final TreeSet<String> indexNames = querySqliteNames("index");
+        assertTrue("legacy-named indexes missing: "
+                        + minus(EXPECTED_LEGACY_NAMED_INDEXES, indexNames),
+                indexNames.containsAll(EXPECTED_LEGACY_NAMED_INDEXES));
+    }
+
+    /**
+     * 5) 默认 self 行(sub_id=-1)在 Room 建库时插入(Callback 照抄旧 INSERT)。
+     */
+    @Test
+    public void defaultSelfParticipantRowExists() throws Exception {
+        rule.runOffMainThread(() -> {
+            try (Cursor cursor = helper().query(
+                    "SELECT COUNT(*) FROM participants WHERE sub_id = -1")) {
+                cursor.moveToFirst();
+                assertEquals("Room onCreate must seed the default self participant", 1,
+                        cursor.getInt(0));
+            }
             return null;
         });
+    }
 
-        mRoomDatabase = BugleDatabase.create(mContext, ROOM_DB_NAME);
-        runOffMainThread(() -> {
-            mRoomDb = mRoomDatabase.getOpenHelper().getWritableDatabase();
+    /**
+     * 6) 桥接后的唯一连接 FK=ON。legacy "恒 OFF" 的表征断言(X1 legacyForeignKeysPragmaIsOff)
+     * 随双开设计退役:旧栈已跑在 Room 连接上,没有第二条连接可断言。
+     */
+    @Test
+    public void bridgedConnectionRunsForeignKeysOn() throws Exception {
+        rule.runOffMainThread(() -> {
+            try (Cursor cursor = helper().query("PRAGMA foreign_keys")) {
+                cursor.moveToFirst();
+                assertEquals("the sole bugle_db connection (Room-owned, legacy-bridged) must "
+                        + "enable FK per connection via onOpen", 1, cursor.getInt(0));
+            }
             return null;
         });
     }
 
-    @After
-    public void tearDown() throws Exception {
-        if (mExecutor != null) {
-            mExecutor.shutdownNow();
-            mExecutor = null;
-        }
-        if (mRoomDatabase != null) {
-            mRoomDatabase.close();
-            mRoomDatabase = null;
-        }
-        resetDatabaseHelperSingleton();
-    }
-
-    // -------------------------------------------------------------------------
-    // 1) 对象名集合
-    // -------------------------------------------------------------------------
-
-    @Test
-    public void tableNamesAreEquivalent() throws Exception {
-        final Set<String> legacy = readSqliteObjectNames(mLegacyDb, "table");
-        final Set<String> room = readSqliteObjectNames(mRoomDb, "table");
-        assertStringSetsEqual("tables", legacy, room);
-    }
-
-    @Test
-    public void viewNamesAndSelectBodiesAreEquivalent() throws Exception {
-        final Map<String, String> legacy = readSqliteObjects(mLegacyDb, "view");
-        final Map<String, String> room = readSqliteObjects(mRoomDb, "view");
-        assertStringSetsEqual("view names", legacy.keySet(), room.keySet());
-        for (final String name : legacy.keySet()) {
-            final String legacyBody = selectBodyOf(name, legacy.get(name));
-            final String roomBody = selectBodyOf(name, room.get(name));
-            if (!legacyBody.equals(roomBody)) {
-                failWithSideBySide("view body mismatch: " + name,
-                        name + " => " + legacy.get(name), name + " => " + room.get(name));
-            }
-        }
-    }
-
-    @Test
-    public void triggerNamesAndSqlAreByteIdentical() throws Exception {
-        final Map<String, String> legacy = readSqliteObjects(mLegacyDb, "trigger");
-        final Map<String, String> room = readSqliteObjects(mRoomDb, "trigger");
-        assertStringSetsEqual("trigger names", legacy.keySet(), room.keySet());
-        for (final String name : legacy.keySet()) {
-            if (!legacy.get(name).equals(room.get(name))) {
-                failWithSideBySide("trigger sql mismatch: " + name,
-                        name + " => " + legacy.get(name), name + " => " + room.get(name));
-            }
-        }
-    }
-
-    @Test
-    public void legacyIndexesExistInRoomWithSameDefinition() throws Exception {
-        final Map<String, String> legacy = readSqliteObjects(mLegacyDb, "index");
-        final Map<String, String> room = readSqliteObjects(mRoomDb, "index");
-        // Room 侧额外持有两个唯一索引(旧表级 UNIQUE 的等列替代,名字/origin 差异已登记,
-        // 由 uniqueConstraintsAreEquivalent 按列集合断言),因此这里断言 legacy ⊆ room。
-        final Set<String> missing = new TreeSet<>(legacy.keySet());
-        missing.removeAll(room.keySet());
-        if (!missing.isEmpty()) {
-            failWithSideBySide("indexes missing on Room side: " + missing,
-                    formatAll(legacy), formatAll(room));
-        }
-        for (final String name : legacy.keySet()) {
-            final String legacyNorm = normalizeIndexSql(legacy.get(name));
-            final String roomNorm = normalizeIndexSql(room.get(name));
-            if (!legacyNorm.equals(roomNorm)) {
-                failWithSideBySide("index sql mismatch: " + name,
-                        name + " => " + legacy.get(name), name + " => " + room.get(name));
-            }
-        }
-        // 唯一约束列集合(含 Room 侧两个唯一索引)。
-        uniqueConstraintsAreEquivalent();
-    }
-
-    // -------------------------------------------------------------------------
-    // 2) 逐表结构:table_info / foreign_key_list
-    // -------------------------------------------------------------------------
-
-    @Test
-    public void tableColumnsAreEquivalent() throws Exception {
-        for (final String table : readSqliteObjectNames(mLegacyDb, "table")) {
-            final Set<String> legacy = readTableInfo(mLegacyDb, table);
-            final Set<String> room = readTableInfo(mRoomDb, table);
-            if (!legacy.equals(room)) {
-                failWithSideBySide("table_info mismatch: " + table,
-                        String.join("\n", legacy), String.join("\n", room));
-            }
-        }
-    }
-
-    @Test
-    public void foreignKeysAreEquivalent() throws Exception {
-        for (final String table : readSqliteObjectNames(mLegacyDb, "table")) {
-            final Set<String> legacy = readForeignKeyList(mLegacyDb, table);
-            final Set<String> room = readForeignKeyList(mRoomDb, table);
-            if (!legacy.equals(room)) {
-                failWithSideBySide("foreign_key_list mismatch: " + table,
-                        String.join("\n", legacy), String.join("\n", room));
-            }
-        }
-    }
-
-    // -------------------------------------------------------------------------
-    // 3) PRAGMA foreign_keys 表征(legacy 现实 vs Room 行为增强)
-    // -------------------------------------------------------------------------
-
-    @Test
-    public void legacyForeignKeysPragmaIsOff() throws Exception {
-        final int value = runOffMainThread(
-                () -> pragmaForeignKeys(mLegacyDb));
-        // 表征断言:legacy 的 "PRAGMA foreign_keys=ON"(DatabaseHelper.createDatabase)运行在
-        // SQLiteOpenHelper.onCreate 的事务内 → no-op;DatabaseWrapper 从不重设 → 恒 OFF。
-        assertEquals("legacy bugle_db runs with foreign_keys OFF (onCreate PRAGMA was a no-op "
-                + "inside the SQLiteOpenHelper transaction; never re-set per connection)", 0, value);
-    }
-
-    @Test
-    public void roomForeignKeysPragmaIsOn() throws Exception {
-        final int value = runOffMainThread(() -> pragmaForeignKeys(mRoomDb));
-        // 行为增强断言:Room 侧 onOpen 逐连接开启(见 BugleDatabase 类注释)。
-        assertEquals("Room bugle_db must enable foreign_keys per connection (onOpen PRAGMA)",
-                1, value);
-    }
-
-    // -------------------------------------------------------------------------
+    // ---------------------------------------------------------------------
     // helpers
-    // -------------------------------------------------------------------------
+    // ---------------------------------------------------------------------
 
-    /** 唯一约束按列集合断言(名字与 origin 的差异已登记,不参与断言)。 */
-    private void uniqueConstraintsAreEquivalent() throws Exception {
-        for (final String table : readSqliteObjectNames(mLegacyDb, "table")) {
-            final Set<Set<String>> legacy = readUniqueIndexColumnSets(mLegacyDb, table);
-            final Set<Set<String>> room = readUniqueIndexColumnSets(mRoomDb, table);
-            if (!legacy.equals(room)) {
-                failWithSideBySide("unique constraint column sets mismatch: " + table,
-                        String.join("\n", toSortedStrings(legacy)),
-                        String.join("\n", toSortedStrings(room)));
+    /** Room 打开的底层连接;只能在 worker 线程内(rule.runOffMainThread)调用。 */
+    private SupportSQLiteDatabase helper() {
+        return rule.getRoomDatabase().getOpenHelper().getWritableDatabase();
+    }
+
+    /** sqlite_master 里指定 type 的对象名集合(排除 room_master_table/android_metadata/sqlite_)。 */
+    private TreeSet<String> querySqliteNames(final String type) throws Exception {
+        return rule.runOffMainThread(() -> {
+            final TreeSet<String> names = new TreeSet<>();
+            try (Cursor cursor = helper().query(new SimpleSQLiteQuery(
+                    "SELECT name FROM sqlite_master WHERE type = '" + type + "'"))) {
+                while (cursor.moveToNext()) {
+                    final String name = cursor.getString(0);
+                    if (name.equals("room_master_table") || name.equals("android_metadata")
+                            || name.startsWith("sqlite_")) {
+                        continue;
+                    }
+                    names.add(name);
+                }
             }
-        }
-    }
-
-    private static String selectBodyOf(final String viewName, final String createSql) {
-        final int idx = createSql == null ? -1 : createSql.indexOf(" AS ");
-        if (idx < 0) {
-            throw new AssertionError(
-                    "view sql is not a CREATE VIEW ... AS <select> statement: " + viewName);
-        }
-        return createSql.substring(idx + " AS ".length());
-    }
-
-    private static String normalizeIndexSql(final String sql) {
-        if (sql == null) {
-            return null;
-        }
-        return sql.replace("`", "").replaceAll("(?i)if\\s+not\\s+exists", "")
-                .replaceAll("\\s+", "");
-    }
-
-    /** table_info 行 → "name|affinity|notnull|default|pk" 归一化字符串集合。 */
-    private static Set<String> readTableInfo(final SQLiteDatabase db, final String table)
-            throws Exception {
-        return collectRows(db.rawQuery("PRAGMA table_info(" + table + ")", null), cursor -> {
-            final String name = cursor.getString(1);
-            final String type = cursor.getString(2);
-            final int notNull = cursor.getInt(3);
-            final String dflt = cursor.getString(4);
-            final int pk = cursor.getInt(5);
-            final String affinity = isAffinityExempt(table, name)
-                    ? "exempt" : affinityOf(type);
-            return name + "|" + affinity + "|" + normalizeNotNull(notNull, pk) + "|"
-                    + normalizeDefault(dflt) + "|" + pk;
+            return names;
         });
     }
 
-    private static Set<String> readTableInfo(final SupportSQLiteDatabase db, final String table)
-            throws Exception {
-        return collectRows(db.query("PRAGMA table_info(`" + table + "`)"), cursor -> {
-            final String name = cursor.getString(1);
-            final String type = cursor.getString(2);
-            final int notNull = cursor.getInt(3);
-            final String dflt = cursor.getString(4);
-            final int pk = cursor.getInt(5);
-            final String affinity = isAffinityExempt(table, name)
-                    ? "exempt" : affinityOf(type);
-            return name + "|" + affinity + "|" + normalizeNotNull(notNull, pk) + "|"
-                    + normalizeDefault(dflt) + "|" + pk;
-        });
-    }
-
-    /**
-     * 主键列的 notnull 标志不做断言(以 "pk" 表达):SQLite 对 `INTEGER PRIMARY KEY` 恒报告
-     * notnull=0(NULL 插入会自动生成 rowid,本就不可空),Room 则显式声明 NOT NULL → 报告 1。
-     * 行为无差,仅 DDL 显式性差异,已登记于 x1-report。
-     */
-    private static String normalizeNotNull(final int notNull, final int pk) {
-        return pk > 0 ? "pk" : Integer.toString(notNull);
-    }
-
-    /**
-     * 已登记的亲和性豁免:participants.lookup_key 旧类型 `STRING`(SQLite 亲和性规则落到
-     * NUMERIC),Room 的 typeAffinity 不支持 NUMERIC,以 TEXT 承载(lookup key 恒为非数字串,
-     * 两者存储类别无差;差异登记于 x1-report)。
-     */
-    private static boolean isAffinityExempt(final String table, final String column) {
-        return "participants".equals(table) && "lookup_key".equals(column);
-    }
-
-    private static Set<String> readForeignKeyList(final SQLiteDatabase db, final String table)
-            throws Exception {
-        return collectRows(db.rawQuery("PRAGMA foreign_key_list(" + table + ")", null), cursor ->
-                cursor.getString(2) + "|" + cursor.getString(3) + "|" + cursor.getString(4)
-                        + "|" + cursor.getString(5) + "|" + cursor.getString(6));
-    }
-
-    private static Set<String> readForeignKeyList(final SupportSQLiteDatabase db, final String table)
-            throws Exception {
-        return collectRows(db.query("PRAGMA foreign_key_list(`" + table + "`)"), cursor ->
-                cursor.getString(2) + "|" + cursor.getString(3) + "|" + cursor.getString(4)
-                        + "|" + cursor.getString(5) + "|" + cursor.getString(6));
-    }
-
-    private static Set<Set<String>> readUniqueIndexColumnSets(
-            final SQLiteDatabase db, final String table) throws Exception {
-        final Set<Set<String>> result = new TreeSet<>((a, b) -> String.join(",", a)
-                .compareTo(String.join(",", b)));
-        try (Cursor cursor = db.rawQuery("PRAGMA index_list(" + table + ")", null)) {
-            while (cursor.moveToNext()) {
-                if (cursor.getInt(2) == 1) { // unique
-                    result.add(readIndexColumns(db, cursor.getString(1)));
-                }
-            }
-        }
-        return result;
-    }
-
-    private static Set<Set<String>> readUniqueIndexColumnSets(
-            final SupportSQLiteDatabase db, final String table) throws Exception {
-        final Set<Set<String>> result = new TreeSet<>((a, b) -> String.join(",", a)
-                .compareTo(String.join(",", b)));
-        try (Cursor cursor = db.query("PRAGMA index_list(`" + table + "`)")) {
-            while (cursor.moveToNext()) {
-                if (cursor.getInt(2) == 1) { // unique
-                    result.add(readIndexColumns(db, cursor.getString(1)));
-                }
-            }
-        }
-        return result;
-    }
-
-    private static Set<String> readIndexColumns(final SQLiteDatabase db, final String indexName)
-            throws Exception {
-        return collectRows(db.rawQuery("PRAGMA index_info(" + indexName + ")", null),
-                cursor -> cursor.getString(2));
-    }
-
-    private static Set<String> readIndexColumns(final SupportSQLiteDatabase db,
-            final String indexName) throws Exception {
-        return collectRows(db.query("PRAGMA index_info(`" + indexName + "`)"),
-                cursor -> cursor.getString(2));
-    }
-
-    private static int pragmaForeignKeys(final SQLiteDatabase db) throws Exception {
-        try (Cursor cursor = db.rawQuery("PRAGMA foreign_keys", null)) {
-            cursor.moveToFirst();
-            return cursor.getInt(0);
+    private static String readSqliteObjectSql(final SupportSQLiteDatabase db, final String type,
+            final String name) {
+        try (Cursor cursor = db.query(new SimpleSQLiteQuery(
+                "SELECT sql FROM sqlite_master WHERE type = '" + type + "' AND name = '" + name
+                        + "'"))) {
+            assertTrue("object not found: " + type + "/" + name, cursor.moveToFirst());
+            return cursor.getString(0);
         }
     }
 
-    private static int pragmaForeignKeys(final SupportSQLiteDatabase db) throws Exception {
-        try (Cursor cursor = db.query("PRAGMA foreign_keys")) {
-            cursor.moveToFirst();
-            return cursor.getInt(0);
+    /** 视图按"第一个 " AS " 之后的 SELECT 体"逐字节比对(Room 包装差异,x1-report D8)。 */
+    private static void assertSelectBody(final SupportSQLiteDatabase db, final String viewName,
+            final String expectedSelectBody) {
+        final String createSql = readSqliteObjectSql(db, "view", viewName);
+        final int idx = createSql.indexOf(" AS ");
+        assertTrue("view sql is not a CREATE VIEW ... AS <select>: " + viewName, idx >= 0);
+        if (!expectedSelectBody.equals(createSql.substring(idx + " AS ".length()))) {
+            throw new AssertionError(String.format(Locale.US,
+                    "view SELECT body mismatch: %s%nexpected: %s%nactual:   %s",
+                    viewName, expectedSelectBody, createSql.substring(idx + " AS ".length())));
         }
     }
 
-    private static Set<String> readSqliteObjectNames(final SQLiteDatabase db, final String type)
-            throws Exception {
-        return readSqliteObjects(db, type).keySet();
-    }
-
-    private static Set<String> readSqliteObjectNames(final SupportSQLiteDatabase db,
-            final String type) throws Exception {
-        return readSqliteObjects(db, type).keySet();
-    }
-
-    private static Map<String, String> readSqliteObjects(final SQLiteDatabase db, final String type)
-            throws Exception {
-        try (Cursor cursor = db.rawQuery(
-                "SELECT name, sql FROM sqlite_master WHERE type = ?", new String[]{type})) {
-            return readSqliteObjectRows(cursor);
-        }
-    }
-
-    private static Map<String, String> readSqliteObjects(final SupportSQLiteDatabase db,
-            final String type) throws Exception {
-        try (Cursor cursor = db.query(
-                "SELECT name, sql FROM sqlite_master WHERE type = '" + type + "'")) {
-            return readSqliteObjectRows(cursor);
-        }
-    }
-
-    private static Map<String, String> readSqliteObjectRows(final Cursor cursor) {
-        final Map<String, String> result = new HashMap<>();
-        while (cursor.moveToNext()) {
-            final String name = cursor.getString(0);
-            // room_master_table(Room 的版本标记)与 android_metadata(框架)不属于旧 schema;
-            // sqlite_% 为 SQLite 内部对象(auto-index 不入 sqlite_master,但按惯例排除)。
-            if (name.equals("room_master_table") || name.equals("android_metadata")
-                    || name.startsWith("sqlite_")) {
-                continue;
-            }
-            result.put(name, cursor.getString(1));
-        }
-        return result;
-    }
-
-    private interface RowMapper {
-        String map(Cursor cursor);
-    }
-
-    private static Set<String> collectRows(final Cursor cursor, final RowMapper mapper)
-            throws Exception {
-        final Set<String> rows = new TreeSet<>();
-        try (cursor) {
-            while (cursor.moveToNext()) {
-                rows.add(mapper.map(cursor));
-            }
-        }
-        return rows;
-    }
-
-    /** SQLite §3.1 亲和性规则:INT/INTEGER 同亲和,TEXT/STRING 同亲和。 */
-    private static String affinityOf(final String declaredType) {
-        final String t = declaredType == null ? "" : declaredType.toUpperCase(Locale.US);
-        if (t.contains("INT")) {
-            return "INTEGER";
-        }
-        if (t.contains("CHAR") || t.contains("CLOB") || t.contains("TEXT")) {
-            return "TEXT";
-        }
-        if (t.isEmpty() || t.contains("BLOB")) {
-            return "BLOB";
-        }
-        if (t.contains("REAL") || t.contains("FLOA") || t.contains("DOUB")) {
-            return "REAL";
-        }
-        return "NUMERIC";
-    }
-
-    /** 归一 DEFAULT 表达:去首尾空白、去一层外括号、去内部空白(登记过的书写差异)。 */
-    private static String normalizeDefault(final String raw) {
-        if (raw == null) {
-            return "";
-        }
-        String s = raw.trim();
-        if (s.length() >= 2 && s.startsWith("(") && s.endsWith(")")) {
-            s = s.substring(1, s.length() - 1).trim();
-        }
-        return s.replaceAll("\\s+", "");
-    }
-
-    private static Set<String> toSortedStrings(final Set<Set<String>> sets) {
-        final Set<String> out = new TreeSet<>();
-        for (final Set<String> set : sets) {
-            out.add(String.join(",", new TreeSet<>(set)));
-        }
-        return out;
-    }
-
-    private static String formatAll(final Map<String, String> objects) {
-        final Set<String> out = new TreeSet<>();
-        for (final Map.Entry<String, String> e : objects.entrySet()) {
-            out.add(e.getKey() + " => " + e.getValue());
-        }
-        return String.join("\n", out);
-    }
-
-    private static void assertStringSetsEqual(final String what, final Set<String> legacy,
-            final Set<String> room) {
-        if (!legacy.equals(room)) {
-            final Set<String> onlyLegacy = new TreeSet<>(legacy);
-            onlyLegacy.removeAll(room);
-            final Set<String> onlyRoom = new TreeSet<>(room);
-            onlyRoom.removeAll(legacy);
-            failWithSideBySide(what + " mismatch (only-legacy=" + onlyLegacy
-                    + ", only-room=" + onlyRoom + ")", String.join("\n", legacy),
-                    String.join("\n", room));
-        }
-    }
-
-    private static void failWithSideBySide(final String title, final String legacySide,
-            final String roomSide) {
-        final List<String> lines = new ArrayList<>();
-        lines.add("=== SCHEMA PARITY FAILURE ===");
-        lines.add(title);
-        lines.add("--- legacy bugle_db ---");
-        lines.add(legacySide);
-        lines.add("--- Room bugle_db ---");
-        lines.add(roomSide);
-        throw new AssertionError(String.join("\n", lines));
-    }
-
-    private <T> T runOffMainThread(final Callable<T> work) throws Exception {
-        final Future<T> future = mExecutor.submit(work);
-        try {
-            return future.get();
-        } catch (final ExecutionException e) {
-            final Throwable cause = e.getCause();
-            if (cause instanceof Exception) {
-                throw (Exception) cause;
-            }
-            throw e;
-        }
-    }
-
-    private void deleteDatabaseFiles(final String name) {
-        for (final String suffix : DB_FILE_SUFFIXES) {
-            final File dbFile = mContext.getDatabasePath(name + suffix);
-            if (dbFile.exists() && !dbFile.delete()) {
-                throw new IllegalStateException("Unable to delete leftover db file " + dbFile);
-            }
-        }
-    }
-
-    /** 关闭并清空 DatabaseHelper 单例(反射,保持 src/** 零改动)。 */
-    private static void resetDatabaseHelperSingleton() throws Exception {
-        final Field field = DatabaseHelper.class.getDeclaredField("sHelperInstance");
-        field.setAccessible(true);
-        final Object oldHelper = field.get(null);
-        if (oldHelper instanceof SQLiteOpenHelper) {
-            ((SQLiteOpenHelper) oldHelper).close();
-        }
-        field.set(null, null);
+    private static List<String> minus(final List<String> expected, final TreeSet<String> actual) {
+        final List<String> missing = new ArrayList<>(expected);
+        missing.removeAll(actual);
+        return missing;
     }
 }
