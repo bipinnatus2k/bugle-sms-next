@@ -16,3 +16,4 @@ dependencyResolutionManagement {
 
 rootProject.name = "messaging"
 include(":app")
+include(":vendor:vcard")
