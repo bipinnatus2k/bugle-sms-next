@@ -14,6 +14,7 @@ package dev.bipinnatus.messaging.core.domain
  * | [updateSmsSendingStatus] | SendMessageAction.java:363 → MmsUtils.updateSmsMessageSendingStatus(MmsUtils.java:874-894) | 发送终态回写(TYPE + DATE) |
  * | [updateSmsDeliveryStatus] | ProcessDeliveryReportAction.java:73-76 → MmsUtils.updateSmsStatusAndDateSent(MmsUtils.java:1122-1136) | 送达报告回写(STATUS + DATE_SENT) |
  * | [markThreadRead] | MarkAsReadAction.java:66 → MmsUtils.updateSmsReadStatus(MmsUtils.java:1304-1327) | 线程级已读(连带 seen) |
+ * | [querySmsInWindow] / [countSmsInWindow] | SyncCursorPair.java:92-97/:660-668(远端光标/计数) | 同步窗口读面(X4 扩展,X3 后续票让位——见读面 KDoc) |
  *
  * 契约决策(与实现/测试共同遵守):
  *  - **消息行地址以 String 承载**(返回 null = 插入失败):domain 禁 android.net.Uri,
@@ -83,6 +84,74 @@ interface TelephonySmsGateway {
      * @return telephony 侧被标记的行数(旧码忽略返回值,这里保留供测试与上层判定)。
      */
     suspend fun markThreadRead(threadId: Long, beforeTimestampMillis: Long): Int
+
+    // ---------------------------------------------------------------------------
+    // 读面(phase-2 X4 扩展;X3 后续票让位——X3 报告 §2 跨切决策末条明言
+    // "X4 的 telephony 读面不在本票……留给 X4 按其锁定语义自定",本节即该让位的落点。
+    // 语义权威 = SyncCursorPair 的远端光标:src/com/android/messaging/datamodel/action/
+    // SyncCursorPair.java,下称 SyncCursorPair.java)
+    // ---------------------------------------------------------------------------
+
+    /**
+     * 读取同步窗口内的可同步 SMS 行(SyncCursorPair 远端查询的批量等价物)。
+     *
+     * 旧远端 SMS 选择子由两部分拼成(SyncCursorPair.java:92-97 → getTimeConstrainedQuery
+     * :579-594):
+     *  - 类型过滤 `type IN (1, 4, 6, 5, 2)`(MmsUtils.REMOTE_SMS_SELECTION,MmsUtils.java:146-154:
+     *    INBOX/OUTBOX/QUEUED/FAILED/SENT,"Sync all remote messages apart from drafts");
+     *  - 窗口过滤:date >= from(date >= from 仅当 from > 0)/ date < to(仅当 to > 0)——
+     *    **哨兵语义照旧**:from <= 0 视为无下界、to <= 0 视为无上界(含 0:旧判定是严格
+     *    `> 0`,to = 0 同样不过滤),全量同步以 from = -1 表达无下界。
+     *
+     * 排序照旧 `date DESC`(SyncCursorPair.java:325),双游标合并的远端侧即此序。
+     * MMS 侧的秒级换算((lower+999)/1000,SyncCursorPair.java:101-102)不适用本方法
+     * (SMS 的 date 恒毫秒,旧码亦不换算)。
+     *
+     * @return 窗口内行,按 date 降序;[TelephonySmsRecord.uri] 为
+     *   `content://sms/<_id>`(旧 SmsMessage.mUri 的构造方式)。
+     */
+    suspend fun querySmsInWindow(fromMillis: Long, toMillis: Long): List<TelephonySmsRecord>
+
+    /**
+     * 统计同步窗口内的可同步 SMS 行数(SyncCursorPair.isSynchronized 的远端计数,
+     * SyncCursorPair.java:660-668:COUNT 投影 + 同一选择子)。类型过滤与窗口哨兵语义
+     * 与 [querySmsInWindow] 完全一致;独立成计数方法是为避免全量入口检查(-1..lower 的
+     * 大窗口)为取一个 count 而加载全部行(旧码即以 COUNT 投影实现)。
+     */
+    suspend fun countSmsInWindow(fromMillis: Long, toMillis: Long): Int
+
+    /**
+     * telephony 侧 SMS 行的最小领域记录(X4 扫描所需列;旧行模型 =
+     * `DatabaseMessages.SmsMessage`,src/com/android/messaging/sms/DatabaseMessages.java)。
+     *
+     * @property uri           行地址 `content://sms/<_id>`(旧 mUri;也是 equals 锚——
+     *                         旧 DatabaseMessage.equals 仅比较 uri,DatabaseMessages.java:66-81)。
+     * @property threadId      telephony 线程 id(旧 mThreadId;会话编排归后续票,先随行承载)。
+     * @property address       发件/收件方地址(旧 mAddress;可为 null,storeSms 以
+     *                         unknown sender 兜底,SyncMessageBatch.java:133-137)。
+     * @property body          正文(旧 mBody;可为 null,storeSms 补空串,:127-131)。
+     * @property dateMillis    行时刻(旧 mTimestampInMillis,列 date;同步窗口/批次推进的基准)。
+     * @property dateSentMillis SMSC 发出时刻(旧 mTimestampSentInMillis,列 date_sent;可 null)。
+     * @property type          telephony 行类型(TYPE;INBOX=1/SENT=2/OUTBOX=4/FAILED=5/QUEUED=6)。
+     * @property status        telephony 送达状态(STATUS;bugleStatusForSms 判定输入)。
+     * @property subId         订阅 id(SUBSCRIPTION_ID;旧 mSubId)。
+     * @property read          已读位(旧 mRead)。
+     * @property seen          已看位(旧 mSeen)。
+     */
+    data class TelephonySmsRecord(
+        val uri: String,
+        val threadId: Long,
+        val address: String?,
+        val body: String?,
+        val dateMillis: Long,
+        val dateSentMillis: Long?,
+        val type: Int,
+        val status: Int,
+        val subId: Int,
+        val read: Boolean,
+        val seen: Boolean,
+    )
+
 
     // ---------------------------------------------------------------------------
     // telephony 原始常量(数值 = android.provider.Telephony.Sms / Telephony.java 契约值;
