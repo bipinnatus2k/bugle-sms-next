@@ -48,6 +48,13 @@
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
+    <!-- Y3 (phase-3): send-queue engine foreground window (SendWindowService, ADR-0002
+         decision 3). FOREGROUND_SERVICE is the base; the per-type permissions gate the
+         shortService (API 34+) and dataSync (API 26-33) foregroundServiceType branches. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SHORT_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+
     <!--  Optional features -->
     <uses-feature
         android:name="android.hardware.camera"
@@ -312,6 +319,14 @@
             android:name=".datamodel.action.BackgroundWorkerService"
             android:exported="true"
             android:permission="android.permission.BIND_JOB_SERVICE" />
+
+        <!-- Y3 (phase-3): send-queue engine FGS window (ADR-0002 decision 3). shortService
+             on API 34+ (<=3 min, non-renewable), dataSync on API 26-33; started only by the
+             engine's FgsWindow sessions while draining the outgoing queue. -->
+        <service
+            android:name="dev.bipinnatus.messaging.core.data.queue.SendWindowService"
+            android:exported="false"
+            android:foregroundServiceType="shortService|dataSync" />
 
         <!-- Sms and Mms related items -->
 

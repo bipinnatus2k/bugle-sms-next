@@ -42,6 +42,8 @@ import com.android.messaging.util.ConnectivityUtil.ConnectivityListener;
 import com.android.messaging.util.LogUtil;
 import com.android.messaging.util.PhoneUtils;
 
+import dev.bipinnatus.messaging.core.data.di.QueueEngineAccess;
+
 /**
  * Action used to lookup any messages in the pending send/download state and either fail them or
  * retry their action based on subscriptions. This action only initiates one retry at a time for
@@ -247,15 +249,42 @@ public class ProcessPendingMessagesAction extends Action implements Parcelable {
         // Will queue no more than one message to send plus one message to download
         // This keeps outgoing messages "in order" but allow downloads to happen even if sending
         // gets blocked until messages time out. Manual resend bumps messages to head of queue.
+        //
+        // Y3 STRANGLE FLIP (phase-3, ADR-0002): the SMS dispatch branch below hands the selected
+        // message to SendQueueEngine (DB-as-queue: the engine re-reads this same messages table,
+        // drains per-subId serially, owns readiness/expire/retry and the platform send via
+        // SmsTransport). findNextMessageToSend stays only as the FIFO selector that finds the
+        // head candidate; the engine's enqueue() routes the row to its subscription's serial
+        // queue by the row's own sub_id (participants join), so the "(按行 subId)" semantics live
+        // inside the engine. The MMS send/download branches below still run on this legacy path
+        // (SendMessageAction / DownloadMmsAction) — MMS is Phase 4 scope and must NOT reach the
+        // engine (SendQueueEngine.drain also refuses non-SMS rows as a second gate).
         final String toSendMessageId = findNextMessageToSend(db, now, selfId);
         final String toDownloadMessageId = findNextMessageToDownload(db, now, selfId);
         if (toSendMessageId != null) {
-            LogUtil.i(TAG, "ProcessPendingMessagesAction: Queueing message " + toSendMessageId
-                    + " for sending");
-            // This could queue nothing
-            if (!SendMessageAction.queueForSendInBackground(toSendMessageId, processingAction)) {
-                LogUtil.w(TAG, "ProcessPendingMessagesAction: Failed to queue message "
-                        + toSendMessageId + " for sending");
+            final MessageData outgoing = BugleDatabaseOperations.readMessage(db, toSendMessageId);
+            if (outgoing != null && outgoing.getIsSms()) {
+                LogUtil.i(TAG, "ProcessPendingMessagesAction: Delegating message "
+                        + toSendMessageId + " to the send queue engine");
+                // Engine trigger: status transitions (YET_TO_SEND -> SENDING -> terminal) happen
+                // in the engine; nothing is queued as a background Action anymore.
+                QueueEngineAccess.engine(Factory.get().getApplicationContext())
+                        .enqueue(Long.parseLong(toSendMessageId));
+            } else if (outgoing != null) {
+                // MMS send stays legacy until Phase 4 (ADR-0001 strangle pattern).
+                LogUtil.i(TAG, "ProcessPendingMessagesAction: Queueing message " + toSendMessageId
+                        + " for sending");
+                // This could queue nothing
+                if (!SendMessageAction.queueForSendInBackground(toSendMessageId, processingAction)) {
+                    LogUtil.w(TAG, "ProcessPendingMessagesAction: Failed to queue message "
+                            + toSendMessageId + " for sending");
+                    succeeded = false;
+                }
+            } else {
+                // Selected row vanished (deleted between select and read): treat as the legacy
+                // "failed to queue" path so the caller reschedules.
+                LogUtil.w(TAG, "ProcessPendingMessagesAction: Selected message "
+                        + toSendMessageId + " no longer exists");
                 succeeded = false;
             }
         }
@@ -345,9 +374,20 @@ public class ProcessPendingMessagesAction extends Action implements Parcelable {
                 final MessageData message = new MessageData();
                 message.bind(cursor);
 
-                // Mark this message as failed if the message's self is inactive or the message is
-                // outside of resend window
-                if (!isActiveSubscription || !message.getInResendWindow(now)) {
+                // Y3 (ADR-0002 "Phase 3 确认" item 1, queue-black-hole fix): an INVALID
+                // subscription no longer executes its pending messages. The legacy behavior
+                // (337-355) failed EVERY candidate of an inactive self (bootstrap self rows carry
+                // sim_slot_id = -1, so nothing was ever sendable until a participant refresh
+                // wrote a slot). Readiness is now owned by SendQueueEngine, which judges by
+                // subscription validity (sub_id in the active subscription list) and simply
+                // leaves the rows queued while the subscription is absent. Here the selector
+                // stops without selecting and without failing — rows stay YET_TO_SEND.
+                if (!isActiveSubscription) {
+                    break;
+                }
+
+                // Mark this message as failed if the message is outside of resend window
+                if (!message.getInResendWindow(now)) {
                     failedCnt++;
 
                     // Mark message as failed
