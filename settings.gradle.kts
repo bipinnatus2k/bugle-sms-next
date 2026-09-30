@@ -26,3 +26,5 @@ include(":core:common")
 include(":core:domain")
 // Compose design system (phase-0b V2b).
 include(":core:designsystem")
+// Room mapping of bugle_db (phase-2 X1).
+include(":core:data")

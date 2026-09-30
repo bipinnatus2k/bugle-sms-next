@@ -109,4 +109,12 @@ dependencies {
     testImplementation(libs.robolectric)
     testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(libs.turbine)
+
+    // ---- X1: :core:data is visible to TEST sources only (ticket-declared exemption) ----
+    // SchemaParityTest opens legacy bugle_db and the Room mapping side by side; production
+    // :app code must NOT reach :core:data until the X2 ownership bridge lands.
+    testImplementation(project(":core:data"))
+    // Parity-test-only: :core:data scopes Room to `implementation` (no leak), so the test
+    // source set needs the Room/SupportSQLiteDatabase types explicitly to drive the Room side.
+    testImplementation(libs.androidx.room.runtime)
 }
