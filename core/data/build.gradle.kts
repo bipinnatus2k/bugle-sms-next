@@ -62,9 +62,20 @@ dependencies {
     implementation(libs.kotlinx.coroutines)
     ksp(libs.androidx.room.compiler)
 
+    // ---- Y2: queue engine ----
+    // WorkManager is only the poke trigger for the engine (ADR-0002 decision 2:
+    // expedited one-shot tasks; SMS needs NO network constraint). androidx.core
+    // backs NotificationChannel/NotificationCompat for QueueNotifierImpl and
+    // ServiceCompat.startForeground for SendWindowService.
+    implementation(libs.androidx.work.runtime)
+    implementation(libs.androidx.core)
+
     // ---- X3: Robolectric test stack (versions single-sourced in the catalog) ----
     testImplementation(libs.junit4)
     testImplementation(libs.robolectric)
     testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(libs.turbine)
+    // Y2: WorkManager test utilities (WorkManagerTestInitHelper). Catalog entry
+    // appended by this ticket as pre-authorized (same 2.12.0 line as runtime).
+    testImplementation(libs.androidx.work.testing)
 }
