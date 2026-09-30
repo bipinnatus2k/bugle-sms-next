@@ -57,4 +57,6 @@ dependencies {
     implementation("androidx.viewpager:viewpager:1.1.0")
     implementation("com.google.android.material:material:1.14.0")
     implementation("com.google.guava:guava:33.7.2-android")
+    implementation("com.googlecode.libphonenumber:libphonenumber:8.13.55")
+    implementation(project(":vendor:vcard"))
 }
