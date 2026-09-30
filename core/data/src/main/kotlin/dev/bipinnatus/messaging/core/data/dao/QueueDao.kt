@@ -35,6 +35,19 @@ interface QueueDao {
     fun observeQueueDepth(): Flow<Int>
 
     /**
+     * 当前有排队行(4/5/6/7)的订阅集合(启动统一 drain 的扫描面,Y4)。与
+     * [observeQueueDepth] 同一状态集,按 self 参与者行带出 sub_id(路由口径与
+     * [findSubIdForMessage] 一致);无 self 行的行不在此列(它们无法按订阅拉起,
+     * 自愈路径已保守终态)。 Room 失效不追踪本查询(启动一次性读,非观察面)。
+     */
+    @Query(
+        "SELECT DISTINCT p.sub_id FROM messages m " +
+            "JOIN participants p ON m.self_id = p._id " +
+            "WHERE m.message_status IN (4, 5, 6, 7) AND p.sub_id IS NOT NULL",
+    )
+    suspend fun pendingSubIds(): List<Int>
+
+    /**
      * 消息 → 所属订阅(经 self 参与者行,ProcessPendingMessagesAction 以 self_id 过滤的
      * 路由对应物):`messages.self_id → participants.sub_id`。消息不存在返回 null
      * (enqueue 的 no-op 依据)。

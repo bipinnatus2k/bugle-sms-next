@@ -49,6 +49,7 @@ import com.android.messaging.receiver.SmsReceiver;
 import com.android.messaging.ui.ClassZeroActivity;
 import com.android.messaging.ui.UIIntents;
 
+import org.junit.After;
 import org.junit.Before;
 import org.junit.Rule;
 import org.junit.Test;
@@ -79,6 +80,16 @@ import java.util.concurrent.atomic.AtomicReference;
  *       instead).</li>
  * </ul>
  * Every assertion cites the legacy method + line in the comment above it.
+ *
+ * <p>Y4 (phase-3 receive flip): the action's SMS insert branch is now delegated to
+ * {@code dev.bipinnatus.messaging.core.data.receive.ReceiveSmsUseCase}, which reuses the legacy
+ * BugleDatabaseOperations.*InTransaction series verbatim through LegacySmsReceiveOperationsImpl.
+ * All end-state assertions below are UNCHANGED from W1c (they lock the same DB/telephony/
+ * notification/broadcast outcomes; the delegation is transparent to them - registration table
+ * y4-report §6, category (A) with zero assertion drift). The only mechanical change is the
+ * harness: Robolectric tests run without Hilt, so the real use case (real :app adapter + real
+ * ContentResolver gateway) is installed into {@code ReceiveSmsAccess.testOverride} per test
+ * ({@link ReceiveSmsTestHarness}, same discipline as QueueEngineTestHarness for the engine).
  */
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk = 34, application = CharacterizationTestApplication.class)
@@ -98,6 +109,13 @@ public class ReceiveSmsMessageActionCharacterizationTest {
         clearStaticMap(BugleDatabaseOperations.class
                 .getDeclaredField("sNormalizedPhoneNumberToParticipantIdCache"));
         clearStaticMap(ParticipantData.class.getDeclaredField("sSubIdtoParticipantIdCache"));
+        // Y4 flip: install the real use case chain into the ReceiveSmsAccess test seam.
+        ReceiveSmsTestHarness.install(rule);
+    }
+
+    @After
+    public void clearReceiveUseCaseOverride() {
+        ReceiveSmsTestHarness.clear();
     }
 
     private static void clearStaticMap(final Field field) throws Exception {

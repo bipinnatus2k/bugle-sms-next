@@ -132,6 +132,21 @@ class SendQueueEngine(
         scope.launch { channelOf(subId).trySend(Unit) }
     }
 
+    /**
+     * 启动统一 drain(Y4,poke 竞态收口的第二半):扫描当前所有有排队行(4/5/6/7)的
+     * 订阅并逐个 [poke]。兜底两类"钩子挂上之前丢失的扳机"——
+     *  1. 进程重建前遗留在队的 YET_TO_SEND 行(上个进程的 enqueue 扳机随进程消亡);
+     *  2. 钩子挂接前到期回程的 WM poke(y3-report §5 残余登记:Y3 的 onPoke 钩子在
+     *     bootstrap 线程尾部才挂,首个早到的 WM 扳机会丢)。
+     * 异步执行(消费协程在引擎 scope 上排水);与 [healOnStartup] 的先后顺序见
+     * QueueEngineAccess.wireQueueInfrastructureAtStartup 的顺序注释。
+     */
+    fun pokePendingSubIds() {
+        scope.launch {
+            dao.pendingSubIds().forEach { channelOf(it).trySend(Unit) }
+        }
+    }
+
     override fun healOnStartup() {
         // 同步完成(旧 Fixup 亦同步 Action);调用方须在工作线程(类 KDoc)。
         // runBlocking 而非 scope.launch:Y4 接线点(App 启动)需要"自愈完成"先行保证,

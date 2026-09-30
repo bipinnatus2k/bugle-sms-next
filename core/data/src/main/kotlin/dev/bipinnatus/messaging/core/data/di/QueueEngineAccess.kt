@@ -52,10 +52,23 @@ object QueueEngineAccess {
     }
 
     /**
-     * Y3 生产装配入口(BugleApplication bootstrap 线程、进程启动时调用一次):
+     * Y3 生产装配入口(BugleApplication bootstrap 线程、进程启动时调用一次);Y4 扩展为
+     * 三站式启动接线:
+     *
      *  1. **双实例收敛**(y1-report §6 登记、Y3 落地):从单例图取 [BugleDatabase] 并交棒给
      *     legacy 桥——图、引擎、桥自此共享同一 Room 实例/同一 open,而非 bootstrap 再 create;
-     *  2. 构造(惰性单例,不开库)并挂上引擎的 WM 回程扳机([hookPokeWorker])。
+     *  2. **先挂 WM 回程扳机钩子**([hookPokeWorker])——必须在自愈/统一 drain 之前:自愈
+     *     对受影响订阅立即扳机([SendQueueEngine.healOnStartup] 内部 `trigger.pokeNow`,
+     *     回程经 `QueuePokeWorker.onPoke`),钩子未挂时回程会丢;先挂再扳机,
+     *     "挂接前早到的 WM 扳机丢失"竞态的**前半**由此闭合(y3-report §5 残余登记);
+     *  3. **引擎启动自愈**([SendQueueEngine.healOnStartup],同步 runBlocking 完成)——
+     *     取代旧 `FixupMessageStatusOnStartupAction.fixupMessageStatus()` 的启动调度点
+     *     (DataModelImpl.onApplicationCreated,Y4 起移除):卡在 SENDING/RESENDING 的上个
+     *     进程残骸按 per-subId 重试预算裁决为 AWAITING_RETRY/FAILED(旧 Fixup 一律 FAILED,
+     *     ADR-0002 缺陷修正 b),FixupAction 本体保留但不再被调度;
+     *  4. **统一 drain**([SendQueueEngine.pokePendingSubIds])——竞态收口的**后半**:对当前
+     *     所有有排队行(4/5/6/7)的订阅补一发进程内扳机,兜底"钩子挂接前丢失的 WM 扳机"
+     *     与"进程重建前遗留在队的 YET_TO_SEND 行",启动确定性自此不依赖任何扳机的存活时序。
      *
      * 签名只含 android 框架类型(与 `LegacyDatabaseBridge.openAndSetHandle(context)` 同款
      * 纪律):Room/BugleDatabase 类型不进 :app 的编译类路径(:core:data 将 room-runtime
@@ -67,8 +80,17 @@ object QueueEngineAccess {
             context.applicationContext,
             MessagingCoreEntryPoint::class.java,
         )
+        // 1) bridge handover(同一 Room 实例交棒)。
         LegacyDatabaseBridge.openAndSetHandle(entryPoint.bugleDatabase())
-        hookPokeWorker(entryPoint.sendQueueEngine())
+        val engine = entryPoint.sendQueueEngine()
+        // 2) arm the WM return-path hook BEFORE anything pokes(WM 扳机的回程由此进进程)。
+        hookPokeWorker(engine)
+        // 3) engine self-heal replaces the FixupMessageStatusOnStartupAction startup dispatch
+        //    (synchronous; runs on this bootstrap worker thread, DB already open).
+        engine.healOnStartup()
+        // 4) uniform drain: one in-process poke per subId that has queued rows(covers pokes
+        //    lost before step 2 + YET_TO_SEND rows orphaned by the previous process).
+        engine.pokePendingSubIds()
     }
 }
 
@@ -84,6 +106,13 @@ interface MessagingCoreEntryPoint {
 
     /** 图内唯一队列引擎单例。 */
     fun queueEngine(): QueueEngine
+
+    /**
+     * 图内唯一 SMS 接收入库用例单例(Y4 接收链翻转的供给点;其依赖
+     * [dev.bipinnatus.messaging.core.data.receive.LegacySmsReceiveOperations] 由 :app 侧
+     * Hilt 模块绑定,见 DataModule)。
+     */
+    fun receiveSmsUseCase(): dev.bipinnatus.messaging.core.data.receive.ReceiveSmsUseCase
 
     /**
      * 同一单例的实现形态(SendQueueEngine 的 [SendQueueEngine.poke] 是 WM 回程扳机接线点,

@@ -24,7 +24,6 @@ import android.telephony.SubscriptionManager;
 
 import com.android.messaging.datamodel.action.ActionService;
 import com.android.messaging.datamodel.action.BackgroundWorker;
-import com.android.messaging.datamodel.action.FixupMessageStatusOnStartupAction;
 import com.android.messaging.datamodel.action.ProcessPendingMessagesAction;
 import com.android.messaging.datamodel.data.BlockedParticipantsData;
 import com.android.messaging.datamodel.data.BlockedParticipantsData.BlockedParticipantsDataListener;
@@ -208,7 +207,15 @@ public class DataModelImpl extends DataModel {
     public void onApplicationCreated() {
         createConnectivityUtilForEachActiveSubscription();
 
-        FixupMessageStatusOnStartupAction.fixupMessageStatus();
+        // Y4 (phase-3): the startup fixup dispatch (FixupMessageStatusOnStartupAction
+        // .fixupMessageStatus(), formerly here) is replaced by the queue engine's
+        // healOnStartup() - it runs in QueueEngineAccess.wireQueueInfrastructureAtStartup
+        // (BugleApplication's bootstrap thread) right after the bridge handover and BEFORE
+        // the WM poke hook is re-armed, so crash debris is settled before any drain and the
+        // heal's own triggers cannot be lost. Per-subId retry budget applies there
+        // (ADR-0002 defect-fix b: heal lands AWAITING_RETRY instead of a blanket FAILED).
+        // FixupMessageStatusOnStartupAction itself is retained (body unchanged); nothing
+        // schedules it at startup anymore.
         ProcessPendingMessagesAction.processFirstPendingMessage();
         SyncManager.immediateSync();
 
