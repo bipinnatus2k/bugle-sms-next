@@ -487,7 +487,8 @@
             </intent-filter>
         </activity>
 
-        <service android:name="android.support.v7.mms.MmsService" />
+        <!-- Z1 (phase-4): android.support.v7.mms.MmsService declaration removed with the
+             dead legacy HTTP service (never started on L+; see z1-report dead-code list). -->
     </application>
 
 </manifest>

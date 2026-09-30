@@ -79,6 +79,19 @@ android {
     }
 }
 
+// Z1 (phase-4): PDU 资产(android/support/v7/mms/pdu/** 与 mmslib PduComposer.java)改由
+// :core:mms-protocol 编译并经下方模块依赖供给 —— 资产文件原地保留、零改动(见
+// core/mms-protocol/build.gradle.kts 文件头);本处编译期排除仅为避免 duplicate class,
+// MmsUtils/MmsSender/PduPersister 等既有调用点的 import 无需任何改动。
+tasks.withType<org.gradle.api.tasks.compile.JavaCompile>().configureEach {
+    exclude("android/support/v7/mms/pdu/**")
+    exclude("com/android/messaging/mmslib/pdu/PduComposer.java")
+}
+tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().configureEach {
+    exclude("android/support/v7/mms/pdu/**")
+    exclude("com/android/messaging/mmslib/pdu/PduComposer.java")
+}
+
 dependencies {
     implementation(libs.androidx.activity)
     implementation(libs.androidx.annotation)
@@ -108,6 +121,11 @@ dependencies {
     // bootstraps it and hands the raw connection to LegacyDatabaseBridge, which the legacy
     // DatabaseHelper/DatabaseWrapper pair consumes. X1 had this as test-only.
     implementation(project(":core:data"))
+
+    // ---- Z1 (phase-4): PDU 资产(v7 pdu 包 + mmslib PduComposer)自本模块供给 ----
+    // 资产文件仍位于 ../src 原位(本模块 sourceSets 排除上述路径防 duplicate class);
+    // MmsUtils/MmsSender/PduPersister 等的 import 无需任何改动。
+    implementation(project(":core:mms-protocol"))
 
     // ---- W1a: Robolectric characterization-test stack (test source set only) ----
     // All versions single-sourced in gradle/libs.versions.toml [test stack].

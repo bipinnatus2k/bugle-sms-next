@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- :core:mms-protocol (phase-4 Z1) library manifest.
+
+     RawMmsProvider:PlatformMmsTransport 的 PDU 临时文件通道。镜像 legacy
+     MmsFileProvider 的形态与权限面(com.android.messaging AndroidManifest.xml:300-304:
+     exported=false + grantUriPermissions=true,文件服务自 cacheDir/rawmms/*.dat)——
+     平台 SmsManager.send/downloadMultimediaMessage 由电话进程按 content:// 读写该
+     uri(MmsSender.writePduToTempFile / MmsManager.sendMultimediaMessage 的既有通道)。
+     authority 用 ${applicationId} 占位符(dev.bipinnatus.messaging),与 RawMmsPduStore
+     的运行期拼接一致。 -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <application>
+        <provider
+            android:name="dev.bipinnatus.messaging.core.mmsprotocol.transport.RawMmsProvider"
+            android:authorities="${applicationId}.core.mmsprotocol.rawmms"
+            android:exported="false"
+            android:grantUriPermissions="true" />
+    </application>
+
+</manifest>

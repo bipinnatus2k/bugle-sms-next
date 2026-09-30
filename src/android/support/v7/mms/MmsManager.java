@@ -36,6 +36,25 @@ public class MmsManager {
     // Cached computed overrides for carrier configuration values
     private static final SparseArray<Bundle> sConfigOverridesMap = new SparseArray<>();
 
+    // Z1 (phase-4): loader holders moved verbatim from MmsService (the dead legacy
+    // HTTP service this file previously delegated to; the service was never started
+    // on L+ since sendMultimediaMessage goes straight to platform SmsManager).
+    // Same statics, same accessors — MmsService.java:55-65 / 72-119 relocated here.
+    /**
+     * Carrier configuration values loader
+     */
+    private static volatile CarrierConfigValuesLoader sCarrierConfigValuesLoader = null;
+
+    /**
+     * APN loader
+     */
+    private static volatile ApnSettingsLoader sApnSettingsLoader = null;
+
+    /**
+     * UserAgent and UA Prof URL loader
+     */
+    private static volatile UserAgentInfoLoader sUserAgentInfoLoader = null;
+
     /**
      * Set the optional carrier config values loader
      *
@@ -49,7 +68,7 @@ public class MmsManager {
             throw new IllegalArgumentException("Carrier configuration loader can not be empty");
         }
         synchronized (sConfigOverridesMap) {
-            MmsService.setCarrierConfigValuesLoader(loader);
+            sCarrierConfigValuesLoader = loader;
             sConfigOverridesMap.clear();
         }
     }
@@ -65,7 +84,7 @@ public class MmsManager {
         if (loader == null) {
             throw new IllegalArgumentException("APN settings loader can not be empty");
         }
-        MmsService.setApnSettingsLoader(loader);
+        sApnSettingsLoader = loader;
     }
 
     /**
@@ -81,7 +100,7 @@ public class MmsManager {
             throw new IllegalArgumentException("User agent info loader can not be empty");
         }
         synchronized (sConfigOverridesMap) {
-            MmsService.setUserAgentInfoLoader(loader);
+            sUserAgentInfoLoader = loader;
             sConfigOverridesMap.clear();
         }
     }
@@ -151,24 +170,26 @@ public class MmsManager {
      */
     private static void computeOverridesLocked(final int subId, final Bundle overrides) {
         // Overrides not computed yet
+        // Z1 (phase-4): the Default* instanceof guards are gone along with the dead
+        // MmsService.ensureLoaders fallback (MmsService.java:126-136) — the holders
+        // are either the caller-provided loaders (BugleApplication.initMmsLib) or
+        // null, so null checks alone preserve the observable behavior.
         final CarrierConfigValuesLoader carrierConfigValuesLoader =
-                MmsService.getCarrierConfigValuesLoader();
-        if (carrierConfigValuesLoader != null &&
-                !(carrierConfigValuesLoader instanceof DefaultCarrierConfigValuesLoader)) {
+                sCarrierConfigValuesLoader;
+        if (carrierConfigValuesLoader != null) {
             // Compute the overrides for carrier config values first if the config loader
             // is not the default one.
             final Bundle systemValues = Utils.getSmsManager(subId).getCarrierConfigValues();
             final Bundle callerValues =
-                    MmsService.getCarrierConfigValuesLoader().get(subId);
+                    carrierConfigValuesLoader.get(subId);
             if (systemValues != null && callerValues != null) {
                 computeConfigDelta(systemValues, callerValues, overrides);
             } else if (systemValues == null && callerValues != null) {
                 overrides.putAll(callerValues);
             }
         }
-        final UserAgentInfoLoader userAgentInfoLoader = MmsService.getUserAgentInfoLoader();
-        if (userAgentInfoLoader != null &&
-                !(userAgentInfoLoader instanceof DefaultUserAgentInfoLoader)) {
+        final UserAgentInfoLoader userAgentInfoLoader = sUserAgentInfoLoader;
+        if (userAgentInfoLoader != null) {
             // Also set the user agent and ua prof url via the overrides
             // if the user agent loader is not the default one.
             overrides.putString(UserAgentInfoLoader.CONFIG_USER_AGENT,
