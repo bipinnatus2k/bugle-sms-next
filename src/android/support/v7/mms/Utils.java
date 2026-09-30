@@ -32,6 +32,10 @@ import java.net.URL;
  * Utility methods
  */
 class Utils {
+    // Z1 (phase-4): the "MmsLib" tag was MmsService.TAG (MmsService.java:37); the dead
+    // service is deleted, so the tag constant moves here for the remaining callers.
+    static final String TAG = "MmsLib";
+
     /**
      * Get system SmsManager
      *
@@ -101,7 +105,7 @@ class Utils {
      * of the input URL string.
      */
     static String redactUrlForNonVerbose(String urlString) {
-        if (Log.isLoggable(MmsService.TAG, Log.VERBOSE)) {
+        if (Log.isLoggable(TAG, Log.VERBOSE)) {
             // Don't redact for VERBOSE level logging
             return urlString;
         }

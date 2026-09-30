@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Z1 测试夹具:Robolectric 下 :core:mms-protocol 的测试包资源(res/xml/mms_config.xml),
+  供 MmsConfigStore.loadFromResources 的 getIdentifier("mms_config","xml") 解析。
+  数值刻意异于主工程 res/xml/mms_config.xml,以断言"确实装载了本资源"。
+-->
+<mms_config version="4">
+    <bool name="enabledMMS">true</bool>
+    <int name="maxMessageSize">123456</int>
+    <int name="maxImageHeight">240</int>
+    <int name="maxImageWidth">320</int>
+    <bool name="enabledTransID">true</bool>
+    <bool name="enabledNotifyWapMMSC">true</bool>
+    <bool name="supportMmsContentDisposition">false</bool>
+    <int name="httpSocketTimeout">45000</int>
+    <string name="httpParams">x-magic:static-value|x-empty:##NAI##</string>
+</mms_config>
