@@ -103,6 +103,12 @@ dependencies {
     implementation(project(":vendor:chips"))
     implementation(project(":vendor:photoviewer"))
 
+    // ---- X2: :core:data goes PRODUCTION (ownership handover, ticket-declared) ----
+    // Room (BugleDatabase) becomes the sole opener/creator of bugle_db; BugleApplication
+    // bootstraps it and hands the raw connection to LegacyDatabaseBridge, which the legacy
+    // DatabaseHelper/DatabaseWrapper pair consumes. X1 had this as test-only.
+    implementation(project(":core:data"))
+
     // ---- W1a: Robolectric characterization-test stack (test source set only) ----
     // All versions single-sourced in gradle/libs.versions.toml [test stack].
     testImplementation(libs.junit4)

@@ -32,6 +32,8 @@ import com.android.messaging.util.Assert;
 import com.android.messaging.util.Assert.DoesNotRunOnMainThread;
 import com.android.messaging.util.LogUtil;
 
+import dev.bipinnatus.messaging.core.data.LegacyDatabaseBridge;
+
 /**
  * Allows access to the SQL database.  This is package private.
  */
@@ -592,7 +594,21 @@ public class DatabaseHelper extends SQLiteOpenHelper {
 
         synchronized (mDatabaseWrapperLock) {
             if (mDatabaseWrapper == null) {
-                mDatabaseWrapper = new DatabaseWrapper(mApplicationContext, getWritableDatabase());
+                // X2 ownership bridge (ADR-0001): Room (BugleDatabase) is the sole opener and
+                // creator of bugle_db. Once the application bootstrap has handed the Room-owned
+                // connection over, this helper never touches the file itself; it just wraps the
+                // bridged handle so all legacy SQL keeps running unchanged.
+                final SQLiteDatabase bridged = LegacyDatabaseBridge.getHandle();
+                if (bridged != null) {
+                    mDatabaseWrapper = new DatabaseWrapper(mApplicationContext, bridged);
+                } else {
+                    // Transitional fallback, only reachable before the application wires Room
+                    // (e.g. development runs that skip the bootstrap). Once the handover in
+                    // BugleApplication is in place this branch must not execute in production:
+                    // it would make this helper a second opener of the same file.
+                    mDatabaseWrapper =
+                            new DatabaseWrapper(mApplicationContext, getWritableDatabase());
+                }
             }
             return mDatabaseWrapper;
         }
@@ -784,11 +800,18 @@ public class DatabaseHelper extends SQLiteOpenHelper {
 
     @Override
     public void onCreate(SQLiteDatabase db) {
+        // X2: dead code once the Room handover is wired - Room is the sole creator of bugle_db
+        // (BugleDatabase + its Callback build the equivalent tables/indexes/views/triggers/self
+        // row). Kept only for the transitional no-bridge fallback path; a Room-owned lifecycle
+        // never routes through this SQLiteOpenHelper's onCreate.
         createDatabase(db);
     }
 
     @Override
     public void onUpgrade(SQLiteDatabase db, int oldVersion, int newVersion) {
+        // X2: dead code once the Room handover is wired - Room owns the schema version
+        // (BugleDatabase version = database_version; migrations land with future tickets).
+        // Kept for the transitional fallback; DatabaseUpgradeHelper itself is untouched.
         mUpgradeHelper.doOnUpgrade(db, oldVersion, newVersion);
     }
 }
