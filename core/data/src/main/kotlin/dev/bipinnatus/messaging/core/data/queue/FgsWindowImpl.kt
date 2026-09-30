@@ -28,8 +28,7 @@ interface WindowSession {
 
 /**
  * [FgsWindow] 的实现(phase-3 Y2):按 API 分档选择窗口会话(ADR-0002 决定 3):
- *  - API 34+:[ShortServiceWindowSession](`shortService`,≤3 分钟不可续);
- *  - API 26–33:[DataSyncWindowSession](`dataSync`,分支同样具备,标 TODO 待接线验证)。
+ *  - 两档共用 [SendWindowSession];FGS 类型(shortService/dataSync)在 SendWindowService.onStartCommand 按设备 API 分档。
  *
  * **Service 注册留接线票(Y3/Y4,票面注明)**:本票交付接口 + 实现类
  * (含 [SendWindowService] 类本体);AndroidManifest 的 `<service android:foregroundServiceType=.../>`
@@ -84,7 +83,15 @@ object WindowRegistry {
  *  会抛 ActivityNotFoundException——Y2 阶段生产路径经 [WindowSessions.forDevice] 构造后
  *  仍需 Y3 注册方可实战;Y2 测试全部走 FakeWindowSession,不触达本类。
  */
-class ShortServiceWindowSession(
+/**
+ * 发送窗口会话(单实现):窗口生命周期 = startForegroundService → awaitOpened → block →
+ * stopService,与 API 分档无关——shortService/dataSync 的 **FGS 类型分档发生在
+ * [SendWindowService.onStartCommand]**(按设备 API 选类型),会话层无差别。
+ *
+ * 窗口未能升起(启动限制/manifest 未注册)时 block 照跑:窗口缺失不是发送失败,硬超时仍在
+ * 引擎层生效(ADR-0002"尽力窗口"语义)。
+ */
+class SendWindowSession(
     private val context: Context,
     private val openConfirmTimeoutMillis: Long = DEFAULT_OPEN_CONFIRM_TIMEOUT_MS,
 ) : WindowSession {
@@ -127,43 +134,11 @@ internal fun tryStartForeground(context: Context, subId: Int) {
     }
 }
 
-/**
- * API 26–33 窗口会话(dataSync 分档):结构与 [ShortServiceWindowSession] 同型,类型用
- * FOREGROUND_SERVICE_TYPE_DATA_SYNC(见 [SendWindowService.onStartCommand] 的分支)。
- *
- * TODO(Y3/Y4 接线票):dataSync 类型自 API 34 起受限(6 小时配额),26–33 无该限制;
- *  本分支的实战验证(含 manifest foregroundServiceType="dataSync")留接线票,Y2 仅交付
- *  分档骨架。
- */
-class DataSyncWindowSession(
-    private val context: Context,
-    private val openConfirmTimeoutMillis: Long = 10_000L,
-) : WindowSession {
 
-    override suspend fun <T> withWindow(subId: Int, block: suspend () -> T): T {
-        val context = context.applicationContext
-        tryStartForeground(context, subId)
-        try {
-            if (!WindowRegistry.awaitOpened(subId, openConfirmTimeoutMillis)) {
-                return block()
-            }
-            return block()
-        } finally {
-            WindowRegistry.close(subId)
-            context.stopService(SendWindowService.intent(context, subId))
-        }
-    }
-}
-
-/** 按 API 分档的生产默认会话工厂(minSdk 26 ⇒ 两档全覆盖;Y3 接线时由 Hilt @Provides 持 context 调用)。 */
+/** 按 API 无分档的生产默认会话工厂(FGS 类型分档在 [SendWindowService.onStartCommand];minSdk 26 ⇒ 全覆盖;Hilt @Provides 持 context 调用)。 */
 object WindowSessions {
     fun forDevice(context: Context): WindowSession {
-        val appContext = context.applicationContext
-        return if (Build.VERSION.SDK_INT >= 34) {
-            ShortServiceWindowSession(appContext)
-        } else {
-            DataSyncWindowSession(appContext)
-        }
+        return SendWindowSession(context.applicationContext)
     }
 }
 

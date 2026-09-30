@@ -47,10 +47,11 @@ import kotlin.coroutines.CoroutineContext
  * per-subId Channel<Unit>(CONFLATED) ──▶ 每订阅恰好一条消费协程(lazy,一次)
  *   └─ for (poke in channel) drain(subId)
  *        drain: while(true) {                      ← DB 即队列:每轮即时读 DB
- *          ready? ── 否: break(不调度,行留队)
  *          peek(oldest 4/7, received ASC) ── 无: break
+ *          队首非 SMS(协议守卫,MMS 归 legacy)── break
+ *          超窗(retry_start 基准)→ FAILED,continue(先于就绪判定:订阅缺位的行同样老化出队)
+ *          ready(订阅有效)? ── 否: break(不调度,行留队等订阅回来)
  *          sendingCnt>0? ── 是: break(串行不变式,防御)
- *          超窗(retry_start 基准)→ FAILED,continue(W1d §2.1"过期不卡队")
  *          dispatch(row)                           ← 挂起直到终态,天然串行
  *        }
  *        刷新通知 + 排空则清零重试计数(旧 setRetry(0))
@@ -70,9 +71,9 @@ import kotlin.coroutines.CoroutineContext
  *
  * **黑洞修正的落点**([QueueEngine] KDoc 第 3 条):[drain] 的就绪判定只问
  * [SubscriptionCatalog.activeSubIds];库内 `sim_slot_id = -1`(默认 self 的 bootstrap 态,
- * W1d §4.1 队列黑洞)不再否决发送。订阅无效时行留队不裁决(修正旧"对非活跃 self 的全部
- * 候选立即置 FAILED"——黑盒处决改为等订阅回来;真正的兜底是 [healOnStartup] 的预算终态
- * 与重发窗口过期裁决,消息不会无限滞留)。
+ * W1d §4.1 队列黑洞)不再否决发送。订阅无效时行留队不调度(修正旧"对非活跃 self 的全部
+ * 候选立即置 FAILED"——黑盒处决改为等订阅回来);超窗裁决**先于**就绪判定,订阅永久消失
+ * 的行仍按重发窗口老化到 FAILED——行不无限滞留,队列通知不常亮(V 评审实证后的次序修正)。
  */
 class SendQueueEngine(
     private val database: BugleDatabase,
@@ -205,19 +206,22 @@ class SendQueueEngine(
             // DownloadMmsAction 路径。这样保持旧码的 FIFO 串行语义(队首 MMS 挡住身后的 SMS,
             // 与旧 findNextMessageToSend 在首个候选处 break 的行为一致)。
             if (row.protocol != null && row.protocol != LEGACY_PROTOCOL_SMS) break
-            if (!ready) break
-            // 串行不变式(W1d §2.1 sendingCnt):单消费者已保证,此处防御
-            // heal/外部状态写入等非常规在途。
-            if (dao.countSending(selfId) > 0) break
 
-            // 超窗裁决:窗口基准 = retry_start_timestamp(MessageData.java:564-568;
-            // W1d §4.2:0 哨兵 = 上古遗留,即刻超窗)。过期候选逐个转 FAILED、循环继续
-            // (ProcessPendingMessagesAction.java:344-363——过期消息不卡队)。
+            // 超窗裁决(窗口基准 = retry_start_timestamp,MessageData.java:564-568;
+            // W1d §4.2:0 哨兵 = 上古遗留,即刻超窗)。**先于就绪判定**——订阅缺位的行同样
+            // 老化出队,否则订阅永久消失的行会无限滞留且队列通知常亮(V 评审实证)。
+            // 过期候选逐个转 FAILED、循环继续(ProcessPendingMessagesAction.java:344-363
+            // ——过期消息不卡队)。
             val retryStart = row.retryStartTimestamp ?: 0L
             if (clock.nowMillis() - retryStart >= config.resendWindowMs) {
                 dao.markExpiredFailed(row.id)
                 continue
             }
+
+            if (!ready) break
+            // 串行不变式(W1d §2.1 sendingCnt):单消费者已保证,此处防御
+            // heal/外部状态写入等非常规在途。
+            if (dao.countSending(selfId) > 0) break
 
             // 返回 false(AWAITING_RETRY)→ 退出本轮,等退避扳机(旧失败路径经
             // getNextRetry + 闹钟延迟重试,ProcessPendingMessagesAction.java:124-125,
@@ -274,7 +278,7 @@ class SendQueueEngine(
         refreshNotification()
 
         // 重试计数(旧 getNextRetry:读加写,per-subId;ProcessPendingMessagesAction.java:185-191)。
-        val attempt = retryCounter.increment(subId)
+        retryCounter.increment(subId) // 旧 getNextRetry:计数即副作用;settleFailure 处另行读取
 
         val request = SmsSendRequest(
             messageId = row.id,
