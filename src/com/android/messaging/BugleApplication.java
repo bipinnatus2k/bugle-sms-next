@@ -81,19 +81,29 @@ public class BugleApplication extends Application implements UncaughtExceptionHa
      * legacy helper never creates the file in a wired run, which is exactly why Room can take
      * over without a pre-packaged-database migration.
      *
-     * <p>Race note: until the bridge handle lands, {@code DatabaseHelper.getDatabase()} falls
-     * back to opening the file itself (transitional fallback). Every DB touch in this app is
-     * scheduled through ActionService/worker threads, while this bootstrap starts first thing
-     * in onCreate and only performs a local file open, so Room wins the race in practice; a
-     * deterministic startup barrier is future work if a first-launch ordering violation ever
-     * shows up (it would surface as Room failing its identity check on open).
+     * <p>Y1 (phase-2 writeback blocker #2, deterministic startup barrier): the returned thread is
+     * the handover completion signal. The barrier itself does NOT live here - it lives at the
+     * first DB access: {@code DatabaseHelper.getDatabase()} blocks on
+     * {@link LegacyDatabaseBridge#awaitHandle()} until this thread lands the Room connection.
+     * Every legacy DB access funnels through that method, which asserts it never runs on the main
+     * thread; the main thread (where {@code initializeSync} runs) only ever <i>schedules</i> work
+     * onto ActionService/binder workers. So any worker's first query waits for Room, the main
+     * thread is never blocked, and no DB access can precede the bootstrap. Phase-2's "Room wins
+     * the race in practice" note is thereby superseded: the ordering is now guaranteed, not
+     * probabilistic, and the transitional self-open fallback that made the race survivable is
+     * deleted.
+     *
+     * @return the bootstrap thread, for diagnostics/tests that need to join on the handover;
+     *         production startup does not join it (the awaitHandle barrier at first access makes
+     *         that unnecessary and joining here would block onCreate).
      */
-    private void bootstrapRoomDatabase() {
+    private Thread bootstrapRoomDatabase() {
         final Context context = getApplicationContext();
         final Thread roomBootstrap = new Thread(() ->
                 LegacyDatabaseBridge.openAndSetHandle(context),
                 "RoomDatabaseBootstrap");
         roomBootstrap.start();
+        return roomBootstrap;
     }
 
     @Override
