@@ -19,8 +19,10 @@ import android.content.Context;
 import android.database.sqlite.SQLiteDatabase;
 import android.database.sqlite.SQLiteOpenHelper;
 
+import com.android.messaging.datamodel.BugleDatabaseOperations;
 import com.android.messaging.datamodel.DatabaseHelper;
 import com.android.messaging.datamodel.DatabaseWrapper;
+import com.android.messaging.datamodel.data.ParticipantData;
 
 import org.junit.rules.TestRule;
 import org.junit.runner.Description;
@@ -29,6 +31,7 @@ import org.robolectric.RuntimeEnvironment;
 
 import java.io.File;
 import java.lang.reflect.Field;
+import java.util.Map;
 import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
@@ -81,6 +84,7 @@ public class CharacterizationTestRule implements TestRule {
     private void setUp() throws Exception {
         mAppContext = RuntimeEnvironment.getApplication();
         resetDatabaseHelperSingleton();
+        resetStaticParticipantIdCaches();
         deleteDatabaseFiles();
         mFactory = TestFactory.register(mAppContext);
 
@@ -183,9 +187,21 @@ public class CharacterizationTestRule implements TestRule {
         }
     }
 
-    /** Exposed for tests that want to assert on the opened database directly (worker thread!). */
-    public SQLiteDatabase getWritableDatabase() throws Exception {
-        return runOffMainThread(() ->
-                (SQLiteDatabase) mFactory.getDataModel().getDatabase().getDatabase());
+    /**
+     * Clears {@code BugleDatabaseOperations.sNormalizedPhoneNumberToParticipantIdCache} and
+     * {@code ParticipantData.sSubIdtoParticipantIdCache}. Both survive across tests in the same
+     * Robolectric sandbox: stale hits make legacy inserts skip the participants row, so a fresh
+     * database would end up with phantom participants (W1b/W1c/W1d each hit this independently;
+     * W1d's own copy missed the phone-number cache). Done here so every test starts clean even
+     * if a test class forgets its own reset.
+     */
+    private static void resetStaticParticipantIdCaches() throws Exception {
+        final Field byPhone = BugleDatabaseOperations.class.getDeclaredField(
+                "sNormalizedPhoneNumberToParticipantIdCache");
+        byPhone.setAccessible(true);
+        ((Map<?, ?>) byPhone.get(null)).clear();
+        final Field bySubId = ParticipantData.class.getDeclaredField("sSubIdtoParticipantIdCache");
+        bySubId.setAccessible(true);
+        ((Map<?, ?>) bySubId.get(null)).clear();
     }
 }

@@ -37,6 +37,7 @@ import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertTrue;
 
 /**
  * Shared plumbing for the W1d pending-queue + Sync characterization tests.
@@ -146,7 +147,7 @@ public class PendingQueueSyncTestBase {
                     new String[] { MessageColumns.STATUS },
                     MessageColumns._ID + " = ?",
                     new String[] { Long.toString(messageId) }, null, null, null)) {
-                assertEquals("message row missing: " + messageId, true, cursor.moveToFirst());
+                assertTrue("message row missing: " + messageId, cursor.moveToFirst());
                 return cursor.getInt(0);
             }
         });
