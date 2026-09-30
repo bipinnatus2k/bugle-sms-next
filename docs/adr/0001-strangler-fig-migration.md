@@ -1,0 +1,26 @@
+# 0001 - 采用绞杀者模式原地迁移(strangler-fig),而非整体重写
+
+状态: 已接受 (2026-09-30)
+
+## 背景
+
+Bugle 是默认短信应用,收发链路横跨 Receiver/Service/Provider/数据库/通知,378 个 Java 文件、17 态状态机、跨进程死亡自愈等隐性语义极多,且仓库没有任何测试设施。要求"保留所有功能"迁移到 Kotlin + 严格 Clean Architecture。
+
+## 决定
+
+在原仓库内绞杀式迁移:旧 Java 代码整体移入 `:legacy` Gradle 模块原样共存,新代码全部 Kotlin 按 `:core:*` / `:feature:*` 多模块落地;构建从 Soong(Android.bp)切换到 Gradle + AGP(applicationId 换为 `dev.bipinnatus.messaging`,namespace 保留 `com.android.messaging` 使旧源零改动编译);每个切片替换一片旧代码,删除一片,应用在任意中间态都可正常收发。
+
+旧 Action 框架(Action → ActionService → BackgroundWorker)与新 UseCase 之间就是天然接缝:绞杀到某模块时,旧 Action 的方法体改写为对新 UseCase 的委托,直到整类 Action 删除。
+
+## 考虑过的替代方案
+
+- **大爆炸重写**:无测试兜底,双写时序/重试窗口/auto-switch SIM 等隐性语义必然丢失,且迁移期应用不可用。否决。
+- **仅重写数据层、UI 保留**:无法达成"严格 Clean Architecture + Kotlin"目标。否决。
+
+## 后果
+
+- **Gradle 构建绿是第 0 道门**:`Android.bp` 是 AOSP 树内模块,无法独立编译;Phase 0 必须先在旧代码零改动的前提下(vendor 依赖就位)达成 `./gradlew assembleDebug` 编译通过、真机可安装运行,之后才允许任何新代码进入。
+- 存储层因此必须两步走(见 ADR-0003 与路线图):绞杀共存期新 UI 与旧 UI 共享同一个 `bugle_db` 文件,第一步 Room 直接映射现有 5 表 3 视图 2 触发器 schema;绞杀完成、`:legacy` 删除后才允许 schema 重设计(作为普通 Room migration)。
+- schema 所有权在数据层切片时一次性转移:Room 成为唯一持有 SQLiteOpenHelper 的组件,旧 `DatabaseWrapper` 改为桥接 Room 打开的同一个数据库句柄,旧 SQL 原样继续执行;禁止两个 schema owner 并存。
+- AOSP 内部依赖(`libchips`、`libphotoviewer`、`com.android.vcard`、AOSP `libphonenumber`、`colorpicker`)不在 Maven 上,绞杀期以源码 vendor 进 `:legacy` 保编译,随后由 Compose 重写件逐步替换;`libframesequence` + `jni/GifTranscoder` 由 Coil 的 GIF 解码取代,直接删除。
+- 产品形态随之改变:从 LineageOS 系统应用变为独立第三方应用(sysconfig allowlist、`product_specific` 等系统化配置移除)。
