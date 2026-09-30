@@ -7,6 +7,7 @@ import dev.bipinnatus.messaging.core.domain.MessageState
 import dev.bipinnatus.messaging.core.domain.TelephonySmsGateway
 import dev.bipinnatus.messaging.core.domain.TelephonySmsGateway.IncomingSms
 import dev.bipinnatus.messaging.core.domain.TelephonySmsGateway.SentSmsInsert
+import dev.bipinnatus.messaging.core.domain.TelephonySmsGateway.TelephonySmsRecord
 import kotlin.coroutines.CoroutineContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -163,11 +164,116 @@ class TelephonySmsGatewayImpl(
             appContext.contentResolver.update(Sms.CONTENT_URI, values, selection, null)
         }
 
+    // ---------------------------------------------------------------------------
+    // 读面(phase-2 X4;语义与哨兵规则的锁定在 domain 接口 KDoc,实现只拼查询)
+    // ---------------------------------------------------------------------------
+
+    override suspend fun querySmsInWindow(fromMillis: Long, toMillis: Long): List<TelephonySmsRecord> =
+        withContext(ioDispatcher) {
+            val cursor = appContext.contentResolver.query(
+                Sms.CONTENT_URI,
+                SYNC_PROJECTION,
+                syncSelection(fromMillis, toMillis),
+                null,
+                ORDER_BY_DATE_DESC,
+            ) ?: return@withContext emptyList()
+            // 旧远端光标对 null cursor 直接抛 RuntimeException 取消同步
+            // (SyncCursorPair.java:451-455);读失败(异常)向上传播由引擎按 SYNC_FAILED
+            // 路径终局。null 返回值在 Robolectric/真实 provider 上均对应"无 provider",
+            // 旧码视为需要取消的异常态——这里按空窗口处理并在 KDoc 登记(无行可同步,
+            // 引擎的计数检查会得出与旧一致的判定;真实设备上 READ_SMS 已授权时不会发生)。
+            cursor.use { c ->
+                val records = ArrayList<TelephonySmsRecord>(c.count)
+                while (c.moveToNext()) {
+                    records.add(
+                        TelephonySmsGateway.TelephonySmsRecord(
+                            // 旧 mUri = content://sms/<_id>(DatabaseMessages.SmsMessage.get)。
+                            uri = android.content.ContentUris
+                                .withAppendedId(Sms.CONTENT_URI, c.getLong(0))
+                                .toString(),
+                            threadId = c.getLong(1),
+                            address = c.getString(2),
+                            body = c.getString(3),
+                            dateMillis = c.getLong(4),
+                            dateSentMillis = if (c.isNull(5)) null else c.getLong(5),
+                            type = c.getInt(6),
+                            status = c.getInt(7),
+                            subId = c.getInt(8),
+                            read = c.getInt(9) == 1,
+                            seen = c.getInt(10) == 1,
+                        ),
+                    )
+                }
+                records
+            }
+        }
+
+    override suspend fun countSmsInWindow(fromMillis: Long, toMillis: Long): Int =
+        withContext(ioDispatcher) {
+            val cursor = appContext.contentResolver.query(
+                Sms.CONTENT_URI,
+                COUNT_PROJECTION,
+                syncSelection(fromMillis, toMillis),
+                null,
+                null,
+            ) ?: return@withContext 0
+            cursor.use { c -> if (c.moveToFirst()) c.getInt(0) else 0 }
+        }
+
+    /**
+     * 远端同步选择子(SyncCursorPair.java:92-97 的拼装规则):
+     * 类型过滤(REMOTE_SMS_SELECTION,MmsUtils.java:146-154,排除草稿)+
+     * 窗口(getTimeConstrainedQuery,SyncCursorPair.java:579-594:**from > 0** 才加
+     * `date>=`、**to > 0** 才加 `date<`;数值字面量直拼,与旧同款)。
+     */
+    private fun syncSelection(fromMillis: Long, toMillis: Long): String {
+        val sb = StringBuilder(SYNCABLE_TYPES_SELECTION)
+        if (fromMillis > 0) {
+            sb.append(" AND ").append(Sms.DATE).append(">=").append(fromMillis)
+        }
+        if (toMillis > 0) {
+            sb.append(" AND ").append(Sms.DATE).append("<").append(toMillis)
+        }
+        return sb.toString()
+    }
+
+
     /** smsMessageUri 以 String 承载;统一按 `content://sms` 解析(domain 无 Uri 类型)。 */
     private fun smsUri(smsMessageUri: String): android.net.Uri = android.net.Uri.parse(smsMessageUri)
 
     private companion object {
         /** 旧选择子里的 thread_id 列名(Sms.THREAD_ID,与旧 String.format 拼接一致)。 */
         const val THREAD_ID: String = "thread_id"
+
+        /** 远端排序照旧 `date DESC`(SyncCursorPair.java:325 ORDER_BY_DATE_DESC)。 */
+        const val ORDER_BY_DATE_DESC: String = "date DESC"
+
+        /**
+         * 可同步 SMS 类型过滤,数值 = REMOTE_SMS_SELECTION 的展开
+         * (MmsUtils.java:146-154:INBOX=1, OUTBOX=4, QUEUED=6, FAILED=5, SENT=2;
+         * "Sync all remote messages apart from drafts")。
+         */
+        const val SYNCABLE_TYPES_SELECTION: String = "(" + Sms.TYPE + " IN (1, 4, 6, 5, 2))"
+
+        /**
+         * 读面投影(X4;列序对应 querySmsInWindow 的取列下标):
+         * _id/thread_id/address/body/date/date_sent/type/status/sub_id/read/seen。
+         */
+        val SYNC_PROJECTION: Array<String> = arrayOf(
+            Sms._ID,
+            Sms.THREAD_ID,
+            Sms.ADDRESS,
+            Sms.BODY,
+            Sms.DATE,
+            Sms.DATE_SENT,
+            Sms.TYPE,
+            Sms.STATUS,
+            Sms.SUBSCRIPTION_ID,
+            Sms.READ,
+            Sms.SEEN,
+        )
+
+        /** 计数投影照旧 `count()`(SyncCursorPair.java:596 COUNT_PROJECTION)。 */
+        val COUNT_PROJECTION: Array<String> = arrayOf("count()")
     }
 }
