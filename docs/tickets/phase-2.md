@@ -22,3 +22,20 @@ X1 :core:data + Room 映射 bugle_db + schema 等价测试 ──┬─ X2 所�
 | X3 | Telephony 网关接口(:core:domain)与实现(:core:data,ContentResolver on sms/mms,PDU 落库暂委托既有 mmslib——X4 只做 SMS 侧);核心 DAO(conversation list Flow / 会话消息 Flow / drafts);DataStore 管线(新键新库;legacy BuglePrefs 迁移按特征票推迟) | DAO Flow 查询测试绿(-room 测试);网关单测绿 |
 | X4 | SyncService:实现 W1d 锁定的语义(批次窗口/脏窗口重扫/全量节流/单飞),注入时钟可测;**不接线运行**(绞杀期 legacy SyncManager 在岗),完成即备胎 | Sync 语义测试绿(对照 W1d 报告逐条) |
 | V | 全绿 + 两轴评审 + 修复 + 回写 | 全绿 |
+
+## 实施回写(2026-09-30,票实一致化)
+
+四票全部实施并合并;合并分支 `modern/phase-2` 上 assembleDebug + :app:testDebugUnitTest(48)+ :core:data:test(44)+ :core:domain:test(26)全绿。**bugle_db schema 所有权已移交 Room**(37 条特征测试零改断言保持绿为安全网)。
+
+### 行为发现与裁决
+
+1. **legacy 外键从未生效**(X1 实证):`PRAGMA foreign_keys=ON` 位于 onCreate 框架事务内 = no-op,每连接恒 OFF;Room 逐连接 ON = 行为增强,级联删除从此真实生效。附带实证:android-all 34 上 `SQLiteDatabase.insert` 约束违例不抛(AOSP 吞异常返 -1)。
+2. **Room 2.8 无法通过 identity 校验打开 legacy 建的库**(D1-D4 结构差异)——接管设计因此定为"Room 建库、legacy 桥接句柄";本产品流程无 legacy 库(新装 + Sync 历史)。
+3. **FK 裁决(X2):维持 ON**,37 条全绿证明 legacy 流程不依赖 FK 不强制。
+4. androidx.sqlite 2.6.2 起 FrameworkSQLiteDatabase 整类 internal → 桥以运行时反射取 `delegate` 字段(脆弱点,V/Phase 3 已知)。
+
+### 评审处置
+
+- **修复落地**:RoomSyncService 单飞令牌 try/finally 兜底(取消路径曾可永久楔死);ConversationMapper 写映射 `0L` 兜底改 null 拒绝(防更新静默变插入);:app 冗余 testImplementation 移除。
+- **登记不动(Phase 3 处理)**:①**接线收尾票阻塞项**——DatabaseHelper 无句柄兜底分支构成潜在双 owner(wrapper 缓存会钉死 legacy 连接),接线时改 awaitHandle 并删分支;BugleApplication bootstrap 竞态窗口同期加确定性屏障;RoomSyncService 新建会话占位行(conversation_id=null)若逃逸会被在岗 legacy Sync 视为本地行——接线必须独占切换;②telephony TYPE/STATUS 常量三处归一(随 Hilt 票);③BugleDatabase.create 死参数(迁移票启用或删);④测试样板三处收敛;⑤真机首装冒烟(本机无虚拟化,移交用户)。
+- SchemaParityTest 在 X2 后改写为 Room 单向断言(桥接后无第二方可比,等价证明存 git 历史);sqlite_master 会剥语句终结 `;`(比对时已归一)。

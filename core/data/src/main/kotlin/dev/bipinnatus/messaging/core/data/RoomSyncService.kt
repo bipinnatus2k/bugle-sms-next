@@ -190,14 +190,20 @@ class RoomSyncService(
             if (!shouldSync(promotedToFull || lowerBound < 0, startTimestamp)) {
                 return@withContext SyncResult(started = false)
             }
-            // upperBound = startTimestamp(Action.java:85/123 构造参数 → :180 startSyncBatch)。
-            startSyncBatch(startTimestamp)
+            // complete() 幂等(runBatchLoop 的正常/orphan 终局已各自调用),finally 兜底保证
+            // 取消(CancellationException)或未捕获异常时单飞令牌必然释放——否则同步被永久楔死。
+            try {
+                // upperBound = startTimestamp(Action.java:85/123 构造参数 → :180 startSyncBatch)。
+                startSyncBatch(startTimestamp)
 
-            runBatchLoop(
-                lowerBound = if (promotedToFull) -1L else lowerBound,
-                startTimestamp = startTimestamp,
-                promotedToFull = promotedToFull,
-            )
+                runBatchLoop(
+                    lowerBound = if (promotedToFull) -1L else lowerBound,
+                    startTimestamp = startTimestamp,
+                    promotedToFull = promotedToFull,
+                )
+            } finally {
+                complete()
+            }
         }
 
     /**

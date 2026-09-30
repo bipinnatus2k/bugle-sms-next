@@ -43,19 +43,25 @@ fun ConversationEntity.toConversation(): Conversation = Conversation(
 /**
  * [Conversation] → conversations 行(写入用)。
  *
+ * 与其余写映射器一致:领域 id 无法还原为行 id 时返回 null 拒绝——不落 `0L` 兜底,
+ * autoGenerate 下 0 会让更新意图静默变成新插入。
+ *
  * 仅回写领域可表达列;其余列(草稿组、参与者派生组、last_read_timestamp、
  * sms_service_center 等)保持 NULL/默认,由旧语义的对应写入路径(Action)继续负责。
  * isRead 无对应表列,不可写(与 toConversation 的 TODO 对称)。
  */
-fun Conversation.toConversationEntity(): ConversationEntity = ConversationEntity(
-    id = id.toLongOrNull() ?: 0L,
-    // 写侧不把 null 冒充为 -1/0 哨兵:NULL 与哨兵在旧读取路径等价
-    // (getThreadId 对 NULL 与查不到均返回 -1),写 NULL 不制造假 thread id。
-    smsThreadId = threadId,
-    snippetText = snippetText,
-    previewUri = previewUri,
-    previewContentType = previewContentType,
-    sortTimestamp = timestamp,
-    archiveStatus = if (archived) 1 else 0,
-    currentSelfId = selfId,
-)
+fun Conversation.toConversationEntity(): ConversationEntity? {
+    val rowId = id.toLongOrNull() ?: return null
+    return ConversationEntity(
+        id = rowId,
+        // 写侧不把 null 冒充为 -1/0 哨兵:NULL 与哨兵在旧读取路径等价
+        // (getThreadId 对 NULL 与查不到均返回 -1),写 NULL 不制造假 thread id。
+        smsThreadId = threadId,
+        snippetText = snippetText,
+        previewUri = previewUri,
+        previewContentType = previewContentType,
+        sortTimestamp = timestamp,
+        archiveStatus = if (archived) 1 else 0,
+        currentSelfId = selfId,
+    )
+}
