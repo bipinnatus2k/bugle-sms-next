@@ -1,9 +1,18 @@
 plugins {
-    id("com.android.application")
+    alias(libs.plugins.android.application)
+    // Kotlin (Android) for the upcoming Kotlin migration of :app.
+    alias(libs.plugins.kotlin.android)
+    // messaging.hilt convention (build-logic) applies the Hilt + KSP plugins and
+    // adds the hilt-android / hilt-android-compiler dependency pair.
+    id("messaging.hilt")
 }
 
 android {
     namespace = "com.android.messaging"
+    // NOTE: compileSdk/minSdk/Java 17/lint are single-sourced in the
+    // messaging.android.library convention plugin, which cannot apply to an
+    // application module. :app repeats them here until a
+    // messaging.android.application convention is introduced (later ticket).
     compileSdk = 36
 
     defaultConfig {
@@ -43,23 +52,24 @@ android {
 }
 
 dependencies {
-    implementation("androidx.activity:activity:1.13.0")
-    implementation("androidx.annotation:annotation:1.11.0")
-    implementation("androidx.appcompat:appcompat:1.8.0")
-    implementation("androidx.collection:collection:1.6.0")
+    implementation(libs.androidx.activity)
+    implementation(libs.androidx.annotation)
+    implementation(libs.androidx.appcompat)
+    implementation(libs.androidx.collection)
     // 1.19.x requires compileSdk >= 37 + AGP >= 9.1; revisit in Phase 0b scaffold.
-    implementation("androidx.core:core:1.18.0")
-    implementation("androidx.exifinterface:exifinterface:1.4.2")
-    implementation("androidx.fragment:fragment:1.9.1")
-    implementation("androidx.media:media:1.8.0")
-    implementation("androidx.palette:palette:1.0.0")
-    implementation("androidx.preference:preference:1.2.1")
-    implementation("androidx.recyclerview:recyclerview:1.4.0")
-    implementation("androidx.viewpager:viewpager:1.1.0")
-    implementation("com.google.android.material:material:1.14.0")
-    implementation("com.google.guava:guava:33.7.2-android")
-    implementation("com.google.code.findbugs:jsr305:3.0.2")
-    implementation("com.googlecode.libphonenumber:libphonenumber:8.13.55")
+    implementation(libs.androidx.core)
+    implementation(libs.androidx.exifinterface)
+    implementation(libs.androidx.fragment)
+    implementation(libs.androidx.media)
+    implementation(libs.androidx.palette)
+    implementation(libs.androidx.preference)
+    implementation(libs.androidx.recyclerview)
+    implementation(libs.androidx.viewpager)
+    implementation(libs.material)
+    implementation(libs.guava)
+    implementation(libs.jsr305)
+    implementation(libs.libphonenumber)
+    // hilt-android / hilt-android-compiler come from the messaging.hilt convention.
     implementation(project(":vendor:vcard"))
     implementation(project(":vendor:chips"))
     implementation(project(":vendor:photoviewer"))

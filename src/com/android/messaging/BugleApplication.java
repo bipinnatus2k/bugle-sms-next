@@ -41,11 +41,14 @@ import com.android.messaging.util.LogUtil;
 import com.android.messaging.util.PhoneUtils;
 import com.android.messaging.util.Trace;
 
+import dagger.hilt.android.HiltAndroidApp;
+
 import java.lang.Thread.UncaughtExceptionHandler;
 
 /**
  * The application object
  */
+@HiltAndroidApp
 public class BugleApplication extends Application implements UncaughtExceptionHandler {
     private static final String TAG = LogUtil.BUGLE_TAG;
 
