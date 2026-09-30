@@ -1,0 +1,86 @@
+package dev.bipinnatus.messaging.core.data.dao
+
+import androidx.room.Dao
+import androidx.room.Embedded
+import androidx.room.Query
+import dev.bipinnatus.messaging.core.data.entity.MessageEntity
+import dev.bipinnatus.messaging.core.data.view.ConversationListView
+import dev.bipinnatus.messaging.core.data.view.DraftPartsView
+import kotlinx.coroutines.flow.Flow
+
+/**
+ * 会话域核心 DAO(phase-2 X3):会话列表 Flow / 会话消息流 Flow / 草稿 Flow。
+ *
+ * 全部查询走 X1 的三张 @DatabaseView 之一或 messages 表本体,Flow 由 Room 的
+ * InvalidationTracker 自动失效(无需手动 notify,取代旧 MessagingContentProvider.notify*
+ * 的 ContentObserver 链)。排序/过滤语义逐条对照旧码,行号来源:
+ *
+ *  - 列表([observeConversationListRows]):
+ *      - `sort_timestamp > 0` 隐藏空会话 —— MessagingContentProvider.java:264-265;
+ *      - `archive_status` 过滤 —— ConversationListData.java:51-54(WHERE_ARCHIVED /
+ *        WHERE_NOT_ARCHIVED);本 DAO 以参数收编两模式;
+ *      - `ORDER BY sort_timestamp DESC` —— 视图内建序
+ *        (ConversationListItemData.java:350-351 / ConversationListData.java:48-49 的
+ *        SORT_ORDER 双重来源,取一致值)。
+ *  - 消息流([observeMessageRows]):
+ *      - `message_status <> 3` 剔除草稿 —— ConversationMessageData.java:770-772;
+ *      - `conversation_id = ?` —— ConversationMessageData.java:614-620(经
+ *        MessagingContentProvider.java:361-367 的 raw query 注入);
+ *      - `ORDER BY received_timestamp DESC` —— ConversationMessageData.java:791-794
+ *        (旧 UI 在 ConversationData 里翻转为旧→新展示,:789-790 注释;本仓库保持
+ *        新→旧,翻转归展示层)。
+ *      - 文本聚合:`group_concat(quote(ifnull(parts.text,'')), '|')` 复刻旧投影的
+ *        parts_texts 列(ConversationMessageData.java:688-689/705-706),文本部件判定
+ *        三值 = ContentType.isTextType(ContentType.java:94-96);解包与行拼接在
+ *        MessageStreamMapper 完成(旧 getMessageText,MessageData.java:662-673)。
+ *  - 草稿([observeDraftPartRows]):`draft_parts_view` WHERE conversation_id = ? ——
+ *      旧 BugleDatabaseOperations.java:1374-1378;视图本体含 status=3 过滤
+ *      (DatabaseHelper.java:490-513)与 LEFT JOIN 的零部件行(原样保留,X1 视图注释)。
+ */
+@Dao
+interface ConversationDao {
+
+    /**
+     * 会话列表行(conversation_list_view 全投影)。
+     * @param archiveStatus 0 = 未归档(ACTIVE),1 = 已归档(ARCHIVED)。
+     */
+    @Query(
+        "SELECT * FROM conversation_list_view " +
+            "WHERE sort_timestamp > 0 AND archive_status = :archiveStatus " +
+            "ORDER BY sort_timestamp DESC",
+    )
+    fun observeConversationListRows(archiveStatus: Int): Flow<List<ConversationListView>>
+
+    /**
+     * 会话消息行 + 文本部件聚合列(partsTexts,旧 parts_texts 的 quote('|') 编码;
+     * 无文本部件时为 null)。Room 的 @Embedded 承载 messages 全列,映射在
+     * MessageStreamMapper。
+     */
+    @Query(
+        "SELECT messages.*, texts.parts_texts AS partsTexts " +
+            "FROM messages " +
+            "LEFT JOIN ( " +
+            "  SELECT message_id, group_concat(quote(ifnull(text, '')), '|') AS parts_texts " +
+            "  FROM parts " +
+            "  WHERE content_type IN ('text/plain', 'text/html', 'application/vnd.wap.xhtml+xml') " +
+            "  GROUP BY message_id " +
+            ") AS texts ON texts.message_id = messages._id " +
+            "WHERE messages.conversation_id = :conversationId " +
+            "AND messages.message_status <> 3 " +
+            "ORDER BY messages.received_timestamp DESC",
+    )
+    fun observeMessageRows(conversationId: Long): Flow<List<MessageRowWithTextParts>>
+
+    /** 草稿的部件行(draft_parts_view 按 conversation_id 过滤;顺序不指定,与旧码一致)。 */
+    @Query("SELECT * FROM draft_parts_view WHERE conversation_id = :conversationId")
+    fun observeDraftPartRows(conversationId: Long): Flow<List<DraftPartsView>>
+}
+
+/**
+ * [ConversationDao.observeMessageRows] 的行载体:messages 全列 + 聚合文本列。
+ */
+data class MessageRowWithTextParts(
+    @Embedded val message: MessageEntity,
+    /** 文本部件聚合(quote('|') 编码);无文本部件 = null。 */
+    val partsTexts: String?,
+)

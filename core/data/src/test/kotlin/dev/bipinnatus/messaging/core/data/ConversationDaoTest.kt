@@ -1,0 +1,254 @@
+package dev.bipinnatus.messaging.core.data
+
+import android.content.Context
+import dev.bipinnatus.messaging.core.domain.ArchiveMode
+import dev.bipinnatus.messaging.core.domain.ConversationRepository
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+
+/**
+ * ConversationDao / RoomConversationRepository 的 Flow 首发断言(phase-2 X3)。
+ *
+ * 直接在 X1 的 [BugleDatabase.create] 产物上以旧 DDL 语义 seed 行(execSQL,与
+ * SchemaParityTest 同款操作路径),断言列表排序/归档过滤/空会话隐藏、消息流排序/剔除
+ * 草稿/文本聚合、草稿视图投影——每条语义的旧码锚点见 ConversationDao KDoc。
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
+class ConversationDaoTest {
+
+    private lateinit var db: BugleDatabase
+    private lateinit var repository: ConversationRepository
+
+    @Before
+    fun setUp() {
+        // RuntimeEnvironment 而非 androidx.test:core(与 :app 测试同款依赖面)。
+        val context = RuntimeEnvironment.getApplication() as Context
+        // 每测试独立文件:走生产构造(onCreate 装触发器 + 默认 self 行,onOpen 开 FK)。
+        db = BugleDatabase.create(context, "x3-dao-test-${System.nanoTime()}")
+        repository = RoomConversationRepository(db)
+    }
+
+    @After
+    fun tearDown() {
+        db.close()
+    }
+
+    private fun execSql(sql: String) {
+        db.openHelper.writableDatabase.execSQL(sql)
+    }
+
+    private fun insertConversation(
+        id: Long,
+        sortTimestamp: Long,
+        archiveStatus: Int,
+        snippetText: String? = null,
+        latestMessageId: Long? = null,
+        selfId: String? = null,
+    ) {
+        execSql(
+            "INSERT INTO conversations (_id, sort_timestamp, archive_status, snippet_text, " +
+                "latest_message_id, current_self_id) VALUES ($id, $sortTimestamp, $archiveStatus, " +
+                (snippetText?.let { "'$it'" } ?: "NULL") + ", " +
+                (latestMessageId?.toString() ?: "NULL") + ", " +
+                (selfId?.let { "'$it'" } ?: "NULL") + ")",
+        )
+    }
+
+    private fun insertMessage(
+        id: Long,
+        conversationId: Long,
+        status: Int,
+        receivedTimestamp: Long,
+        read: Int? = null,
+    ) {
+        execSql(
+            "INSERT INTO messages (_id, conversation_id, message_status, received_timestamp, read) " +
+                "VALUES ($id, $conversationId, $status, $receivedTimestamp, ${read ?: "NULL"})",
+        )
+    }
+
+    private fun insertTextPart(id: Long, messageId: Long, conversationId: Long, text: String) {
+        execSql(
+            "INSERT INTO parts (_id, message_id, conversation_id, text, content_type) " +
+                "VALUES ($id, $messageId, $conversationId, '${text.replace("'", "''")}', 'text/plain')",
+        )
+    }
+
+    private fun insertAttachmentPart(
+        id: Long,
+        messageId: Long,
+        conversationId: Long,
+        contentType: String,
+        uri: String,
+    ) {
+        execSql(
+            "INSERT INTO parts (_id, message_id, conversation_id, content_type, uri) " +
+                "VALUES ($id, $messageId, $conversationId, '$contentType', '$uri')",
+        )
+    }
+
+    // ------------------------------------------------------------------
+    // 会话列表:排序 / 归档过滤 / 空会话隐藏 / 视图投影映射
+    // ------------------------------------------------------------------
+
+    @Test
+    fun conversationList_sortsBySortTimestampDescAndHidesEmpty() = runBlocking {
+        insertConversation(1, sortTimestamp = 300, archiveStatus = 0, snippetText = "newest")
+        insertConversation(2, sortTimestamp = 100, archiveStatus = 0, snippetText = "oldest")
+        insertConversation(3, sortTimestamp = 200, archiveStatus = 0, snippetText = "middle")
+        // sort_timestamp = 0 的空会话必须被隐藏(MessagingContentProvider.java:264-265)。
+        insertConversation(4, sortTimestamp = 0, archiveStatus = 0, snippetText = "empty")
+
+        val rows = repository.observeConversations(ArchiveMode.ACTIVE).first()
+
+        assertEquals(listOf("1", "3", "2"), rows.map { it.id })
+    }
+
+    @Test
+    fun conversationList_archiveModeFiltersByArchiveStatus() = runBlocking {
+        insertConversation(1, sortTimestamp = 300, archiveStatus = 0)
+        insertConversation(2, sortTimestamp = 200, archiveStatus = 1)
+        insertConversation(3, sortTimestamp = 100, archiveStatus = 1)
+
+        val active = repository.observeConversations(ArchiveMode.ACTIVE).first()
+        val archived = repository.observeConversations(ArchiveMode.ARCHIVED).first()
+
+        assertEquals(listOf("1"), active.map { it.id })
+        // 归档桶同样按 sort_timestamp DESC(ConversationListData.java:48-54)。
+        assertEquals(listOf("2", "3"), archived.map { it.id })
+    }
+
+    @Test
+    fun conversationList_mapsViewProjectionToDomain() = runBlocking {
+        // latest_message_id JOIN 出 messages.read(视图投影,ConversationListItemData.java:284-285)。
+        insertConversation(1, sortTimestamp = 300, archiveStatus = 0, latestMessageId = 100, selfId = "self-1")
+        insertMessage(100, conversationId = 1, status = 100, receivedTimestamp = 900, read = 1)
+        // 无最新消息的会话:read 为 NULL → isRead false。
+        insertConversation(2, sortTimestamp = 200, archiveStatus = 1, snippetText = "snippet")
+
+        val active = repository.observeConversations(ArchiveMode.ACTIVE).first()
+        val archived = repository.observeConversations(ArchiveMode.ARCHIVED).first()
+
+        assertEquals(1, active.size)
+        val withLatest = active.single()
+        assertEquals("1", withLatest.id)
+        assertTrue(withLatest.isRead)
+        assertEquals("self-1", withLatest.selfId)
+        assertTrue(withLatest.archived.not())
+        // 视图不投影 sms_thread_id(ConversationListMapper KDoc)。
+        assertNull(withLatest.threadId)
+
+        assertEquals(1, archived.size)
+        val noLatest = archived.single()
+        assertTrue(noLatest.isRead.not())
+        assertTrue(noLatest.archived)
+        assertEquals("snippet", noLatest.snippetText)
+    }
+
+    // ------------------------------------------------------------------
+    // 消息流:新→旧排序 / 剔除草稿 / 文本聚合
+    // ------------------------------------------------------------------
+
+    @Test
+    fun messageStream_ordersNewestFirstAndExcludesDrafts() = runBlocking {
+        insertConversation(20, sortTimestamp = 500, archiveStatus = 0)
+        // 旧→新插入,断言流以新→旧输出(received_timestamp DESC,ConversationMessageData.java:794)。
+        insertMessage(101, 20, status = 100, receivedTimestamp = 1000)
+        insertMessage(102, 20, status = 1, receivedTimestamp = 2000)
+        insertMessage(104, 20, status = 1, receivedTimestamp = 2500)
+        // 草稿(status = 3)不进消息流(ConversationMessageData.java:770-772)。
+        insertMessage(103, 20, status = 3, receivedTimestamp = 3000)
+        // 他会话的消息不得串流。
+        insertConversation(21, sortTimestamp = 400, archiveStatus = 0)
+        insertMessage(105, 21, status = 100, receivedTimestamp = 9999)
+
+        val messages = repository.observeMessages("20").first()
+
+        assertEquals(listOf("104", "102", "101"), messages.map { it.id })
+    }
+
+    @Test
+    fun messageStream_aggregatesTextPartsAndUnquotesLegacyEncoding() = runBlocking {
+        insertConversation(20, sortTimestamp = 500, archiveStatus = 0)
+        // 单文本部件。
+        insertMessage(101, 20, status = 100, receivedTimestamp = 1000)
+        insertTextPart(1001, 101, 20, "hello")
+        // 多文本部件(含引号,验证 quote('|') 编码的解包)。
+        insertMessage(102, 20, status = 1, receivedTimestamp = 2000)
+        insertTextPart(1002, 102, 20, "a")
+        insertTextPart(1003, 102, 20, "it's")
+        // 纯附件消息:无文本部件 → text 为 null。
+        insertMessage(105, 20, status = 1, receivedTimestamp = 4000)
+        insertAttachmentPart(1004, 105, 20, "image/jpeg", "content://part/1004")
+
+        val messages = repository.observeMessages("20").first()
+        val byId = messages.associateBy { it.id }
+
+        assertEquals("hello", byId.getValue("101").text)
+        // 多部件按行拼接(旧 getMessageText,MessageData.java:662-673)。
+        assertEquals("a" + System.lineSeparator() + "it's", byId.getValue("102").text)
+        assertNull(byId.getValue("105").text)
+    }
+
+    @Test
+    fun messageStream_unknownConversationEmitsEmptyList() = runBlocking {
+        assertTrue(repository.observeMessages("404").first().isEmpty())
+        // 不可解析的领域 id 同样发空列表(RoomConversationRepository 契约)。
+        assertTrue(repository.observeMessages("not-a-number").first().isEmpty())
+    }
+
+    // ------------------------------------------------------------------
+    // 草稿:draft_parts_view 投影
+    // ------------------------------------------------------------------
+
+    @Test
+    fun draft_aggregatesTextAndAttachmentsFromDraftPartsView() = runBlocking {
+        insertConversation(30, sortTimestamp = 600, archiveStatus = 0)
+        // 草稿消息(status = 3)+ 一文本部件 + 一附件部件。
+        insertMessage(200, 30, status = 3, receivedTimestamp = 100)
+        insertTextPart(2001, 200, 30, "draft text")
+        insertAttachmentPart(2002, 200, 30, "image/jpeg", "content://part/2002")
+
+        val draft = repository.observeDraft("30").first()
+
+        requireNotNull(draft)
+        assertEquals("30", draft.conversationId)
+        assertEquals("200", draft.messageId)
+        assertEquals("draft text", draft.text)
+        assertEquals(1, draft.attachments.size)
+        assertEquals("content://part/2002", draft.attachments.single().uri)
+        assertEquals("image/jpeg", draft.attachments.single().contentType)
+    }
+
+    @Test
+    fun draft_noPartsRowYieldsEmptyDraftWithNullMessageId() = runBlocking {
+        insertConversation(31, sortTimestamp = 700, archiveStatus = 0)
+        // 零部件草稿:视图 LEFT JOIN 产出一行 parts 侧全 NULL(原样保留行为)。
+        insertMessage(201, 31, status = 3, receivedTimestamp = 100)
+
+        val draft = repository.observeDraft("31").first()
+
+        requireNotNull(draft)
+        assertNull(draft.messageId)
+        assertNull(draft.text)
+        assertTrue(draft.attachments.isEmpty())
+    }
+
+    @Test
+    fun draft_absentDraftEmitsNull() = runBlocking {
+        insertConversation(32, sortTimestamp = 800, archiveStatus = 0)
+
+        assertNull(repository.observeDraft("32").first())
+    }
+}

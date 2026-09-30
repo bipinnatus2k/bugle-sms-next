@@ -6,6 +6,7 @@ import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
+import dev.bipinnatus.messaging.core.data.dao.ConversationDao
 import dev.bipinnatus.messaging.core.data.db.LegacySchemaSql
 import dev.bipinnatus.messaging.core.data.entity.ConversationEntity
 import dev.bipinnatus.messaging.core.data.entity.ConversationParticipantEntity
@@ -60,6 +61,12 @@ import dev.bipinnatus.messaging.core.data.view.DraftPartsView
 )
 abstract class BugleDatabase : RoomDatabase() {
 
+    /**
+     * 会话域 DAO(phase-2 X3 新增;X1 时库内尚无 DAO)。列表/消息流/草稿的 Flow 查询,
+     * 语义与旧码对照集中在 [ConversationDao] KDoc。
+     */
+    abstract fun conversationDao(): ConversationDao
+
     companion object {
         /** 与 legacy `DatabaseHelper.DATABASE_NAME` 同名(X2 接管同一文件)。 */
         const val DATABASE_NAME: String = "bugle_db"
@@ -71,10 +78,10 @@ abstract class BugleDatabase : RoomDatabase() {
          * 构建映射 bugle_db 的 Room 实例(不打开;打开发生在首个访问,建议置于工作线程,
          * 与 legacy `Assert.isNotMainThread()` 的纪律一致)。
          *
-         * 尚无 DAO(phase-2 X3 提供);本构造仅保证 schema 与 legacy 等价,供 X2 桥接与
-         * SchemaParityTest 使用。[migrations] 为空:本票只对等新库,存量库的接管升级路径
-         * 由 X2 依据导出的 schemas/ JSON 另行裁决。[databaseName] 缺省为 legacy 同名文件
-         * (X2 接管);SchemaParityTest 用独立文件名与 legacy 库并行双开。
+         * DAO 自 phase-2 X3 起挂在 [conversationDao](X1 时库内无 DAO);[migrations] 为空:
+         * X1 只对等新库,存量库的接管升级路径由 X2 依据导出的 schemas/ JSON 另行裁决。
+         * [databaseName] 缺省为 legacy 同名文件(X2 接管);SchemaParityTest 用独立文件名
+         * 与 legacy 库并行双开。
          */
         @JvmStatic
         @JvmOverloads
