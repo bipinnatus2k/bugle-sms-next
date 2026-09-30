@@ -24,3 +24,5 @@ include(":vendor:photoviewer")
 // Pure-Kotlin JVM core modules (phase-0b V2a).
 include(":core:common")
 include(":core:domain")
+// Compose design system (phase-0b V2b).
+include(":core:designsystem")

@@ -35,10 +35,15 @@ ksp = "2.1.21-2.0.2"
 # 2.58 is the newest release still supporting AGP 8.x (verified: no AGP-9
 # check in the 2.58 plugin jar; 2.57.x passes per google/dagger#5261 matrix).
 hilt = "2.58"
-# Compose BOM. Manages ONLY androidx.compose.* groups (ui 1.12.1,
-# material3 1.4.0 @ 2026.09.00) — NOT androidx.activity:activity-compose.
-# NOTE: revisit minCompileSdk vs compileSdk 36 when first used (ticket V2b).
-composeBom = "2026.09.00"
+# Compose BOM. Manages ONLY androidx.compose.* groups — NOT
+# androidx.activity:activity-compose.
+# CEILING (justified downgrade from 2026.09.00, ticket V2b): BOM 2026.09.00 maps
+# ui 1.12.x whose AARs carry minCompileSdk=37 + minAGP=9.1.0 (aar-metadata
+# verified); compileSdk is frozen at 36 and AGP at 8.13.2, so pin the newest
+# BOM line that fits: 2026.06.01 = ui 1.11.4 + material3 1.4.0 (aar-metadata
+# verified: minCompileSdk=35, minAGP=8.6.0). Re-bump together with the AGP/
+# compileSdk ceilings.
+composeBom = "2026.06.01"
 
 # ---- future data / background layers (Phase 1+; verified 2026-09-30) ------
 room = "2.8.5"          # androidx.room (local persistence)
