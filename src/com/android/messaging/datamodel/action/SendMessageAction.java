@@ -41,6 +41,8 @@ import com.android.messaging.sms.MmsUtils;
 import com.android.messaging.util.Assert;
 import com.android.messaging.util.LogUtil;
 
+import dev.bipinnatus.messaging.core.data.di.QueueEngineAccess;
+
 import java.util.ArrayList;
 
 /**
@@ -56,9 +58,32 @@ public class SendMessageAction extends Action implements Parcelable {
 
     /**
      * Queue sending of existing message (can only be called during execute of action)
+     *
+     * <p>Y3 STRANGLE FLIP (phase-3, ADR-0002): for <b>SMS</b> this entry only checks the legacy
+     * fast-fail guard and then <b>delegates</b> to {@link QueueEngineAccess#engine} — the queue
+     * engine owns the whole SMS send chain from here (state progression YET_TO_SEND → SENDING →
+     * terminal, telephony-first updates, platform send via SmsTransport, retry/expiry). Nothing
+     * is handed to the background worker for SMS anymore. <b>MMS</b> keeps flowing through the
+     * legacy {@link #queueAction} path below (MMS is Phase 4 scope). The signature is retained
+     * for the remaining MMS callers and for the characterization tests.
      */
     static boolean queueForSendInBackground(final String messageId,
             final Action processingAction) {
+        final DatabaseWrapper db = DataModel.get().getDatabase();
+        final MessageData message = BugleDatabaseOperations.readMessage(db, messageId);
+        // Check message can be resent (legacy fast-fail, was queueAction lines 105/178: return
+        // false with zero side effects for status outside {YET_TO_SEND, AWAITING_RETRY}).
+        if (message == null || !message.canSendMessage()) {
+            return false;
+        }
+        if (message.getIsSms()) {
+            // SMS: status progression belongs to the engine now (no queueAction state writes,
+            // no telephony update here, no background work). Trigger by the bugle message id;
+            // the engine routes the row to its subscription's serial drain queue.
+            QueueEngineAccess.engine(Factory.get().getApplicationContext())
+                    .enqueue(Long.parseLong(messageId));
+            return true;
+        }
         final SendMessageAction action = new SendMessageAction();
         return action.queueAction(messageId, processingAction);
     }
@@ -208,14 +233,15 @@ public class SendMessageAction extends Action implements Parcelable {
         int rawStatus = MessageData.RAW_TELEPHONY_STATUS_UNDEFINED;
         int resultCode = MessageData.UNKNOWN_RESULT_CODE;
         if (isSms) {
-            Assert.notNull(messageUri);
-            final String recipient = actionParameters.getString(KEY_RECIPIENT);
-            final String messageText = message.getMessageText();
-            final String smsServiceCenter = actionParameters.getString(KEY_SMS_SERVICE_CENTER);
-            final boolean deliveryReportRequired = MmsUtils.isDeliveryReportRequired(subId);
-
-            status = MmsUtils.sendSmsMessage(recipient, messageText, messageUri, subId,
-                    smsServiceCenter, deliveryReportRequired);
+            // Y3 STRANGLE FLIP (phase-3, ADR-0002): SMS sending and its state progression are
+            // owned by the queue engine (SendQueueEngine + SmsTransport). Since the flip, no SMS
+            // SendMessageAction is queued as background work anymore; this branch is a no-op kept
+            // only as a defensive stop for actions queued before the swap. Direct return WITHOUT
+            // the fast-fail dispatch below — the engine owns the row's terminal state, and a
+            // MANUAL_RETRY fast-fail here would fight with it. MMS below stays legacy (Phase 4).
+            LogUtil.w(TAG, "SendMessageAction: SMS background send is a no-op; message " + messageId
+                    + " is owned by the send queue engine");
+            return null;
         } else {
             final Context context = Factory.get().getApplicationContext();
             final ArrayList<String> recipients =

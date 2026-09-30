@@ -72,11 +72,15 @@ interface QueueDao {
      * 最早待发候选(status IN (4,7) AND self_id = ? ORDER BY received_timestamp ASC
      * LIMIT 1;旧 findNextMessageToSend 的选取查询,java:319-330)。**不改行**——
      * 旧选取路径不动任何行(W1d §2.1),裁决在引擎。
+     *
+     * Y3 起 protocol 随行带出([QueueMessageRow.protocol]):引擎排水**只派发 SMS 行**,
+     * MMS 行(旧 MessageData.PROTOCOL_MMS=1)留队给 legacy 发送路径
+     * (SendMessageAction,Phase 4 翻转)——见 SendQueueEngine.drain 的协议守卫。
      */
     @Query(
         "SELECT _id AS id, conversation_id AS conversationId, sms_message_uri AS smsMessageUri, " +
             "received_timestamp AS receivedTimestamp, retry_start_timestamp AS retryStartTimestamp, " +
-            "message_status AS status " +
+            "message_status AS status, message_protocol AS protocol " +
             "FROM messages " +
             "WHERE message_status IN (4, 7) AND self_id = :selfId " +
             "ORDER BY received_timestamp ASC, _id ASC LIMIT 1",
@@ -257,6 +261,8 @@ interface QueueDao {
  * @property receivedTimestamp    入队时刻(选取排序键)。
  * @property retryStartTimestamp  重发窗口基准(peek;0 = 旧库遗留哨兵,即刻超窗,W1d §4.2)。
  * @property status               当前状态(peek:4/7)。
+ * @property protocol             旧 MessageData 协议列(message_protocol;SMS=0 / MMS=1)。
+ *                                引擎只派发 SMS 行,MMS 行留队(Phase 4 前归 legacy)。
  */
 data class QueueMessageRow(
     val id: Long,
@@ -266,6 +272,7 @@ data class QueueMessageRow(
     val receivedTimestamp: Long?,
     val retryStartTimestamp: Long?,
     val status: Int,
+    val protocol: Int? = null,
 )
 
 /**

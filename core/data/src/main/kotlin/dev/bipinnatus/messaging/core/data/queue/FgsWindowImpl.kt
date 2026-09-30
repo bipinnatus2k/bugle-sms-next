@@ -5,11 +5,14 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
+import android.util.Log
 import androidx.core.app.ServiceCompat
 import dev.bipinnatus.messaging.core.domain.FgsWindow
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.ConcurrentHashMap
+
+private const val TAG: String = "FgsWindowImpl"
 
 /**
  * 窗口会话抽象(FgsWindowImpl 的可测内核,票面"Robolectric 可测的抽象层(不真启
@@ -88,7 +91,7 @@ class ShortServiceWindowSession(
 
     override suspend fun <T> withWindow(subId: Int, block: suspend () -> T): T {
         val context = context.applicationContext
-        context.startForegroundService(SendWindowService.intent(context, subId))
+        tryStartForeground(context, subId)
         try {
             if (!WindowRegistry.awaitOpened(subId, openConfirmTimeoutMillis)) {
                 // 窗口未能升起(启动限制/manifest 未注册):按可预期失败返回由引擎裁决——
@@ -110,6 +113,21 @@ class ShortServiceWindowSession(
 }
 
 /**
+ * Y3 加固(Y2 TODO 的落地):API 31+ 的后台 FGS 启动限制下,`startForegroundService` 可能
+ * 同步抛 `ForegroundServiceStartNotAllowedException`(IllegalStateException 子类)——引擎
+ * 的排水协程运行在自己的 scope(Dispatchers.IO)上,并不始终持有 WM expedited worker 的
+ * 豁免上下文。窗口启动失败与"awaitOpened 超时"同义处置:窗口缺失、block 照跑(硬超时仍
+ * 生效),**不**让异常炸掉排水协程把队列楔死。
+ */
+internal fun tryStartForeground(context: Context, subId: Int) {
+    try {
+        context.startForegroundService(SendWindowService.intent(context, subId))
+    } catch (e: IllegalStateException) {
+        Log.w(TAG, "SendWindowService start rejected (window-less send proceeds): $e")
+    }
+}
+
+/**
  * API 26–33 窗口会话(dataSync 分档):结构与 [ShortServiceWindowSession] 同型,类型用
  * FOREGROUND_SERVICE_TYPE_DATA_SYNC(见 [SendWindowService.onStartCommand] 的分支)。
  *
@@ -124,7 +142,7 @@ class DataSyncWindowSession(
 
     override suspend fun <T> withWindow(subId: Int, block: suspend () -> T): T {
         val context = context.applicationContext
-        context.startForegroundService(SendWindowService.intent(context, subId))
+        tryStartForeground(context, subId)
         try {
             if (!WindowRegistry.awaitOpened(subId, openConfirmTimeoutMillis)) {
                 return block()

@@ -184,6 +184,12 @@ class SendQueueEngine(
 
         while (true) {
             val row = dao.peekOldestPending(selfId) ?: break
+            // 协议守卫(Y3;票面"MMS 留 legacy,Phase 4 翻转"):引擎只派发 SMS 行
+            // (MessageData.PROTOCOL_SMS=0)。队首是 MMS 行(或协议未知的旧行)时整轮停手——
+            // 行留队、不裁决,发送/下载归旧 ProcessPendingMessagesAction → SendMessageAction /
+            // DownloadMmsAction 路径。这样保持旧码的 FIFO 串行语义(队首 MMS 挡住身后的 SMS,
+            // 与旧 findNextMessageToSend 在首个候选处 break 的行为一致)。
+            if (row.protocol != null && row.protocol != LEGACY_PROTOCOL_SMS) break
             if (!ready) break
             // 串行不变式(W1d §2.1 sendingCnt):单消费者已保证,此处防御
             // heal/外部状态写入等非常规在途。
@@ -338,6 +344,11 @@ class SendQueueEngine(
     private suspend fun refreshNotification() {
         val depth = dao.observeQueueDepth().first()
         if (depth > 0) notifier.showQueueActive(depth) else notifier.clear()
+    }
+
+    private companion object {
+        /** 旧 MessageData.PROTOCOL_SMS(MessageData.java:116;message_protocol 列值,域外契约不收编)。 */
+        const val LEGACY_PROTOCOL_SMS: Int = 0
     }
 
     // ---------------------------------------------------------------------------

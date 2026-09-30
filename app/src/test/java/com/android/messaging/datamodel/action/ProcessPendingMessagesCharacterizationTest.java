@@ -182,11 +182,18 @@ public class ProcessPendingMessagesCharacterizationTest extends PendingQueueSync
     }
 
     /**
-     * A self whose participant has no sim slot (including the bootstrap default participant,
-     * sim_slot_id DEFAULT(-1)) is treated as inactive: every pending message for it is failed.
+     * Y3 ADR-0002 UPDATE (was inactiveSelfParticipantFailsAllItsPendingMessages; ADR-0002
+     * "Phase 3 确认" item 1, the queue-black-hole fix): a self whose participant has no sim slot
+     * (including the bootstrap default participant, sim_slot_id DEFAULT(-1)) is NOT executed
+     * any more. The selector stops without selecting and without failing
+     * (ProcessPendingMessagesAction.findNextMessageToSend, "Y3" comment block): every pending
+     * message for it stays YET_TO_SEND, left in the queue for SendQueueEngine whose readiness
+     * judges by subscription validity (sub_id in the active subscription list) rather than the
+     * slot column.
      */
     @Test
-    public void inactiveSelfParticipantFailsAllItsPendingMessages() throws Exception {
+    public void inactiveSelfParticipantLeavesItsPendingMessagesQueuedUndispatched()
+            throws Exception {
         final long now = System.currentTimeMillis();
         // Deliberately NOT activating: schema-default self participant stays sim_slot_id = -1
         // (DatabaseHelper.java:431-432) => isActiveSubscription() false
@@ -195,11 +202,12 @@ public class ProcessPendingMessagesCharacterizationTest extends PendingQueueSync
         seedConversation(1);
         final long pending = seedMessage(1, self, YET_TO_SEND, now - 60000, now);
 
-        // isActiveSubscription false => every candidate is failed and none is selected
-        // (ProcessPendingMessagesAction.java:337-355).
-        assertNull("inactive self must never be selected for sending",
+        // isActiveSubscription false => nothing is selected, nothing is failed
+        // (old behavior 337-355 marked every candidate FAILED).
+        assertNull("inactive self must not be selected for sending",
                 findNextMessageToSend(now, self));
-        assertEquals(FAILED, statusOf(pending));
+        assertEquals("pending message must stay queued (black-hole fix)",
+                YET_TO_SEND, statusOf(pending));
     }
 
     /** The retry attempt counter lives in per-subscription prefs, isolated by subId. */

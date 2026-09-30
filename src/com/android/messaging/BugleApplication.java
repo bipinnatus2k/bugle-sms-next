@@ -44,6 +44,8 @@ import com.android.messaging.util.Trace;
 import dagger.hilt.android.HiltAndroidApp;
 
 import dev.bipinnatus.messaging.core.data.LegacyDatabaseBridge;
+import dev.bipinnatus.messaging.core.data.di.MessagingCoreEntryPoint;
+import dev.bipinnatus.messaging.core.data.di.QueueEngineAccess;
 
 import java.lang.Thread.UncaughtExceptionHandler;
 
@@ -63,8 +65,8 @@ public class BugleApplication extends Application implements UncaughtExceptionHa
 
         // X2 ownership handover (ADR-0001): Room is the sole opener/creator of bugle_db.
         // Bootstrap it before anything that could touch the database; the legacy
-        // DatabaseHelper/DatabaseWrapper pair keeps running its SQL unchanged on the
-        // Room-owned connection handed over through LegacyDatabaseBridge.
+        // DatabaseHelper/DatabaseWrapper pair keeps running its SQL unchanged on the Room-owned
+        // connection handed over through LegacyDatabaseBridge.
         bootstrapRoomDatabase();
 
         FactoryImpl.register(getApplicationContext(), this);
@@ -93,6 +95,15 @@ public class BugleApplication extends Application implements UncaughtExceptionHa
      * probabilistic, and the transitional self-open fallback that made the race survivable is
      * deleted.
      *
+     * <p>Y3 (phase-3, double-instance convergence registered in y1-report §6): the handed-over
+     * instance is now taken FROM the Hilt graph ({@link MessagingCoreEntryPoint#bugleDatabase()})
+     * instead of a fresh {@code BugleDatabase.create} — the same lazy singleton the queue engine
+     * is constructed with — so graph, engine and the legacy bridge share exactly one
+     * Room instance / one open. This thread also lazily constructs the {@code @Singleton} queue
+     * engine (cheap: DAO handles only, no DB open) and hooks the WorkManager return path
+     * {@code QueuePokeWorker.onPoke = engine::poke} (y2-report §6.2); the hook is process-lifetime
+     * state and is re-armed here on every process start.
+     *
      * @return the bootstrap thread, for diagnostics/tests that need to join on the handover;
      *         production startup does not join it (the awaitHandle barrier at first access makes
      *         that unnecessary and joining here would block onCreate).
@@ -100,7 +111,10 @@ public class BugleApplication extends Application implements UncaughtExceptionHa
     private Thread bootstrapRoomDatabase() {
         final Context context = getApplicationContext();
         final Thread roomBootstrap = new Thread(() ->
-                LegacyDatabaseBridge.openAndSetHandle(context),
+                // Y3: same-instance handover (graph singleton, not a second create()) + the WM
+                // poke return-path wiring. Both live behind QueueEngineAccess so Room types
+                // stay off :app's compile classpath.
+                QueueEngineAccess.wireQueueInfrastructureAtStartup(context),
                 "RoomDatabaseBootstrap");
         roomBootstrap.start();
         return roomBootstrap;

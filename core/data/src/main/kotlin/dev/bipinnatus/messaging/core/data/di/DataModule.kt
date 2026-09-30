@@ -1,6 +1,10 @@
 package dev.bipinnatus.messaging.core.data.di
 
 import android.content.Context
+import android.os.Build
+import android.telephony.PhoneNumberUtils
+import android.telephony.SubscriptionManager
+import android.util.Log
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -8,8 +12,21 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import dev.bipinnatus.messaging.core.data.BugleDatabase
 import dev.bipinnatus.messaging.core.data.LegacyDatabaseBridge
+import dev.bipinnatus.messaging.core.data.TelephonySmsGatewayImpl
 import dev.bipinnatus.messaging.core.data.datastore.MessagingDataStore
 import dev.bipinnatus.messaging.core.data.datastore.SubscriptionDataStore
+import dev.bipinnatus.messaging.core.data.queue.FgsWindowImpl
+import dev.bipinnatus.messaging.core.data.queue.PlatformSmsTransport
+import dev.bipinnatus.messaging.core.data.queue.QueueNotifierImpl
+import dev.bipinnatus.messaging.core.data.queue.SendQueueEngine
+import dev.bipinnatus.messaging.core.data.queue.SubscriptionRetryCounter
+import dev.bipinnatus.messaging.core.data.queue.WindowSessions
+import dev.bipinnatus.messaging.core.data.queue.WorkManagerQueueTrigger
+import dev.bipinnatus.messaging.core.domain.QueueEngine
+import dev.bipinnatus.messaging.core.domain.QueueEngineConfig
+import dev.bipinnatus.messaging.core.domain.QueueEngineLimits
+import dev.bipinnatus.messaging.core.domain.SubscriptionCatalog
+import dev.bipinnatus.messaging.core.domain.SystemEngineClock
 import javax.inject.Singleton
 
 /**
@@ -31,13 +48,17 @@ import javax.inject.Singleton
  * @Provides 只会造出第二份可变状态入口,不改变任何调用点。待 Y3/Y4 翻转掉 legacy 调用面后,
  * 桥随之退役,更无需进图。
  *
- * **双实例注意(Y2 接线时必须收敛,登记于 y1-report)**:本图提供的 [BugleDatabase] 是
- * **惰性单例**(首个注入点才 build),build() 不开库;今天的生产 opener 仍是 bootstrap 线程
- * 创建的那个实例(其 [BugleDatabase] 对象不保留,只有裸句柄进 [LegacyDatabaseBridge])。
- * 在首个注入消费方落地(Y2 引擎)之前两者不会并存;届时 bootstrap 必须切换为从 Hilt 图取
- * 同一个实例再交棒(`Provider<BugleDatabase>` / bootstrap 移入图),避免同文件第二实例。
- * 在收敛前即使并存,两个实例同为 Room 味 schema + 同版本 + WAL,identity 校验恒过、无
- * legacy 味文件风险,是"欠优雅"而非"欠安全"。
+ * **双实例注意(Y3 已收敛,登记于 y1-report/y3-report)**:本图提供的 [BugleDatabase] 是
+ * **惰性单例**(首个注入点才 build),build() 不开库。Y1 时点的生产 opener 是 bootstrap 线程
+ * `BugleDatabase.create` 造出的**另一**实例(对象不保留,裸句柄进 [LegacyDatabaseBridge])。
+ * Y3 起 bootstrap 改从**本图取同一实例**再交棒(`MessagingCoreEntryPoint.bugleDatabase()`),
+ * 引擎([queueEngine])注入的也是同一实例——单一实例、单一 open,双实例并存面消失。
+ *
+ * **Y3 追加:队列引擎装配**([queueEngine],ADR-0002 决定 2/3 的接线点):
+ * 单例、构造即启动;[QueueEngineConfig.sendTimeoutMs] 按平台分档 clamp——API 34+ 的
+ * shortService 窗口 ≤3 分钟不可续(ADR-0002 决定 3),硬超时取 **165s**(2min45s:3min 预算
+ * 留出状态落库/FGS 收尾余量);API 26–33(dataSync 分档)无此约束,保持旧常量
+ * [QueueEngineLimits.SEND_HARD_TIMEOUT_MS](5min,BugleGservicesKeys.java:50 移植)。
  */
 @Module
 @InstallIn(SingletonComponent::class)
@@ -52,4 +73,62 @@ object DataModule {
     @Singleton
     fun messagingDataStore(@ApplicationContext context: Context): MessagingDataStore =
         MessagingDataStore.create(context)
+
+    /**
+     * 队列引擎单例(ADR-0002 第 ② 层;Y3 发送链翻转的供给点)。依赖面与 y2-report §6.1
+     * 接线清单一一对应;测试注入 testDispatcher 驱动的 scope 的形态见 SendQueueEngineTest。
+     */
+    @Provides
+    @Singleton
+    fun sendQueueEngine(
+        database: BugleDatabase,
+        @ApplicationContext context: Context,
+    ): SendQueueEngine {
+        val appContext = context.applicationContext
+        val sendTimeoutMs =
+            if (Build.VERSION.SDK_INT >= 34) SHORT_SERVICE_SEND_TIMEOUT_MS
+            else QueueEngineLimits.SEND_HARD_TIMEOUT_MS
+        return SendQueueEngine(
+            database = database,
+            gateway = TelephonySmsGatewayImpl(appContext),
+            transport = PlatformSmsTransport(appContext),
+            fgsWindow = FgsWindowImpl(WindowSessions.forDevice(appContext)),
+            notifier = QueueNotifierImpl(appContext),
+            clock = SystemEngineClock,
+            subscriptions = SubscriptionCatalog { activeSubscriptionIds(appContext) },
+            retryCounter = SubscriptionRetryCounter(appContext),
+            trigger = WorkManagerQueueTrigger(appContext),
+            config = QueueEngineConfig(sendTimeoutMs = sendTimeoutMs),
+            // 旧 ProcessSentMessageAction.java:254-268 的 PhoneNumberUtils.isEmergencyNumber
+            // 对应物(平台静态,默认国家区);紧急收件人 → FAILED_EMERGENCY_NUMBER 终态。
+            isEmergencyNumber = { number -> PhoneNumberUtils.isEmergencyNumber(number) },
+        )
+    }
+
+    /** domain 面绑定(同一单例;src 与消费方依赖 [QueueEngine] 接口)。 */
+    @Provides
+    @Singleton
+    fun queueEngine(impl: SendQueueEngine): QueueEngine = impl
+
+    /**
+     * 活动订阅目录(引擎就绪判定的数据源,ADR-0002 Phase 3 确认 1 的黑洞修正):旧
+     * PhoneUtils.getActiveSubscriptionInfoList 同源(PhoneUtils.java:662-668)。权限缺失或
+     * 订阅未就绪 → 空集(引擎按"订阅无效"处理:不调度、行留队)。
+     */
+    private fun activeSubscriptionIds(context: Context): Set<Int> {
+        return try {
+            val manager = context.getSystemService(SubscriptionManager::class.java)
+            manager?.activeSubscriptionInfoList
+                ?.mapNotNull { info -> info?.subscriptionId?.takeIf { it >= 0 } }
+                ?.toSet()
+                ?: emptySet()
+        } catch (e: SecurityException) {
+            Log.w("DataModule", "activeSubscriptionIds denied; engine treats all subs invalid", e)
+            emptySet()
+        }
+    }
+
+    /** API 34+ 的发送硬超时:shortService 3 分钟预算内的 clamp 档(见类 KDoc)。 */
+    private const val SHORT_SERVICE_SEND_TIMEOUT_MS: Long = 165_000L
 }
+

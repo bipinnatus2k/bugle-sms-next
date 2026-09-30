@@ -514,97 +514,107 @@ public class InsertNewMessageActionCharacterizationTest {
     }
 
     /**
-     * Locks in the production hand-off when Bugle IS the default SMS app (RoleManager ROLE_SMS
-     * held) with an active SIM: executeAction's tail
-     * scheduleProcessPendingMessagesAction(false, this) (line 193) runs
-     * ProcessPendingMessagesAction.queueActions (lines 84-99) which immediately calls
-     * SendMessageAction.queueForSendInBackground (line 256). The row is already SENDING and the
-     * platform send is handed back to the caller as a background action - the send only proceeds
-     * once ActionService dispatches the background work, which direct execution does not do.
+     * Y3 SWAP REWRITE (phase-3, ADR-0002; replaces insertSmsAsDefaultSmsAppQueuesSendInsideExecute):
+     * with Bugle as the default SMS app (ROLE_SMS held) and an active subscription, the insert
+     * tail scheduleProcessPendingMessagesAction(false, this) (line 193) runs
+     * ProcessPendingMessagesAction.queueActions whose SMS dispatch branch now hands the row to
+     * SendQueueEngine (ProcessPendingMessagesAction.java "Y3 STRANGLE FLIP") instead of queueing
+     * a SendMessageAction as background work. The row is drained asynchronously by the engine:
+     * YET_TO_SEND -> SENDING (telephony-first TYPE_SENT update) -> COMPLETE (second TYPE_SENT
+     * update), and the caller's draft object stays an untouched draft.
      */
     @Test
-    public void insertSmsAsDefaultSmsAppQueuesSendInsideExecute() throws Exception {
-        // The app IS the default SMS app (the normal configuration for a messaging app).
-        SendChainTestSupport.resetParticipantIdCaches();
-        SendChainTestSupport.setAppHoldsSmsRole(rule.getApplicationContext(), true);
+    public void insertSmsAsDefaultSmsAppDelegatesToQueueEngine() throws Exception {
+        // The app IS the default SMS app (the normal configuration for a messaging app) and the
+        // engine's readiness catalog contains the default self's sub_id (-1).
+        QueueEngineTestHarness.install(rule,
+                java.util.Collections.singleton(ParticipantData.DEFAULT_SELF_SUB_ID));
+        try {
+            SendChainTestSupport.resetParticipantIdCaches();
+            SendChainTestSupport.setAppHoldsSmsRole(rule.getApplicationContext(), true);
 
-        final CapturedSend captured = new CapturedSend();
-        final String[] conversationHolder = new String[1];
-        final MessageData returned = onDb(db -> {
-            SendChainTestSupport.activateDefaultSelf(db);
-            final String conversationId = SendChainTestSupport.createConversation(
-                    db, THREAD_ID, RECIPIENT_1);
-            conversationHolder[0] = conversationId;
-            final String selfId = SendChainTestSupport.defaultSelfId(db);
-            final MessageData draft =
-                    MessageData.createDraftSmsMessage(conversationId, selfId, SMS_TEXT);
-            final InsertNewMessageAction action = SendChainTestSupport.parcelInsertAction(draft);
-            final MessageData result = (MessageData) action.executeAction();
-            // The insert action now carries the queued send (requestBackgroundWork,
-            // SendMessageAction.java:156).
-            assertTrue(action.hasBackgroundActions());
-            final CapturingWorker worker = new CapturingWorker();
-            action.sendBackgroundActions(worker);
-            captured.action = worker.queuedActions.isEmpty()
-                    ? null : (SendMessageAction) worker.queuedActions.get(0);
-            return result;
-        });
+            final String[] conversationHolder = new String[1];
+            final MessageData returned = onDb(db -> {
+                SendChainTestSupport.activateDefaultSelf(db);
+                final String conversationId = SendChainTestSupport.createConversation(
+                        db, THREAD_ID, RECIPIENT_1);
+                conversationHolder[0] = conversationId;
+                final String selfId = SendChainTestSupport.defaultSelfId(db);
+                final MessageData draft =
+                        MessageData.createDraftSmsMessage(conversationId, selfId, SMS_TEXT);
+                final InsertNewMessageAction action = SendChainTestSupport.parcelInsertAction(draft);
+                final MessageData result = (MessageData) action.executeAction();
+                // SWAP: nothing is handed to the background worker anymore (the engine owns the
+                // send; no requestBackgroundWork on the SMS path).
+                assertFalse(action.hasBackgroundActions());
+                return result;
+            });
 
-        final String conversationId = conversationHolder[0];
-        assertNotNull(returned);
-        // Same as the non-default-app path: the returned object is the caller's draft (status
-        // DRAFT, no id) - the queueing happens on a fresh DB-loaded copy inside
-        // SendMessageAction.queueAction (lines 103-131).
-        assertEquals(MessageData.BUGLE_STATUS_OUTGOING_DRAFT, returned.getStatus());
-        assertNull(returned.getMessageId());
-        // ...while the persisted row is SENDING (queueAction line 122 markMessageSending +
-        // line 131 updateMessageAndStatus local write).
-        final Map<String, Object> row = onDb(db -> SendChainTestSupport.queryFirst(db,
-                DatabaseHelper.MESSAGES_TABLE,
-                MessageColumns.CONVERSATION_ID + "=?",
-                new String[] { conversationId },
-                new String[] { MessageColumns._ID, MessageColumns.STATUS,
-                        MessageColumns.SMS_MESSAGE_URI }));
-        assertEquals((long) MessageData.BUGLE_STATUS_OUTGOING_SENDING,
-                SendChainTestSupport.longValue(row, MessageColumns.STATUS));
-        assertEquals(Telephony.Sms.CONTENT_URI + "/1",
-                SendChainTestSupport.stringValue(row, MessageColumns.SMS_MESSAGE_URI));
+            final String conversationId = conversationHolder[0];
+            assertNotNull(returned);
+            // The caller's draft object is untouched (no id assigned) - unchanged from before.
+            assertEquals(MessageData.BUGLE_STATUS_OUTGOING_DRAFT, returned.getStatus());
+            assertNull(returned.getMessageId());
 
-        // The queued action carries the resolved send parameters (queueAction lines 139-154).
-        assertNotNull(captured.action);
-        assertEquals(RECIPIENT_1,
-                captured.action.actionParameters.getString("recipient"));
-        assertEquals((int) ParticipantData.DEFAULT_SELF_SUB_ID,
-                captured.action.actionParameters.getInt("sub_id"));
-        assertEquals(Telephony.Sms.CONTENT_URI + "/1",
-                ((Uri) captured.action.actionParameters.getParcelable("message_uri")).toString());
+            final Map<String, Object> row = onDb(db -> SendChainTestSupport.queryFirst(db,
+                    DatabaseHelper.MESSAGES_TABLE,
+                    MessageColumns.CONVERSATION_ID + "=?",
+                    new String[] { conversationId },
+                    new String[] { MessageColumns._ID, MessageColumns.SMS_MESSAGE_URI }));
+            final String messageId =
+                    SendChainTestSupport.stringValue(row, MessageColumns._ID);
+            assertEquals(Telephony.Sms.CONTENT_URI + "/1",
+                    SendChainTestSupport.stringValue(row, MessageColumns.SMS_MESSAGE_URI));
 
-        // Telephony saw the queue-time sending-status update (updateMessageAndStatus lines
-        // 359-364: TYPE=MESSAGE_TYPE_SENT + fresh DATE).
-        final ShadowContentResolver shadowResolver =
-                Shadows.shadowOf(rule.getApplicationContext().getContentResolver());
-        assertEquals(1, shadowResolver.getInsertStatements().size());
-        assertEquals(1, shadowResolver.getUpdateStatements().size());
-        assertEquals(Telephony.Sms.MESSAGE_TYPE_SENT,
-                ((Number) shadowResolver.getUpdateStatements().get(0).getContentValues()
-                        .get(Telephony.Sms.TYPE)).intValue());
+            // Engine drains asynchronously: terminal state OUTGOING_COMPLETE.
+            assertTrue("engine did not complete the message in time",
+                    QueueEngineTestHarness.awaitRowStatus(rule, messageId,
+                            MessageData.BUGLE_STATUS_OUTGOING_COMPLETE));
 
-        // queueActions succeeded -> scheduleProcessPendingMessagesAction returned at line 99 with
-        // no alarm registered (unregister ran first).
-        assertEquals(0, Shadows.shadowOf(rule.getApplicationContext()
-                .getSystemService(AlarmManager.class)).getScheduledAlarms().size());
+            // The engine dispatched exactly one send request with the row's data (recipient from
+            // the conversation participants, text from the part, telephony uri, self sub id).
+            assertEquals(1, QueueEngineTestHarness.recordedRequests.size());
+            final dev.bipinnatus.messaging.core.domain.SmsSendRequest sent =
+                    QueueEngineTestHarness.recordedRequests.get(0);
+            assertEquals(RECIPIENT_1, sent.getRecipient());
+            assertEquals(SMS_TEXT, sent.getText());
+            assertEquals((int) ParticipantData.DEFAULT_SELF_SUB_ID, sent.getSubId());
+            assertEquals(Telephony.Sms.CONTENT_URI + "/1", sent.getSmsMessageUri());
+            assertNull(sent.getServiceCenter());
+
+            // Telephony-first updates from the engine: one for SENDING, one for COMPLETE, both
+            // MESSAGE_TYPE_SENT (TelephonySmsGatewayImpl.updateSmsSendingStatus mapping).
+            final ShadowContentResolver shadowResolver =
+                    Shadows.shadowOf(rule.getApplicationContext().getContentResolver());
+            assertEquals(1, shadowResolver.getInsertStatements().size());
+            assertEquals(2, shadowResolver.getUpdateStatements().size());
+            for (final ShadowContentResolver.UpdateStatement update
+                    : shadowResolver.getUpdateStatements()) {
+                assertEquals(Uri.parse(Telephony.Sms.CONTENT_URI + "/1"), update.getUri());
+                assertEquals(Telephony.Sms.MESSAGE_TYPE_SENT,
+                        ((Number) update.getContentValues().get(Telephony.Sms.TYPE)).intValue());
+            }
+
+            // queueActions succeeded -> scheduleProcessPendingMessagesAction returned with no
+            // alarm registered (unregister ran first) - unchanged from the legacy inline path.
+            assertEquals(0, Shadows.shadowOf(rule.getApplicationContext()
+                    .getSystemService(AlarmManager.class)).getScheduledAlarms().size());
+        } finally {
+            QueueEngineTestHarness.clear();
+        }
     }
 
     /**
-     * Locks in the no-SIM fast-fail: with the default self participant inactive (sim_slot_id =
-     * INVALID_SLOT_ID, the bootstrap state) the pending pass started by executeAction line 193
-     * marks the freshly inserted row OUTGOING_FAILED inside the very same call
-     * (ProcessPendingMessagesAction.findNextMessageToSend lines 338-355: "Mark this message as
-     * failed if the message's self is inactive"). Telephony is not touched by the fail; the
-     * mislabeled MESSAGE_TYPE_SENT insert from the insert step remains.
+     * Y3 ADR-0002 UPDATE (replaces insertSmsWithoutActiveSimFastFailsPendingMessage; ADR-0002
+     * "Phase 3 确认" item 1, the queue-black-hole fix): with the default self participant
+     * inactive (sim_slot_id = INVALID_SLOT_ID, the bootstrap state) the pending pass NO LONGER
+     * executes the freshly inserted row. The legacy selector stops without selecting and without
+     * failing (ProcessPendingMessagesAction.findNextMessageToSend, "Y3" comment block), the row
+     * stays YET_TO_SEND for the queue engine (whose readiness is subscription validity, not the
+     * slot column), and no retry alarm is armed for the inactive self.
      */
     @Test
-    public void insertSmsWithoutActiveSimFastFailsPendingMessage() throws Exception {
+    public void insertSmsWithoutActiveSimLeavesMessageQueuedNotFailed() throws Exception {
         SendChainTestSupport.resetParticipantIdCaches();
         final String[] conversationHolder = new String[1];
         final MessageData returned = onDb(db -> {
@@ -627,13 +637,14 @@ public class InsertNewMessageActionCharacterizationTest {
                 new String[] { conversationHolder[0] },
                 new String[] { MessageColumns._ID, MessageColumns.STATUS,
                         MessageColumns.SMS_MESSAGE_URI }));
-        assertEquals((long) MessageData.BUGLE_STATUS_OUTGOING_FAILED,
+        // NEW (ADR-0002 item 1): the black-hole execution is gone - the row stays queued.
+        assertEquals((long) MessageData.BUGLE_STATUS_OUTGOING_YET_TO_SEND,
                 SendChainTestSupport.longValue(row, MessageColumns.STATUS));
-        // The telephony identity the failure refers to.
+        // The telephony identity is preserved for the engine to dispatch later.
         assertEquals(Telephony.Sms.CONTENT_URI + "/1",
                 SendChainTestSupport.stringValue(row, MessageColumns.SMS_MESSAGE_URI));
 
-        // bugle-only fail: exactly the one telephony insert from the insert step, no updates.
+        // bugle-only so far: exactly the one telephony insert from the insert step, no updates.
         final ShadowContentResolver shadowResolver =
                 Shadows.shadowOf(rule.getApplicationContext().getContentResolver());
         assertEquals(1, shadowResolver.getInsertStatements().size());
@@ -642,24 +653,9 @@ public class InsertNewMessageActionCharacterizationTest {
                 ((Number) shadowResolver.getInsertStatements().get(0).getContentValues()
                         .get(Telephony.Sms.TYPE)).intValue());
 
-        // Nothing pending any more and no SMS role -> no retry alarm
+        // Nothing dispatchable and no SMS role -> no retry alarm
         // (scheduleProcessPendingMessagesAction lines 126-134).
         assertEquals(0, Shadows.shadowOf(rule.getApplicationContext()
                 .getSystemService(AlarmManager.class)).getScheduledAlarms().size());
-    }
-
-    /** Captures the SendMessageAction handed over by the insert action (lambda out-param). */
-    private static final class CapturedSend {
-        SendMessageAction action;
-    }
-
-    /** Capturing BackgroundWorker (mirrors the identically-named helper in the send test). */
-    private static final class CapturingWorker extends BackgroundWorker {
-        final List<Action> queuedActions = new ArrayList<>();
-
-        @Override
-        public void queueBackgroundWork(final List<Action> backgroundActions) {
-            queuedActions.addAll(backgroundActions);
-        }
     }
 }
