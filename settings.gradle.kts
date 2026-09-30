@@ -1,4 +1,6 @@
 pluginManagement {
+    // Convention plugins (precompiled script plugins) from the included build.
+    includeBuild("build-logic")
     repositories {
         google()
         mavenCentral()
