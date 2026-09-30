@@ -47,6 +47,7 @@ dependencies {
     implementation("androidx.annotation:annotation:1.11.0")
     implementation("androidx.appcompat:appcompat:1.8.0")
     implementation("androidx.collection:collection:1.6.0")
+    // 1.19.x requires compileSdk >= 37 + AGP >= 9.1; revisit in Phase 0b scaffold.
     implementation("androidx.core:core:1.18.0")
     implementation("androidx.exifinterface:exifinterface:1.4.2")
     implementation("androidx.fragment:fragment:1.9.1")

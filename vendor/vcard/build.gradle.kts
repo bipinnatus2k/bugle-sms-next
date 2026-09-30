@@ -22,6 +22,5 @@ android {
     }
 }
 
-// Only needs android.util.Log / android.text.TextUtils, both in android.jar.
-dependencies {
-}
+// Zero dependencies: only needs android.util.Log / android.text.TextUtils,
+// both in android.jar.

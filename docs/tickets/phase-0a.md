@@ -22,3 +22,14 @@ T0 分支+设计工件 ─┬─ T1 Gradle引导 ──────────�
 | T6 | 模拟器安装/启动/列表截图 | adb install 成功,应用可进入会话列表 |
 
 分支模型:票分支 `ticket/<id>-<slug>`(基于最新 `modern/phase-0a-gradle`),完成后由合并代理并回。
+
+## 实施回写(2026-09-30,票实一致化)
+
+全部票已实施并合并;与票面的偏差经 T2 审计证据支持,回写如下:
+
+1. **libphonenumber 不 vendor,走 Maven**:票面包名前提有误——遗留代码 import 的是 `com.google.i18n.phonenumbers`(Google 官方 Maven 包名),非 AOSP 的 `com.android.i18n`。采用 `com.googlecode.libphonenumber:libphonenumber:8.13.55`。
+2. **colorpicker 未 vendor**:遗留 src/res 零引用(Android.bp 引入属上游历史残留),直接剔除。
+3. **vcard 实为 Android library 模块**(非票面"纯 JVM"):其源码 import `android.util.Log/TextUtils`,纯 JVM 不可行;模块构建与接入验收等效达成。
+4. **androidx.core 钉 1.18.0**:1.19.x 硬性要求 compileSdk ≥37 + AGP ≥9.1,与 0a 的 36/8.13.2 冲突;Phase 0b 脚手架升级时重估。
+5. **T6(模拟器装机验证)受阻**:宿主无虚拟化扩展(WHPX/HAXM 不可用,`-no-accel` 软件模拟段错误),装机验证待用户在具备加速的机器执行;构建产物侧已双验证(`assembleDebug`/`assembleRelease` 退出码 0,debug APK 12.5 MiB)。
+6. **约定插件 + version catalog**(评审建议):四处模块配置重复(compileSdk/minSdk/Java17/lint)留待 Phase 0b 脚手架收敛,0a 不动。
