@@ -51,6 +51,27 @@ android {
         checkReleaseBuilds = false
     }
 
+    // W1a: Robolectric characterization tests (src/test only, src/** untouched).
+    // Robolectric needs the merged app resources to resolve R.string.database_version
+    // (DatabaseHelper DB version) and the notification dimens.
+    testOptions {
+        unitTests {
+            isIncludeAndroidResources = true
+            all { test ->
+                // Robolectric is memory hungry while instrumenting android-all.
+                test.maxHeapSize = "2g"
+                // This machine's C: drive is full; keep the test JVM's temp dir AND
+                // user.home (Robolectric caches the android-all jars under ~/.m2)
+                // on D:. Harmless on machines with free disk space.
+                test.jvmArgs(
+                    "-Djava.io.tmpdir=D:/Android/gradle-home/tmp",
+                    "-Duser.home=D:/Android/gradle-home/test-user-home",
+                    "-Drobolectric.dependency.dir=D:/Android/gradle-home/robolectric-deps"
+                )
+            }
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = false
@@ -81,4 +102,11 @@ dependencies {
     implementation(project(":vendor:vcard"))
     implementation(project(":vendor:chips"))
     implementation(project(":vendor:photoviewer"))
+
+    // ---- W1a: Robolectric characterization-test stack (test source set only) ----
+    // All versions single-sourced in gradle/libs.versions.toml [test stack].
+    testImplementation(libs.junit4)
+    testImplementation(libs.robolectric)
+    testImplementation(libs.kotlinx.coroutines.test)
+    testImplementation(libs.turbine)
 }
