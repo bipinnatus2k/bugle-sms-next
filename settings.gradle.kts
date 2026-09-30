@@ -16,3 +16,5 @@ dependencyResolutionManagement {
 
 rootProject.name = "messaging"
 include(":app")
+include(":vendor:chips")
+include(":vendor:photoviewer")
