@@ -32,6 +32,29 @@ class ConversationViewModel(
             .map { it.asReversed() }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
+    /**
+     * 会话标题(参与者名三级回退 fullName→display→normalized,群聊逗号拼接;
+     * null/未加载时回退 conversationId,替代顶栏裸 id——B0 设备反馈修复)。
+     */
+    val title: StateFlow<String> =
+        conversationRepository.observeConversationTitle(conversationId)
+            .map { it ?: conversationId }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), conversationId)
+
+    /** 本会话可用的自身订阅(去重升序;size ≥ 2 时显示 SIM 选择行)。 */
+    val selfSubIds: StateFlow<List<Int>> =
+        conversationRepository.observeConversationSelfSubIds(conversationId)
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    /** 用户手动选择的发送订阅;null = 系统默认(旧 DEFAULT_SELF_SUB_ID 语义)。 */
+    private val _selectedSubId = MutableStateFlow<Int?>(null)
+    val selectedSubId: StateFlow<Int?> = _selectedSubId.asStateFlow()
+
+    /** 点选/取消 SIM chip(null = 回到自动)。 */
+    fun selectSubId(subId: Int?) {
+        _selectedSubId.value = subId
+    }
+
     private val _draftText = MutableStateFlow("")
     val draftText: StateFlow<String> = _draftText.asStateFlow()
 
@@ -88,6 +111,7 @@ class ConversationViewModel(
                 OutgoingMessage(
                     conversationId = conversationId,
                     body = text,
+                    subId = _selectedSubId.value ?: -1,
                     attachments = attachments,
                 ),
             )

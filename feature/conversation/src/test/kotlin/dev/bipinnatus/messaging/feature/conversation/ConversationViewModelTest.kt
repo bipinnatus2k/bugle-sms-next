@@ -43,8 +43,10 @@ class ConversationViewModelTest {
         val deleted = mutableListOf<ConversationDeletion>()
 
         override fun observeDraft(conversationId: String) = drafts
-    override fun observeConversationTitle(conversationId: String): Flow<String?> = flowOf(null)
-    override fun observeConversationSelfSubIds(conversationId: String): Flow<List<Int>> = flowOf(emptyList())
+        val titleFlow = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
+        val selfSubIdsFlow = kotlinx.coroutines.flow.MutableStateFlow<List<Int>>(emptyList())
+        override fun observeConversationTitle(conversationId: String): Flow<String?> = titleFlow
+        override fun observeConversationSelfSubIds(conversationId: String): Flow<List<Int>> = selfSubIdsFlow
         override suspend fun markConversationRead(conversationId: String) { readCalls += conversationId }
     override suspend fun setConversationFocus(conversationId: String) { focused += conversationId }
     override suspend fun unsetConversationFocus() = Unit
@@ -138,5 +140,49 @@ class ConversationViewModelTest {
         viewModel()
         runCurrent()
         assertTrue("focused=" + convRepo.focused + " read=" + convRepo.readCalls, convRepo.focused.contains("conv-1"))
+    }
+
+    @Test
+    fun title_fallsBackToConversationId_thenFollowsRepository() = runTest(dispatcher) {
+        val vm = viewModel()
+        assertEquals("初始未加载回退裸 id", "conv-1", vm.title.value)
+        vm.title.test {
+            assertEquals("conv-1", awaitItem())
+            convRepo.titleFlow.value = "Alice, Bob"
+            assertEquals("Alice, Bob", awaitItem())
+            convRepo.titleFlow.value = null
+            assertEquals("清空后仍回退", "conv-1", awaitItem())
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun send_withoutSelection_usesSystemDefaultSubId() = runTest(dispatcher) {
+        val vm = viewModel()
+        vm.onDraftTextChange("hi")
+        vm.send()
+        runCurrent()
+        assertEquals(-1, msgRepo.sent.single().subId)
+    }
+
+    @Test
+    fun send_withSelectedSub_passesSelectedSubId() = runTest(dispatcher) {
+        val vm = viewModel()
+        vm.selectSubId(5)
+        vm.onDraftTextChange("hi")
+        vm.send()
+        runCurrent()
+        assertEquals(5, msgRepo.sent.single().subId)
+    }
+
+    @Test
+    fun selectSubId_togglingBackToNull_restoresAuto() = runTest(dispatcher) {
+        val vm = viewModel()
+        vm.selectSubId(2)
+        vm.selectSubId(null)
+        vm.onDraftTextChange("hi")
+        vm.send()
+        runCurrent()
+        assertEquals(-1, msgRepo.sent.single().subId)
     }
 }

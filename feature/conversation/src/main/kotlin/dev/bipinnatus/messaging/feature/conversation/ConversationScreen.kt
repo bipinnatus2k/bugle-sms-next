@@ -29,6 +29,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Text as M3Text
 import androidx.compose.material3.TopAppBar
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -65,6 +66,9 @@ fun ConversationScreen(
     val messages by viewModel.messages.collectAsStateWithLifecycle()
     val draftText by viewModel.draftText.collectAsStateWithLifecycle()
     val attachments by viewModel.attachments.collectAsStateWithLifecycle()
+    val title by viewModel.title.collectAsStateWithLifecycle()
+    val selfSubIds by viewModel.selfSubIds.collectAsStateWithLifecycle()
+    val selectedSubId by viewModel.selectedSubId.collectAsStateWithLifecycle()
     val context = androidx.compose.ui.platform.LocalContext.current
 
     // U4-lite:图片/视频走系统 Photo Picker,其余类型走 OpenDocument。
@@ -97,7 +101,7 @@ fun ConversationScreen(
         modifier = modifier,
         topBar = {
             TopAppBar(
-                title = { Text(text = viewModel.conversationId) },
+                title = { Text(text = title) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(imageVector = Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
@@ -118,6 +122,13 @@ fun ConversationScreen(
         },
     ) { padding ->
         Column(modifier = Modifier.padding(padding).fillMaxSize()) {
+            if (selfSubIds.size >= 2) {
+                SimSelectorRow(
+                    selfSubIds = selfSubIds,
+                    selectedSubId = selectedSubId,
+                    onSelect = viewModel::selectSubId,
+                )
+            }
             LazyColumn(
                 modifier = Modifier.weight(1f).fillMaxWidth(),
                 reverseLayout = true,
@@ -153,9 +164,38 @@ fun ConversationScreen(
     }
 }
 
+/**
+ * SIM 选择行(B0 设备反馈修复):≥2 卡时显示;“自动”= 系统默认订阅(旧
+ * DEFAULT_SELF_SUB_ID 语义),点选 chip 锁定该订阅发送,再点取消回自动。
+ */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun MessageBubble(message: Message) {
-    val outgoing = message.state.isOutgoing
+private fun SimSelectorRow(
+    selfSubIds: List<Int>,
+    selectedSubId: Int?,
+    onSelect: (Int?) -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 2.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        FilterChip(
+            selected = selectedSubId == null,
+            onClick = { onSelect(null) },
+            label = { Text("自动") },
+        )
+        selfSubIds.forEachIndexed { index, subId ->
+            FilterChip(
+                selected = selectedSubId == subId,
+                onClick = { onSelect(subId) },
+                label = { Text("SIM ${index + 1}") },
+            )
+        }
+    }
+}
+
+@Composable
+private fun MessageBubble(message: Message) {    val outgoing = message.state.isOutgoing
     Box(modifier = Modifier.fillMaxWidth()) {
         Surface(
             color = if (outgoing) MaterialTheme.colorScheme.primaryContainer

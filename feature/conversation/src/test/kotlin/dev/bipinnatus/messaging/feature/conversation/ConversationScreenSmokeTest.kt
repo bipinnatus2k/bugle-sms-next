@@ -37,8 +37,10 @@ class ConversationScreenSmokeTest {
             flowOf(emptyList())
 
         override fun observeDraft(conversationId: String): Flow<Draft?> = flowOf(null)
-    override fun observeConversationTitle(conversationId: String): Flow<String?> = flowOf(null)
-    override fun observeConversationSelfSubIds(conversationId: String): Flow<List<Int>> = flowOf(emptyList())
+        val titleFlow = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
+        val selfSubIds = kotlinx.coroutines.flow.MutableStateFlow<List<Int>>(emptyList())
+        override fun observeConversationTitle(conversationId: String): Flow<String?> = titleFlow
+        override fun observeConversationSelfSubIds(conversationId: String): Flow<List<Int>> = selfSubIds
 
         override fun observeConversationListItems(
             archiveMode: ArchiveMode,
@@ -71,5 +73,28 @@ class ConversationScreenSmokeTest {
         }
         composeRule.onNodeWithContentDescription("发送").assertExists()
         composeRule.onNodeWithText("输入消息").performTextInput("hi")
+    }
+
+    @Test
+    fun titleShowsRepositoryName_andSimChipsAppearWithTwoSubs() {
+        val repos = FakeRepos()
+        repos.titleFlow.value = "Alice"
+        composeRule.setContent {
+            val viewModel = ConversationViewModel(
+                conversationRepository = repos,
+                messageRepository = repos,
+                conversationId = "conv-smoke",
+            )
+            ConversationScreen(viewModel = viewModel, onBack = {})
+        }
+        // 标题接仓库流(裸 id 修复)。
+        composeRule.onNodeWithText("Alice").assertExists()
+        // 单卡不显示选择行。
+        composeRule.onNodeWithText("SIM 1").assertDoesNotExist()
+        // 双卡显示 自动 + 两个 chip(B0 SIM 选择器接线)。
+        composeRule.runOnUiThread { repos.selfSubIds.value = listOf(2, 5) }
+        composeRule.onNodeWithText("自动").assertExists()
+        composeRule.onNodeWithText("SIM 1").assertExists()
+        composeRule.onNodeWithText("SIM 2").assertExists()
     }
 }
