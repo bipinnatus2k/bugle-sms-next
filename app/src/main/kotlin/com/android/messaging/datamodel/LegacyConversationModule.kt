@@ -15,6 +15,7 @@
  */
 package com.android.messaging.datamodel
 
+import com.android.messaging.datamodel.DataModel
 import com.android.messaging.datamodel.action.DeleteConversationAction
 import com.android.messaging.datamodel.action.MarkAsReadAction
 import com.android.messaging.datamodel.action.UpdateConversationArchiveStatusAction
@@ -61,6 +62,14 @@ class LegacyConversationOperationsImpl @Inject constructor() : LegacyConversatio
         // 通知/小部件播发(DeleteConversationAction.java:88-97)+ telephony 删线程
         // (:107-121)+ 删通知渠道(:124-125)——副作用全在 legacy,零漂移。
         DeleteConversationAction.deleteConversation(conversationId, cutoffTimestampMillis)
+    }
+
+    override fun setConversationFocus(conversationId: String) {
+        DataModel.get().setFocusedConversation(conversationId)
+    }
+
+    override fun unsetConversationFocus() {
+        DataModel.get().setFocusedConversation(null)
     }
 
     override fun markConversationRead(conversationId: String) {

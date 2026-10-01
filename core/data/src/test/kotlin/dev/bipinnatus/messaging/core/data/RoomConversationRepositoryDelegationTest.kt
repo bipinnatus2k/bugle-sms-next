@@ -92,6 +92,7 @@ private class RecordingLegacyOperations : LegacyConversationOperations {
     val unarchived = mutableListOf<String>()
     val deleted = mutableListOf<Pair<String, Long>>()
     val markedRead = mutableListOf<String>()
+    val focused = mutableListOf<String>()
 
     override fun archiveConversation(conversationId: String) {
         archived += conversationId
@@ -107,5 +108,13 @@ private class RecordingLegacyOperations : LegacyConversationOperations {
 
     override fun markConversationRead(conversationId: String) {
         markedRead += conversationId
+    }
+
+    override fun setConversationFocus(conversationId: String) {
+        focused += conversationId
+    }
+
+    override fun unsetConversationFocus() {
+        focused.clear()
     }
 }

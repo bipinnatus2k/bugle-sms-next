@@ -37,11 +37,14 @@ class ConversationViewModelTest {
     private class FakeConversationRepository : ConversationRepository {
         val drafts = MutableSharedFlow<Draft?>(replay = 1, onBufferOverflow = kotlinx.coroutines.channels.BufferOverflow.DROP_OLDEST)
         val readCalls = mutableListOf<String>()
+        val focused = mutableListOf<String>()
         val archived = mutableListOf<Pair<String, Boolean>>()
         val deleted = mutableListOf<ConversationDeletion>()
 
         override fun observeDraft(conversationId: String) = drafts
         override suspend fun markConversationRead(conversationId: String) { readCalls += conversationId }
+    override suspend fun setConversationFocus(conversationId: String) { focused += conversationId }
+    override suspend fun unsetConversationFocus() = Unit
         override suspend fun archiveConversation(conversationId: String) { archived += conversationId to true }
         override suspend fun unarchiveConversation(conversationId: String) { archived += conversationId to false }
         override suspend fun deleteConversations(conversations: List<ConversationDeletion>) { deleted += conversations }
@@ -117,10 +120,20 @@ class ConversationViewModelTest {
     }
 
     @Test
-    fun markRead_delegatesOnce() = runTest(dispatcher) {
+    fun markRead_initMarksOnce_thenExplicitCallAddsSecond() = runTest(dispatcher) {
+        // U2 评审后语义:init(聚焦)即自动已读一次;显式 onResumedUi/markRead 再标一次。
         val vm = viewModel()
+        runCurrent()
+        assertEquals("after init", listOf("conv-1"), convRepo.readCalls)
         vm.markRead()
         runCurrent()
-        assertEquals(listOf("conv-1"), convRepo.readCalls)
+        assertEquals(listOf("conv-1", "conv-1"), convRepo.readCalls)
+    }
+
+    @Test
+    fun init_setsConversationFocus() = runTest(dispatcher) {
+        viewModel()
+        runCurrent()
+        assertTrue("focused=" + convRepo.focused + " read=" + convRepo.readCalls, convRepo.focused.contains("conv-1"))
     }
 }

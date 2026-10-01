@@ -69,4 +69,14 @@ interface LegacyConversationOperations {
      * (:57-88)+ 通知刷新(:89-91)。
      */
     fun markConversationRead(conversationId: String)
+
+    /**
+     * 会话页聚焦(旧 ConversationFragment.setConversationFocus:726-729 →
+     * ConversationData.setFocus:474-476 → DataModel.setFocusedConversation)。
+     * 聚焦会话抑制该会话的新消息通知(旧 BugleNotifications 聚焦检查)。
+     */
+    fun setConversationFocus(conversationId: String)
+
+    /** 离开会话页解除聚焦(旧 onPause unsetFocus:973 → :481-483)。 */
+    fun unsetConversationFocus()
 }

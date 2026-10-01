@@ -86,4 +86,12 @@ class RoomConversationRepository(
     override suspend fun markConversationRead(conversationId: String) {
         legacy.markConversationRead(conversationId)
     }
+
+    override suspend fun setConversationFocus(conversationId: String) {
+        legacy.setConversationFocus(conversationId)
+    }
+
+    override suspend fun unsetConversationFocus() {
+        legacy.unsetConversationFocus()
+    }
 }

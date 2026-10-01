@@ -16,6 +16,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AttachFile
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -26,6 +27,9 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Text as M3Text
 import androidx.compose.material3.TopAppBar
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -33,6 +37,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -53,6 +58,9 @@ fun ConversationScreen(
     viewModel: ConversationViewModel,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
+    onOpenSettings: () -> Unit = {},
+    onOpenArchived: () -> Unit = {},
+    onOpenBlocked: () -> Unit = {},
 ) {
     val messages by viewModel.messages.collectAsStateWithLifecycle()
     val draftText by viewModel.draftText.collectAsStateWithLifecycle()
@@ -77,11 +85,12 @@ fun ConversationScreen(
         uris.forEach { viewModel.addAttachment(it.toString(), "application/octet-stream") }
     }
 
-    // 离开/转后台即持久化草稿(旧 onExit flush 语义;空文本按 CLEAR 清除)。
-    androidx.lifecycle.compose.LifecycleEventEffect(
-        androidx.lifecycle.Lifecycle.Event.ON_PAUSE,
-    ) {
-        viewModel.persistDraft()
+    // 聚焦生命周期(旧 onWindowFocus/onPause 语义):重入重标已读;离开存草稿+解除聚焦。
+    androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
+        viewModel.onResumedUi()
+    }
+    androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_PAUSE) {
+        viewModel.onPausedUi()
     }
 
     Scaffold(
@@ -92,6 +101,17 @@ fun ConversationScreen(
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(imageVector = Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
+                    }
+                },
+                actions = {
+                    var menuOpen by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+                    IconButton(onClick = { menuOpen = true }) {
+                        Icon(imageVector = Icons.Default.MoreVert, contentDescription = "更多选项")
+                    }
+                    DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                        DropdownMenuItem(text = { M3Text("设置") }, onClick = { menuOpen = false; onOpenSettings() })
+                        DropdownMenuItem(text = { M3Text("已归档会话") }, onClick = { menuOpen = false; onOpenArchived() })
+                        DropdownMenuItem(text = { M3Text("屏蔽的联系人") }, onClick = { menuOpen = false; onOpenBlocked() })
                     }
                 },
             )

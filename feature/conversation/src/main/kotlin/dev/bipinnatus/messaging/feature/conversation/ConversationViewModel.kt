@@ -43,10 +43,28 @@ class ConversationViewModel(
     private var userEdited = false
 
     init {
+        // 进入即聚焦(抑制本会话通知,旧 setConversationFocus 语义)+ 自动已读。
+        viewModelScope.launch {
+            conversationRepository.setConversationFocus(conversationId)
+            conversationRepository.markConversationRead(conversationId)
+        }
         viewModelScope.launch {
             conversationRepository.observeDraft(conversationId).collect { draft ->
                 if (!userEdited) _draftText.value = draft?.text.orEmpty()
             }
+        }
+    }
+
+    /** 重回前台(旧 onWindowFocus → setConversationFocus:重入重标已读)。 */
+    fun onResumedUi() {
+        viewModelScope.launch { conversationRepository.markConversationRead(conversationId) }
+    }
+
+    /** 转后台/离开(旧 onPause unsetFocus + flush draft)。 */
+    fun onPausedUi() {
+        viewModelScope.launch {
+            persistDraft()
+            conversationRepository.unsetConversationFocus()
         }
     }
 

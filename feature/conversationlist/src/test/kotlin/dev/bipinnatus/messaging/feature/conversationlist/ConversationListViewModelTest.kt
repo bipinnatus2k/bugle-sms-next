@@ -158,6 +158,7 @@ private class FakeConversationRepository : ConversationRepository {
     val unarchived = mutableListOf<String>()
     val deleted = mutableListOf<ConversationDeletion>()
     val markedRead = mutableListOf<String>()
+    val focused = mutableListOf<String>()
 
     private val rows = listOf(
         testItem("a1", 100L, archived = false),
@@ -198,5 +199,13 @@ private class FakeConversationRepository : ConversationRepository {
 
     override suspend fun markConversationRead(conversationId: String) {
         markedRead += conversationId
+    }
+
+    override suspend fun setConversationFocus(conversationId: String) {
+        focused += conversationId
+    }
+
+    override suspend fun unsetConversationFocus() {
+        focused.clear()
     }
 }

@@ -13,6 +13,12 @@ class FailingLegacyConversationOperations : LegacyConversationOperations {
     override fun deleteConversation(conversationId: String, cutoffTimestampMillis: Long) =
         error("unexpected deleteConversation($conversationId, $cutoffTimestampMillis)")
 
+    override fun setConversationFocus(conversationId: String) =
+        error("unexpected setConversationFocus($conversationId) in read-path test")
+
+    override fun unsetConversationFocus() =
+        error("unexpected unsetConversationFocus() in read-path test")
+
     override fun markConversationRead(conversationId: String) =
         error("unexpected markConversationRead($conversationId) in read-path test")
 }

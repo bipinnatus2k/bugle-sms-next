@@ -61,6 +61,15 @@ fun AppNavHost(activity: ComponentActivity) {
                     onCreateConversation = {
                         UIIntents.get().launchCreateNewConversationActivity(activity, null)
                     },
+                    onOpenSettings = {
+                        UIIntents.get().launchSettingsActivity(activity)
+                    },
+                    onOpenArchived = {
+                        UIIntents.get().launchArchivedConversationsActivity(activity)
+                    },
+                    onOpenBlocked = {
+                        UIIntents.get().launchBlockedParticipantsActivity(activity)
+                    },
                 )
             },
         )

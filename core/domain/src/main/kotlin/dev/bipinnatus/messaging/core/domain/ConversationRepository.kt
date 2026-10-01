@@ -71,6 +71,16 @@ interface ConversationRepository {
 
     /** 把一个会话的全部消息标记已读(写路径委托缝,同 [archiveConversation])。 */
     suspend fun markConversationRead(conversationId: String)
+
+    /**
+     * 聚焦会话(phase-5 U2 补齐):抑制该会话的新消息通知
+     * (旧 ConversationFragment.setConversationFocus:726-729 → ConversationData.setFocus:474-476
+     * → DataModel.setFocusedConversation;BugleNotifications 按聚焦会话过滤通知)。
+     */
+    suspend fun setConversationFocus(conversationId: String)
+
+    /** 离开会话页解除聚焦(旧 onPause unsetFocus:973 → ConversationData:481-483)。 */
+    suspend fun unsetConversationFocus()
 }
 
 /**

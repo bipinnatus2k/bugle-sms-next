@@ -52,6 +52,9 @@ import dev.bipinnatus.messaging.core.domain.ArchiveMode
 fun EntryProviderScope<NavKey>.conversationListEntries(
     onConversationClick: (String) -> Unit,
     onCreateConversation: () -> Unit,
+    onOpenSettings: () -> Unit,
+    onOpenArchived: () -> Unit,
+    onOpenBlocked: () -> Unit,
 ) {
     entry<ConversationListKey> {
         val viewModel: ConversationListViewModel =
@@ -63,6 +66,9 @@ fun EntryProviderScope<NavKey>.conversationListEntries(
             archiveMode = ArchiveMode.ACTIVE,
             onConversationClick = onConversationClick,
             onCreateConversation = onCreateConversation,
+        onOpenSettings = onOpenSettings,
+        onOpenArchived = onOpenArchived,
+        onOpenBlocked = onOpenBlocked,
             onToggleSelection = viewModel::toggleSelection,
             onArchiveSelection = viewModel::archiveSelected,
             onDeleteSelection = viewModel::deleteSelected,
