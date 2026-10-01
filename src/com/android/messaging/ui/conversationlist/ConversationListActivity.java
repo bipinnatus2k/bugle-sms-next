@@ -26,9 +26,12 @@ import androidx.annotation.NonNull;
 import androidx.appcompat.app.ActionBar;
 
 import com.android.messaging.R;
+
+import dagger.hilt.android.AndroidEntryPoint;
 import com.android.messaging.ui.UIIntents;
 import com.android.messaging.util.Trace;
 
+@AndroidEntryPoint
 public class ConversationListActivity extends AbstractConversationListActivity {
 
     @Override
