@@ -1,5 +1,6 @@
 plugins {
     alias(libs.plugins.android.application)
+    alias(libs.plugins.kotlin.compose)
     // Kotlin (Android) for the upcoming Kotlin migration of :app.
     alias(libs.plugins.kotlin.android)
     // messaging.hilt convention (build-logic) applies the Hilt + KSP plugins and
@@ -49,6 +50,13 @@ android {
     lint {
         abortOnError = false
         checkReleaseBuilds = false
+    }
+
+    // U1 起 :app 自有 Kotlin Compose 文件(AppNavHost/ConversationAccess 桥)——
+    // 缺 compose 编译器插件时 @Composable lambda 保持 Function0,运行期
+    // ComposeView.setContent 找不到对应成员(真机 NoSuchMethodError,已实证)。
+    buildFeatures {
+        compose = true
     }
 
     // W1a: Robolectric characterization tests (src/test only, src/** untouched).
@@ -129,6 +137,10 @@ dependencies {
     // the host/entry wiring; :core:designsystem provides BugleTheme for AppNavHost.
     implementation(project(":feature:conversationlist"))
     implementation(project(":feature:conversation"))
+    // :app 桥文件(AppNavHost/ConversationAccess)自身的 Compose 面:BOM + ui/runtime。
+    implementation(platform(libs.androidx.compose.bom))
+    implementation(libs.androidx.compose.ui)
+    implementation(libs.androidx.compose.foundation)
     implementation(project(":core:designsystem"))
     implementation(libs.androidx.navigation3.runtime)
     implementation(libs.androidx.navigation3.ui)

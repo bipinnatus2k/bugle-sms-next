@@ -80,3 +80,5 @@ fun ComposeView.bindAppNavHost(activity: ComponentActivity) {
     )
     setContent { AppNavHost(activity) }
 }
+
+// touch
