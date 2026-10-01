@@ -1,0 +1,18 @@
+package dev.bipinnatus.messaging.core.data
+
+import dev.bipinnatus.messaging.core.domain.LegacyConversationOperations
+
+/** 读路径测试的严格哨兵:任何委托写入都说明读测试误触了写路径,直接炸出来。 */
+class FailingLegacyConversationOperations : LegacyConversationOperations {
+    override fun archiveConversation(conversationId: String) =
+        error("unexpected archiveConversation($conversationId) in read-path test")
+
+    override fun unarchiveConversation(conversationId: String) =
+        error("unexpected unarchiveConversation($conversationId) in read-path test")
+
+    override fun deleteConversation(conversationId: String, cutoffTimestampMillis: Long) =
+        error("unexpected deleteConversation($conversationId, $cutoffTimestampMillis)")
+
+    override fun markConversationRead(conversationId: String) =
+        error("unexpected markConversationRead($conversationId) in read-path test")
+}

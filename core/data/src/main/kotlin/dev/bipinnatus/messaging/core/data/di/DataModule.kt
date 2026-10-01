@@ -37,9 +37,12 @@ import dev.bipinnatus.messaging.core.domain.QueueEngineLimits
 import dev.bipinnatus.messaging.core.domain.SubscriptionCatalog
 import dev.bipinnatus.messaging.core.domain.SystemEngineClock
 import dev.bipinnatus.messaging.core.domain.TelephonySmsGateway
+import dev.bipinnatus.messaging.core.domain.ConversationRepository
+import dev.bipinnatus.messaging.core.domain.LegacyConversationOperations
 import dev.bipinnatus.messaging.core.mmsprotocol.config.MmsConfigStore
 import dev.bipinnatus.messaging.core.mmsprotocol.pdu.PduFacade
 import dev.bipinnatus.messaging.core.mmsprotocol.pdu.PduPersisterBridge
+import dev.bipinnatus.messaging.core.data.RoomConversationRepository
 import javax.inject.Singleton
 
 /**
@@ -151,6 +154,19 @@ object DataModule {
         legacy: LegacySmsReceiveOperations,
         gateway: TelephonySmsGateway,
     ): ReceiveSmsUseCase = ReceiveSmsUseCase(legacy, gateway)
+
+    /**
+     * 会话仓库(U1,phase-5 列表翻转的供给点;:feature:conversationlist 的 ViewModel 经
+     * Hilt 注入此单例)。读路径 = Room Flow;写路径 = [LegacyConversationOperations] 委托缝
+     * (绑定在 :app 的 LegacyConversationModule,旧 Action 入口只能从 :app 触达,过渡态、
+     * Phase 7 随 DB 写路径统一撤除)。
+     */
+    @Provides
+    @Singleton
+    fun conversationRepository(
+        database: BugleDatabase,
+        legacy: LegacyConversationOperations,
+    ): ConversationRepository = RoomConversationRepository(database, legacy)
 
     /** telephony mms 表镜像网关(Z2;无状态可共享,引擎通道与接收用例共用)。 */
     @Provides

@@ -122,6 +122,18 @@ dependencies {
     // DatabaseHelper/DatabaseWrapper pair consumes. X1 had this as test-only.
     implementation(project(":core:data"))
 
+    // ---- U1 (phase-5): flipped conversation list + Nav3 scaffold ----
+    // The activity shells stay here (ADR-0004); their content/navigation comes from
+    // feature modules. navigation3 runtime+ui (typed NavKey / NavDisplay /
+    // rememberNavBackStack) and lifecycle-runtime-compose + hilt-navigation-compose for
+    // the host/entry wiring; :core:designsystem provides BugleTheme for AppNavHost.
+    implementation(project(":feature:conversationlist"))
+    implementation(project(":core:designsystem"))
+    implementation(libs.androidx.navigation3.runtime)
+    implementation(libs.androidx.navigation3.ui)
+    implementation(libs.androidx.lifecycle.runtime.compose)
+    implementation(libs.androidx.hilt.navigation.compose)
+
     // ---- Z1 (phase-4): PDU 资产(v7 pdu 包 + mmslib PduComposer)自本模块供给 ----
     // 资产文件仍位于 ../src 原位(本模块 sourceSets 排除上述路径防 duplicate class);
     // MmsUtils/MmsSender/PduPersister 等的 import 无需任何改动。

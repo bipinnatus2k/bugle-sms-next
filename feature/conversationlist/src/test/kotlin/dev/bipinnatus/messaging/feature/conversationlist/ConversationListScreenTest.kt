@@ -1,0 +1,182 @@
+/*
+ * Copyright (C) 2026 The Android Open Source Project
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *      http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package dev.bipinnatus.messaging.feature.conversationlist
+
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.longClick
+import androidx.compose.material3.MaterialTheme
+import dev.bipinnatus.messaging.core.domain.ArchiveMode
+import dev.bipinnatus.messaging.core.domain.ConversationListItem
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+/**
+ * ConversationListScreen 的 Compose 冒烟测试(U1,Robolectric + createComposeRule):
+ * 渲染(行/草稿前缀/未读点/失败图标/空态/FAB)/ 点击回调 / 长按进多选 + 归档/删除动作
+ * ——屏是无状态纯函数,直接喂 [ConversationListUiState],不涉 Hilt/Nav3(VM 语义由
+ * ConversationListViewModelTest 裁判)。
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
+class ConversationListScreenTest {
+
+    @get:Rule
+    val composeRule = createComposeRule()
+
+    private val alice = ConversationListItem(
+        id = "1",
+        name = "Alice",
+        snippetText = "hello there",
+        timestamp = System.currentTimeMillis(),
+        isRead = true,
+        participantCount = 1,
+    )
+
+    private val bob = ConversationListItem(
+        id = "2",
+        name = "Bob",
+        showDraft = true,
+        draftSnippetText = "unfinished",
+        timestamp = System.currentTimeMillis(),
+        isRead = false,
+        messageStatus = 8, // OUTGOING_FAILED → 错误徽标
+    )
+
+    private val carol = ConversationListItem(
+        id = "3",
+        name = "Carol",
+        snippetText = "not read yet",
+        timestamp = System.currentTimeMillis(),
+        isRead = false,
+    )
+
+    private fun setContent(
+        state: ConversationListUiState,
+        archiveMode: ArchiveMode = ArchiveMode.ACTIVE,
+        onConversationClick: (String) -> Unit = {},
+        onCreateConversation: () -> Unit = {},
+        onToggleSelection: (String) -> Unit = {},
+        onArchiveSelection: (Boolean) -> Unit = {},
+        onDeleteSelection: () -> Unit = {},
+        onClearSelection: () -> Unit = {},
+    ) {
+        composeRule.setContent {
+            MaterialTheme {
+                ConversationListScreen(
+                    state = state,
+                    archiveMode = archiveMode,
+                    onConversationClick = onConversationClick,
+                    onCreateConversation = onCreateConversation,
+                    onToggleSelection = onToggleSelection,
+                    onArchiveSelection = onArchiveSelection,
+                    onDeleteSelection = onDeleteSelection,
+                    onClearSelection = onClearSelection,
+                )
+            }
+        }
+    }
+
+    @Test
+    fun rendersItemsWithDraftPrefixAndBadges() {
+        setContent(state = ConversationListUiState(items = listOf(alice, bob, carol)))
+
+        composeRule.onNodeWithTag("conversation_list_item_1").assertIsDisplayed()
+        composeRule.onNodeWithTag("conversation_list_item_2").assertIsDisplayed()
+        // 草稿优先替换摘要并带前缀(showDraft → displaySnippet,旧 ConversationListItemView:237-238)。
+        composeRule.onNodeWithText("Draft: unfinished").assertExists()
+        // 未读点:!isRead && !showDraft(旧 :194 —— 草稿抑制未读指示,bob 无未读点)。
+        // 徽标在可点击卡片内,语义被合并树收编,断言走 unmerged 树。
+        composeRule.onAllNodesWithTag("conversation_list_unread_2", useUnmergedTree = true)
+            .fetchSemanticsNodes().let { assertTrue("bob must not show unread dot", it.isEmpty()) }
+        composeRule.onAllNodesWithTag("conversation_list_unread_3", useUnmergedTree = true)
+            .fetchSemanticsNodes().let { assertTrue("carol must show unread dot", it.isNotEmpty()) }
+        composeRule.onAllNodesWithTag("conversation_list_error_2", useUnmergedTree = true)
+            .fetchSemanticsNodes().let { assertTrue("bob must show error icon", it.isNotEmpty()) }
+        composeRule.onNodeWithTag("conversation_list_fab").assertIsDisplayed() // FAB 仅主列表
+    }
+
+    @Test
+    fun emptyStateAndNoFabWhenArchivedMode() {
+        setContent(state = ConversationListUiState(items = emptyList()), archiveMode = ArchiveMode.ARCHIVED)
+
+        composeRule.onNodeWithTag("conversation_list_empty").assertIsDisplayed()
+        // 归档模式无新建 FAB(旧 ConversationListFragment.java:223-224)。
+        composeRule.onNodeWithTag("conversation_list_fab").assertDoesNotExist()
+    }
+
+    @Test
+    fun clickInvokesOpenCallbackWhenNotInSelectionMode() {
+        var opened: String? = null
+        setContent(
+            state = ConversationListUiState(items = listOf(alice)),
+            onConversationClick = { opened = it },
+        )
+
+        composeRule.onNodeWithTag("conversation_list_item_1").performClick()
+
+        assertEquals("1", opened)
+    }
+
+    @Test
+    fun selectionModeClicksAndActions() {
+        var toggled: String? = null
+        var archived: Boolean? = null
+        var deleted = false
+        setContent(
+            state = ConversationListUiState(
+                items = listOf(alice),
+                selectedIds = setOf("1"), // 已处于多选态
+            ),
+            onToggleSelection = { toggled = it },
+            onArchiveSelection = { archived = it },
+            onDeleteSelection = { deleted = true },
+        )
+
+        // 多选态普通点击 = 翻选,不触发打开(AbstractConversationListActivity:237-241)。
+        composeRule.onNodeWithTag("conversation_list_item_1").performClick()
+        assertEquals("1", toggled)
+
+        // 非归档模式顶栏:归档 + 删除。
+        composeRule.onNodeWithTag("conversation_list_action_archive").performClick()
+        assertEquals(true, archived)
+        composeRule.onNodeWithTag("conversation_list_action_delete").performClick()
+        assertEquals(true, deleted)
+    }
+
+    @Test
+    fun longClickTogglesSelection() {
+        var toggled: String? = null
+        setContent(
+            state = ConversationListUiState(items = listOf(alice)),
+            onToggleSelection = { toggled = it },
+        )
+
+        composeRule.onNodeWithTag("conversation_list_item_1").performTouchInput { longClick() }
+
+        assertEquals("1", toggled)
+    }
+}

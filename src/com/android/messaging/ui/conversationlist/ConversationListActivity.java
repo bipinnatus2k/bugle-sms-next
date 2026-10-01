@@ -36,11 +36,22 @@ public class ConversationListActivity extends AbstractConversationListActivity {
         Trace.beginSection("ConversationListActivity.onCreate");
         setTheme(R.style.BugleTheme_ConversationListActivity);
         super.onCreate(savedInstanceState);
-        mConversationListFragment = ConversationListFragment.createConversationListFragment(null);
-        getSupportFragmentManager()
-                .beginTransaction()
-                .add(android.R.id.content, mConversationListFragment)
-                .commit();
+        // U1 flip (phase-5, exemption filed in ticket U1): the legacy fragment load below is
+        // replaced by a ComposeView hosting the Nav3 scaffold (AppNavHost, in
+        // app/src/main/kotlin). mConversationListFragment stays null; every code path that
+        // dereferences it is null-guarded or only reachable from the removed fragment.
+        //
+        // final ConversationListFragment fragment =
+        //         ConversationListFragment.createConversationListFragment(null);
+        // getSupportFragmentManager()
+        //         .beginTransaction()
+        //         .add(android.R.id.content, fragment)
+        //         .commit();
+        final androidx.compose.ui.platform.ComposeView composeView =
+                new androidx.compose.ui.platform.ComposeView(this);
+        // Kotlin extension functions are static from Java: AppNavHostKt.bindAppNavHost.
+        com.android.messaging.ui.AppNavHostKt.bindAppNavHost(composeView, this);
+        setContentView(composeView);
         Trace.endSection();
         invalidateActionBar();
     }

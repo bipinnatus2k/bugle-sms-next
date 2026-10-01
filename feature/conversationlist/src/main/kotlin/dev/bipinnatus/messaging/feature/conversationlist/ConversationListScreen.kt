@@ -1,0 +1,338 @@
+/*
+ * Copyright (C) 2026 The Android Open Source Project
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *      http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package dev.bipinnatus.messaging.feature.conversationlist
+
+import android.text.format.DateUtils
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Archive
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.ErrorOutline
+import androidx.compose.material.icons.filled.Unarchive
+import androidx.compose.material3.Card
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import dev.bipinnatus.messaging.core.domain.ArchiveMode
+import dev.bipinnatus.messaging.core.domain.ConversationListItem
+
+/**
+ * 会话列表屏(U1;U2-U6 的 Screen 模式样板:**无状态 + 全回调**——数据经 [state] 进,
+ * 导航/操作经回调出,ViewModel 与 Nav3 都在 entryProvider 装配层,本文件零依赖,纯
+ * Compose 测试友好)。
+ *
+ * **行为对齐 legacy(锚点见各处)**;UX 允许 M3 重设计,非像素复刻:
+ *  - 列表 = LazyColumn 卡片(旧 RecyclerView + ConversationListItemView);
+ *  - 行内:头像(名字首字)/ 标题(会话名,缺省落号码)/ 摘要(草稿优先替换,
+ *    旧 ConversationListItemView.java:97-106/237-238 取数分支)/ 时间 / 未读点
+ *    (!isRead && !showDraft,旧 :194)/ 失败图标(isFailed 四态,旧 getIsFailedStatus);
+ *  - 长按进多选、多选态点击翻选、顶栏归档/取消归档/删除
+ *    (AbstractConversationListActivity.java:229-252 + MultiSelectActionModeCallback);
+ *  - FAB 仅未归档模式且非多选态(旧 ConversationListFragment.java:223-229);
+ *  - 空态文案区分归档/普通(旧 updateEmptyListUi :351-368;首同步文案不可表达,略)。
+ *  - 滑动删除/归档手势(旧 ConversationListSwipeHelper)**可后置**(票面明言),未实现。
+ */
+@Composable
+fun ConversationListScreen(
+    state: ConversationListUiState,
+    archiveMode: ArchiveMode,
+    onConversationClick: (String) -> Unit,
+    onCreateConversation: () -> Unit,
+    onToggleSelection: (String) -> Unit,
+    onArchiveSelection: (Boolean) -> Unit,
+    onDeleteSelection: () -> Unit,
+    onClearSelection: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Scaffold(
+        modifier = modifier.testTag("conversation_list_root"),
+        topBar = {
+            if (state.selectionMode) {
+                SelectionTopBar(
+                    selectedCount = state.selectedIds.size,
+                    archiveMode = archiveMode,
+                    onArchive = onArchiveSelection,
+                    onDelete = onDeleteSelection,
+                    onClear = onClearSelection,
+                )
+            }
+        },
+        floatingActionButton = {
+            if (archiveMode == ArchiveMode.ACTIVE && !state.selectionMode) {
+                ExtendedFloatingActionButton(
+                    onClick = onCreateConversation,
+                    modifier = Modifier.testTag("conversation_list_fab"),
+                    text = { Text(stringResource(R.string.conversation_list_new_conversation)) },
+                    icon = {},
+                )
+            }
+        },
+    ) { padding ->
+        when {
+            state.isLoading -> Box(modifier = Modifier.padding(padding).fillMaxSize())
+            state.items.isEmpty() -> EmptyList(
+                archiveMode = archiveMode,
+                modifier = Modifier.padding(padding),
+            )
+            else -> LazyColumn(
+                modifier = Modifier
+                    .padding(padding)
+                    .fillMaxSize()
+                    .testTag("conversation_list"),
+            ) {
+                items(state.items, key = { it.id }) { item ->
+                    ConversationListCard(
+                        item = item,
+                        selected = item.id in state.selectedIds,
+                        selectionMode = state.selectionMode,
+                        onClick = {
+                            // 点击路由语义照旧(AbstractConversationListActivity.java:229-252):
+                            // 多选态点击 = 翻选;否则 = 打开会话(回调导航,旧 UIIntents
+                            // .launchConversationActivity 的落点,由 :app 接)。
+                            if (state.selectionMode) {
+                                onToggleSelection(item.id)
+                            } else {
+                                onConversationClick(item.id)
+                            }
+                        },
+                        onLongClick = { onToggleSelection(item.id) },
+                    )
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SelectionTopBar(
+    selectedCount: Int,
+    archiveMode: ArchiveMode,
+    onArchive: (Boolean) -> Unit,
+    onDelete: () -> Unit,
+    onClear: () -> Unit,
+) {
+    TopAppBar(
+        title = {
+            Text(stringResource(R.string.conversation_list_selection_title, selectedCount))
+        },
+        navigationIcon = {
+            IconButton(onClick = onClear) {
+                Icon(
+                    Icons.Filled.Close,
+                    contentDescription = stringResource(R.string.conversation_list_action_clear_selection),
+                )
+            }
+        },
+        actions = {
+            IconButton(
+                onClick = { onArchive(true) },
+                modifier = Modifier.testTag("conversation_list_action_archive"),
+            ) {
+                Icon(
+                    Icons.Filled.Archive,
+                    contentDescription = stringResource(R.string.conversation_list_action_archive),
+                )
+            }
+            if (archiveMode == ArchiveMode.ARCHIVED) {
+                IconButton(
+                    onClick = { onArchive(false) },
+                    modifier = Modifier.testTag("conversation_list_action_unarchive"),
+                ) {
+                    Icon(
+                        Icons.Filled.Unarchive,
+                        contentDescription = stringResource(R.string.conversation_list_action_unarchive),
+                    )
+                }
+            }
+            IconButton(
+                onClick = onDelete,
+                modifier = Modifier.testTag("conversation_list_action_delete"),
+            ) {
+                Icon(
+                    Icons.Filled.Delete,
+                    contentDescription = stringResource(R.string.conversation_list_action_delete),
+                )
+            }
+        },
+    )
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun ConversationListCard(
+    item: ConversationListItem,
+    selected: Boolean,
+    selectionMode: Boolean,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit,
+) {
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 8.dp, vertical = 4.dp)
+            .testTag("conversation_list_item_${item.id}")
+            .then(
+                if (selectionMode && selected) {
+                    Modifier.border(
+                        width = 2.dp,
+                        color = MaterialTheme.colorScheme.primary,
+                        shape = MaterialTheme.shapes.medium,
+                    )
+                } else {
+                    Modifier
+                },
+            ),
+    ) {
+        Row(
+            modifier = Modifier
+                .combinedClickable(onClick = onClick, onLongClick = onLongClick)
+                .padding(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Avatar(name = item.name)
+            Spacer(modifier = Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = item.name ?: item.otherParticipantNormalizedDestination.orEmpty(),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = if (item.isRead) FontWeight.Normal else FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                item.displaySnippet?.let { snippet ->
+                    val text = if (item.showDraft) {
+                        stringResource(R.string.conversation_list_draft_prefix, snippet)
+                    } else {
+                        snippet
+                    }
+                    Text(
+                        text = text,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = if (item.showDraft) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+            Spacer(modifier = Modifier.width(8.dp))
+            if (item.isFailed) {
+                Icon(
+                    Icons.Filled.ErrorOutline,
+                    contentDescription = stringResource(R.string.conversation_list_error_badge),
+                    tint = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.size(18.dp).testTag("conversation_list_error_${item.id}"),
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+            }
+            if (!item.isRead && !item.showDraft) {
+                Box(
+                    modifier = Modifier
+                        .size(10.dp)
+                        .testTag("conversation_list_unread_${item.id}")
+                        .border(2.dp, Color.Transparent, CircleShape),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(8.dp)
+                            .background(MaterialTheme.colorScheme.primary, CircleShape),
+                    )
+                }
+                Spacer(modifier = Modifier.width(6.dp))
+            }
+            Text(
+                text = DateUtils.getRelativeTimeSpanString(item.timestamp).toString(),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+@Composable
+private fun Avatar(name: String?) {
+    Box(
+        modifier = Modifier
+            .size(44.dp)
+            .background(MaterialTheme.colorScheme.secondaryContainer, CircleShape),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = name?.trim()?.take(1)?.uppercase().orEmpty(),
+            style = MaterialTheme.typography.titleMedium,
+            color = MaterialTheme.colorScheme.onSecondaryContainer,
+        )
+    }
+}
+
+@Composable
+private fun EmptyList(archiveMode: ArchiveMode, modifier: Modifier = Modifier) {
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .testTag("conversation_list_empty"),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(
+            text = stringResource(
+                if (archiveMode == ArchiveMode.ARCHIVED) {
+                    R.string.archived_conversation_list_empty_text
+                } else {
+                    R.string.conversation_list_empty_text
+                },
+            ),
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}

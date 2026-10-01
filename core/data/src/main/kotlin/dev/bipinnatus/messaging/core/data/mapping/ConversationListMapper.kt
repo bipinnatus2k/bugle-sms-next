@@ -2,6 +2,7 @@ package dev.bipinnatus.messaging.core.data.mapping
 
 import dev.bipinnatus.messaging.core.data.view.ConversationListView
 import dev.bipinnatus.messaging.core.domain.Conversation
+import dev.bipinnatus.messaging.core.domain.ConversationListItem
 
 /**
  * conversation_list_view 行 → core/domain [Conversation](phase-2 X3)。
@@ -33,5 +34,52 @@ fun ConversationListView.toConversation(): Conversation? {
         archived = archiveStatus == 1,
         // bind :91(cursor.getString(INDEX_SELF_ID))。
         selfId = currentSelfId,
+    )
+}
+
+/**
+ * 视图行 → core/domain [ConversationListItem](phase-5 U1):列表全投影映射,逐列对照
+ * 旧 `ConversationListItemData.bind`(ConversationListItemData.java:77-118,括号内 bind
+ * 行号)。可空列按旧 `cursor.getXxx` 的 NULL 兜底(getInt→0 / getLong→0 / getString→null);
+ * 布尔列 = `== 1`。派生属性(isGroup/snippetSenderName/isFailed/displaySnippet)在
+ * [ConversationListItem] 内联复刻,此处不做二次加工。
+ *
+ * 投影里唯一不映射的列:`message_id`(INDEX_MESSAGE_ID = 20)——旧 bind 也从不读它
+ * (ConversationListItemData.java:78-117 无对应字段),原样保持。
+ */
+fun ConversationListView.toConversationListItem(): ConversationListItem? {
+    val rowId: Long = id ?: return null
+
+    return ConversationListItem(
+        id = rowId.toString(),          // bind :78
+        name = name,                    // bind :79
+        icon = icon,                    // bind :80
+        snippetText = snippetText,      // bind :81
+        timestamp = sortTimestamp ?: 0L, // bind :82
+        isRead = read == 1,             // bind :83
+        // bind :84-85:旧码 TextUtils.isEmpty(previewUriString) 才置 null,空串与
+        // NULL 同为"无预览",等价实现。
+        previewUri = previewUri?.takeIf { it.isNotEmpty() },
+        previewContentType = previewContentType, // bind :86
+        // bind :87:cursor.getLong 的 NULL→0 兜底照旧(遗留差异在旧码同样存在)。
+        participantContactId = participantContactId ?: 0L,
+        participantLookupKey = participantLookupKey, // bind :88
+        // bind :89-90;视图字段名即 ConversationListView.participantNormalizedDestination。
+        otherParticipantNormalizedDestination = participantNormalizedDestination,
+        selfId = currentSelfId,         // bind :91
+        participantCount = participantCount ?: 0, // bind :92
+        includeEmailAddress = includeEmailAddress == 1, // bind :93
+        messageStatus = messageStatus ?: 0,       // bind :94
+        messageRawTelephonyStatus = messageRawTelephonyStatus ?: 0, // bind :95
+        showDraft = showDraft == 1,     // bind :97
+        draftPreviewUri = draftPreviewUri?.takeIf { it.isNotEmpty() }, // bind :98-100,同 :84
+        draftPreviewContentType = draftPreviewContentType, // bind :101
+        draftSnippetText = draftSnippetText, // bind :102
+        draftSubject = draftSubjectText,     // bind :103
+        archived = archiveStatus == 1,  // bind :112
+        subject = subjectText,          // bind :113
+        snippetSenderFirstName = snippetSenderFirstName, // bind :114
+        snippetSenderDisplayDestination = snippetSenderDisplayDestination, // bind :115-116
+        isEnterprise = isEnterprise == 1, // bind :117
     )
 }
