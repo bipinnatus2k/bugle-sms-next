@@ -30,3 +30,5 @@ include(":core:designsystem")
 include(":core:data")
 // MMS protocol (phase-4 Z1): PDU facade + dual MmsTransport + carrier config.
 include(":core:mms-protocol")
+// Compose UI features (phase-5 U1): Nav3 destinations + flipped screens.
+include(":feature:conversationlist")

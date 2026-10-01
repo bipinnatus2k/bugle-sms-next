@@ -2,30 +2,43 @@ package dev.bipinnatus.messaging.core.data
 
 import dev.bipinnatus.messaging.core.data.dao.ConversationDao
 import dev.bipinnatus.messaging.core.data.mapping.toConversation
+import dev.bipinnatus.messaging.core.data.mapping.toConversationListItem
 import dev.bipinnatus.messaging.core.data.mapping.toDraft
 import dev.bipinnatus.messaging.core.data.mapping.toMessage
 import dev.bipinnatus.messaging.core.domain.ArchiveMode
 import dev.bipinnatus.messaging.core.domain.Conversation
+import dev.bipinnatus.messaging.core.domain.ConversationDeletion
+import dev.bipinnatus.messaging.core.domain.ConversationListItem
 import dev.bipinnatus.messaging.core.domain.ConversationRepository
 import dev.bipinnatus.messaging.core.domain.Draft
+import dev.bipinnatus.messaging.core.domain.LegacyConversationOperations
 import dev.bipinnatus.messaging.core.domain.Message
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 
 /**
- * [ConversationRepository] 的 Room 实现(phase-2 X3)。
+ * [ConversationRepository] 的 Room 实现(X3 读 + phase-5 U1 列表写委托)。
  *
- * 数据源 = X1 的 BugleDatabase(DAO 见 [ConversationDao],语义行号集中在 DAO KDoc);
- * Flow 冷流由 Room InvalidationTracker 驱动,写路径(旧 Action / 后续 X4 Sync)对表
- * 的任何提交都会重放查询,取代旧 MessagingContentProvider.notify* → ContentObserver
- * → BoundCursorLoader 的通知链。
+ * **读路径**:数据源 = X1 的 BugleDatabase(DAO 见 [ConversationDao],语义行号集中在 DAO
+ * KDoc);Flow 冷流由 Room InvalidationTracker 驱动,写路径(旧 Action / 后续 X4 Sync)对
+ * 表的任何提交都会重放查询,取代旧 MessagingContentProvider.notify* → ContentObserver
+ * → BoundCursorLoader 的通知链。排序/过滤契约在 DAO SQL 里完成(列表 sort_timestamp DESC +
+ * 空会话过滤 + 归档过滤;消息流 received_timestamp DESC 新→旧 + 剔除草稿),本类只做映射
+ * 与不可入域行的剔除(toMessage / toConversation / toConversationListItem / toDraft
+ * 返回 null 的行直接跳过,不猜测、不降级——X1 约定)。
  *
- * 排序/过滤契约在 DAO SQL 里完成(列表 sort_timestamp DESC + 空会话过滤 + 归档过滤;
- * 消息流 received_timestamp DESC 新→旧 + 剔除草稿),本类只做映射与不可入域行的剔除
- * (toMessage/toConversation 返回 null 的行直接跳过,不猜测、不降级——X1 约定)。
+ * **写路径(U1)**:四个列表操作**原样入队旧 Action**——委托 [LegacyConversationOperations]
+ * (:core:domain 缝,:app 的 `LegacyConversationModule` 绑定实现,逐行调旧 Action 公开静态
+ * 入口,行号锚在那边)。与旧 UI 完全同形态:AbstractConversationListActivity 在主线程直接
+ * 调 `DeleteConversationAction.deleteConversation` 等入队入口(:132-157),实际事务在
+ * ActionService 工作线程跑;本类保持同一异步语义,suspend 只为 Phase 7 换 Room 直写时
+ * 调用面不变。列表刷新不靠本类——旧 action 的表提交天然触发上方 Flow 重放。
  */
-class RoomConversationRepository(private val database: BugleDatabase) : ConversationRepository {
+class RoomConversationRepository(
+    private val database: BugleDatabase,
+    private val legacy: LegacyConversationOperations,
+) : ConversationRepository {
 
     private val dao: ConversationDao = database.conversationDao()
 
@@ -33,6 +46,11 @@ class RoomConversationRepository(private val database: BugleDatabase) : Conversa
         dao
             .observeConversationListRows(archiveStatus = if (archiveMode == ArchiveMode.ARCHIVED) 1 else 0)
             .map { rows -> rows.mapNotNull { it.toConversation() } }
+
+    override fun observeConversationListItems(archiveMode: ArchiveMode): Flow<List<ConversationListItem>> =
+        dao
+            .observeConversationListRows(archiveStatus = if (archiveMode == ArchiveMode.ARCHIVED) 1 else 0)
+            .map { rows -> rows.mapNotNull { it.toConversationListItem() } }
 
     override fun observeMessages(conversationId: String): Flow<List<Message>> {
         // 领域 id 由旧行 id 派生(String 化的整型);不可解析的 id 无对应行,发空列表。
@@ -47,5 +65,25 @@ class RoomConversationRepository(private val database: BugleDatabase) : Conversa
         return dao
             .observeDraftPartRows(rowId)
             .map { rows -> rows.toDraft(conversationId) }
+    }
+
+    override suspend fun archiveConversation(conversationId: String) {
+        legacy.archiveConversation(conversationId)
+    }
+
+    override suspend fun unarchiveConversation(conversationId: String) {
+        legacy.unarchiveConversation(conversationId)
+    }
+
+    override suspend fun deleteConversations(conversations: List<ConversationDeletion>) {
+        // 旧多选删除就是逐会话入队(AbstractConversationListActivity.java:132-140 的
+        // for 循环);顺序照旧,不并行、不合并。
+        conversations.forEach { deletion ->
+            legacy.deleteConversation(deletion.conversationId, deletion.cutoffTimestampMillis)
+        }
+    }
+
+    override suspend fun markConversationRead(conversationId: String) {
+        legacy.markConversationRead(conversationId)
     }
 }

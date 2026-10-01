@@ -35,6 +35,11 @@ ksp = "2.1.21-2.0.2"
 # 2.58 is the newest release still supporting AGP 8.x (verified: no AGP-9
 # check in the 2.58 plugin jar; 2.57.x passes per google/dagger#5261 matrix).
 hilt = "2.58"
+# androidx.hilt (hilt-navigation-compose). 1.3.0 is the newest stable line
+# (aar-metadata: minCompileSdk 35, minAGP 8.x — fits the frozen compileSdk 36
+# / AGP 8.13.2 ceilings). Appended by ticket U1 (catalog pre-authorized:
+# "新依赖 catalog 若缺则追加注明").
+hiltNavigationCompose = "1.3.0"
 # Compose BOM. Manages ONLY androidx.compose.* groups — NOT
 # androidx.activity:activity-compose.
 # CEILING (justified downgrade from 2026.09.00, ticket V2b): BOM 2026.09.00 maps
@@ -52,13 +57,26 @@ datastore = "1.2.1"     # androidx.datastore (key-value / proto storage)
 paging = "3.5.1"        # androidx.paging (paging-runtime + paging-compose)
 glance = "1.2.0"        # androidx.glance (app widgets, Glance + material3)
 camerax = "1.6.2"       # androidx.camera (CameraX line)
-lifecycle = "2.11.0"    # androidx.lifecycle (runtime/viewmodel/compose)
+# CEILING (justified downgrade from 2.11.0, ticket U1 — first real consumer):
+# 2.11.0 AARs (runtime-compose / viewmodel-compose) carry minCompileSdk=37 +
+# minAGP=9.1.0 (aar-metadata verified) while compileSdk is frozen at 36 and AGP
+# at 8.13.2; 2.10.0 is the newest lifecycle line that fits
+# (minCompileSdk=35, minAGP=8.6.0, aar-metadata verified). Re-bump together
+# with the AGP/compileSdk ceilings.
+lifecycle = "2.10.0"    # androidx.lifecycle (runtime/viewmodel/compose)
 
 # ---- future utility layers (Phase 1+; verified 2026-09-30) ----------------
 coroutines = "1.11.0"   # kotlinx-coroutines (core + test share the line)
 coil3 = "3.6.3"         # Coil 3 (io.coil-kt.coil3:coil + coil-compose)
 okhttp = "5.5.0"        # OkHttp 5 stable line
-navigation3 = "1.2.0"   # androidx.navigation3 (runtime + ui), known 1.2.x stable line
+# androidx.navigation3 (runtime + ui). CEILING (justified downgrade within the
+# stable line, ticket U1): 1.2.x AARs carry minCompileSdk=37 (aar-metadata
+# verified) while compileSdk is frozen at 36 (same ceiling as androidx.core
+# 1.18); 1.1.7 is the newest stable fitting compileSdk 36. API shape used by
+# this repo is identical on 1.1.7 (typed NavKey / EntryProviderScope DSL /
+# rememberNavBackStack / NavDisplay) — re-bump together with the AGP/
+# compileSdk ceilings.
+navigation3 = "1.1.7"
 
 # ---- test stack (verified 2026-09-30) --------------------------------------
 junit = "4.13.2"        # JUnit 4 (legacy-compatible test framework)
@@ -100,6 +118,10 @@ hilt-gradlePlugin = { module = "com.google.dagger:hilt-android-gradle-plugin", v
 # ---- Hilt DI (applied by the messaging.hilt convention plugin) -------------
 hilt-android = { group = "com.google.dagger", name = "hilt-android", version.ref = "hilt" }              # phase 0b: :app
 hilt-android-compiler = { group = "com.google.dagger", name = "hilt-android-compiler", version.ref = "hilt" } # phase 0b: KSP processor
+# U1 (phase-5): hiltViewModel() for @HiltViewModel creation inside Nav3 entry
+# content (works off LocalViewModelStoreOwner, which NavDisplay's default
+# ViewModelStore decorator provides per entry).
+androidx-hilt-navigation-compose = { group = "androidx.hilt", name = "hilt-navigation-compose", version.ref = "hiltNavigationCompose" }
 
 # ---- Compose baseline (applied by the messaging.compose convention) --------
 # Versionless entries below resolve through the BOM.
@@ -107,6 +129,13 @@ androidx-compose-bom = { group = "androidx.compose", name = "compose-bom", versi
 androidx-compose-ui = { group = "androidx.compose.ui", name = "ui" }                    # V2b designsystem
 androidx-compose-foundation = { group = "androidx.compose.foundation", name = "foundation" } # V2b designsystem
 androidx-compose-material3 = { group = "androidx.compose.material3", name = "material3" }    # V2b designsystem
+# U1 (phase-5): archive/unarchive/error glyphs live in the extended icon set
+# (material-icons-core only ships the basic ~50). BOM-managed, versionless.
+androidx-compose-material-icons-extended = { group = "androidx.compose.material", name = "material-icons-extended" }
+# U1 (phase-5): Compose UI tests on Robolectric (createComposeRule). Versions
+# resolve through the BOM; ui-test-manifest registers the test ComponentActivity.
+androidx-compose-ui-test-junit4 = { group = "androidx.compose.ui", name = "ui-test-junit4" }
+androidx-compose-ui-test-manifest = { group = "androidx.compose.ui", name = "ui-test-manifest" }
 androidx-activity-compose = { group = "androidx.activity", name = "activity-compose", version.ref = "androidxActivity" } # NOT managed by the BOM
 
 # ---- future persistence / background (Phase 1+) ----------------------------

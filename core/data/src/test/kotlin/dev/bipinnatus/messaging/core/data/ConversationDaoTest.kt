@@ -2,7 +2,9 @@ package dev.bipinnatus.messaging.core.data
 
 import android.content.Context
 import dev.bipinnatus.messaging.core.domain.ArchiveMode
+import dev.bipinnatus.messaging.core.domain.ConversationDeletion
 import dev.bipinnatus.messaging.core.domain.ConversationRepository
+import dev.bipinnatus.messaging.core.domain.LegacyConversationOperations
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -22,6 +24,9 @@ import org.robolectric.annotation.Config
  * 直接在 X1 的 [BugleDatabase.create] 产物上以旧 DDL 语义 seed 行(execSQL,与
  * SchemaParityTest 同款操作路径),断言列表排序/归档过滤/空会话隐藏、消息流排序/剔除
  * 草稿/文本聚合、草稿视图投影——每条语义的旧码锚点见 ConversationDao KDoc。
+ *
+ * U1 起 [RoomConversationRepository] 多带一个 legacy 委托缝参数;本类是纯读路径测试,
+ * 传入"任何写入即炸"的 [FailingLegacyConversationOperations](读测试悄悄写库 = 测试 bug)。
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
@@ -36,7 +41,7 @@ class ConversationDaoTest {
         val context = RuntimeEnvironment.getApplication() as Context
         // 每测试独立文件:走生产构造(onCreate 装触发器 + 默认 self 行,onOpen 开 FK)。
         db = BugleDatabase.create(context, "x3-dao-test-${System.nanoTime()}")
-        repository = RoomConversationRepository(db)
+        repository = RoomConversationRepository(db, FailingLegacyConversationOperations())
     }
 
     @After
@@ -154,6 +159,55 @@ class ConversationDaoTest {
         assertTrue(noLatest.isRead.not())
         assertTrue(noLatest.archived)
         assertEquals("snippet", noLatest.snippetText)
+    }
+
+    // ------------------------------------------------------------------
+    // U1:列表全投影行(ConversationListItem,27 列语义)
+    // ------------------------------------------------------------------
+
+    @Test
+    fun conversationListItems_carryFullRowSemantics() = runBlocking {
+        // 名字 + 草稿列(show_draft/draft_snippet_text)+ 参与者计数 + 企业位。
+        execSql(
+            "INSERT INTO conversations (_id, name, sort_timestamp, archive_status, show_draft, " +
+                "draft_snippet_text, snippet_text, participant_count, is_enterprise) " +
+                "VALUES (50, 'Alice', 900, 0, 1, 'draft text', 'sent text', 2, 1)",
+        )
+        // 最新消息 = 发送失败(message_status = 8,BUGLE_STATUS_OUTGOING_FAILED)→ 错误徽标。
+        execSql(
+            "INSERT INTO conversations (_id, name, sort_timestamp, archive_status, snippet_text, " +
+                "latest_message_id) VALUES (51, 'Bob', 800, 0, 'boom', 300)",
+        )
+        insertMessage(300, conversationId = 51, status = 8, receivedTimestamp = 700, read = 0)
+
+        val items = repository.observeConversationListItems(ArchiveMode.ACTIVE).first()
+
+        assertEquals(listOf("50", "51"), items.map { it.id })
+        val withDraft = items[0]
+        assertEquals("Alice", withDraft.name)
+        assertTrue(withDraft.showDraft)
+        assertEquals("draft text", withDraft.draftSnippetText)
+        assertEquals("draft text", withDraft.displaySnippet) // 草稿优先替换摘要(旧 :237-238)
+        assertEquals(2, withDraft.participantCount)
+        assertTrue(withDraft.isGroup) // participantCount > 1(旧 getIsGroup :188-191)
+        assertTrue(withDraft.isEnterprise)
+        assertTrue(withDraft.isRead.not())
+
+        val failed = items[1]
+        assertEquals("Bob", failed.name)
+        assertEquals(8, failed.messageStatus)
+        assertTrue(failed.isFailed) // OUTGOING_FAILED(旧 getIsFailedStatus :197-202)
+        assertTrue(failed.displaySnippet == "boom")
+        assertTrue(failed.isRead.not())
+    }
+
+    @Test
+    fun conversationListItems_filtersFollowArchiveModeLikeLegacy() = runBlocking {
+        execSql(
+            "INSERT INTO conversations (_id, sort_timestamp, archive_status) VALUES (60, 500, 1)",
+        )
+        assertTrue(repository.observeConversationListItems(ArchiveMode.ACTIVE).first().isEmpty())
+        assertEquals(1, repository.observeConversationListItems(ArchiveMode.ARCHIVED).first().size)
     }
 
     // ------------------------------------------------------------------
