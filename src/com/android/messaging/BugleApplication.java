@@ -110,12 +110,19 @@ public class BugleApplication extends Application implements UncaughtExceptionHa
      */
     private Thread bootstrapRoomDatabase() {
         final Context context = getApplicationContext();
-        final Thread roomBootstrap = new Thread(() ->
+        final Thread roomBootstrap = new Thread(() -> {
                 // Y3: same-instance handover (graph singleton, not a second create()) + the WM
                 // poke return-path wiring. Both live behind QueueEngineAccess so Room types
                 // stay off :app's compile classpath.
-                QueueEngineAccess.wireQueueInfrastructureAtStartup(context),
-                "RoomDatabaseBootstrap");
+                QueueEngineAccess.wireQueueInfrastructureAtStartup(context);
+
+                // Phase 6 收敛:legacy 写连接不触发 Room 失效(SQLite 临时触发器仅对本连接
+                // 生效)——挂"写入 → refreshVersionsAsync"监听,让旧 Action 的每次成功事务
+                // 都驱动新栈 Flow 重放(已读/自发消息的可见性依赖此链)。
+                com.android.messaging.datamodel.DatabaseWrapper.setWriteListener(() ->
+                        QueueEngineAccess.refreshInvalidations(context));
+            },
+            "RoomDatabaseBootstrap");
         roomBootstrap.start();
         return roomBootstrap;
     }

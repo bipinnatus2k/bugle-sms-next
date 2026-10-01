@@ -87,6 +87,21 @@ class RoomConversationRepository(
         legacy.markConversationRead(conversationId)
     }
 
+    override fun observeConversationTitle(conversationId: String): Flow<String?> =
+        dao.observeTitleParticipants(conversationId).map { rows ->
+            val names = rows.mapNotNull {
+                it.fullName ?: it.displayDestination ?: it.normalizedDestination
+            }
+            when (names.size) {
+                0 -> null
+                1 -> names.single()
+                else -> names.joinToString(", ")
+            }
+        }
+
+    override fun observeConversationSelfSubIds(conversationId: String): Flow<List<Int>> =
+        dao.observeSelfSubIds(conversationId)
+
     override suspend fun setConversationFocus(conversationId: String) {
         legacy.setConversationFocus(conversationId)
     }

@@ -36,6 +36,24 @@ import java.util.Locale;
 import java.util.Stack;
 
 public class DatabaseWrapper {
+
+    /**
+     * Phase 6 收敛:legacy 写连接不再触发 Room 失效(SQLite 临时触发器仅对本连接生效)。
+     * :app 在 Room 接管后经此挂"写入 → InvalidationTracker.refreshVersionsAsync()"监听,
+     * 使 legacy 连接上的每一次成功写入都会驱动新栈的 Flow 重放。null = 未接线(测试/过渡)。
+     */
+    private static volatile Runnable sWriteListener;
+
+    public static void setWriteListener(@androidx.annotation.Nullable final Runnable listener) {
+        sWriteListener = listener;
+    }
+
+    private static void notifyWrite() {
+        final Runnable listener = sWriteListener;
+        if (listener != null) {
+            listener.run();
+        }
+    }
     private static final String TAG = LogUtil.BUGLE_DATABASE_TAG;
 
     private final SQLiteDatabase mDatabase;
@@ -136,6 +154,9 @@ public class DatabaseWrapper {
         } catch (SQLiteFullException ex) {
             LogUtil.e(TAG, "Database full, unable to endTransaction", ex);
             UiUtils.showToastAtBottom(R.string.db_full);
+        }
+        if (f.transactionSuccessful) {
+            notifyWrite();
         }
         if (mLog) {
             printTiming(t1, String.format(Locale.US,
@@ -256,6 +277,7 @@ public class DatabaseWrapper {
         if (mLog) {
             t1 = System.currentTimeMillis();
         }
+        notifyWrite();
         int count = 0;
         try {
             count = mDatabase.update(table, values, selection, selectionArgs);
@@ -275,6 +297,7 @@ public class DatabaseWrapper {
         if (mLog) {
             t1 = System.currentTimeMillis();
         }
+        notifyWrite();
         int count = 0;
         try {
             count = mDatabase.delete(table, whereClause, whereArgs);
@@ -296,6 +319,7 @@ public class DatabaseWrapper {
         if (mLog) {
             t1 = System.currentTimeMillis();
         }
+        notifyWrite();
         long rowId = -1;
         try {
             rowId = mDatabase.insert(table, nullColumnHack, values);
@@ -337,6 +361,7 @@ public class DatabaseWrapper {
         if (mLog) {
             t1 = System.currentTimeMillis();
         }
+        notifyWrite();
         try {
             mDatabase.execSQL(sql, bindArgs);
         } catch (SQLiteFullException ex) {
@@ -354,6 +379,7 @@ public class DatabaseWrapper {
         if (mLog) {
             t1 = System.currentTimeMillis();
         }
+        notifyWrite();
         try {
             mDatabase.execSQL(sql);
         } catch (SQLiteFullException ex) {

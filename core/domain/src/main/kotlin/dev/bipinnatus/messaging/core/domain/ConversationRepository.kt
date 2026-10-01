@@ -81,6 +81,16 @@ interface ConversationRepository {
 
     /** 离开会话页解除聚焦(旧 onPause unsetFocus:973 → ConversationData:481-483)。 */
     suspend fun unsetConversationFocus()
+
+    /**
+     * 会话标题(U2 补齐):非自身参与者名(1:1 = 对方名;群发 = 名字逗号连接);
+     * 名字三级回退 full_name → display_destination → normalized_destination。
+     * 无参与者时发 null(UI 回退显示会话 id)。
+     */
+    fun observeConversationTitle(conversationId: String): Flow<String?>
+
+    /** 会话可用的自身订阅 id(SIM 选择器数据源;空 = 无已解析 self,发送走系统默认)。 */
+    fun observeConversationSelfSubIds(conversationId: String): Flow<List<Int>>
 }
 
 /**

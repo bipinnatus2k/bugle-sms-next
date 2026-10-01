@@ -14,6 +14,7 @@ import dev.bipinnatus.messaging.core.domain.MessageRepository
 import dev.bipinnatus.messaging.core.domain.OutgoingMessage
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -42,6 +43,8 @@ class ConversationViewModelTest {
         val deleted = mutableListOf<ConversationDeletion>()
 
         override fun observeDraft(conversationId: String) = drafts
+    override fun observeConversationTitle(conversationId: String): Flow<String?> = flowOf(null)
+    override fun observeConversationSelfSubIds(conversationId: String): Flow<List<Int>> = flowOf(emptyList())
         override suspend fun markConversationRead(conversationId: String) { readCalls += conversationId }
     override suspend fun setConversationFocus(conversationId: String) { focused += conversationId }
     override suspend fun unsetConversationFocus() = Unit

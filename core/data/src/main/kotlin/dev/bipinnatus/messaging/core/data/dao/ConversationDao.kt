@@ -87,7 +87,43 @@ interface ConversationDao {
         "WHERE conversation_participants.conversation_id = :conversationId"
     )
     fun observeParticipantDestinations(conversationId: String): Flow<List<String>>
+
+    /**
+     * 标题参与者行(U2 补齐:会话页顶栏名称;排除 self——sub_id >= 0 为自身参与者行)。
+     */
+    @Query(
+        "SELECT participants.full_name AS fullName, " +
+        "participants.display_destination AS displayDestination, " +
+        "participants.normalized_destination AS normalizedDestination " +
+        "FROM conversation_participants " +
+        "INNER JOIN participants ON participants._id = conversation_participants.participant_id " +
+        "WHERE conversation_participants.conversation_id = :conversationId " +
+        "AND participants.sub_id < 0"
+    )
+    fun observeTitleParticipants(conversationId: String): Flow<List<TitleParticipantRow>>
+
+    /**
+     * 会话可用的自身订阅 id 列表(U2 补齐:SIM 选择器数据源;去重后升序)。
+     */
+    @Query(
+        "SELECT DISTINCT participants.sub_id AS subId " +
+        "FROM conversation_participants " +
+        "INNER JOIN participants ON participants._id = conversation_participants.participant_id " +
+        "WHERE conversation_participants.conversation_id = :conversationId " +
+        "AND participants.sub_id >= 0 ORDER BY participants.sub_id ASC"
+    )
+    fun observeSelfSubIds(conversationId: String): Flow<List<Int>>
 }
+
+/**
+ * [ConversationDao.observeTitleParticipants] 的行载体(标题名称解析的三级回退:
+ * full_name → display_destination → normalized_destination,取自 ParticipantEntity 列)。
+ */
+data class TitleParticipantRow(
+    val fullName: String?,
+    val displayDestination: String?,
+    val normalizedDestination: String?,
+)
 
 /**
  * [ConversationDao.observeMessageRows] 的行载体:messages 全列 + 聚合文本列。

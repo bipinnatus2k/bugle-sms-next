@@ -47,6 +47,25 @@ object QueueEngineAccess {
      * 钩子是进程生命周期静态;进程重建后由 BugleApplication 的 bootstrap 路径重新挂。
      * (收进本对象让 Java 调用方免写 `Function1`/`Unit` 适配。)
      */
+    /**
+     * Phase 6 收敛:legacy 写连接的失效桥——:app 在 DatabaseWrapper.setWriteListener 里
+     * 调本方法;Room 类型经此收在 :core:data 内(:app 编译面不见 androidx.room)。
+     * refreshVersionsAsync 内部合并并发调用,高频写入安全。
+     */
+    @JvmStatic
+    fun refreshInvalidations(context: Context) {
+        bugleDatabase(context).invalidationTracker.refreshVersionsAsync()
+    }
+
+    /** Phase 6 收敛::app 给 legacy DatabaseWrapper 挂失效监听时取图内 Room 实例用。 */
+    @JvmStatic
+    fun bugleDatabase(context: Context): BugleDatabase {
+        return EntryPointAccessors.fromApplication(
+            context.applicationContext,
+            MessagingCoreEntryPoint::class.java,
+        ).bugleDatabase()
+    }
+
     @JvmStatic
     fun hookPokeWorker(engine: dev.bipinnatus.messaging.core.data.queue.SendQueueEngine) {
         QueuePokeWorker.onPoke = engine::poke
