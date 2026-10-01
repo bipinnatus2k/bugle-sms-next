@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_title">设置</string>
+    <string name="hub_general_row">常规</string>
+    <string name="sim_settings_row">SIM 卡 “%1$s”</string>
+    <string name="unknown_number">未知号码</string>
+    <string name="advanced_row_title">高级</string>
+    <string name="advanced_row_activity_title">高级设置</string>
+    <string name="default_sms_app_row">默认短信应用</string>
+    <string name="send_sound_row">信息发送提示音</string>
+    <string name="notifications_row">通知</string>
+    <string name="swipe_delete_row">滑动删除</string>
+    <string name="swipe_delete_summary">向右滑动即可删除会话</string>
+    <string name="license_action">开放源代码许可</string>
+    <string name="transport_section">彩信传输</string>
+    <string name="transport_auto">自动(平台优先,失败降级应用内 HTTP)</string>
+    <string name="transport_platform">仅平台(SmsManager)</string>
+    <string name="transport_http">仅应用内 HTTP</string>
+    <string name="mms_category">彩信</string>
+    <string name="group_mms_row">群发彩信</string>
+    <string name="group_mms_on_summary">将单条彩信发送给所有收件人</string>
+    <string name="group_mms_off_summary">将单条短信发送给所有收件人。只有您能收到相应回复</string>
+    <string name="phone_number_row">您的手机号码</string>
+    <string name="phone_number_unknown">未知</string>
+    <string name="auto_retrieve_row">自动检索</string>
+    <string name="auto_retrieve_summary">自动检索彩信</string>
+    <string name="roaming_row">漫游时自动检索</string>
+    <string name="roaming_summary">漫游时自动检索彩信</string>
+    <string name="advanced_category">高级</string>
+    <string name="delivery_reports_row">短信送达情况报告</string>
+    <string name="delivery_reports_summary">了解您发的每条短信的送达情况</string>
+</resources>

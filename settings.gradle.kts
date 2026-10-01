@@ -33,3 +33,5 @@ include(":core:mms-protocol")
 // Compose UI features (phase-5 U1): Nav3 destinations + flipped screens.
 include(":feature:conversationlist")
 include(":feature:conversation")
+// Settings trio (S1/U5): hub / general / per-subscription, Compose content in legacy activities.
+include(":feature:settings")

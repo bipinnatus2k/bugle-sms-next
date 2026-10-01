@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    S1/U5 设置屏自有字符串(与被绞杀的 src/ 旧 res 脱钩;S7 删 :legacy 时不受影响)。
+    文案锚定旧 preferences_application / preferences_per_subscription 的同名键。
+-->
+<resources>
+    <string name="settings_title">Settings</string>
+    <string name="hub_general_row">General</string>
+    <string name="sim_settings_row">\"%1$s\" SIM</string>
+    <string name="unknown_number">Unknown number</string>
+    <string name="advanced_row_title">Advanced</string>
+    <string name="advanced_row_activity_title">Advanced settings</string>
+    <string name="default_sms_app_row">Default SMS app</string>
+    <string name="send_sound_row">Outgoing message sounds</string>
+    <string name="notifications_row">Notifications</string>
+    <string name="swipe_delete_row">Swipe to delete</string>
+    <string name="swipe_delete_summary">Swipe to the right to delete a conversation</string>
+    <string name="license_action">Open source licenses</string>
+    <string name="transport_section">MMS transport</string>
+    <string name="transport_auto">Auto (platform first, fall back to in-app HTTP)</string>
+    <string name="transport_platform">Platform only (SmsManager)</string>
+    <string name="transport_http">In-app HTTP only</string>
+    <string name="mms_category">MMS</string>
+    <string name="group_mms_row">Group messaging</string>
+    <string name="group_mms_on_summary">Send a single MMS to all recipients</string>
+    <string name="group_mms_off_summary">Send individual SMS messages to all recipients. Only you will get any replies</string>
+    <string name="phone_number_row">Your phone number</string>
+    <string name="phone_number_unknown">Unknown</string>
+    <string name="auto_retrieve_row">Auto-retrieve</string>
+    <string name="auto_retrieve_summary">Automatically retrieve MMS messages</string>
+    <string name="roaming_row">Roaming auto-retrieve</string>
+    <string name="roaming_summary">Automatically retrieve MMS when roaming</string>
+    <string name="advanced_category">Advanced</string>
+    <string name="delivery_reports_row">SMS delivery reports</string>
+    <string name="delivery_reports_summary">Request a delivery report for each SMS you send</string>
+</resources>

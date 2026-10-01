@@ -1,0 +1,37 @@
+package dev.bipinnatus.messaging.feature.settings
+
+import dev.bipinnatus.messaging.core.domain.MmsTransportPreference
+
+/** hub 行(VM 投影;第一行恒为 [General],其后为旧 SettingsData 197-225 行排布的订阅行)。 */
+sealed interface SettingsHubRow {
+    data object General : SettingsHubRow
+
+    data class Subscription(
+        val subId: Int,
+        val title: String,
+        val detail: String,
+    ) : SettingsHubRow
+}
+
+/** 通用设置屏状态(拉取式;[GeneralSettingsViewModel.refresh] 于 onResume 重取)。 */
+data class GeneralSettingsUiState(
+    val isDefaultSmsApp: Boolean = true,
+    val defaultSmsAppLabel: String = "",
+    val sendSound: Boolean = true,
+    val swipeToDelete: Boolean = false,
+    val transportMode: MmsTransportPreference = MmsTransportPreference.AUTO,
+)
+
+/** 每卡设置屏状态(镜像 SubscriptionSettings;加载中用安全默认)。 */
+data class SubscriptionSettingsUiState(
+    val loaded: Boolean = false,
+    val groupMmsAllowed: Boolean = false,
+    val deliveryReportsAllowed: Boolean = false,
+    val groupMmsEnabled: Boolean = true,
+    /** 空串 = 未知号码(旧 PhoneNumberPreference 摘要的 Unknown 分支)。 */
+    val displayPhoneNumber: String = "",
+    val autoRetrieveMms: Boolean = true,
+    val autoRetrieveMmsWhenRoaming: Boolean = false,
+    val deliveryReports: Boolean = false,
+    val editable: Boolean = true,
+)

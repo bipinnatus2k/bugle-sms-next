@@ -51,16 +51,21 @@ public class ApplicationSettingsActivity extends BugleActionBarActivity {
     protected void onCreate(final Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
 
-        getSupportActionBar().setDisplayHomeAsUpEnabled(true);
         final boolean topLevel = getIntent().getBooleanExtra(
                 UIIntents.UI_INTENT_EXTRA_TOP_LEVEL_SETTINGS, false);
-        if (topLevel) {
-            getSupportActionBar().setTitle(getString(R.string.settings_activity_title));
-        }
 
-        FragmentTransaction ft = getSupportFragmentManager().beginTransaction();
-        ft.replace(android.R.id.content, new ApplicationSettingsFragment());
-        ft.commit();
+        // U5 flip (S1, exemption filed in ticket S1): the legacy preference fragment below is
+        // replaced by a ComposeView (feature/settings GeneralSettingsScreen; prefs via
+        // SettingsRepository, same BuglePrefs keys → zero drift with send/download paths).
+        //
+        // final FragmentTransaction ft = getSupportFragmentManager().beginTransaction();
+        // ft.replace(android.R.id.content, new ApplicationSettingsFragment());
+        // ft.commit();
+        final androidx.compose.ui.platform.ComposeView composeView =
+                new androidx.compose.ui.platform.ComposeView(this);
+        com.android.messaging.ui.SettingsAccessKt.bindGeneralSettingsScreen(
+                composeView, this, topLevel);
+        setContentView(composeView);
     }
 
     @Override

@@ -33,6 +33,7 @@
             <option value="$PROJECT_DIR$/feature" />
             <option value="$PROJECT_DIR$/feature/conversation" />
             <option value="$PROJECT_DIR$/feature/conversationlist" />
+            <option value="$PROJECT_DIR$/feature/settings" />
             <option value="$PROJECT_DIR$/vendor" />
             <option value="$PROJECT_DIR$/vendor/chips" />
             <option value="$PROJECT_DIR$/vendor/photoviewer" />

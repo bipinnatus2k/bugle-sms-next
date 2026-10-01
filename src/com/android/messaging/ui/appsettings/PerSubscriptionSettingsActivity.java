@@ -47,19 +47,24 @@ public class PerSubscriptionSettingsActivity extends BugleActionBarActivity {
     protected void onCreate(final Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
 
-        getSupportActionBar().setDisplayHomeAsUpEnabled(true);
         final String title = getIntent().getStringExtra(
                 UIIntents.UI_INTENT_EXTRA_PER_SUBSCRIPTION_SETTING_TITLE);
-        if (!TextUtils.isEmpty(title)) {
-            getSupportActionBar().setTitle(title);
-        } else {
-            // This will fall back to the default title, i.e. "Messaging settings," so No-op.
-        }
+        final int subId = getIntent().getIntExtra(UIIntents.UI_INTENT_EXTRA_SUB_ID,
+                ParticipantData.DEFAULT_SELF_SUB_ID);
 
-        final FragmentTransaction ft = getSupportFragmentManager().beginTransaction();
-        final PerSubscriptionSettingsFragment fragment = new PerSubscriptionSettingsFragment();
-        ft.replace(android.R.id.content, fragment);
-        ft.commit();
+        // U5 flip (S1, exemption filed in ticket S1): the legacy preference fragment below is
+        // replaced by a ComposeView (feature/settings PerSubscriptionSettingsScreen; toggles
+        // write the same per-subscription BuglePrefs the send path reads).
+        //
+        // final FragmentTransaction ft = getSupportFragmentManager().beginTransaction();
+        // final PerSubscriptionSettingsFragment fragment = new PerSubscriptionSettingsFragment();
+        // ft.replace(android.R.id.content, fragment);
+        // ft.commit();
+        final androidx.compose.ui.platform.ComposeView composeView =
+                new androidx.compose.ui.platform.ComposeView(this);
+        com.android.messaging.ui.SettingsAccessKt.bindPerSubscriptionSettingsScreen(
+                composeView, this, subId, title);
+        setContentView(composeView);
     }
 
     @Override

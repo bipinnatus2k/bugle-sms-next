@@ -59,7 +59,6 @@ public class SettingsActivity extends BugleActionBarActivity {
     @Override
     protected void onCreate(final Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        getSupportActionBar().setDisplayHomeAsUpEnabled(true);
 
         // Directly open the detailed settings page as the top-level settings activity if this is
         // not a multi-SIM device.
@@ -67,9 +66,18 @@ public class SettingsActivity extends BugleActionBarActivity {
             UIIntents.get().launchApplicationSettingsActivity(this, true /* topLevel */);
             finish();
         } else {
-            getSupportFragmentManager().beginTransaction()
-                    .replace(android.R.id.content, new SettingsFragment())
-                    .commit();
+            // U5 flip (S1, exemption filed in ticket S1): the legacy hub fragment below is
+            // replaced by a ComposeView (feature/settings SettingsHubScreen; rows via
+            // SettingsRepository.observeSelfRows, legacy SettingsData semantics).
+            //
+            // final SettingsFragment fragment = new SettingsFragment();
+            // getSupportFragmentManager().beginTransaction()
+            //         .replace(android.R.id.content, fragment)
+            //         .commit();
+            final androidx.compose.ui.platform.ComposeView composeView =
+                    new androidx.compose.ui.platform.ComposeView(this);
+            com.android.messaging.ui.SettingsAccessKt.bindSettingsHubScreen(composeView, this);
+            setContentView(composeView);
         }
     }
 
