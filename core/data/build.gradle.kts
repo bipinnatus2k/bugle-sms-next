@@ -70,6 +70,15 @@ dependencies {
     implementation(libs.androidx.work.runtime)
     implementation(libs.androidx.core)
 
+    // ---- Z2 (phase-4): MMS lanes on the engine ----
+    // The engine's MMS send/download/receive channels consume the Z1 PDU facade
+    // (PduFacade.composeSendReq / parseSendConf / parseRetrieveConf /
+    // composeNotifyResp / persistToTelephony) directly. The dependency direction
+    // stays a DAG (:core:data -> :core:mms-protocol -> :core:domain); the Hilt
+    // singletons (facade / transport selector / config store) are shared with
+    // MmsProtocolModule's bindings in the app-level graph.
+    implementation(project(":core:mms-protocol"))
+
     // ---- X3: Robolectric test stack (versions single-sourced in the catalog) ----
     testImplementation(libs.junit4)
     testImplementation(libs.robolectric)

@@ -33,7 +33,11 @@ class QueuePokeWorker(
 
     override suspend fun doWork(): Result {
         val subId = inputData.getInt(KEY_SUB_ID, DEFAULT_SUB_ID)
-        onPoke?.invoke(subId)
+        if (inputData.getBoolean(KEY_MMS_LANE, false)) {
+            onMmsPoke?.invoke(subId)
+        } else {
+            onPoke?.invoke(subId)
+        }
         return Result.success()
     }
 
@@ -41,13 +45,24 @@ class QueuePokeWorker(
         const val KEY_SUB_ID: String = "sub_id"
         const val DEFAULT_SUB_ID: Int = -1
 
+        /** 车道标记(Z2):true = MMS 下载车道(回程走 [onMmsPoke])。 */
+        const val KEY_MMS_LANE: String = "mms_lane"
+
         /** 唯一工作名(expedited 扳机收敛:同订阅多扳机合并为一次排队)。 */
         fun uniqueNameOf(subId: Int): String = "queue_poke_sub_$subId"
+
+        /** MMS 下载车道的唯一工作名(Z2;独立命名空间,不与发送扳机互相 REPLACE)。 */
+        fun uniqueMmsNameOf(subId: Int): String = "queue_mms_poke_sub_$subId"
 
         /** Y3 接线点(见类 KDoc);Y2 测试以 TestListenableWorkerBuilder 注入验证。 */
         @JvmStatic
         @Volatile
         var onPoke: ((Int) -> Unit)? = null
+
+        /** MMS 下载车道的回程接线点(Z2;QueueEngineAccess.hookPokeWorker 挂 engine::pokeDownload)。 */
+        @JvmStatic
+        @Volatile
+        var onMmsPoke: ((Int) -> Unit)? = null
 
         /**
          * expedited + 零网络约束 + 不要求充电(票面;约束细节见类 KDoc)。
@@ -75,6 +90,33 @@ class QueuePokeWorker(
                 .build()
 
         /**
+         * MMS 下载车道的请求(Z2):**带 NETWORK_CONNECTED 约束**(ADR-0002 决定 2 的
+         * MMS 措辞在本票更新——MMS 走数据网络;网络未通任务挂起,通网自动执行,替代旧
+         * ConnectivityListener register 路径,ProcessPendingMessagesAction.java:109-127)。
+         * 下载无 shortService 需求,恒普通一次性任务(expedited 与延迟互斥的约束与发送
+         * 扳机一致;立即扳机经 [enqueueMms] 的 delay=0 路径,同样普通任务——下载不在
+         * FGS 配额语义内)。
+         */
+        fun buildMmsRequest(subId: Int, delayMillis: Long = 0L) =
+            OneTimeWorkRequestBuilder<QueuePokeWorker>()
+                .setInputData(
+                    workDataOf(KEY_SUB_ID to subId, KEY_MMS_LANE to true),
+                )
+                .apply {
+                    if (delayMillis > 0L) {
+                        setInitialDelay(java.time.Duration.ofMillis(delayMillis))
+                    }
+                }
+                .setConstraints(
+                    Constraints.Builder()
+                        .setRequiredNetworkType(NetworkType.CONNECTED) // MMS:数据网络
+                        .setRequiresCharging(false)
+                        .build(),
+                )
+                .addTag(TAG)
+                .build()
+
+        /**
          * 扳机入队:唯一工作 + REPLACE(新扳机取代在队旧扳机——镜像旧码
          * unregister→register 的"清旧闹钟、排新闹钟"语义,ProcessPendingMessagesAction.java:79/:163;
          * 立即扳机不被在队延迟扳机拖住,新退避取代旧退避)。
@@ -88,6 +130,15 @@ class QueuePokeWorker(
                 uniqueNameOf(subId),
                 ExistingWorkPolicy.REPLACE,
                 buildRequest(subId, delayMillis),
+            )
+        }
+
+        /** MMS 下载车道扳机入队(Z2;唯一工作 + REPLACE,语义同 [enqueue])。 */
+        fun enqueueMms(context: Context, subId: Int, delayMillis: Long = 0L) {
+            WorkManager.getInstance(context).enqueueUniqueWork(
+                uniqueMmsNameOf(subId),
+                ExistingWorkPolicy.REPLACE,
+                buildMmsRequest(subId, delayMillis),
             )
         }
 
@@ -108,5 +159,13 @@ class WorkManagerQueueTrigger(private val context: Context) : QueueTrigger {
 
     override fun pokeAfter(delayMillis: Long, subId: Int) {
         QueuePokeWorker.enqueue(context, subId, delayMillis)
+    }
+
+    override fun pokeMmsNow(subId: Int) {
+        QueuePokeWorker.enqueueMms(context, subId)
+    }
+
+    override fun pokeMmsAfter(delayMillis: Long, subId: Int) {
+        QueuePokeWorker.enqueueMms(context, subId, delayMillis)
     }
 }

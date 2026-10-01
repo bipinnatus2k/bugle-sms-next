@@ -42,6 +42,6 @@ class QueueEngineLimitsTest {
         assertEquals(QueueEngineLimits.SEND_HARD_TIMEOUT_MS, config.sendTimeoutMs)
         assertEquals(QueueEngineLimits.RESEND_WINDOW_MS, config.resendWindowMs)
         assertEquals(QueueEngineLimits.MAX_SEND_RETRIES, config.maxSendRetries)
-        assertEquals(false, config.healDownloading) // MMS Phase 4 冻结
+        assertEquals(true, config.healDownloading) // Z2(phase-4):MMS 下载车道在位,冻结解冻
     }
 }
