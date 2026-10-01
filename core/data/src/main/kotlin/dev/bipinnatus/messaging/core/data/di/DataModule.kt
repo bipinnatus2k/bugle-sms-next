@@ -24,12 +24,21 @@ import dev.bipinnatus.messaging.core.data.queue.WindowSessions
 import dev.bipinnatus.messaging.core.data.queue.WorkManagerQueueTrigger
 import dev.bipinnatus.messaging.core.data.receive.LegacySmsReceiveOperations
 import dev.bipinnatus.messaging.core.data.receive.ReceiveSmsUseCase
+import dev.bipinnatus.messaging.core.data.mms.LegacyMmsOperations
+import dev.bipinnatus.messaging.core.data.mms.MmsEngineChannels
+import dev.bipinnatus.messaging.core.data.mms.MmsTelephonyGateway
+import dev.bipinnatus.messaging.core.data.mms.MmsTelephonyGatewayImpl
+import dev.bipinnatus.messaging.core.data.mms.ReceiveMmsUseCase
+import dev.bipinnatus.messaging.core.domain.MmsTransport
 import dev.bipinnatus.messaging.core.domain.QueueEngine
 import dev.bipinnatus.messaging.core.domain.QueueEngineConfig
 import dev.bipinnatus.messaging.core.domain.QueueEngineLimits
 import dev.bipinnatus.messaging.core.domain.SubscriptionCatalog
 import dev.bipinnatus.messaging.core.domain.SystemEngineClock
 import dev.bipinnatus.messaging.core.domain.TelephonySmsGateway
+import dev.bipinnatus.messaging.core.mmsprotocol.config.MmsConfigStore
+import dev.bipinnatus.messaging.core.mmsprotocol.pdu.PduFacade
+import dev.bipinnatus.messaging.core.mmsprotocol.pdu.PduPersisterBridge
 import javax.inject.Singleton
 
 /**
@@ -87,6 +96,7 @@ object DataModule {
         database: BugleDatabase,
         @ApplicationContext context: Context,
         gateway: TelephonySmsGateway,
+        mms: MmsEngineChannels,
     ): SendQueueEngine {
         val appContext = context.applicationContext
         val sendTimeoutMs =
@@ -106,6 +116,9 @@ object DataModule {
             // 旧 ProcessSentMessageAction.java:254-268 的 PhoneNumberUtils.isEmergencyNumber
             // 对应物(平台静态,默认国家区);紧急收件人 → FAILED_EMERGENCY_NUMBER 终态。
             isEmergencyNumber = { number -> PhoneNumberUtils.isEmergencyNumber(number) },
+            // Z2(phase-4):MMS 发送/下载车道(协议守卫解封 SMS|MMS;healDownloading
+            // 随 QueueEngineConfig 默认解冻)。
+            mms = mms,
         )
     }
 
@@ -134,6 +147,59 @@ object DataModule {
         legacy: LegacySmsReceiveOperations,
         gateway: TelephonySmsGateway,
     ): ReceiveSmsUseCase = ReceiveSmsUseCase(legacy, gateway)
+
+    /** telephony mms 表镜像网关(Z2;无状态可共享,引擎通道与接收用例共用)。 */
+    @Provides
+    @Singleton
+    fun mmsTelephonyGateway(@ApplicationContext context: Context): MmsTelephonyGateway =
+        MmsTelephonyGatewayImpl(context)
+
+    /**
+     * 引擎 MMS 通道(Z2,phase-4 发送/下载翻转的协议层):PDU 门面/传输选择器/MMS 配置
+     * 库为 MmsProtocolModule(:core:mms-protocol)装配的同一 Hilt 单例;[PduPersisterBridge]
+     * 经 @BindsOptionalOf 由 :app 提供真绑定(缺省 null = persist 空转,Z1 的安全行为)。
+     */
+    @Provides
+    @Singleton
+    fun mmsEngineChannels(
+        @ApplicationContext context: Context,
+        database: BugleDatabase,
+        pduFacade: PduFacade,
+        transport: MmsTransport,
+        config: MmsConfigStore,
+        mmsGateway: MmsTelephonyGateway,
+        legacy: LegacyMmsOperations,
+    ): MmsEngineChannels = MmsEngineChannels(
+        context = context,
+        pduFacade = pduFacade,
+        transport = transport,
+        config = config,
+        mmsGateway = mmsGateway,
+        legacy = legacy,
+        dao = database.queueDao(),
+    )
+
+    /**
+     * MMS 接收入库用例(Z2 接收翻转的供给点,ReceiveMmsAccess 经 EntryPoint 取用)。
+     * [LegacyMmsOperations] 的绑定在 :app 侧(占位行事务/最终落行只能从 :app 触达,
+     * 过渡态、Phase 5 随 DB 写路径统一撤除)。
+     */
+    @Provides
+    @Singleton
+    fun receiveMmsUseCase(
+        pduFacade: PduFacade,
+        channels: MmsEngineChannels,
+        config: MmsConfigStore,
+        mmsGateway: MmsTelephonyGateway,
+        legacy: LegacyMmsOperations,
+    ): ReceiveMmsUseCase = ReceiveMmsUseCase(
+        pduFacade = pduFacade,
+        channels = channels,
+        config = config,
+        mmsGateway = mmsGateway,
+        legacy = legacy,
+        clock = SystemEngineClock,
+    )
 
     /**
      * 活动订阅目录(引擎就绪判定的数据源,ADR-0002 Phase 3 确认 1 的黑洞修正):旧

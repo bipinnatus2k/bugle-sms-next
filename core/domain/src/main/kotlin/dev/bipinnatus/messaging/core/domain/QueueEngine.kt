@@ -55,6 +55,19 @@ interface QueueEngine {
     fun enqueue(messageId: Long)
 
     /**
+     * 扳机:MMS 下载车道(Z2,Phase 4 下载翻转)。让引擎关注一条待下载的彩信行
+     * (状态 ∈ RETRYING_MANUAL_DOWNLOAD=102 / RETRYING_AUTO_DOWNLOAD=104;旧
+     * findNextMessageToDownload 的候选态,ProcessPendingMessagesAction.java:442-454)。
+     *
+     * 与 [enqueue] 的发送车道**并行**(旧码语义:下载不排队在发送之后——"allow downloads
+     * to happen even if sending gets blocked until messages time out",
+     * ProcessPendingMessagesAction.java:249-251):每 subId 一条独立的下载消费协程,
+     * 同订阅一次一条下载;回程扳机(重试退避)带网络约束(见 [QueueTrigger.pokeMmsAfter])。
+     * 消息不存在/状态不在候选集时为 no-op。
+     */
+    fun enqueueDownload(messageId: Long)
+
+    /**
      * 启动自愈(旧 FixupMessageStatusOnStartupAction 语义 + 票面缺陷修正):扫描卡在
      * 发送中(SENDING/RESENDING)的消息——进程(重新)启动后它们必然是上个进程的残骸
      * (旧码前置条件同款:"never run this when a message might actually be sending",
@@ -62,7 +75,8 @@ interface QueueEngine {
      * 预算内转 **AWAITING_RETRY**(缺陷修正 b:旧 Fixup 直接 FAILED,java:73-81,让
      * 半路崩溃的消息靠引擎自动重试而非用户手动重发)、超预算转 FAILED;随后扳机立即
      * 拉起受影响 subId 的队列(残骸超时已过,无需退避)。彩信下载侧(DOWNLOADING 两态)
-     * 按 Phase 4 冻结默认不动(实现侧有受配置门控的分支占位)。
+     * **Z2 起解冻**([QueueEngineConfig.healDownloading] 默认 true):残骸 →
+     * DOWNLOAD_FAILED=106(旧 Fixup java:63-71 的原样语义)。
      *
      * 必须在任何 [enqueue]/发送活动之前调用(通常 App 启动、引擎单例构造后);非 suspend,
      * 内部同步完成(旧 Fixup 亦为同步 Action),调用方须在工作线程。
@@ -94,8 +108,9 @@ fun interface SubscriptionCatalog {
  * 实现位于 :core:data([dev.bipinnatus.messaging.core.data.queue.WorkManagerQueueTrigger],
  * enqueueUniqueExpeditedWork);引擎只依赖本抽象,测试注入记录型假扳机。
  *
- * SMS 侧扳机**不带网络约束**(短信走 radio,不依赖 data network;票面:网络 not_required,
- * MMS 网络约束归 Phase 4)。
+ * SMS 侧扳机**不带网络约束**(短信走 radio,不依赖 data network;票面:网络 not_required)。
+ * **Z2(Phase 4)追加 MMS 扳机族**:MMS 走数据网络,WM 请求带 NETWORK_CONNECTED 约束
+ * (ADR-0002 决定 2 的 MMS 措辞在本票更新:原"MMS 网络约束归 Phase 4"冻结注记解冻)。
  */
 interface QueueTrigger {
     /** 立即拉起 [subId] 的队列消费(队列引擎的 enqueue/自愈/回执路径使用)。 */
@@ -107,6 +122,24 @@ interface QueueTrigger {
      * ELAPSED_REALTIME_WAKEUP 路径,java:137-164,退役)。
      */
     fun pokeAfter(delayMillis: Long, subId: Int)
+
+    /**
+     * MMS 下载车道的立即扳机(Z2):带 NETWORK_CONNECTED 约束的 WM 一次性任务。
+     * 默认委托 [pokeNow](不感知 MMS 车道分化的测试桩/消费方无需改动)。
+     */
+    fun pokeMmsNow(subId: Int) {
+        pokeNow(subId)
+    }
+
+    /**
+     * MMS 下载车道的延迟扳机(Z2):带 NETWORK_CONNECTED 约束的 WM 一次性延迟任务
+     * (下载重试的退避;网络未通任务挂起、通网自动执行——旧 ConnectivityListener
+     * register 路径,ProcessPendingMessagesAction.java:109-127,的 WM 对应物)。
+     * 默认委托 [pokeAfter]。
+     */
+    fun pokeMmsAfter(delayMillis: Long, subId: Int) {
+        pokeAfter(delayMillis, subId)
+    }
 }
 
 /**
@@ -157,6 +190,15 @@ object QueueEngineLimits {
     const val MAX_SEND_RETRIES: Int = 3
 
     /**
+     * 下载窗口:20 分钟。旧 BugleGservicesKeys.MESSAGE_DOWNLOAD_TIMEOUT_MS_DEFAULT
+     * (BugleGservicesKeys.java:45;窗口基准 = retry_start_timestamp,
+     * MessageData.getInDownloadWindow,MessageData.java:570-573)。超窗的待下载行按
+     * 旧码落 DOWNLOAD_FAILED(106,DownloadMmsAction.queueAction java:160-176;
+     * 自动下载失败另发 DEFERRED NotifyResp)。
+     */
+    const val DOWNLOAD_WINDOW_MS: Long = 20L * 60L * 1000L
+
+    /**
      * 单次发送硬超时:5 分钟。旧 BugleGservicesKeys.SMS_SEND_TIMEOUT_IN_MILLIS_DEFAULT
      * (BugleGservicesKeys.java:50;旧 SmsSender.sendMessage 以该值 pendingResult.wait,
      * SmsSender.java:224-236——旧码同一常量,只是"无界隐患的护栏"变为引擎显式预算)。
@@ -189,13 +231,17 @@ object QueueEngineLimits {
  * @property sendTimeoutMs     单次发送硬超时(ADR-0002 决定 3)。
  * @property resendWindowMs    重发窗口(基准 retry_start_timestamp,决定 5/旧语义)。
  * @property maxSendRetries    自动重试上限,超限 FAILED。
+ * @property downloadWindowMs  MMS 下载窗口(Z2;基准 retry_start_timestamp,旧
+ *                             getInDownloadWindow 语义)。
  * @property healDownloading   自愈是否处理彩信下载两态(MANUAL/AUTO_DOWNLOADING →
- *                             DOWNLOAD_FAILED,旧 Fixup java:63-71)。**默认 false:
- *                             MMS 属 Phase 4 冻结**,占位分支仅供后续票启用。
+ *                             DOWNLOAD_FAILED,旧 Fixup java:63-71)。**Z2 起默认 true
+ *                             (Phase 4 冻结解冻)**:引擎持有 MMS 下载车道后,启动残骸
+ *                             按旧码落 106,不再无限滞留 DOWNLOADING 态。
  */
 data class QueueEngineConfig(
     val sendTimeoutMs: Long = QueueEngineLimits.SEND_HARD_TIMEOUT_MS,
     val resendWindowMs: Long = QueueEngineLimits.RESEND_WINDOW_MS,
     val maxSendRetries: Int = QueueEngineLimits.MAX_SEND_RETRIES,
-    val healDownloading: Boolean = false,
+    val downloadWindowMs: Long = QueueEngineLimits.DOWNLOAD_WINDOW_MS,
+    val healDownloading: Boolean = true,
 )

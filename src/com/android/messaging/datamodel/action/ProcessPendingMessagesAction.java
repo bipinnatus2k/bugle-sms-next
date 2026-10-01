@@ -250,36 +250,31 @@ public class ProcessPendingMessagesAction extends Action implements Parcelable {
         // This keeps outgoing messages "in order" but allow downloads to happen even if sending
         // gets blocked until messages time out. Manual resend bumps messages to head of queue.
         //
-        // Y3 STRANGLE FLIP (phase-3, ADR-0002): the SMS dispatch branch below hands the selected
+        // Y3 STRANGLE FLIP (phase-3, ADR-0002): the SMS dispatch branch hands the selected
         // message to SendQueueEngine (DB-as-queue: the engine re-reads this same messages table,
         // drains per-subId serially, owns readiness/expire/retry and the platform send via
         // SmsTransport). findNextMessageToSend stays only as the FIFO selector that finds the
         // head candidate; the engine's enqueue() routes the row to its subscription's serial
-        // queue by the row's own sub_id (participants join), so the "(按行 subId)" semantics live
-        // inside the engine. The MMS send/download branches below still run on this legacy path
-        // (SendMessageAction / DownloadMmsAction) — MMS is Phase 4 scope and must NOT reach the
-        // engine (SendQueueEngine.drain also refuses non-SMS rows as a second gate).
+        // queue by the row's own sub_id (participants join).
+        //
+        // Z2 STRANGLE FLIP (phase-4): the MMS send branch is DELETED — both protocols dispatch
+        // to the engine's send lanes now (SendQueueEngine dispatches on the row protocol; its
+        // MMS lane composes the SendReq, persists the telephony mirror, sends via the dual
+        // transport and settles SendConf). The download branch flips to the engine's dedicated
+        // MMS download lane (enqueueDownload; its WM backoff trigger carries a NETWORK_CONNECTED
+        // constraint). The two selectors below remain as FIFO candidates finders only.
         final String toSendMessageId = findNextMessageToSend(db, now, selfId);
         final String toDownloadMessageId = findNextMessageToDownload(db, now, selfId);
         if (toSendMessageId != null) {
             final MessageData outgoing = BugleDatabaseOperations.readMessage(db, toSendMessageId);
-            if (outgoing != null && outgoing.getIsSms()) {
+            if (outgoing != null) {
                 LogUtil.i(TAG, "ProcessPendingMessagesAction: Delegating message "
                         + toSendMessageId + " to the send queue engine");
                 // Engine trigger: status transitions (YET_TO_SEND -> SENDING -> terminal) happen
-                // in the engine; nothing is queued as a background Action anymore.
+                // in the engine; nothing is queued as a background Action anymore. The engine's
+                // drain dispatches SMS rows to the SMS transport and MMS rows to the MMS lane.
                 QueueEngineAccess.engine(Factory.get().getApplicationContext())
                         .enqueue(Long.parseLong(toSendMessageId));
-            } else if (outgoing != null) {
-                // MMS send stays legacy until Phase 4 (ADR-0001 strangle pattern).
-                LogUtil.i(TAG, "ProcessPendingMessagesAction: Queueing message " + toSendMessageId
-                        + " for sending");
-                // This could queue nothing
-                if (!SendMessageAction.queueForSendInBackground(toSendMessageId, processingAction)) {
-                    LogUtil.w(TAG, "ProcessPendingMessagesAction: Failed to queue message "
-                            + toSendMessageId + " for sending");
-                    succeeded = false;
-                }
             } else {
                 // Selected row vanished (deleted between select and read): treat as the legacy
                 // "failed to queue" path so the caller reschedules.
@@ -289,15 +284,13 @@ public class ProcessPendingMessagesAction extends Action implements Parcelable {
             }
         }
         if (toDownloadMessageId != null) {
-            LogUtil.i(TAG, "ProcessPendingMessagesAction: Queueing message " + toDownloadMessageId
-                    + " for download");
-            // This could queue nothing
-            if (!DownloadMmsAction.queueMmsForDownloadInBackground(toDownloadMessageId,
-                    processingAction)) {
-                LogUtil.w(TAG, "ProcessPendingMessagesAction: Failed to queue message "
-                        + toDownloadMessageId + " for download");
-                succeeded = false;
-            }
+            LogUtil.i(TAG, "ProcessPendingMessagesAction: Delegating message " + toDownloadMessageId
+                    + " to the send queue engine (MMS download lane)");
+            // Engine trigger: the download lane re-reads the row (window/transaction id/content
+            // location), drives the transport download, RetrieveConf parse/persist and the
+            // NotifyResp/Ack response; its retry backoff is a network-constrained WM task.
+            QueueEngineAccess.engine(Factory.get().getApplicationContext())
+                    .enqueueDownload(Long.parseLong(toDownloadMessageId));
         }
         if (toSendMessageId == null && toDownloadMessageId == null) {
             LogUtil.i(TAG, "ProcessPendingMessagesAction: No messages to send or download");

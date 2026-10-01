@@ -43,12 +43,14 @@ object QueueEngineAccess {
 
     /**
      * WM 回程扳机接线(y2-report §6.2 接线清单第 2 条):`QueuePokeWorker.onPoke = engine::poke`。
+     * Z2 追加 MMS 下载车道回程:`QueuePokeWorker.onMmsPoke = engine::pokeDownload`。
      * 钩子是进程生命周期静态;进程重建后由 BugleApplication 的 bootstrap 路径重新挂。
      * (收进本对象让 Java 调用方免写 `Function1`/`Unit` 适配。)
      */
     @JvmStatic
     fun hookPokeWorker(engine: dev.bipinnatus.messaging.core.data.queue.SendQueueEngine) {
         QueuePokeWorker.onPoke = engine::poke
+        QueuePokeWorker.onMmsPoke = engine::pokeDownload
     }
 
     /**
@@ -90,7 +92,10 @@ object QueueEngineAccess {
         engine.healOnStartup()
         // 4) uniform drain: one in-process poke per subId that has queued rows(covers pokes
         //    lost before step 2 + YET_TO_SEND rows orphaned by the previous process).
+        //    Z2: download lane gets the same uniform drain(102-105 rows, e.g. an auto
+        //    download orphaned by the previous process).
         engine.pokePendingSubIds()
+        engine.pokePendingDownloadSubIds()
     }
 }
 
@@ -119,4 +124,17 @@ interface MessagingCoreEntryPoint {
      * 不在 domain 接口上;BugleApplication 以方法引用挂 QueuePokeWorker.onPoke 用)。
      */
     fun sendQueueEngine(): dev.bipinnatus.messaging.core.data.queue.SendQueueEngine
+
+    /**
+     * MMS 接收入库用例单例(Z2 接收翻转的供给点;依赖 [dev.bipinnatus.messaging.core.data.mms.LegacyMmsOperations]
+     * 由 :app 侧 Hilt 模块绑定,见 DataModule)。
+     */
+    fun receiveMmsUseCase(): dev.bipinnatus.messaging.core.data.mms.ReceiveMmsUseCase
+
+    /**
+     * MMS 传输通道手动开关的设置面句柄(Z2,Z1 清单第 7 条"TransportModeStore 接设置面
+     * (Hilt 暴露,UI 后接)"):设置 UI 经本入口读/写 `mms_transport_mode`
+     * (文件 `mms_transport`,键登记见 TransportModeStore)。
+     */
+    fun mmsTransportModeStore(): dev.bipinnatus.messaging.core.mmsprotocol.selector.TransportModeStore
 }

@@ -1,7 +1,14 @@
 package dev.bipinnatus.messaging.core.data.queue
 
+import android.provider.Telephony.Mms
 import dev.bipinnatus.messaging.core.data.BugleDatabase
+import dev.bipinnatus.messaging.core.data.dao.QueueDownloadRow
 import dev.bipinnatus.messaging.core.data.dao.QueueMessageRow
+import dev.bipinnatus.messaging.core.data.mms.MmsDownloadFailureParams
+import dev.bipinnatus.messaging.core.data.mms.MmsDownloadResult
+import dev.bipinnatus.messaging.core.data.mms.MmsEngineChannels
+import dev.bipinnatus.messaging.core.data.mms.MmsSendResult
+import dev.bipinnatus.messaging.core.domain.MmsErrorKind
 import dev.bipinnatus.messaging.core.domain.EngineClock
 import dev.bipinnatus.messaging.core.domain.FgsWindow
 import dev.bipinnatus.messaging.core.domain.MessageState
@@ -93,6 +100,12 @@ class SendQueueEngine(
      * 平台实现。
      */
     private val isEmergencyNumber: (String) -> Boolean = { false },
+    /**
+     * MMS 通道(Z2,phase-4 发送/下载翻转;null = 无 MMS 车道,协议守卫保持 Y3 的
+     * "MMS 留队" 冻结行为)。生产装配恒非空(DataModule);既有测试的缺省构造不传,
+     * 行为不变。
+     */
+    private val mms: MmsEngineChannels? = null,
     /** 引擎 scope(消费协程的家;生产 = SupervisorJob + IO,测试注入虚拟调度)。 */
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
 ) : QueueEngine {
@@ -104,6 +117,11 @@ class SendQueueEngine(
 
     /** 已启动消费协程的 subId 集(防重复启动)。 */
     private val consumers = ConcurrentHashMap.newKeySet<Int>()
+
+    /** MMS 下载车道(Z2):独立于发送车道的 per-subId 通道与消费协程(旧"下载与发送
+     * 并行"语义,ProcessPendingMessagesAction.java:249-251)。 */
+    private val downloadChannels = ConcurrentHashMap<Int, Channel<Unit>>()
+    private val downloadConsumers = ConcurrentHashMap.newKeySet<Int>()
 
     // ---------------------------------------------------------------------------
     // QueueEngine
@@ -124,6 +142,19 @@ class SendQueueEngine(
     }
 
     /**
+     * MMS 下载车道扳机(Z2,[QueueEngine.enqueueDownload]):按行 subId 路由到独立的
+     * 下载消费协程。与 [enqueue] 同型的双扳机——进程内通道 + WM 任务;回程扳机带网络
+     * 约束([QueueTrigger.pokeMmsNow],QueuePokeWorker.onMmsPoke 接到 [pokeDownload])。
+     */
+    override fun enqueueDownload(messageId: Long) {
+        scope.launch {
+            val subId = dao.findSubIdForMessage(messageId) ?: return@launch
+            downloadChannelOf(subId).trySend(Unit)
+            trigger.pokeMmsNow(subId)
+        }
+    }
+
+    /**
      * WorkManager 回程扳机(QueuePokeWorker.onPoke 的 Y3 接线点):WM 任务到期时由此
      * 把对应订阅的排水拉起来。与 [enqueue] 共用同一 CONFLATED 通道,幂等。
      * QueueEngine 接口不声明本方法(WM 细节不进 domain),Y3 装配时以方法引用注入
@@ -133,9 +164,15 @@ class SendQueueEngine(
         scope.launch { channelOf(subId).trySend(Unit) }
     }
 
+    /** MMS 下载车道的 WM 回程扳机(Z2;`QueuePokeWorker.onMmsPoke = engine::pokeDownload`)。 */
+    fun pokeDownload(subId: Int) {
+        scope.launch { downloadChannelOf(subId).trySend(Unit) }
+    }
+
     /**
      * 启动统一 drain(Y4,poke 竞态收口的第二半):扫描当前所有有排队行(4/5/6/7)的
-     * 订阅并逐个 [poke]。兜底两类"钩子挂上之前丢失的扳机"——
+     * 订阅并逐个 [poke];Z2 追加下载车道的统一 drain([pokePendingDownloadSubIds],
+     * 扫描面 102-105)。兜底两类"钩子挂上之前丢失的扳机"——
      *  1. 进程重建前遗留在队的 YET_TO_SEND 行(上个进程的 enqueue 扳机随进程消亡);
      *  2. 钩子挂接前到期回程的 WM poke(y3-report §5 残余登记:Y3 的 onPoke 钩子在
      *     bootstrap 线程尾部才挂,首个早到的 WM 扳机会丢)。
@@ -145,6 +182,13 @@ class SendQueueEngine(
     fun pokePendingSubIds() {
         scope.launch {
             dao.pendingSubIds().forEach { channelOf(it).trySend(Unit) }
+        }
+    }
+
+    /** 下载车道的启动统一 drain(Z2;有 102/103/104/105 行的订阅各补一发进程内扳机)。 */
+    fun pokePendingDownloadSubIds() {
+        scope.launch {
+            dao.pendingDownloadSubIds().forEach { downloadChannelOf(it).trySend(Unit) }
         }
     }
 
@@ -173,6 +217,18 @@ class SendQueueEngine(
         }
     }
 
+    /** subId → 下载车道通道(双检创建;单消费协程 = 旧 downloadingCnt==0 的串行对应物)。 */
+    private fun downloadChannelOf(subId: Int): Channel<Unit> {
+        downloadChannels[subId]?.let { return it }
+        synchronized(this) {
+            downloadChannels[subId]?.let { return it }
+            val channel = Channel<Unit>(Channel.CONFLATED)
+            downloadChannels[subId] = channel
+            launchDownloadConsumer(subId, channel)
+            return channel
+        }
+    }
+
     private fun launchConsumer(subId: Int, channel: Channel<Unit>) {
         if (!consumers.add(subId)) return
         scope.launch {
@@ -183,6 +239,20 @@ class SendQueueEngine(
             } finally {
                 consumers.remove(subId)
                 channels.remove(subId, channel)
+            }
+        }
+    }
+
+    private fun launchDownloadConsumer(subId: Int, channel: Channel<Unit>) {
+        if (!downloadConsumers.add(subId)) return
+        scope.launch {
+            try {
+                for (poke in channel) {
+                    drainDownloads(subId)
+                }
+            } finally {
+                downloadConsumers.remove(subId)
+                downloadChannels.remove(subId, channel)
             }
         }
     }
@@ -200,12 +270,16 @@ class SendQueueEngine(
 
         while (true) {
             val row = dao.peekOldestPending(selfId) ?: break
-            // 协议守卫(Y3;票面"MMS 留 legacy,Phase 4 翻转"):引擎只派发 SMS 行
-            // (MessageData.PROTOCOL_SMS=0)。队首是 MMS 行(或协议未知的旧行)时整轮停手——
-            // 行留队、不裁决,发送/下载归旧 ProcessPendingMessagesAction → SendMessageAction /
-            // DownloadMmsAction 路径。这样保持旧码的 FIFO 串行语义(队首 MMS 挡住身后的 SMS,
-            // 与旧 findNextMessageToSend 在首个候选处 break 的行为一致)。
-            if (row.protocol != null && row.protocol != LEGACY_PROTOCOL_SMS) break
+            // 协议守卫(Y3 引入;**Z2 解封**):队首是 MMS 行(PROTOCOL_MMS=1 /
+            // MMS_PUSH_NOTIFICATION=2)且 MMS 通道在位时,由引擎的 MMS 发送车道派发
+            // (票面"协议守卫解封 SMS-only 为 SMS|MMS");通道缺位(既有测试的缺省
+            // 构造)保持 Y3 冻结行为——行留队、不裁决,归 legacy。
+            if (row.protocol != null && row.protocol != LEGACY_PROTOCOL_SMS) {
+                val mmsChannels = mms
+                if (mmsChannels == null) break
+                if (!dispatchMms(row, subId, mmsChannels)) break
+                continue
+            }
 
             // 超窗裁决(窗口基准 = retry_start_timestamp,MessageData.java:564-568;
             // W1d §4.2:0 哨兵 = 上古遗留,即刻超窗)。**先于就绪判定**——订阅缺位的行同样
@@ -359,6 +433,294 @@ class SendQueueEngine(
         return true
     }
 
+    // ---------------------------------------------------------------------------
+    // MMS 发送车道(Z2,phase-4 发送翻转;协议守卫解封的派发面)
+    // ---------------------------------------------------------------------------
+
+    /**
+     * 发送一条 MMS:状态推进(4→5 / 7→6,telephony 先行——旧 updateMessageAndStatus 的
+     * MMS 分支对无 telephony 行的首发跳过回写并视为成功,SendMessageAction.java:395-403)
+     * → FGS 窗口 + 硬超时内调 [MmsEngineChannels.sendMms](组装/persist/SendConf/结局)
+     * → 终态裁决 + 退避扳机(与 SMS 车道同型的状态机;差异仅在 telephony 回写面为
+     * mms 表 MESSAGE_BOX)。
+     *
+     * @return true = 本轮排水可继续接力;false = 落 AWAITING_RETRY,等退避扳机。
+     */
+    private suspend fun dispatchMms(
+        row: QueueMessageRow,
+        subId: Int,
+        channels: MmsEngineChannels,
+    ): Boolean {
+        val now = clock.nowMillis()
+        val fromRetry = row.status == MessageState.OUTGOING_AWAITING_RETRY.toLegacyValue()
+        val sendingState = if (fromRetry) {
+            MessageState.OUTGOING_RESENDING
+        } else {
+            MessageState.OUTGOING_SENDING
+        }
+        val windowBase = if (fromRetry) (row.retryStartTimestamp ?: 0L) else now
+
+        // telephony 先行:uri 缺失(首发,镜像行由发送通道落库)→ 跳过回写视为成功
+        // (旧 :395-403 的 MMS 分支同语义);uri 在 → MESSAGE_BOX 回写。
+        val uri = row.smsMessageUri
+        val telephonyOk = channels.updateSendingStatus(uri, mmsBoxOf(sendingState), now)
+        if (!telephonyOk) {
+            dao.markTelephonyLostFailed(row.id, now)
+            refreshNotification()
+            return true
+        }
+        if (fromRetry) {
+            dao.markResending(row.id, now) // retry_start 不动(窗口连续计时)
+        } else {
+            dao.markSending(row.id, now) // 首发落窗口基准
+        }
+        refreshNotification()
+
+        retryCounter.increment(subId)
+
+        val result = try {
+            fgsWindow.inSendWindow(subId) {
+                withTimeout(config.sendTimeoutMs) {
+                    channels.sendMms(row, subId)
+                }
+            }
+        } catch (e: TimeoutCancellationException) {
+            MmsSendResult(SendOutcome.TIMEOUT, null)
+        }
+
+        // 发送通道可能落库产出新的 telephony 行地址(旧 updateMessageUri 回写);终态
+        // 回写以新地址为准。
+        val effectiveUri = result.telephonyUri ?: uri
+        return when (result.outcome) {
+            SendOutcome.SENT -> {
+                settleMmsSent(channels, row, effectiveUri, subId, clock.nowMillis())
+                true
+            }
+            else -> settleMmsFailure(channels, row, effectiveUri, subId, result, windowBase)
+        }
+    }
+
+    /** MMS 成功终态:box=SENT + COMPLETE(旧 markMessageSent/updateMessageAndStatus 映射)。 */
+    private suspend fun settleMmsSent(
+        channels: MmsEngineChannels,
+        row: QueueMessageRow,
+        uri: String?,
+        subId: Int,
+        now: Long,
+    ) {
+        channels.updateSendingStatus(uri, Mms.MESSAGE_BOX_SENT, now)
+        dao.markComplete(row.id, now)
+        retryCounter.reset(subId)
+    }
+
+    /**
+     * MMS 失败裁决(锚 = ProcessSentMessageAction.processResult :237-289 的 MMS 语义,
+     * 状态机与 SMS 车道 [settleFailure] 同型):
+     *  - FAILED_RETRY/TIMEOUT ∧ 窗口内 ∧ 预算内 ∧ 非紧急 → AWAITING_RETRY(box=SENT,
+     *    旧 :365-368;raw_status 落 response/http status,旧 :244-246)+ 退避扳机;
+     *  - 其余 → box=FAILED + FAILED(seen=0,旧 :375-378 + clearSeen)/ 紧急 →
+     *    FAILED_EMERGENCY_NUMBER(旧 :254-268)。
+     */
+    private suspend fun settleMmsFailure(
+        channels: MmsEngineChannels,
+        row: QueueMessageRow,
+        uri: String?,
+        subId: Int,
+        result: MmsSendResult,
+        windowBase: Long,
+    ): Boolean {
+        val now = clock.nowMillis()
+        val inWindow = now - windowBase < config.resendWindowMs
+        val attempt = retryCounter.get(subId)
+        val outcome = result.outcome
+        val autoRetryable = outcome == SendOutcome.FAILED_RETRY || outcome == SendOutcome.TIMEOUT
+
+        val recipients = dao.findRecipientsForConversation(row.conversationId)
+        val emergency = recipients.any { it != null && isEmergencyNumber(it) }
+
+        if (autoRetryable && inWindow && attempt <= config.maxSendRetries && !emergency) {
+            channels.updateSendingStatus(uri, Mms.MESSAGE_BOX_SENT, now)
+            dao.markMmsAwaitingRetry(row.id, now, result.rawStatus)
+            trigger.pokeAfter(QueueEngineLimits.backoffDelayMs(attempt), subId)
+            return false
+        }
+        val state = if (emergency) {
+            MessageState.OUTGOING_FAILED_EMERGENCY_NUMBER
+        } else {
+            MessageState.OUTGOING_FAILED
+        }
+        channels.updateSendingStatus(uri, Mms.MESSAGE_BOX_FAILED, now)
+        dao.markMmsFailed(row.id, state.toLegacyValue(), now, result.rawStatus)
+        return true
+    }
+
+    /**
+     * bugle 状态 → telephony mms MESSAGE_BOX(旧 SendMessageAction.updateMessageAndStatus
+     * :359-384 的映射;null = MESSAGE_BOX_ALL 档(不回写,旧 :396 的跳过守卫))。
+     */
+    private fun mmsBoxOf(state: MessageState): Int? = when (state) {
+        MessageState.OUTGOING_COMPLETE,
+        MessageState.OUTGOING_DELIVERED,
+        MessageState.OUTGOING_YET_TO_SEND,
+        MessageState.OUTGOING_AWAITING_RETRY,
+        MessageState.OUTGOING_SENDING,
+        MessageState.OUTGOING_RESENDING,
+        -> Mms.MESSAGE_BOX_SENT
+        MessageState.OUTGOING_FAILED,
+        MessageState.OUTGOING_FAILED_EMERGENCY_NUMBER,
+        -> Mms.MESSAGE_BOX_FAILED
+        else -> null
+    }
+
+    // ---------------------------------------------------------------------------
+    // MMS 下载车道(Z2,phase-4 下载翻转;独立于发送车道的 per-subId 串行消费)
+    // ---------------------------------------------------------------------------
+
+    /**
+     * 下载车道的一轮排水:取最老的待下载行(102/104)逐条派发,直到无候选或落回退态。
+     * **无发送车道的就绪门**(旧 findNextMessageToDownload 不做订阅活跃判定,下载由
+     * 网络约束扳机把守);串行不变式由单消费协程保证(旧 downloadingCnt==0 门)。
+     */
+    private suspend fun drainDownloads(subId: Int) {
+        val selfId = dao.findSelfParticipantIdBySubId(subId) ?: return
+        while (true) {
+            val row = dao.peekOldestPendingDownload(selfId) ?: break
+            if (!dispatchDownload(row, subId)) break
+        }
+        refreshNotification()
+    }
+
+    /**
+     * 下载一条:窗口裁决(超窗 → 106 + auto 补 DEFERRED NotifyResp,锚 =
+     * DownloadMmsAction.queueAction :160-176)→ 分派态推进(102/104 → 103/105,
+     * telephony clearMmsStatus + 本地状态,旧 updateMessageStatus :308-324)→
+     * FGS 窗口 + 硬超时内调 [MmsEngineChannels.downloadMms] → 结局裁决:
+     *  - 成功(legacy finalize 已落 100)→ 接力;
+     *  - AUTO_RETRY/TIMEOUT ∧ 窗口内 → 回 statusIfFailed(102/104)+ 网络约束退避扳机;
+     *  - MANUAL_RETRY/NO_RETRY/超窗 → 终态(106/107)+ auto 补 DEFERRED(旧
+     *    processBackgroundResponse :344-352 与 queueAction :168-175)。
+     *
+     * @return true = 本轮排水可继续接力;false = 落回退态,等退避扳机。
+     */
+    private suspend fun dispatchDownload(row: QueueDownloadRow, subId: Int): Boolean {
+        val channels = mms ?: return true // 通道缺位(缺省构造)→ 不裁决,行留队
+        val now = clock.nowMillis()
+        val windowBase = row.retryStartTimestamp ?: 0L
+
+        // 超窗裁决(旧 queueAction :141-176;窗口基准 = retry_start_timestamp)。
+        if (now - windowBase >= config.downloadWindowMs) {
+            dao.markDownloadExpiredFailed(row.id) // → 106
+            if (row.autoDownload) {
+                channels.sendDeferredNotifyResp(subId, row.transactionId, row.contentLocation)
+            }
+            channels.onDownloadSettledFailure(
+                MmsDownloadFailureParams(
+                    messageId = row.id.toString(),
+                    conversationId = row.conversationId?.toString(),
+                    bugleStatus = DOWNLOAD_FAILED,
+                    rawStatus = 0,
+                    autoDownload = row.autoDownload,
+                    subId = subId,
+                ),
+            )
+            return true
+        }
+
+        retryCounter.increment(subId)
+
+        // 分派态推进(旧 updateMessageStatus :308-324:telephony 先行清 STATUS 列,
+        // 再落本地 DOWNLOADING 两态)。
+        channels.clearNotificationStatus(row.notificationUri)
+        if (row.autoDownload) {
+            dao.markAutoDownloading(row.id)
+        } else {
+            dao.markManualDownloading(row.id)
+        }
+        refreshNotification()
+
+        val result = try {
+            fgsWindow.inSendWindow(subId) {
+                withTimeout(config.sendTimeoutMs) {
+                    channels.downloadMms(row, subId)
+                }
+            }
+        } catch (e: TimeoutCancellationException) {
+            MmsDownloadResult(MmsErrorKind.AUTO_RETRY) // 超时 ∈ 可自动重试结局(ADR-0002 决定 3)
+        }
+        return settleDownload(row, subId, result, windowBase)
+    }
+
+    /**
+     * 下载结局裁决(锚 = ProcessDownloadedMmsAction.processResult else 分支 :512-534 +
+     * processBackgroundResponse :344-385):
+     *  - 成功 → legacy finalize 已把行推到 100,接力(true);
+     *  - AUTO_RETRY/TIMEOUT ∧ 窗口内 → 回 statusIfFailed(104/102;旧 getFailureStatus)+
+     *    NETWORK_CONNECTED 退避扳机,返回 false;
+     *  - MANUAL_RETRY → 106 + auto 补 DEFERRED(旧 :344-352)→ 终态;
+     *  - NO_RETRY → 107(旧 :520-522)→ 终态;
+     *  - 超窗/超此前的窗口耗尽 → 106(下一轮 dispatchDownload 的超窗裁决接管,等价旧码
+     *    "退避到期后 queueAction 再查窗"的两段式)。
+     */
+    private suspend fun settleDownload(
+        row: QueueDownloadRow,
+        subId: Int,
+        result: MmsDownloadResult,
+        windowBase: Long,
+    ): Boolean {
+        val channels = mms ?: return true
+        val now = clock.nowMillis()
+        if (result.errorKind == MmsErrorKind.NONE) {
+            retryCounter.reset(subId) // 旧 setRetry(0) 语义(发送/下载共享账本)
+            return true
+        }
+        val inWindow = now - windowBase < config.downloadWindowMs
+        val autoRetryable =
+            result.errorKind == MmsErrorKind.AUTO_RETRY // TIMEOUT 已并入 AUTO_RETRY
+
+        if (autoRetryable && inWindow) {
+            // 回退到下载候选态(旧 statusIfFailed = getFailureStatus(downloadingStatus))。
+            val retryStatus = if (row.autoDownload) RETRYING_AUTO_DOWNLOAD else RETRYING_MANUAL_DOWNLOAD
+            dao.markDownloadRetryAwaiting(row.id, retryStatus, result.rawStatus)
+            // 每次失败结算的 toast/会话刷新交接(旧 processBackgroundResponse 在每次下载
+            // 完成时都跑,:354-375;错误通知面收窄为终态 —— :app 适配器仅对 106 触发
+            // UPDATE_ERRORS,z2-report 登记差异)。
+            channels.onDownloadSettledFailure(
+                MmsDownloadFailureParams(
+                    messageId = row.id.toString(),
+                    conversationId = row.conversationId?.toString(),
+                    bugleStatus = retryStatus,
+                    rawStatus = result.rawStatus,
+                    autoDownload = row.autoDownload,
+                    subId = subId,
+                ),
+            )
+            trigger.pokeMmsAfter(QueueEngineLimits.backoffDelayMs(retryCounter.get(subId)), subId)
+            return false
+        }
+
+        // 终态:MANUAL_RETRY → 106;NO_RETRY → 107;其余(超窗的 AUTO_RETRY)→ 106。
+        val terminal = if (result.errorKind == MmsErrorKind.NO_RETRY) {
+            EXPIRED_OR_NOT_AVAILABLE
+        } else {
+            DOWNLOAD_FAILED
+        }
+        dao.markDownloadTerminal(row.id, terminal, result.rawStatus)
+        if (row.autoDownload && terminal == DOWNLOAD_FAILED) {
+            channels.sendDeferredNotifyResp(subId, row.transactionId, row.contentLocation)
+        }
+        channels.onDownloadSettledFailure(
+            MmsDownloadFailureParams(
+                messageId = row.id.toString(),
+                conversationId = row.conversationId?.toString(),
+                bugleStatus = terminal,
+                rawStatus = result.rawStatus,
+                autoDownload = row.autoDownload,
+                subId = subId,
+            ),
+        )
+        return true
+    }
+
     /** 深度 → 常驻通知(ADR-0002 决定 4:非空显示、空即撤;不可作开关,QueueNotifier KDoc)。 */
     private suspend fun refreshNotification() {
         val depth = dao.observeQueueDepth().first()
@@ -368,6 +730,12 @@ class SendQueueEngine(
     private companion object {
         /** 旧 MessageData.PROTOCOL_SMS(MessageData.java:116;message_protocol 列值,域外契约不收编)。 */
         const val LEGACY_PROTOCOL_SMS: Int = 0
+
+        /** 旧 MessageData 的下载状态列值(MessageData.java:138-143,域外契约不收编)。 */
+        const val RETRYING_MANUAL_DOWNLOAD: Int = 102
+        const val RETRYING_AUTO_DOWNLOAD: Int = 104
+        const val DOWNLOAD_FAILED: Int = 106
+        const val EXPIRED_OR_NOT_AVAILABLE: Int = 107
     }
 
     // ---------------------------------------------------------------------------

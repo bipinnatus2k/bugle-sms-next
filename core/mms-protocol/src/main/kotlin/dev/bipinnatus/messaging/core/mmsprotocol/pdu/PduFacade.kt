@@ -117,7 +117,31 @@ class PduFacade(
         subject: String?,
         parts: List<MmsPart>,
         config: SendReqConfig,
-    ): ByteArray? {
+    ): ByteArray? = try {
+        compose(prepareSendReq(recipients, subject, parts, config))
+    } catch (e: InvalidHeaderValueException) {
+        Log.e(TAG, "InvalidHeaderValue creating sendReq PDU")
+        null
+    } catch (e: OutOfMemoryError) {
+        Log.e(TAG, "Out of memory error creating sendReq PDU")
+        null
+    }
+
+    /**
+     * 组 M-Send.req 的 PDU 对象(Z2 起 public;引擎发送通道需要先 persist 落 telephony
+     * 镜像再 compose 字节,见 SendQueueEngine 的 MMS 发送车道)。委托旧码与
+     * [composeSendReq] 完全同源(收件人清洗 createMmsSendReq,MmsUtils.java:2007-2041;
+     * 头组 createSendReq,:2068-2107;体 makePduBody,:276-387)。
+     *
+     * @throws IllegalArgumentException 收件人空(旧码同抛,MmsUtils.java:2012-2014)。
+     * @throws InvalidHeaderValueException 头值非法(旧码 catch 后返回 null 的异常面)。
+     */
+    fun prepareSendReq(
+        recipients: List<String>,
+        subject: String?,
+        parts: List<MmsPart>,
+        config: SendReqConfig,
+    ): SendReq {
         require(recipients.isNotEmpty()) { "MMS sendReq no recipient" } // MmsUtils.java:2012-2014
         // 收件人清洗(createMmsSendReq,MmsUtils.java:2018-2028):email 不剥分隔符,
         // 其余 stripPhoneNumberSeparators(只留字母数字与 * # +,:2047-2060)。
@@ -125,47 +149,39 @@ class PduFacade(
             val recipient = recipients[i]
             if (isEmailAddress(recipient)) recipient else stripPhoneNumberSeparators(recipient)
         }
-        return try {
-            val req = SendReq()
-            // From,per spec(:2075-2079)
-            val lineNumber = config.selfNumber
-            if (!TextUtils.isEmpty(lineNumber)) {
-                req.setFrom(EncodedStringValue(lineNumber))
-            }
-            // To(:2081-2084)
-            val encodedNumbers = EncodedStringValue.encodeStrings(recipientsCopy)
-            if (encodedNumbers != null) {
-                req.setTo(encodedNumbers)
-            }
-            // Subject(:2086-2088)
-            if (!TextUtils.isEmpty(subject)) {
-                req.setSubject(EncodedStringValue(subject))
-            }
-            // Date(:2090)秒精度
-            req.setDate(config.timestampMillis / 1000L)
-            // Body + Message size(:2092-2095)
-            val body = buildPduBody(parts)
-            req.setBody(body.pduBody)
-            req.setMessageSize(body.messageSize.toLong())
-            // Message class(:2097)
-            req.setMessageClass(PduHeaders.MESSAGE_CLASS_PERSONAL_STR.toByteArray())
-            // Expiry / Priority / DR / RR(:2099-2105)
-            req.setExpiry(config.expirySeconds)
-            req.setPriority(config.priority)
-            req.setDeliveryReport(
-                if (config.deliveryReport) PduHeaders.VALUE_YES else PduHeaders.VALUE_NO,
-            )
-            req.setReadReport(
-                if (config.readReport) PduHeaders.VALUE_YES else PduHeaders.VALUE_NO,
-            )
-            compose(req)
-        } catch (e: InvalidHeaderValueException) {
-            Log.e(TAG, "InvalidHeaderValue creating sendReq PDU")
-            null
-        } catch (e: OutOfMemoryError) {
-            Log.e(TAG, "Out of memory error creating sendReq PDU")
-            null
+        val req = SendReq()
+        // From,per spec(:2075-2079)
+        val lineNumber = config.selfNumber
+        if (!TextUtils.isEmpty(lineNumber)) {
+            req.setFrom(EncodedStringValue(lineNumber))
         }
+        // To(:2081-2084)
+        val encodedNumbers = EncodedStringValue.encodeStrings(recipientsCopy)
+        if (encodedNumbers != null) {
+            req.setTo(encodedNumbers)
+        }
+        // Subject(:2086-2088)
+        if (!TextUtils.isEmpty(subject)) {
+            req.setSubject(EncodedStringValue(subject))
+        }
+        // Date(:2090)秒精度
+        req.setDate(config.timestampMillis / 1000L)
+        // Body + Message size(:2092-2095)
+        val body = buildPduBody(parts)
+        req.setBody(body.pduBody)
+        req.setMessageSize(body.messageSize.toLong())
+        // Message class(:2097)
+        req.setMessageClass(PduHeaders.MESSAGE_CLASS_PERSONAL_STR.toByteArray())
+        // Expiry / Priority / DR / RR(:2099-2105)
+        req.setExpiry(config.expirySeconds)
+        req.setPriority(config.priority)
+        req.setDeliveryReport(
+            if (config.deliveryReport) PduHeaders.VALUE_YES else PduHeaders.VALUE_NO,
+        )
+        req.setReadReport(
+            if (config.readReport) PduHeaders.VALUE_YES else PduHeaders.VALUE_NO,
+        )
+        return req
     }
 
     /**

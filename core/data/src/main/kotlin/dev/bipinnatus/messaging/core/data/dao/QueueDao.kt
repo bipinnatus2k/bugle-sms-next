@@ -48,6 +48,18 @@ interface QueueDao {
     suspend fun pendingSubIds(): List<Int>
 
     /**
+     * 当前有待下载行(102/104)或下载在途行(103/105)的订阅集合(Z2 下载车道的启动
+     * 统一 drain 扫描面;路由口径与 [findSubIdForMessage] 一致)。下载行不在发送侧的
+     * 状态集内,故单独扫描。Room 失效不追踪本查询(启动一次性读)。
+     */
+    @Query(
+        "SELECT DISTINCT p.sub_id FROM messages m " +
+            "JOIN participants p ON m.self_id = p._id " +
+            "WHERE m.message_status IN (102, 103, 104, 105) AND p.sub_id IS NOT NULL",
+    )
+    suspend fun pendingDownloadSubIds(): List<Int>
+
+    /**
      * 消息 → 所属订阅(经 self 参与者行,ProcessPendingMessagesAction 以 self_id 过滤的
      * 路由对应物):`messages.self_id → participants.sub_id`。消息不存在返回 null
      * (enqueue 的 no-op 依据)。
@@ -196,6 +208,126 @@ interface QueueDao {
     suspend fun markTelephonyLostFailed(messageId: Long, timestamp: Long): Int
 
     // ---------------------------------------------------------------------------
+    // MMS 下载车道(Z2,phase-4 下载翻转):102/104 = 待下载候选(旧
+    // findNextMessageToDownload 的选取态,ProcessPendingMessagesAction.java:442-454),
+    // 103/105 = 下载在途(旧 getDownloadingStatus,DownloadMmsAction.java:205-215)。
+    // ---------------------------------------------------------------------------
+
+    /**
+     * 最早的待下载候选(status IN (102,104) AND self_id = ? ORDER BY received_timestamp
+     * ASC LIMIT 1;旧 findNextMessageToDownload 的选取查询,java:442-454 的投影等价物)。
+     * 串行不变式由下载车道的单消费协程保证(旧 downloadingCnt==0 门,java:460,的
+     * 实现侧对应物)。**不改行**——裁决在引擎。
+     */
+    @Query(
+        "SELECT m._id AS id, p.sub_id AS subId, m.conversation_id AS conversationId, " +
+            "m.sms_message_uri AS notificationUri, m.sender_id AS participantId, " +
+            "p.normalized_destination AS subPhoneNumber, " +
+            "m.mms_content_location AS contentLocation, " +
+            "m.mms_transaction_id AS transactionId, m.mms_expiry AS expiry, " +
+            "m.retry_start_timestamp AS retryStartTimestamp, m.message_status AS status " +
+            "FROM messages m " +
+            "LEFT JOIN participants p ON m.self_id = p._id " +
+            "WHERE m.message_status IN (102, 104) AND m.self_id = :selfId " +
+            "ORDER BY m.received_timestamp ASC, m._id ASC LIMIT 1",
+    )
+    suspend fun peekOldestPendingDownload(selfId: Long): QueueDownloadRow?
+
+    /** 下载分派:RETRYING_AUTO(104) → AUTO_DOWNLOADING(105)(旧 getDownloadingStatus,DownloadMmsAction.java:209-210)。 */
+    @Query(
+        "UPDATE messages SET message_status = 105 " +
+            "WHERE _id = :messageId AND message_status = 104",
+    )
+    suspend fun markAutoDownloading(messageId: Long): Int
+
+    /** 下载分派:RETRYING_MANUAL(102) → MANUAL_DOWNLOADING(103)(旧 :207-208)。 */
+    @Query(
+        "UPDATE messages SET message_status = 103 " +
+            "WHERE _id = :messageId AND message_status = 102",
+    )
+    suspend fun markManualDownloading(messageId: Long): Int
+
+    /**
+     * 下载失败回退(窗口内自动重试):DOWNLOADING 两态(103/105)→ statusIfFailed
+     * (auto → 104 / manual → 102,旧 getFailureStatus,DownloadMmsAction.java:223-233,
+     * 经 processResult else 分支的 updateMessageStatus 写回,ProcessDownloadedMmsAction
+     * .java:516-524)。raw_status 随行(旧 values 的 RAW_TELEPHONY_STATUS,:319)。
+     */
+    @Query(
+        "UPDATE messages SET message_status = :status, raw_status = :rawStatus " +
+            "WHERE _id = :messageId AND message_status IN (103, 105)",
+    )
+    suspend fun markDownloadRetryAwaiting(messageId: Long, status: Int, rawStatus: Int): Int
+
+    /**
+     * 下载终态失败:DOWNLOADING 两态(103/105)→ 106(DOWNLOAD_FAILED,旧
+     * MMS_REQUEST_MANUAL_RETRY 分支)/ 107(EXPIRED_OR_NOT_AVAILABLE,旧
+     * MMS_REQUEST_NO_RETRY 分支)(ProcessDownloadedMmsAction.java:516-522)。
+     */
+    @Query(
+        "UPDATE messages SET message_status = :status, raw_status = :rawStatus " +
+            "WHERE _id = :messageId AND message_status IN (103, 105)",
+    )
+    suspend fun markDownloadTerminal(messageId: Long, status: Int, rawStatus: Int): Int
+
+    /**
+     * 超下载窗裁决:待下载(102,104) → 106,只动 status(旧 queueAction 超窗分支,
+     * DownloadMmsAction.java:160-167;窗口基准 = retry_start_timestamp)。
+     */
+    @Query(
+        "UPDATE messages SET message_status = 106 " +
+            "WHERE _id = :messageId AND message_status IN (102, 104)",
+    )
+    suspend fun markDownloadExpiredFailed(messageId: Long): Int
+
+    // ---------------------------------------------------------------------------
+    // MMS 发送车道(Z2,phase-4 发送翻转)辅助面
+    // ---------------------------------------------------------------------------
+
+    /**
+     * 发送通道落库回写:insertSendingMmsMessage 产出的 telephony 行地址写回 bugle 行
+     * (旧 SendMessageAction.updateMessageUri,SendMessageAction.java:296-307)。
+     */
+    @Query(
+        "UPDATE messages SET sms_message_uri = :messageUri " +
+            "WHERE _id = :messageId AND message_status IN (4, 5, 6, 7)",
+    )
+    suspend fun updateSmsMessageUri(messageId: Long, messageUri: String): Int
+
+    /** 待发 MMS 行的主题(旧 message.getMmsSubject → createSendReq 的 Subject,MmsUtils.java:2086-2088)。 */
+    @Query("SELECT mms_subject FROM messages WHERE _id = :messageId")
+    suspend fun findMmsSubject(messageId: Long): String?
+
+    /**
+     * 待发 MMS 行的部件(parts 表;旧 message.getParts → makePduBody 的遍历序,
+     * MmsUtils.java:283-363。text 列非空 = 文本槽,uri 非空 = 附件)。
+     */
+    @Query(
+        "SELECT text, uri, content_type AS contentType, width, height " +
+            "FROM parts WHERE message_id = :messageId ORDER BY _id ASC",
+    )
+    suspend fun findMmsParts(messageId: Long): List<MmsPartRow>
+
+    /**
+     * MMS 行的失败终态(5/6 → 8/9)带 raw_status 写入(MMS 失败/重试连带 retrieve/
+     * response status 落 raw_status 列;旧 processResult 的 setRawTelephonyStatus,
+     * ProcessSentMessageAction.java:245-250)。
+     */
+    @Query(
+        "UPDATE messages SET message_status = :status, sent_timestamp = :timestamp, " +
+            "seen = 0, raw_status = :rawStatus " +
+            "WHERE _id = :messageId AND message_status IN (5, 6)",
+    )
+    suspend fun markMmsFailed(messageId: Long, status: Int, timestamp: Long, rawStatus: Int): Int
+
+    /** MMS 自动重试(5/6 → 7)带 raw_status 写入(旧 :244-246 的 setRawTelephonyStatus)。 */
+    @Query(
+        "UPDATE messages SET message_status = 7, sent_timestamp = :timestamp, raw_status = :rawStatus " +
+            "WHERE _id = :messageId AND message_status IN (5, 6)",
+    )
+    suspend fun markMmsAwaitingRetry(messageId: Long, timestamp: Long, rawStatus: Int): Int
+
+    // ---------------------------------------------------------------------------
     // 启动自愈(旧 FixupMessageStatusOnStartupAction.executeAction 的扫描面对应物)
     // ---------------------------------------------------------------------------
 
@@ -304,4 +436,54 @@ data class StaleSendingRow(
     val retryStartTimestamp: Long?,
     val conversationId: Long?,
     val smsMessageUri: String?,
+)
+
+/**
+ * [QueueDao.peekOldestPendingDownload] 的行载体(Z2 下载车道裁决所需列集)。
+ *
+ * @property id                   messages._id。
+ * @property subId                所属订阅(经 self 参与者 JOIN;null = 无 self 行,不路由)。
+ * @property conversationId       所属会话。
+ * @property notificationUri      telephony 通知行地址(M-Notification.ind 的落库行;
+ *                                成功后由 legacy finalize 删除,ProcessDownloadedMmsAction
+ *                                .java:427-429)。
+ * @property participantId        发件人参与者行 id(notificationParticipantId,旧
+ *                                processResult 的一致性校验/落行参数,:416)。
+ * @property subPhoneNumber       self 归一化号码(persist 的 subPhoneNumber,旧
+ *                                queueAction 的 self.getNormalizedDestination,
+ *                                DownloadMmsAction.java:143)。
+ * @property contentLocation      M-Retrieve.conf 的下载地址(旧 KEY_CONTENT_LOCATION)。
+ * @property transactionId        M-Notification.ind 的事务 id(NotifyResp 用,旧
+ *                                KEY_TRANSACTION_ID)。
+ * @property expiry               通知的过期时刻 ms(旧 KEY_EXPIRY;persist 回写秒精度)。
+ * @property retryStartTimestamp  下载窗口基准(旧 getInDownloadWindow 的 mRetryStart)。
+ * @property status               当前状态(102/104;auto ⇔ 104)。
+ */
+data class QueueDownloadRow(
+    val id: Long,
+    val subId: Int? = null,
+    val conversationId: Long?,
+    val notificationUri: String?,
+    val participantId: String?,
+    val subPhoneNumber: String?,
+    val contentLocation: String?,
+    val transactionId: String?,
+    val expiry: Long?,
+    val retryStartTimestamp: Long?,
+    val status: Int,
+) {
+    /** 旧 isAutoDownload(DownloadMmsAction.java:187-197):104 = 自动下载。 */
+    val autoDownload: Boolean get() = status == 104
+}
+
+/**
+ * [QueueDao.findMmsParts] 的行载体(待发 MMS 的部件最小列集;text 非空 = 文本槽,
+ * uri 非空 = 附件,与旧 MessagePartData 的二分一致;width/height 供图片缩放判定)。
+ */
+data class MmsPartRow(
+    val text: String?,
+    val uri: String?,
+    val contentType: String?,
+    val width: Int? = null,
+    val height: Int? = null,
 )
