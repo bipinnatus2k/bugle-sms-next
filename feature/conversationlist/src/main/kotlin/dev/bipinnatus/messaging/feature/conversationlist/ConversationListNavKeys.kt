@@ -16,6 +16,7 @@
 package dev.bipinnatus.messaging.feature.conversationlist
 
 import androidx.navigation3.runtime.NavKey
+import kotlinx.serialization.Serializable
 
 /**
  * U1(phase-5)的会话列表 Nav3 目的地键(U2-U6 的 NavKey 模式样板):
@@ -27,10 +28,12 @@ import androidx.navigation3.runtime.NavKey
  */
 
 /** 主入口:未归档会话列表(`archive_status = 0`,旧 WHERE_NOT_ARCHIVED)。 */
+@Serializable
 data object ConversationListKey : NavKey
 
 /**
  * 归档会话列表(旧 ArchivedConversationListActivity 的 Nav3 翻转目的地;
  * 旧 Activity 本体保留到其翻转票,本键先立目的地)。
  */
+@Serializable
 data object ArchivedConversationListKey : NavKey

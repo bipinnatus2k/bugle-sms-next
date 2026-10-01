@@ -22,6 +22,7 @@ agp = "8.13.2"
 # the EMBEDDED Kotlin 2.0.21, which rejects classpath jars carrying Kotlin
 # metadata > 2.1 (KGP/KSP 2.2+ jars break compilePluginsBlocks). 2.1.21 is the
 # newest stable line whose jars stay readable.
+kotlin-serialization = "1.7.3"  # kotlinx.serialization(需与 Kotlin 2.1.21 兼容;Nav3 返回栈持久化必需)
 kotlin = "2.1.21"
 # KSP2, legacy paired scheme "<kotlin>-<ksp>". Same Gradle-8.13 ceiling as
 # above: the standalone-versioned 2.3.x releases ship Kotlin 2.3 metadata and
@@ -126,6 +127,7 @@ androidx-hilt-navigation-compose = { group = "androidx.hilt", name = "hilt-navig
 # ---- Compose baseline (applied by the messaging.compose convention) --------
 # Versionless entries below resolve through the BOM.
 androidx-compose-bom = { group = "androidx.compose", name = "compose-bom", version.ref = "composeBom" }
+kotlinx-serialization-core = { group = "org.jetbrains.kotlinx", name = "kotlinx-serialization-core", version = "1.7.3" }
 androidx-compose-ui = { group = "androidx.compose.ui", name = "ui" }                    # V2b designsystem
 androidx-compose-foundation = { group = "androidx.compose.foundation", name = "foundation" } # V2b designsystem
 androidx-compose-material3 = { group = "androidx.compose.material3", name = "material3" }    # V2b designsystem
@@ -209,6 +211,7 @@ android-application = { id = "com.android.application", version.ref = "agp" }  #
 android-library = { id = "com.android.library", version.ref = "agp" }          # vendor modules / convention classpath
 # ---- Kotlin plugins (single kotlin version ref) ----------------------------
 kotlin-android = { id = "org.jetbrains.kotlin.android", version.ref = "kotlin" }      # phase 0b: :app
+kotlin-serialization = { id = "org.jetbrains.kotlin.plugin.serialization", version.ref = "kotlin" }
 kotlin-jvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin" }              # phase V2a: :core:common/:core:domain
 kotlin-compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" } # version == kotlin; used by messaging.compose convention
 # ---- annotation processing --------------------------------------------------

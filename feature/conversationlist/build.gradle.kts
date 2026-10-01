@@ -11,6 +11,7 @@ plugins {
     id("messaging.android.library")
     alias(libs.plugins.kotlin.android)
     alias(libs.plugins.ksp)
+    alias(libs.plugins.kotlin.serialization) // Nav3 返回栈经 kotlinx.serialization 持久化 NavKey
     id("messaging.compose")
     id("messaging.hilt")
 }
@@ -61,6 +62,7 @@ dependencies {
     // Archive/Unarchive/ErrorOutline glyphs (extended set; core ships only ~50).
     implementation(libs.androidx.compose.material.icons.extended)
     implementation(libs.kotlinx.coroutines)
+    implementation(libs.kotlinx.serialization.core)
 
     // ---- Robolectric + Compose smoke-test stack (versions in the catalog) ----
     testImplementation(libs.junit4)
