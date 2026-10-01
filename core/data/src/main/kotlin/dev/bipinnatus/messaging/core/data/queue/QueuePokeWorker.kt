@@ -13,9 +13,10 @@ import androidx.work.workDataOf
 import dev.bipinnatus.messaging.core.domain.QueueTrigger
 
 /**
- * WorkManager 扳机 Worker(phase-3 Y2,ADR-0002 决定 2):expedited 一次性任务,
- * "把队列引擎拉起来"。约束面按票面:网络 **NOT_REQUIRED**(短信走 radio,不依赖
- * data network;MMS 网络约束归 Phase 4)、不要求充电。
+ * WorkManager 扳机 Worker(phase-3 Y2,ADR-0002 决定 2):发送扳机为 expedited 一次性
+ * 任务,约束面:网络 **NOT_REQUIRED**(短信走 radio,不依赖 data network)、不要求充电
+ * (MMS 下载扳机的网络约束见 [buildMmsRequest];ADR-0002 决定 2 的车道化措辞已经
+ * V 评审修订落实)。
  *
  * **Y3 接线点**:[onPoke] 钩子在 Y2 为 null(worker 直接成功返回);Y3 装配 SendQueueEngine
  * 单例时注入 `onPoke = { subId -> engine.poke(subId) }` 形态的桥(引擎侧路由函数;
@@ -90,12 +91,12 @@ class QueuePokeWorker(
                 .build()
 
         /**
-         * MMS 下载车道的请求(Z2):**带 NETWORK_CONNECTED 约束**(ADR-0002 决定 2 的
-         * MMS 措辞在本票更新——MMS 走数据网络;网络未通任务挂起,通网自动执行,替代旧
-         * ConnectivityListener register 路径,ProcessPendingMessagesAction.java:109-127)。
-         * 下载无 shortService 需求,恒普通一次性任务(expedited 与延迟互斥的约束与发送
-         * 扳机一致;立即扳机经 [enqueueMms] 的 delay=0 路径,同样普通任务——下载不在
-         * FGS 配额语义内)。
+         * MMS 下载车道的请求(Z2):**带 NETWORK_CONNECTED 约束**(MMS 走数据网络;
+         * 网络未通任务挂起,通网自动执行,替代旧 ConnectivityListener register 路径,
+         * ProcessPendingMessagesAction.java:109-127。ADR-0002 决定 2 的车道化扳机措辞
+         * 已经 V 评审修订落入 ADR 正文)。下载无 shortService 需求,恒普通一次性任务
+         * (expedited 与延迟互斥的约束与发送扳机一致;立即扳机经 [enqueueMms] 的
+         * delay=0 路径,同样普通任务——下载不在 FGS 配额语义内)。
          */
         fun buildMmsRequest(subId: Int, delayMillis: Long = 0L) =
             OneTimeWorkRequestBuilder<QueuePokeWorker>()

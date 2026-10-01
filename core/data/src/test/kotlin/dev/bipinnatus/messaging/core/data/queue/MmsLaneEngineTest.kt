@@ -34,6 +34,7 @@ import dev.bipinnatus.messaging.core.mmsprotocol.config.MmsConfigStore
 import dev.bipinnatus.messaging.core.mmsprotocol.pdu.PduFacade
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
@@ -99,7 +100,7 @@ class MmsLaneEngineTest {
             smsMessageUri: String,
             state: dev.bipinnatus.messaging.core.domain.MessageState,
             dateSentMillis: Long,
-        ): Boolean = throw UnsupportedOperationException("SMS path not under test")
+        ): Boolean = true // 记录面不承担断言(SMS 车道仅作账本交互的驱动),成功回写
         override suspend fun insertInbox(message: TelephonySmsGateway.IncomingSms): String? =
             throw UnsupportedOperationException()
         override suspend fun insertSentMessage(message: TelephonySmsGateway.SentSmsInsert): String? =
@@ -122,6 +123,29 @@ class MmsLaneEngineTest {
     private object NoopSmsTransport : SmsTransport {
         override suspend fun send(request: SmsSendRequest): SendOutcome =
             throw UnsupportedOperationException("SMS path not under test")
+    }
+
+    /** 记录型 SMS 传输器(车道账本分账测试用:SMS 成功结局的驱动)。 */
+    private class RecordingSmsTransport(
+        var outcome: SendOutcome = SendOutcome.SENT,
+    ) : SmsTransport {
+        val requests = Collections.synchronizedList(mutableListOf<SmsSendRequest>())
+        override suspend fun send(request: SmsSendRequest): SendOutcome {
+            requests.add(request)
+            return outcome
+        }
+    }
+
+    /** 记录型通知(事件流 "show:<depth>" / "clear";常驻通知与下载车道联动测试用)。 */
+    private class RecordingNotifier : QueueNotifier {
+        val events = Collections.synchronizedList(mutableListOf<String>())
+        override suspend fun showQueueActive(depth: Int) {
+            events.add("show:$depth")
+        }
+
+        override suspend fun clear() {
+            events.add("clear")
+        }
     }
 
     private object PassthroughFgsWindow : FgsWindow {
@@ -299,16 +323,24 @@ class MmsLaneEngineTest {
         db.close()
     }
 
-    private fun newEngine(testScope: TestScope, config: QueueEngineConfig = QueueEngineConfig()): SendQueueEngine =
+    private fun newEngine(
+        testScope: TestScope,
+        config: QueueEngineConfig = QueueEngineConfig(),
+        retryCounter: QueueRetryCounter = FakeRetryCounter(),
+        mmsRetryCounter: QueueRetryCounter? = null,
+        transport: SmsTransport = NoopSmsTransport,
+        notifier: QueueNotifier = NoopNotifier,
+    ): SendQueueEngine =
         SendQueueEngine(
             database = db,
             gateway = FakeSmsGateway(),
-            transport = NoopSmsTransport,
+            transport = transport,
             fgsWindow = PassthroughFgsWindow,
-            notifier = NoopNotifier,
+            notifier = notifier,
             clock = clock,
             subscriptions = SubscriptionCatalog { setOf(SEED_SUB_ID) },
-            retryCounter = FakeRetryCounter(),
+            retryCounter = retryCounter,
+            mmsRetryCounter = mmsRetryCounter,
             trigger = trigger,
             config = config,
             mms = channels,
@@ -319,6 +351,7 @@ class MmsLaneEngineTest {
         status: Int,
         retryStart: Long = 90_000L,
         contentLocation: String = "http://mmsc.example/msg",
+        protocol: Int = 1,
     ): Long {
         val writable = db.openHelper.writableDatabase
         if (selfId == 0L) {
@@ -340,7 +373,7 @@ class MmsLaneEngineTest {
                 put("self_id", selfId)
                 put("sent_timestamp", 1_000L)
                 put("received_timestamp", 1_000L)
-                put("message_protocol", 1) // MMS
+                put("message_protocol", protocol)
                 put("message_status", status)
                 put("seen", 1)
                 put("read", 0)
@@ -369,7 +402,7 @@ class MmsLaneEngineTest {
      * 条件等待(墙钟):行状态落库可见可以早于引擎协程从 Room 挂起恢复收尾(扳机记录
      * /legacy 交接在同协程的后继语句),断言前须等引擎协程走完该轮收尾。
      */
-    private suspend fun awaitUntil(what: String, condition: () -> Boolean) {
+    private suspend fun awaitUntil(what: String, condition: suspend () -> Boolean) {
         val deadline = System.currentTimeMillis() + 10_000
         while (!condition()) {
             assertTrue("$what: condition not met in time", System.currentTimeMillis() < deadline)
@@ -515,6 +548,112 @@ class MmsLaneEngineTest {
         awaitUntil("legacy failure record", { legacy.failures.isNotEmpty() })
         assertFalse(legacy.failures[0].autoDownload)
         assertEquals(102, legacy.failures[0].bugleStatus)
+    }
+
+    // ------------------------------------------------------------------
+    // 队列活跃口径(V 评审修复:下载在途/待重试入集,终态不入)
+    // ------------------------------------------------------------------
+
+    @Test
+    fun queueDepthAndActiveSubsCoverDownloadLanes_excludingTerminals() = runTest {
+        seed(status = 102) // RETRYING_MANUAL_DOWNLOAD(待重试)
+        seed(status = 103) // MANUAL_DOWNLOADING(在途)
+        seed(status = 104) // RETRYING_AUTO_DOWNLOAD(待重试)
+        seed(status = 105) // AUTO_DOWNLOADING(在途)
+        seed(status = 106) // DOWNLOAD_FAILED(终态)
+        seed(status = 107) // EXPIRED_OR_NOT_AVAILABLE(终态)
+        val engine = newEngine(this)
+
+        // 102-105 四行在队;终态 106/107 不计——常驻通知不得在下载退避/在途期撤空
+        // (ADR-0002 决定 4 的"队列活跃"定义,V 评审修复:此前只计 4-7)。
+        assertEquals(4, engine.observeQueueDepth().first())
+        // pendingSubIds 与深度同一状态集(启动统一 drain 的扫描面口径一致)。
+        assertEquals(listOf(SEED_SUB_ID), db.queueDao().pendingSubIds())
+    }
+
+    @Test
+    fun downloadRetryBackoffKeepsQueueNotificationAlive() = runTest {
+        val notifier = RecordingNotifier()
+        val id = seed(status = 104)
+        channels.nextDownloadOutcome = { MmsDownloadResult(MmsErrorKind.AUTO_RETRY, 502) }
+        val engine = newEngine(this, notifier = notifier)
+
+        engine.enqueueDownload(id)
+        awaitStatus(id, 104) // 下载失败回退到待重试态(退避期)
+
+        // 行回 104(仍属"队列活跃")→ 常驻通知保持显示、不被撤(ADR-0002 决定 4)。
+        awaitUntil("notification stays through download backoff", {
+            notifier.events.isNotEmpty() && notifier.events.last() == "show:1"
+        })
+        assertTrue(notifier.events.none { it == "clear" })
+    }
+
+    // ------------------------------------------------------------------
+    // 车道账本分账(V 评审修复:SMS 成功不清 MMS 退避)
+    // ------------------------------------------------------------------
+
+    @Test
+    fun mmsBackoffLedgerSurvivesSmsSuccess() = runTest {
+        // MMS 行终态失败:账本自增至 1 且终态不清零(只有成功/队列排空才 reset)。
+        val mmsId = seed(status = 4)
+        channels.nextSendOutcome = {
+            MmsSendResult(SendOutcome.FAILED_PERMANENT, "content://mms/sent-fake", 0)
+        }
+        val smsLedger = FakeRetryCounter()
+        val mmsLedger = FakeRetryCounter()
+        val smsTransport = RecordingSmsTransport()
+        val engine = newEngine(
+            this,
+            retryCounter = smsLedger,
+            mmsRetryCounter = mmsLedger,
+            transport = smsTransport,
+        )
+
+        engine.enqueue(mmsId)
+        awaitStatus(mmsId, 8) // OUTGOING_FAILED(终态,出队,账本保留)
+        awaitUntil("mms ledger bumped", { mmsLedger.get(SEED_SUB_ID) == 1 })
+
+        // 随后同订阅 SMS 行成功:SMS 账本自增又清零。共享账本形态(Z2 之前的缺陷)下,
+        // 这两次 reset 会把 MMS 的退避档位一并清掉(跨车道互踩)。
+        val smsId = seed(status = 4, protocol = 0)
+        engine.enqueue(smsId)
+        awaitStatus(smsId, 1) // OUTGOING_COMPLETE
+        awaitUntil("sms sent with ledger reset", {
+            smsTransport.requests.size == 1 && smsLedger.get(SEED_SUB_ID) == 0
+        })
+
+        // 分账后:MMS 账本原样保留(SMS 成功 settle 与 drain 收尾 reset 均不触及)。
+        assertEquals(1, mmsLedger.get(SEED_SUB_ID))
+    }
+
+    @Test
+    fun downloadBackoffLedgerSurvivesSmsSuccess() = runTest {
+        // 下载失败回退:AUTO_RETRY → MMS 账本 1,退避扳机按 MMS 账本取档(backoff(1) = 5s)。
+        val downloadId = seed(status = 104)
+        channels.nextDownloadOutcome = { MmsDownloadResult(MmsErrorKind.AUTO_RETRY, 502) }
+        val smsLedger = FakeRetryCounter()
+        val mmsLedger = FakeRetryCounter()
+        val smsTransport = RecordingSmsTransport()
+        val engine = newEngine(
+            this,
+            retryCounter = smsLedger,
+            mmsRetryCounter = mmsLedger,
+            transport = smsTransport,
+        )
+
+        engine.enqueueDownload(downloadId)
+        awaitStatus(downloadId, 104)
+        awaitUntil("mms backoff poke", { trigger.mmsDelayedPokes.size == 1 })
+        assertEquals(1, mmsLedger.get(SEED_SUB_ID))
+        assertEquals(listOf(5_000L to SEED_SUB_ID), trigger.mmsDelayedPokes.toList())
+
+        // 随后同订阅 SMS 行成功:SMS 账本清零,下载的退避档位(MMS 账本)不被清。
+        val smsId = seed(status = 4, protocol = 0)
+        engine.enqueue(smsId)
+        awaitStatus(smsId, 1)
+        awaitUntil("sms ledger reset", { smsLedger.get(SEED_SUB_ID) == 0 })
+
+        assertEquals(1, mmsLedger.get(SEED_SUB_ID))
     }
 
     // ------------------------------------------------------------------

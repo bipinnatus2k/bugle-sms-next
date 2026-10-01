@@ -85,8 +85,11 @@ interface QueueEngine {
 
     /**
      * 待处理队列深度(全引擎,跨 subId:状态 ∈ YET_TO_SEND/SENDING/RESENDING/AWAITING_RETRY
-     * 的行数)。驱动队列常驻通知([QueueNotifier],ADR-0002 决定 4:仅 pending 非空时显示,
-     * 清空即撤)与测试观测。Room InvalidationTracker 自动失效,无需手动 notify。
+     * 的发送四态 + RETRYING_MANUAL/AUTO_DOWNLOAD、MANUAL/AUTO_DOWNLOADING 的下载待重试/
+     * 在途两对——V 评审修复:下载重试退避/在途也是"队列活跃",ADR-0002 决定 4 的常驻
+     * 通知不得在下载退避期撤空;终态不计)。驱动队列常驻通知([QueueNotifier],
+     * ADR-0002 决定 4:仅 pending 非空时显示,清空即撤)与测试观测。
+     * Room InvalidationTracker 自动失效,无需手动 notify。
      */
     fun observeQueueDepth(): Flow<Int>
 }
@@ -147,6 +150,10 @@ interface QueueTrigger {
  * getNextRetry/setRetry(ProcessPendingMessagesAction.java:180-191:读加写、成功/队列排空
  * 时清零),存储载体对齐 X3 的 SubscriptionDataStore(键
  * KEY_PROCESS_PENDING_RETRY_COUNT = "buglesub_process_pending_retry",文件 buglesub_<subId>)。
+ *
+ * **V 评审分账**:本实例语义上承载 **SMS 车道**的账本;MMS 车道(发送+下载)使用
+ * 独立实例与独立键("buglesub_mms_retry",legacy 无对应新键,已登记 X3 键清单)——
+ * 共享单账本时任一车道成功 reset 会清掉对方退避档位(跨车道互踩)。
  */
 interface QueueRetryCounter {
     /** 当前尝试计数(0 = 无退避,下次可立即尝试)。 */

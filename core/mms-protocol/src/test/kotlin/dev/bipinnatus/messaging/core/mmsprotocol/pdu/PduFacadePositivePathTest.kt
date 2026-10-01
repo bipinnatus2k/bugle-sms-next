@@ -7,7 +7,6 @@ import android.support.v7.mms.pdu.PduHeaders
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -171,6 +170,5 @@ class PduFacadePositivePathTest {
     fun parseRetrieveConfRejectsGarbage() {
         assertNull(facade().parseRetrieveConf(null, subId = 2))
         assertNull(facade().parseRetrieveConf(ByteArray(0), subId = 2))
-        assertTrue(true)
     }
 }

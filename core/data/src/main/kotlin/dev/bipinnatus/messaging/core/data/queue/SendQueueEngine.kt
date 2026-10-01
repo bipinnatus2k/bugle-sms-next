@@ -91,6 +91,14 @@ class SendQueueEngine(
     private val clock: EngineClock,
     private val subscriptions: SubscriptionCatalog,
     private val retryCounter: QueueRetryCounter,
+    /**
+     * MMS 车道(发送+下载)的重试账本(V 评审修复:与 SMS 车道**分账**——共享账本时
+     * 任一车道成功 reset 会清掉对方退避档位,跨车道互踩)。独立 DataStore 键
+     * "buglesub_mms_retry"(生产装配 [MmsRetryCounter];键名已登记 X3 键清单)。
+     * null = 与 [retryCounter] 共享账本,即被修复的缺陷形态——仅既有测试的缺省构造
+     * (不区分车道)保留此兼容缺省,生产行为恒分账。
+     */
+    private val mmsRetryCounter: QueueRetryCounter? = null,
     private val trigger: QueueTrigger,
     private val config: QueueEngineConfig = QueueEngineConfig(),
     /**
@@ -111,6 +119,9 @@ class SendQueueEngine(
 ) : QueueEngine {
 
     private val dao = database.queueDao()
+
+    /** MMS 车道(发送/下载)生效的重试账本(未注入独立账本时兼容回退共享,见构造参数 KDoc)。 */
+    private val mmsLedger: QueueRetryCounter get() = mmsRetryCounter ?: retryCounter
 
     /** per-subId 扳机信号通道(CONFLATED:drain 期重复 enqueue 合并为一次,幂等)。 */
     private val channels = ConcurrentHashMap<Int, Channel<Unit>>()
@@ -170,9 +181,10 @@ class SendQueueEngine(
     }
 
     /**
-     * 启动统一 drain(Y4,poke 竞态收口的第二半):扫描当前所有有排队行(4/5/6/7)的
-     * 订阅并逐个 [poke];Z2 追加下载车道的统一 drain([pokePendingDownloadSubIds],
-     * 扫描面 102-105)。兜底两类"钩子挂上之前丢失的扳机"——
+     * 启动统一 drain(Y4,poke 竞态收口的第二半):扫描当前所有有排队行(4/5/6/7 发送
+     * 四态 + 102-105 下载待重试/在途,V 评审修复后两对状态同入"队列活跃"集)的订阅并
+     * 逐个 [poke];Z2 追加下载车道的统一 drain([pokePendingDownloadSubIds],扫描面
+     * 102-105)。兜底两类"钩子挂上之前丢失的扳机"——
      *  1. 进程重建前遗留在队的 YET_TO_SEND 行(上个进程的 enqueue 扳机随进程消亡);
      *  2. 钩子挂接前到期回程的 WM poke(y3-report §5 残余登记:Y3 的 onPoke 钩子在
      *     bootstrap 线程尾部才挂,首个早到的 WM 扳机会丢)。
@@ -476,7 +488,8 @@ class SendQueueEngine(
         }
         refreshNotification()
 
-        retryCounter.increment(subId)
+        // MMS 车道账本(V 评审分账:与 SMS 车道的 retryCounter 互不干扰)。
+        mmsLedger.increment(subId)
 
         val result = try {
             fgsWindow.inSendWindow(subId) {
@@ -500,7 +513,7 @@ class SendQueueEngine(
         }
     }
 
-    /** MMS 成功终态:box=SENT + COMPLETE(旧 markMessageSent/updateMessageAndStatus 映射)。 */
+    /** MMS 成功终态:box=SENT + COMPLETE(旧 markMessageSent/updateMessageAndStatus 映射)+ MMS 账本清零。 */
     private suspend fun settleMmsSent(
         channels: MmsEngineChannels,
         row: QueueMessageRow,
@@ -510,7 +523,7 @@ class SendQueueEngine(
     ) {
         channels.updateSendingStatus(uri, Mms.MESSAGE_BOX_SENT, now)
         dao.markComplete(row.id, now)
-        retryCounter.reset(subId)
+        mmsLedger.reset(subId)
     }
 
     /**
@@ -531,7 +544,7 @@ class SendQueueEngine(
     ): Boolean {
         val now = clock.nowMillis()
         val inWindow = now - windowBase < config.resendWindowMs
-        val attempt = retryCounter.get(subId)
+        val attempt = mmsLedger.get(subId)
         val outcome = result.outcome
         val autoRetryable = outcome == SendOutcome.FAILED_RETRY || outcome == SendOutcome.TIMEOUT
 
@@ -626,7 +639,8 @@ class SendQueueEngine(
             return true
         }
 
-        retryCounter.increment(subId)
+        // MMS 车道账本(V 评审分账:下载与 SMS 发送互不干扰)。
+        mmsLedger.increment(subId)
 
         // 分派态推进(旧 updateMessageStatus :308-324:telephony 先行清 STATUS 列,
         // 再落本地 DOWNLOADING 两态)。
@@ -670,7 +684,7 @@ class SendQueueEngine(
         val channels = mms ?: return true
         val now = clock.nowMillis()
         if (result.errorKind == MmsErrorKind.NONE) {
-            retryCounter.reset(subId) // 旧 setRetry(0) 语义(发送/下载共享账本)
+            mmsLedger.reset(subId) // 旧 setRetry(0) 语义(V 评审分账:落 MMS 车道账本)
             return true
         }
         val inWindow = now - windowBase < config.downloadWindowMs
@@ -694,7 +708,7 @@ class SendQueueEngine(
                     subId = subId,
                 ),
             )
-            trigger.pokeMmsAfter(QueueEngineLimits.backoffDelayMs(retryCounter.get(subId)), subId)
+            trigger.pokeMmsAfter(QueueEngineLimits.backoffDelayMs(mmsLedger.get(subId)), subId)
             return false
         }
 
@@ -747,10 +761,13 @@ class SendQueueEngine(
      * 预算内 → AWAITING_RETRY(缺陷修正 b:旧 Fixup 直接 FAILED,
      * FixupMessageStatusOnStartupAction.java:73-81)、超预算 → FAILED(seen=0);随后对每个
      * 受影响 subId 立即扳机(残骸的超时已过,无需退避)。下载残骸(103,105) → 106 由
-     * [config.healDownloading] 门控(Phase 4 冻结,默认 false)。
+     * [config.healDownloading] 门控(Z2 起解冻,默认 true;QueueEngineConfig.healDownloading)。
      *
      * 预算账本:残骸行本身不计次,但**每修复一次计一次**(无进展的重启不能无限重试);
      * 计数 >= 预算即终态。计数经 [QueueRetryCounter](键对齐 X3 SubscriptionDataStore)。
+     * 自愈沿用 SMS 账本(process_pending 键,协议盲:扫描面不分协议,V 评审分账只
+     * 拆"成功 reset 互踩"的派发车道;MMS 修复计次落在 SMS 账本属保守预算,登记
+     * v-fixes 报告)。
      * 进程刚启动 ⇒ 无在途工作,残骸行无需再按 sendTimeout 过滤(旧码前置条件同款:
      * "never run this when a message might actually be sending",
      * FixupMessageStatusOnStartupAction.java:33-34 类注释)。
@@ -776,7 +793,8 @@ class SendQueueEngine(
         }
 
         if (config.healDownloading) {
-            // Phase 4 冻结位的原样语义(旧 Fixup java:63-71):DOWNLOADING 两态 → 106。
+            // 旧 Fixup 的原样语义(旧 Fixup java:63-71):DOWNLOADING 两态 → 106
+            // (Z2 起解冻为默认执行,见 QueueEngineConfig.healDownloading)。
             for (row in dao.staleDownloadingRows()) {
                 dao.healToDownloadFailed(row.id)
             }

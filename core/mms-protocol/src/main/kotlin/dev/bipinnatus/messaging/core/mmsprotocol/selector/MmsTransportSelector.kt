@@ -53,15 +53,14 @@ class MmsTransportSelector(
                 val result = primary()
                 if (result.success) {
                     result
-                } else if (FALLBACK_BUDGET >= 1) {
-                    // 降级预算 = 1:仅此一处兜底尝试,不回切、不级联(防风暴,见类 KDoc)。
+                } else {
+                    // 降级预算 = FALLBACK_BUDGET(常量 1),由本处的单次兜底调用锚定:
+                    // 仅此一降,不回切、不级联(防风暴,见类 KDoc)。
                     Log.w(
                         TAG,
                         "platform mms failed (${result.errorKind}); degrading to http once",
                     )
                     fallback()
-                } else {
-                    result
                 }
             }
         }

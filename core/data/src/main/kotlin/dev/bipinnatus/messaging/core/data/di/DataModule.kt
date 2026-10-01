@@ -16,6 +16,7 @@ import dev.bipinnatus.messaging.core.data.TelephonySmsGatewayImpl
 import dev.bipinnatus.messaging.core.data.datastore.MessagingDataStore
 import dev.bipinnatus.messaging.core.data.datastore.SubscriptionDataStore
 import dev.bipinnatus.messaging.core.data.queue.FgsWindowImpl
+import dev.bipinnatus.messaging.core.data.queue.MmsRetryCounter
 import dev.bipinnatus.messaging.core.data.queue.PlatformSmsTransport
 import dev.bipinnatus.messaging.core.data.queue.QueueNotifierImpl
 import dev.bipinnatus.messaging.core.data.queue.SendQueueEngine
@@ -111,6 +112,9 @@ object DataModule {
             clock = SystemEngineClock,
             subscriptions = SubscriptionCatalog { activeSubscriptionIds(appContext) },
             retryCounter = SubscriptionRetryCounter(appContext),
+            // V 评审分账:MMS 车道(发送+下载)重试账本独立于 SMS(键 buglesub_mms_retry,
+            // X3 键清单已登记)——防任一车道成功 reset 清掉对方退避档位(跨车道互踩)。
+            mmsRetryCounter = MmsRetryCounter(appContext),
             trigger = WorkManagerQueueTrigger(appContext),
             config = QueueEngineConfig(sendTimeoutMs = sendTimeoutMs),
             // 旧 ProcessSentMessageAction.java:254-268 的 PhoneNumberUtils.isEmergencyNumber

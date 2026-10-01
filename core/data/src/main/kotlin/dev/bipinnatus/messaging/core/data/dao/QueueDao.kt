@@ -25,25 +25,32 @@ import kotlinx.coroutines.flow.Flow
 interface QueueDao {
 
     /**
-     * 待处理队列深度(全引擎跨 subId;状态 ∈ 4/5/6/7)。QueueEngine.observeQueueDepth 的
-     * 底座,Room 失效自动追踪。
+     * 待处理队列深度(全引擎跨 subId;状态 ∈ 4/5/6/7 的发送四态 + 102-105 的下载
+     * 待重试/在途两对)。QueueEngine.observeQueueDepth 的底座,Room 失效自动追踪。
+     *
+     * **V 评审修复(ADR-0002 决定 4 的"队列活跃"定义)**:下载重试退避期(102/104)
+     * 与下载在途(103/105)的行也在队——此前只计 4-7,下载退避期进程被杀后常驻通知
+     * 撤空,只剩 WM 兜底,违背决定 4"存在未完成 Pending Message 即显示"的承诺。
+     * 终态(1/8/9/100/106/107)不计。
      */
     @Query(
         "SELECT COUNT(*) FROM messages " +
-            "WHERE message_status IN (4, 5, 6, 7)",
+            "WHERE message_status IN (4, 5, 6, 7, 102, 103, 104, 105)",
     )
     fun observeQueueDepth(): Flow<Int>
 
     /**
-     * 当前有排队行(4/5/6/7)的订阅集合(启动统一 drain 的扫描面,Y4)。与
-     * [observeQueueDepth] 同一状态集,按 self 参与者行带出 sub_id(路由口径与
-     * [findSubIdForMessage] 一致);无 self 行的行不在此列(它们无法按订阅拉起,
-     * 自愈路径已保守终态)。 Room 失效不追踪本查询(启动一次性读,非观察面)。
+     * 当前有排队行(4/5/6/7 发送四态 + 102-105 下载待重试/在途,与
+     * [observeQueueDepth] 同一状态集)的订阅集合(启动统一 drain 的扫描面,Y4)。
+     * 按 self 参与者行带出 sub_id(路由口径与 [findSubIdForMessage] 一致);无 self 行
+     * 的行不在此列(它们无法按订阅拉起,自愈路径已保守终态)。V 评审修复:下载两对
+     * 状态同步入集,使"队列活跃订阅"口径与深度一致(下载车道的启动 drain 另有
+     * [pendingDownloadSubIds] 专扫)。Room 失效不追踪本查询(启动一次性读,非观察面)。
      */
     @Query(
         "SELECT DISTINCT p.sub_id FROM messages m " +
             "JOIN participants p ON m.self_id = p._id " +
-            "WHERE m.message_status IN (4, 5, 6, 7) AND p.sub_id IS NOT NULL",
+            "WHERE m.message_status IN (4, 5, 6, 7, 102, 103, 104, 105) AND p.sub_id IS NOT NULL",
     )
     suspend fun pendingSubIds(): List<Int>
 
@@ -347,7 +354,7 @@ interface QueueDao {
 
     /**
      * 启动时的下载残骸行(MANUAL/AUTO_DOWNLOADING = 103/105;旧 Fixup java:63-71 →
-     * DOWNLOAD_FAILED=106)。**Phase 4 冻结**:查询与迁移已备,默认由配置门控不执行。
+     * DOWNLOAD_FAILED=106)。Z2 起解冻:默认执行(config.healDownloading = true)。
      */
     @Query(
         "SELECT m._id AS id, p.sub_id AS subId, m.retry_start_timestamp AS retryStartTimestamp, " +
@@ -378,7 +385,7 @@ interface QueueDao {
 
     /**
      * 自愈:下载残骸(103,105) → DOWNLOAD_FAILED(106)(旧 Fixup java:63-71 的原样
-     * 语义;Phase 4 冻结,默认不执行)。
+     * 语义;Z2 起解冻,默认执行)。
      */
     @Query(
         "UPDATE messages SET message_status = 106 " +

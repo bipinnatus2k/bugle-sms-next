@@ -64,11 +64,13 @@ interface MmsTelephonyGateway {
      * wap push 去重查询(旧 MmsUtils.getDupNotifications,MmsUtils.java:1849-1885 的
      * 等价物)。null transactionId → 0(旧码直接返回 null = 不重复)。
      *
-     * **资产 quirk 忠实保留**:旧码的 DUP_NOTIFICATION_QUERY_SELECTION 括号不平衡
-     * (:1850-1851 逐字符:`((m_type=?) OR (m_type=?) AND (exp>?) AND (t_id=?)`),
-     * SQLite 编译必败 → 旧码 catch SQLiteException 返回 null = "不重复"。本实现
-     * 原样照抄该串,行为面逐字节等价(去重查询恒不命中,异常被吞);z2-report 登记
-     * 此 quirk,不在翻转票内"顺手修复"(等价翻转纪律)。
+     * selection = [MmsTelephonyGatewayImpl.DUP_NOTIFICATION_QUERY_SELECTION],与旧资产
+     * MmsUtils.java:1850-1851 的真实原句逐字符一致(括号平衡)。**V 评审回归修复**:
+     * Z2 移植时误抄为少右括号的病态串(解析形如 `((m_type=?) OR (m_type=?) AND (exp>?) AND
+     * (tr_id=?`,缺 `m_type=?))` 的右括号;误把 MmsUtils.java:1846 注释行的失衡括号当成了
+     * 常量本体),SQLite 编译必败 → catch 归 0 → 去重静默禁用;现按真实原句对齐,防漂移
+     * 测试钉死两串(MmsTelephonyGatewayDedupSqlTest;解析后列名 = m_type/exp/tr_id,
+     * 1846 注释里的 `t_id` 是注释者简写,实际常量 TRANSACTION_ID = "tr_id")。
      */
     fun queryDupNotificationCount(transactionId: String?, nowSeconds: Long): Int
 }
@@ -164,11 +166,9 @@ class MmsTelephonyGatewayImpl(private val context: Context) : MmsTelephonyGatewa
 
     override fun queryDupNotificationCount(transactionId: String?, nowSeconds: Long): Int {
         if (transactionId == null) return 0 // 旧码 rawTransactionId == null 直接返回(null)
-        // DUP_NOTIFICATION_QUERY_SELECTION(MmsUtils.java:1849-1851)逐字符照抄
-        // (含括号不平衡 quirk,见接口 KDoc)。
-        val selection =
-            "((" + Mms.MESSAGE_TYPE + "=?) OR (" + Mms.MESSAGE_TYPE + "=?) AND (" +
-                Mms.EXPIRY + ">?) AND (" + Mms.TRANSACTION_ID + "=?)"
+        // DUP_NOTIFICATION_QUERY_SELECTION(MmsUtils.java:1849-1851)的真实原句,逐字符
+        // 对齐(括号平衡;V 评审修复的误抄回归见接口 KDoc)。
+        val selection = DUP_NOTIFICATION_QUERY_SELECTION
         return try {
             resolver.query(
                 Mms.CONTENT_URI,
@@ -190,7 +190,17 @@ class MmsTelephonyGatewayImpl(private val context: Context) : MmsTelephonyGatewa
         }
     }
 
-    private companion object {
-        const val TAG = "MmsTelephonyGateway"
+    companion object {
+        private const val TAG = "MmsTelephonyGateway"
+
+        /**
+         * wap push 去重 selection = 旧 MmsUtils.DUP_NOTIFICATION_QUERY_SELECTION 的
+         * **真实原句**(MmsUtils.java:1850-1851 逐字符,与旧码同引用 Mms.* 常量;
+         * 解析后 `((m_type=?) OR (m_type=?)) AND (exp>?) AND (tr_id=?)`,括号平衡)。
+         * internal 供防漂移测试(MmsTelephonyGatewayDedupSqlTest)与摘录常量直验。
+         */
+        internal val DUP_NOTIFICATION_QUERY_SELECTION: String =
+            "((" + Mms.MESSAGE_TYPE + "=?) OR (" + Mms.MESSAGE_TYPE + "=?)) AND (" +
+                Mms.EXPIRY + ">?) AND (" + Mms.TRANSACTION_ID + "=?)"
     }
 }

@@ -281,13 +281,13 @@ class HttpMmsTransport(
         return false
     }
 
-    /** 平台错误码语义归并(getErrorResultStatus 的 HTTP 轨,见类 KDoc 末条)。 */
+    /**
+     * 平台错误码语义归并(getErrorResultStatus 的 HTTP 轨,见类 KDoc 末条):
+     * 404 → NO_RETRY;其余(HTTP 非 404 失败与 IO/网络语义,旧 AUTO_RETRY/IO_ERROR 档)
+     * 同归 AUTO_RETRY。
+     */
     private fun toMmsResult(failure: MmsHttpFailure): MmsResult = MmsResult(
-        when {
-            failure.httpStatus == 404 -> MmsErrorKind.NO_RETRY
-            failure.httpStatus != 0 -> MmsErrorKind.AUTO_RETRY
-            else -> MmsErrorKind.AUTO_RETRY // IO/网络语义(旧 IO_ERROR 档)
-        },
+        if (failure.httpStatus == 404) MmsErrorKind.NO_RETRY else MmsErrorKind.AUTO_RETRY,
         httpStatus = failure.httpStatus,
     )
 
