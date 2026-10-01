@@ -88,6 +88,8 @@ class SendQueueEngine(
     private val transport: SmsTransport,
     private val fgsWindow: FgsWindow,
     private val notifier: QueueNotifier,
+    /** 终态失败通知(Phase 6;legacy 锚点 ProcessSentMessageAction.java:319)。默认 no-op 保引擎旧测试零改。 */
+    private val sendFailureNotifier: SendFailureNotifier = SendFailureNotifier { _, _, _ -> },
     private val clock: EngineClock,
     private val subscriptions: SubscriptionCatalog,
     private val retryCounter: QueueRetryCounter,
@@ -442,6 +444,7 @@ class SendQueueEngine(
         }
         gateway.updateSmsSendingStatus(row.smsMessageUri!!, state, now) // → TYPE_FAILED
         dao.markFailed(row.id, state.toLegacyValue(), now)
+        sendFailureNotifier.onSendFailed(row.id, row.conversationId?.toString(), subId)
         return true
     }
 
@@ -564,6 +567,7 @@ class SendQueueEngine(
         }
         channels.updateSendingStatus(uri, Mms.MESSAGE_BOX_FAILED, now)
         dao.markMmsFailed(row.id, state.toLegacyValue(), now, result.rawStatus)
+        sendFailureNotifier.onSendFailed(row.id, row.conversationId?.toString(), subId)
         return true
     }
 

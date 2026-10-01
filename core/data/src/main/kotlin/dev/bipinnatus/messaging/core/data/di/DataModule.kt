@@ -20,6 +20,7 @@ import dev.bipinnatus.messaging.core.data.queue.FgsWindowImpl
 import dev.bipinnatus.messaging.core.data.queue.MmsRetryCounter
 import dev.bipinnatus.messaging.core.data.queue.PlatformSmsTransport
 import dev.bipinnatus.messaging.core.data.queue.QueueNotifierImpl
+import dev.bipinnatus.messaging.core.data.queue.SendFailureNotifier
 import dev.bipinnatus.messaging.core.data.queue.SendQueueEngine
 import dev.bipinnatus.messaging.core.data.queue.SubscriptionRetryCounter
 import dev.bipinnatus.messaging.core.data.queue.WindowSessions
@@ -102,6 +103,7 @@ object DataModule {
         @ApplicationContext context: Context,
         gateway: TelephonySmsGateway,
         mms: MmsEngineChannels,
+        sendFailureNotifier: SendFailureNotifier,
     ): SendQueueEngine {
         val appContext = context.applicationContext
         val sendTimeoutMs =
@@ -113,6 +115,7 @@ object DataModule {
             transport = PlatformSmsTransport(appContext),
             fgsWindow = FgsWindowImpl(WindowSessions.forDevice(appContext)),
             notifier = QueueNotifierImpl(appContext),
+            sendFailureNotifier = sendFailureNotifier,
             clock = SystemEngineClock,
             subscriptions = SubscriptionCatalog { activeSubscriptionIds(appContext) },
             retryCounter = SubscriptionRetryCounter(appContext),
