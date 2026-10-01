@@ -13,16 +13,23 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.AttachFile
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -49,6 +56,26 @@ fun ConversationScreen(
 ) {
     val messages by viewModel.messages.collectAsStateWithLifecycle()
     val draftText by viewModel.draftText.collectAsStateWithLifecycle()
+    val attachments by viewModel.attachments.collectAsStateWithLifecycle()
+    val context = androidx.compose.ui.platform.LocalContext.current
+
+    // U4-lite:图片/视频走系统 Photo Picker,其余类型走 OpenDocument。
+    val photoPicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.PickMultipleVisualMedia(10),
+    ) { uris ->
+        val resolver = context.contentResolver
+        uris.forEach { uri ->
+            viewModel.addAttachment(
+                uri.toString(),
+                resolver.getType(uri) ?: "application/octet-stream",
+            )
+        }
+    }
+    val documentPicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenMultipleDocuments(),
+    ) { uris ->
+        uris.forEach { viewModel.addAttachment(it.toString(), "application/octet-stream") }
+    }
 
     // 离开/转后台即持久化草稿(旧 onExit flush 语义;空文本按 CLEAR 清除)。
     androidx.lifecycle.compose.LifecycleEventEffect(
@@ -81,10 +108,26 @@ fun ConversationScreen(
                     MessageBubble(message)
                 }
             }
+            if (attachments.isNotEmpty()) {
+                AttachmentChipsRow(
+                    attachments = attachments,
+                    onRemove = viewModel::removeAttachment,
+                )
+            }
             ComposeBar(
                 text = draftText,
                 onTextChange = viewModel::onDraftTextChange,
                 onSend = viewModel::send,
+                onAttachImage = {
+                    photoPicker.launch(
+                        PickVisualMediaRequest(
+                            ActivityResultContracts.PickVisualMedia.ImageAndVideo,
+                        ),
+                    )
+                },
+                onAttachFile = {
+                    documentPicker.launch(arrayOf("*/*"))
+                },
             )
         }
     }
@@ -121,16 +164,49 @@ private fun MessageBubble(message: Message) {
 }
 
 @Composable
+private fun AttachmentChipsRow(
+    attachments: List<dev.bipinnatus.messaging.core.domain.OutgoingAttachment>,
+    onRemove: (String) -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        attachments.forEach { attachment ->
+            Surface(shape = RoundedCornerShape(8.dp), color = MaterialTheme.colorScheme.surfaceVariant) {
+                Row(modifier = Modifier.padding(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = attachment.contentType.substringBefore('/'),
+                        style = MaterialTheme.typography.labelSmall,
+                    )
+                    IconButton(onClick = { onRemove(attachment.uri) }) {
+                        Icon(Icons.Default.Close, contentDescription = "移除附件")
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun ComposeBar(
     text: String,
     onTextChange: (String) -> Unit,
     onSend: () -> Unit,
+    onAttachImage: () -> Unit,
+    onAttachFile: () -> Unit,
 ) {
     Row(
         modifier = Modifier.fillMaxWidth().imePadding().padding(8.dp),
         verticalAlignment = Alignment.Bottom,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
+        IconButton(onClick = onAttachImage) {
+            Icon(Icons.Default.Add, contentDescription = "添加图片或视频")
+        }
+        IconButton(onClick = onAttachFile) {
+            Icon(Icons.Default.AttachFile, contentDescription = "添加文件")
+        }
         OutlinedTextField(
             value = text,
             onValueChange = onTextChange,

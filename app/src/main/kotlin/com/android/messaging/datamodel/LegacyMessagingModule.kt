@@ -23,6 +23,9 @@ import dagger.Module
 import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
 import dev.bipinnatus.messaging.core.domain.LegacyMessagingOperations
+import dev.bipinnatus.messaging.core.domain.OutgoingAttachment
+import dev.bipinnatus.messaging.core.domain.OutgoingMessage
+import com.android.messaging.datamodel.data.MessagePartData
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -37,11 +40,38 @@ import javax.inject.Singleton
 @Singleton
 class LegacyMessagingOperationsImpl @Inject constructor() : LegacyMessagingOperations {
 
-    override fun sendMessage(subId: Int, recipientsJoined: String, text: String, subject: String?) {
+    override fun sendMessage(message: OutgoingMessage, recipientsJoined: String) {
+        val subId = message.subId
+        val recipientsJoined = recipientsJoined
+        val text = message.body
+        val subject = message.subject
+        val conversationId = message.conversationId
+        val attachments = message.attachments
         // 旧 UI 调用点:ConversationData.sendMessage(ConversationData.java:568-576)。
-        // Action 体 = SMS/MMS 分流(单收件人纯文本→SMS,否则 MMS)+ 双库事务 + 引擎队列
-        // 扳机(W1b §6.1 锁定;Phase 3 起队列为 SendQueueEngine)。
-        InsertNewMessageAction.insertNewMessage(subId, recipientsJoined, text, subject)
+        // Action 体 = SMS/MMS 分流 + 双库事务 + 引擎队列扳机(W1b §6.1 锁定;
+        // Phase 3 起队列为 SendQueueEngine)。
+        if (attachments.isEmpty()) {
+            InsertNewMessageAction.insertNewMessage(subId, recipientsJoined, text, subject)
+            return
+        }
+        // MMS(带附件):createDraftMmsMessage + 逐部件 createMediaMessagePart,零漂移
+        // 组装(工厂锚定 MessageData.java:259-272 / MessagePartData.java:181-183;
+        // 宽高 0 = 未知,发送管线按需解析)。默认订阅走单参入口,指定订阅走双参。
+        val message = MessageData.createDraftMmsMessage(conversationId, null, text, subject)
+        for (attachment in attachments) {
+            message.addPart(
+                MessagePartData.createMediaMessagePart(
+                    attachment.contentType,
+                    android.net.Uri.parse(attachment.uri),
+                    0, 0,
+                ),
+            )
+        }
+        if (subId == -1) {
+            InsertNewMessageAction.insertNewMessage(message)
+        } else {
+            InsertNewMessageAction.insertNewMessage(message, subId)
+        }
     }
 
     override fun saveDraft(conversationId: String, text: String) {

@@ -62,7 +62,7 @@ interface LegacyMessagingOperations {
      * [InsertNewMessageAction.insertNewMessage](InsertNewMessageAction.java:69-75)。
      * Action 体 = SMS/MMS 分流(按部件/收件人数)+ 双库事务 + 队列扳机(W1b §6.1)。
      */
-    fun sendMessage(subId: Int, recipientsJoined: String, text: String, subject: String?)
+    fun sendMessage(message: OutgoingMessage, recipientsJoined: String)
 
     /**
      * 旧调用点:ConversationFragment.onExit(flush draft)→ WriteDraftMessageAction

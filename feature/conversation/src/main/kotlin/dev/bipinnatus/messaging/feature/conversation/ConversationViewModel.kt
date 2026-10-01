@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import dev.bipinnatus.messaging.core.domain.ConversationRepository
 import dev.bipinnatus.messaging.core.domain.Message
 import dev.bipinnatus.messaging.core.domain.MessageRepository
+import dev.bipinnatus.messaging.core.domain.OutgoingAttachment
 import dev.bipinnatus.messaging.core.domain.OutgoingMessage
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -34,6 +35,10 @@ class ConversationViewModel(
     private val _draftText = MutableStateFlow("")
     val draftText: StateFlow<String> = _draftText.asStateFlow()
 
+    /** 待发附件(U4-lite:系统选择器产出的 uri+类型)。 */
+    private val _attachments = MutableStateFlow<List<OutgoingAttachment>>(emptyList())
+    val attachments: StateFlow<List<OutgoingAttachment>> = _attachments.asStateFlow()
+
     /** 用户是否已编辑:草稿 DB 流的首个加载不得覆盖用户输入(竞态防护)。 */
     private var userEdited = false
 
@@ -55,14 +60,32 @@ class ConversationViewModel(
         viewModelScope.launch { conversationRepository.markConversationRead(conversationId) }
     }
 
-    /** 发送(空文本静默忽略;发送后草稿随消息入库,本地输入框清空)。 */
+    /** 发送(有附件走 MMS;空文本且无附件静默忽略;发送后输入区清空)。 */
     fun send() {
         val text = _draftText.value.trim()
-        if (text.isEmpty()) return
+        val attachments = _attachments.value
+        if (text.isEmpty() && attachments.isEmpty()) return
         viewModelScope.launch {
-            messageRepository.sendMessage(OutgoingMessage(conversationId = conversationId, body = text))
+            messageRepository.sendMessage(
+                OutgoingMessage(
+                    conversationId = conversationId,
+                    body = text,
+                    attachments = attachments,
+                ),
+            )
             _draftText.value = ""
+            _attachments.value = emptyList()
         }
+    }
+
+    /** 附加一个待发附件(系统选择器回调)。 */
+    fun addAttachment(uri: String, contentType: String) {
+        _attachments.value = _attachments.value + OutgoingAttachment(uri, contentType)
+    }
+
+    /** 移除一个待发附件(预览 chip 的 ×)。 */
+    fun removeAttachment(uri: String) {
+        _attachments.value = _attachments.value.filterNot { it.uri == uri }
     }
 
     /** 离开会话页时持久化草稿(空文本 = 清除草稿,旧 CLEAR 语义)。 */

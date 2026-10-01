@@ -29,12 +29,7 @@ class RoomMessageRepository(
     override suspend fun sendMessage(message: OutgoingMessage) {
         val destinations = dao.observeParticipantDestinations(message.conversationId).first()
         val recipients = destinations.joinToString(separator = ",")
-        legacy.sendMessage(
-            subId = message.subId,
-            recipientsJoined = recipients,
-            text = message.body,
-            subject = message.subject,
-        )
+        legacy.sendMessage(message, recipients)
     }
 
     override suspend fun saveDraft(conversationId: String, text: String) {
