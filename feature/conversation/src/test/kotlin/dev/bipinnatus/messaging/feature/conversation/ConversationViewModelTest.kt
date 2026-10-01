@@ -44,9 +44,12 @@ class ConversationViewModelTest {
 
         override fun observeDraft(conversationId: String) = drafts
         val titleFlow = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
-        val selfSubIdsFlow = kotlinx.coroutines.flow.MutableStateFlow<List<Int>>(emptyList())
+        val selfSubsFlow = kotlinx.coroutines.flow.MutableStateFlow<
+            List<dev.bipinnatus.messaging.core.domain.SelfSubscription>>(emptyList())
+        val messagesFlow = kotlinx.coroutines.flow.MutableStateFlow<List<Message>>(emptyList())
         override fun observeConversationTitle(conversationId: String): Flow<String?> = titleFlow
-        override fun observeConversationSelfSubIds(conversationId: String): Flow<List<Int>> = selfSubIdsFlow
+        override fun observeActiveSelfSubscriptions():
+            Flow<List<dev.bipinnatus.messaging.core.domain.SelfSubscription>> = selfSubsFlow
         override suspend fun markConversationRead(conversationId: String) { readCalls += conversationId }
     override suspend fun setConversationFocus(conversationId: String) { focused += conversationId }
     override suspend fun unsetConversationFocus() = Unit
@@ -54,7 +57,7 @@ class ConversationViewModelTest {
         override suspend fun unarchiveConversation(conversationId: String) { archived += conversationId to false }
         override suspend fun deleteConversations(conversations: List<ConversationDeletion>) { deleted += conversations }
         override fun observeConversations(archiveMode: ArchiveMode): kotlinx.coroutines.flow.Flow<List<Conversation>> = flowOf(emptyList())
-        override fun observeMessages(conversationId: String): kotlinx.coroutines.flow.Flow<List<Message>> = flowOf(emptyList())
+        override fun observeMessages(conversationId: String): kotlinx.coroutines.flow.Flow<List<Message>> = messagesFlow
         override fun observeConversationListItems(archiveMode: ArchiveMode): kotlinx.coroutines.flow.Flow<List<ConversationListItem>> = flowOf(emptyList())
     }
 
@@ -133,6 +136,47 @@ class ConversationViewModelTest {
         vm.markRead()
         runCurrent()
         assertEquals(listOf("conv-1", "conv-1"), convRepo.readCalls)
+    }
+
+    @Test
+    fun messages_preserveRepositoryDescOrder_noDoubleReversal() = runTest(dispatcher) {
+        // B1 修复回归锁:VM 不得再翻转(reverseLayout 列表需要 index 0 = 最新)。
+        val newest = Message(
+            id = "30", conversationId = "conv-1", senderParticipantId = null, selfId = null,
+            state = dev.bipinnatus.messaging.core.domain.MessageState.INCOMING_COMPLETE,
+            protocol = dev.bipinnatus.messaging.core.domain.Protocol.SMS,
+            text = "new", sentTimestamp = 300, receivedTimestamp = 300,
+        )
+        val oldest = Message(
+            id = "10", conversationId = "conv-1", senderParticipantId = null, selfId = null,
+            state = dev.bipinnatus.messaging.core.domain.MessageState.INCOMING_COMPLETE,
+            protocol = dev.bipinnatus.messaging.core.domain.Protocol.SMS,
+            text = "old", sentTimestamp = 100, receivedTimestamp = 100,
+        )
+        convRepo.messagesFlow.value = listOf(newest, oldest)
+        val vm = viewModel()
+        vm.messages.test {
+            assertEquals("stateIn 初值", emptyList<Message>(), awaitItem())
+            assertEquals("上游当前值保持 DESC,不再翻转", listOf(newest, oldest), awaitItem())
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun selfSubscriptions_followRepositoryFlow() = runTest(dispatcher) {
+        val vm = viewModel()
+        vm.selfSubscriptions.test {
+            assertEquals(
+                emptyList<dev.bipinnatus.messaging.core.domain.SelfSubscription>(),
+                awaitItem(),
+            )
+            convRepo.selfSubsFlow.value = listOf(
+                dev.bipinnatus.messaging.core.domain.SelfSubscription(1, "卡一"),
+                dev.bipinnatus.messaging.core.domain.SelfSubscription(2, null),
+            )
+            assertEquals(2, awaitItem().size)
+            cancelAndIgnoreRemainingEvents()
+        }
     }
 
     @Test

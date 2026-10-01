@@ -38,9 +38,11 @@ class ConversationScreenSmokeTest {
 
         override fun observeDraft(conversationId: String): Flow<Draft?> = flowOf(null)
         val titleFlow = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
-        val selfSubIds = kotlinx.coroutines.flow.MutableStateFlow<List<Int>>(emptyList())
+        val selfSubIds = kotlinx.coroutines.flow.MutableStateFlow<
+            List<dev.bipinnatus.messaging.core.domain.SelfSubscription>>(emptyList())
         override fun observeConversationTitle(conversationId: String): Flow<String?> = titleFlow
-        override fun observeConversationSelfSubIds(conversationId: String): Flow<List<Int>> = selfSubIds
+        override fun observeActiveSelfSubscriptions():
+            Flow<List<dev.bipinnatus.messaging.core.domain.SelfSubscription>> = selfSubIds
 
         override fun observeConversationListItems(
             archiveMode: ArchiveMode,
@@ -92,9 +94,14 @@ class ConversationScreenSmokeTest {
         // 单卡不显示选择行。
         composeRule.onNodeWithText("SIM 1").assertDoesNotExist()
         // 双卡显示 自动 + 两个 chip(B0 SIM 选择器接线)。
-        composeRule.runOnUiThread { repos.selfSubIds.value = listOf(2, 5) }
+        composeRule.runOnUiThread {
+            repos.selfSubIds.value = listOf(
+                dev.bipinnatus.messaging.core.domain.SelfSubscription(2, "卡一"),
+                dev.bipinnatus.messaging.core.domain.SelfSubscription(5, null),
+            )
+        }
         composeRule.onNodeWithText("自动").assertExists()
-        composeRule.onNodeWithText("SIM 1").assertExists()
+        composeRule.onNodeWithText("卡一").assertExists()
         composeRule.onNodeWithText("SIM 2").assertExists()
     }
 }

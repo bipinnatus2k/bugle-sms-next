@@ -7,6 +7,7 @@ import dev.bipinnatus.messaging.core.domain.Message
 import dev.bipinnatus.messaging.core.domain.MessageRepository
 import dev.bipinnatus.messaging.core.domain.OutgoingAttachment
 import dev.bipinnatus.messaging.core.domain.OutgoingMessage
+import dev.bipinnatus.messaging.core.domain.SelfSubscription
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -26,10 +27,15 @@ class ConversationViewModel(
     val conversationId: String,
 ) : ViewModel() {
 
-    /** 消息流(DB 新→旧 → 展示旧→新,ConversationMessageData.java:789-790 分层)。 */
+    /**
+     * 消息流:**新→旧原样**输出(DB 契约 received_timestamp DESC,ConversationMessageData
+     * .java:791-794)。屏幕的 LazyColumn 用 reverseLayout=true——index 0 停靠底部,故
+     * 最新消息必须在 index 0,列表保持 DESC 直喂(B1 修复:此前 VM 又做了一次 asReversed
+     * 旧→新,双重翻转导致最旧消息在底部、整体颠倒)。旧码的游标翻转
+     * (ConversationMessageData.java:789-790)由 reverseLayout 承载同一语义。
+     */
     val messages: StateFlow<List<Message>> =
         conversationRepository.observeMessages(conversationId)
-            .map { it.asReversed() }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     /**
@@ -41,9 +47,9 @@ class ConversationViewModel(
             .map { it ?: conversationId }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), conversationId)
 
-    /** 本会话可用的自身订阅(去重升序;size ≥ 2 时显示 SIM 选择行)。 */
-    val selfSubIds: StateFlow<List<Int>> =
-        conversationRepository.observeConversationSelfSubIds(conversationId)
+    /** 可用 SIM(全局活动 self,B1 修复:不再按会话过滤;size ≥ 2 时显示选择行)。 */
+    val selfSubscriptions: StateFlow<List<SelfSubscription>> =
+        conversationRepository.observeActiveSelfSubscriptions()
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     /** 用户手动选择的发送订阅;null = 系统默认(旧 DEFAULT_SELF_SUB_ID 语义)。 */

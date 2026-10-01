@@ -40,6 +40,9 @@ class RoomConversationRepositoryDelegationTest {
         repository = RoomConversationRepository(
             BugleDatabase.create(context, "u1-delegate-test-${System.nanoTime()}"),
             legacy,
+            object : dev.bipinnatus.messaging.core.data.subscription.ActiveSubscriptionsSource {
+                override fun activeSubIds(): Set<Int> = emptySet()
+            },
         )
     }
 

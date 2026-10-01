@@ -13,6 +13,8 @@ import dev.bipinnatus.messaging.core.domain.ConversationRepository
 import dev.bipinnatus.messaging.core.domain.Draft
 import dev.bipinnatus.messaging.core.domain.LegacyConversationOperations
 import dev.bipinnatus.messaging.core.domain.Message
+import dev.bipinnatus.messaging.core.domain.SelfSubscription
+import dev.bipinnatus.messaging.core.data.subscription.ActiveSubscriptionsSource
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
@@ -38,6 +40,7 @@ import kotlinx.coroutines.flow.map
 class RoomConversationRepository(
     private val database: BugleDatabase,
     private val legacy: LegacyConversationOperations,
+    private val activeSubscriptions: ActiveSubscriptionsSource,
 ) : ConversationRepository {
 
     private val dao: ConversationDao = database.conversationDao()
@@ -99,8 +102,14 @@ class RoomConversationRepository(
             }
         }
 
-    override fun observeConversationSelfSubIds(conversationId: String): Flow<List<Int>> =
-        dao.observeSelfSubIds(conversationId)
+    override fun observeActiveSelfSubscriptions(): Flow<List<SelfSubscription>> =
+        dao.observeSelfParticipantRows().map { rows ->
+            // 旧 isActiveSubscription 语义:sub_id ∈ 系统活动订阅集合(见 DAO KDoc 的
+            // B1 修复说明——数据源是全局 self,不按会话过滤)。
+            val active = activeSubscriptions.activeSubIds()
+            rows.filter { it.subId in active }
+                .map { SelfSubscription(it.subId, it.subscriptionName) }
+        }
 
     override suspend fun setConversationFocus(conversationId: String) {
         legacy.setConversationFocus(conversationId)

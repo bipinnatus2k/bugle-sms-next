@@ -51,7 +51,8 @@ import dev.bipinnatus.messaging.core.domain.Message
  * 行为锚点(全部零漂移,委托层负责):
  *  - 进入即标记已读(旧 setConversationFocus → MarkAsReadAction 链);
  *  - 草稿:进入加载、编辑跟随、离开持久化(VM 的 DisposableEffect);
- *  - 消息流:DB 新→旧,展示层翻转为旧→新(ConversationMessageData.java:789-790 分层)。
+ *  - 消息流:DB 新→旧直喂(B1:reverseLayout 的 index 0 停靠底部 = 最新在底;
+ *    旧码的游标翻转语义由 reverseLayout 承载)。
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -67,7 +68,7 @@ fun ConversationScreen(
     val draftText by viewModel.draftText.collectAsStateWithLifecycle()
     val attachments by viewModel.attachments.collectAsStateWithLifecycle()
     val title by viewModel.title.collectAsStateWithLifecycle()
-    val selfSubIds by viewModel.selfSubIds.collectAsStateWithLifecycle()
+    val selfSubs by viewModel.selfSubscriptions.collectAsStateWithLifecycle()
     val selectedSubId by viewModel.selectedSubId.collectAsStateWithLifecycle()
     val context = androidx.compose.ui.platform.LocalContext.current
 
@@ -122,9 +123,9 @@ fun ConversationScreen(
         },
     ) { padding ->
         Column(modifier = Modifier.padding(padding).fillMaxSize()) {
-            if (selfSubIds.size >= 2) {
+            if (selfSubs.size >= 2) {
                 SimSelectorRow(
-                    selfSubIds = selfSubIds,
+                    subscriptions = selfSubs,
                     selectedSubId = selectedSubId,
                     onSelect = viewModel::selectSubId,
                 )
@@ -165,13 +166,15 @@ fun ConversationScreen(
 }
 
 /**
- * SIM 选择行(B0 设备反馈修复):≥2 卡时显示;“自动”= 系统默认订阅(旧
- * DEFAULT_SELF_SUB_ID 语义),点选 chip 锁定该订阅发送,再点取消回自动。
+ * SIM 选择行(B0 接线、B1 修复数据源):数据 = 全局活动 self 订阅(旧选择器语义,
+ * 不按会话过滤);≥2 卡时显示。“自动”= 系统默认订阅(旧 DEFAULT_SELF_SUB_ID 语义),
+ * 点选 chip 锁定该订阅发送,再点取消回自动。chip 文案 = 订阅名(SubscriptionInfo
+ * displayName),空则回退 "SIM n"。
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun SimSelectorRow(
-    selfSubIds: List<Int>,
+    subscriptions: List<dev.bipinnatus.messaging.core.domain.SelfSubscription>,
     selectedSubId: Int?,
     onSelect: (Int?) -> Unit,
 ) {
@@ -184,11 +187,11 @@ private fun SimSelectorRow(
             onClick = { onSelect(null) },
             label = { Text("自动") },
         )
-        selfSubIds.forEachIndexed { index, subId ->
+        subscriptions.forEachIndexed { index, sub ->
             FilterChip(
-                selected = selectedSubId == subId,
-                onClick = { onSelect(subId) },
-                label = { Text("SIM ${index + 1}") },
+                selected = selectedSubId == sub.subId,
+                onClick = { onSelect(sub.subId) },
+                label = { Text(sub.displayName ?: "SIM ${index + 1}") },
             )
         }
     }

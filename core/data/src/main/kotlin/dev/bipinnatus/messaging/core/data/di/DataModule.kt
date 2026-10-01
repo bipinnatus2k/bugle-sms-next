@@ -170,7 +170,15 @@ object DataModule {
     fun conversationRepository(
         database: BugleDatabase,
         legacy: LegacyConversationOperations,
-    ): ConversationRepository = RoomConversationRepository(database, legacy)
+        activeSubscriptions: dev.bipinnatus.messaging.core.data.subscription.ActiveSubscriptionsSource,
+    ): ConversationRepository = RoomConversationRepository(database, legacy, activeSubscriptions)
+
+    /** B1:SIM 选择器活动性过滤源(telephony 实现,缺权限安全回退空集)。 */
+    @Provides
+    @Singleton
+    fun activeSubscriptionsSource(
+        impl: dev.bipinnatus.messaging.core.data.subscription.TelephonyActiveSubscriptionsSource,
+    ): dev.bipinnatus.messaging.core.data.subscription.ActiveSubscriptionsSource = impl
 
     /**
      * 消息仓库(U2,phase-5 会话页发送/草稿的供给点)。写路径 = LegacyMessagingOperations

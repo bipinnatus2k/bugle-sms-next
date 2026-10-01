@@ -89,9 +89,26 @@ interface ConversationRepository {
      */
     fun observeConversationTitle(conversationId: String): Flow<String?>
 
-    /** 会话可用的自身订阅 id(SIM 选择器数据源;空 = 无已解析 self,发送走系统默认)。 */
-    fun observeConversationSelfSubIds(conversationId: String): Flow<List<Int>>
+    /**
+     * 活动自身订阅(SIM 选择器数据源;B1 修复:全局 self 而非会话内——旧数据源为
+     * PARTICIPANTS_URI + `sub_id <> -2` 的全局查询 + isActiveSubscription 过滤,
+     * ConversationData.java:376-381/396)。空 = 单卡或无已解析 self,UI 隐藏选择行,
+     * 发送走系统默认订阅。
+     */
+    fun observeActiveSelfSubscriptions(): Flow<List<SelfSubscription>>
 }
+
+/**
+ * 一张可用 SIM(SIM 选择器的一格;名称为空时 UI 回退 "SIM n")。
+ *
+ * @property subId         订阅 id(自身参与者行的 sub_id)。
+ * @property displayName   订阅显示名(ParticipantRefresh 从 SubscriptionInfo.displayName
+ *                          写入 participants.subscription_name;可空)。
+ */
+data class SelfSubscription(
+    val subId: Int,
+    val displayName: String?,
+)
 
 /**
  * 删除请求(会话 id + 截止时刻)。

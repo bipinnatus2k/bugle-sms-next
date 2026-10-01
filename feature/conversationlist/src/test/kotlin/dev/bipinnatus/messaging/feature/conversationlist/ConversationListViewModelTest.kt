@@ -185,7 +185,8 @@ private class FakeConversationRepository : ConversationRepository {
 
     override fun observeDraft(conversationId: String): Flow<Draft?> = flowOf(null)
     override fun observeConversationTitle(conversationId: String): Flow<String?> = flowOf(null)
-    override fun observeConversationSelfSubIds(conversationId: String): Flow<List<Int>> = flowOf(emptyList())
+    override fun observeActiveSelfSubscriptions():
+        Flow<List<dev.bipinnatus.messaging.core.domain.SelfSubscription>> = flowOf(emptyList())
 
     override suspend fun archiveConversation(conversationId: String) {
         archived += conversationId

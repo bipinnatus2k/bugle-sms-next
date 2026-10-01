@@ -35,13 +35,24 @@ class ConversationDaoTest {
     private lateinit var db: BugleDatabase
     private lateinit var repository: ConversationRepository
 
+    /** B1:活动订阅假源(observeActiveSelfSubscriptions 的过滤输入)。 */
+    private var activeSubs: Set<Int> = emptySet()
+    private val activeSubscriptions =
+        object : dev.bipinnatus.messaging.core.data.subscription.ActiveSubscriptionsSource {
+            override fun activeSubIds(): Set<Int> = activeSubs
+        }
+
     @Before
     fun setUp() {
         // RuntimeEnvironment 而非 androidx.test:core(与 :app 测试同款依赖面)。
         val context = RuntimeEnvironment.getApplication() as Context
         // 每测试独立文件:走生产构造(onCreate 装触发器 + 默认 self 行,onOpen 开 FK)。
         db = BugleDatabase.create(context, "x3-dao-test-${System.nanoTime()}")
-        repository = RoomConversationRepository(db, FailingLegacyConversationOperations())
+        repository = RoomConversationRepository(
+            db,
+            FailingLegacyConversationOperations(),
+            activeSubscriptions,
+        )
     }
 
     @After
@@ -213,6 +224,25 @@ class ConversationDaoTest {
     // ------------------------------------------------------------------
     // 消息流:新→旧排序 / 剔除草稿 / 文本聚合
     // ------------------------------------------------------------------
+
+    @Test
+    fun selfSubscriptions_globalSelfRows_filteredByActiveSet() = runBlocking {
+        // B1:数据源是全局 self 参与者(不按会话过滤),活动性由 ActiveSubscriptionsSource 过滤。
+        execSql("INSERT INTO participants(sub_id, subscription_name) VALUES(1, '卡一')")
+        execSql("INSERT INTO participants(sub_id, subscription_name) VALUES(2, '卡二')")
+        execSql("INSERT INTO participants(sub_id, subscription_name) VALUES(9, '已拔出的卡')")
+        execSql("INSERT INTO participants(sub_id) VALUES(-1)") // 默认 self:不进选择器
+        execSql("INSERT INTO participants(sub_id) VALUES(-2)") // other-than-self 哨兵:排除
+        activeSubs = setOf(1, 2)
+        val subs = repository.observeActiveSelfSubscriptions().first()
+        assertEquals(
+            listOf(
+                dev.bipinnatus.messaging.core.domain.SelfSubscription(1, "卡一"),
+                dev.bipinnatus.messaging.core.domain.SelfSubscription(2, "卡二"),
+            ),
+            subs,
+        )
+    }
 
     @Test
     fun messageStream_ordersNewestFirstAndExcludesDrafts() = runBlocking {

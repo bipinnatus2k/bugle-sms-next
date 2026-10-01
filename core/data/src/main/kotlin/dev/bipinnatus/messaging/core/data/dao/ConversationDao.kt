@@ -103,17 +103,27 @@ interface ConversationDao {
     fun observeTitleParticipants(conversationId: String): Flow<List<TitleParticipantRow>>
 
     /**
-     * 会话可用的自身订阅 id 列表(U2 补齐:SIM 选择器数据源;去重后升序)。
+     * 全部 SIM 自身参与者行(SIM 选择器数据源)。**不做会话内过滤**——旧选择器数据源是
+     * PARTICIPANTS_URI + `sub_id <> -2` 的全局 self 查询(ConversationData.java:376-381),
+     * 显示所有活动 SIM 供切换发送订阅;会话只绑一个 self,按会话过滤会让选择器永远只剩
+     * 一卡。活动性过滤(旧 isActiveSubscription 语义)在仓库层经 ActiveSubscriptionsSource
+     * 完成。**B1 设备反馈修复**(双卡机上按会话过滤导致选择器永不出现)。
      */
     @Query(
-        "SELECT DISTINCT participants.sub_id AS subId " +
-        "FROM conversation_participants " +
-        "INNER JOIN participants ON participants._id = conversation_participants.participant_id " +
-        "WHERE conversation_participants.conversation_id = :conversationId " +
-        "AND participants.sub_id >= 0 ORDER BY participants.sub_id ASC"
+        "SELECT DISTINCT sub_id AS subId, subscription_name AS subscriptionName " +
+        "FROM participants WHERE sub_id >= 0 ORDER BY sub_id ASC"
     )
-    fun observeSelfSubIds(conversationId: String): Flow<List<Int>>
+    fun observeSelfParticipantRows(): Flow<List<SelfParticipantRow>>
 }
+
+/**
+ * [ConversationDao.observeSelfParticipantRows] 的行载体(subscription_name 来自
+ * ParticipantRefresh 写入的 SubscriptionInfo.displayName,可空)。
+ */
+data class SelfParticipantRow(
+    val subId: Int,
+    val subscriptionName: String?,
+)
 
 /**
  * [ConversationDao.observeTitleParticipants] 的行载体(标题名称解析的三级回退:
