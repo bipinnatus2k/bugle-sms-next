@@ -6,6 +6,7 @@
 - 残留 Action 残壳(SendMessageAction/DownloadMmsAction/Process*Action/ReceiveMmsMessageAction)按设计保留为 Parcelable 载体 + 升级防御,待外围翻转完成后随 :legacy 一并删除。
 
 ## 真机测试清单(用户执行)
+0. **先重装修复后的构建**(commit `b1ca2fcb` 或更新):首版 APK 存在启动崩溃(`:app` 缺 Compose 编译器插件,已修),旧包需覆盖安装(`adb install -r`)。
 1. 安装 `app-debug.apk`(modern/phase-5 分支产物);首启授权短信/联系人/通知权限。
 2. 历史同步:首启 Sync 从 Telephony Provider 拉回全部历史(列表应有旧短信)。
 3. SMS 收发:新会话/既有会话发送;飞行模式发送→失败通知;恢复网络→自动重试;杀进程→重发自愈。
