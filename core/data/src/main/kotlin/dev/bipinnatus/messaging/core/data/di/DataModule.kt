@@ -11,6 +11,7 @@ import dagger.hilt.InstallIn
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import dev.bipinnatus.messaging.core.data.BugleDatabase
+import dev.bipinnatus.messaging.core.data.RoomMessageRepository
 import dev.bipinnatus.messaging.core.data.LegacyDatabaseBridge
 import dev.bipinnatus.messaging.core.data.TelephonySmsGatewayImpl
 import dev.bipinnatus.messaging.core.data.datastore.MessagingDataStore
@@ -167,6 +168,20 @@ object DataModule {
         database: BugleDatabase,
         legacy: LegacyConversationOperations,
     ): ConversationRepository = RoomConversationRepository(database, legacy)
+
+    /**
+     * 消息仓库(U2,phase-5 会话页发送/草稿的供给点)。写路径 = LegacyMessagingOperations
+     * 委托缝(绑定在 :app 的 LegacyMessagingModule → InsertNewMessageAction/
+     * WriteDraftMessageAction,过渡态,Phase 7 随 DB 写路径统一撤除)。
+     */
+    @Provides
+    @Singleton
+    fun messageRepository(
+        database: BugleDatabase,
+        legacy: dev.bipinnatus.messaging.core.domain.LegacyMessagingOperations,
+    ): dev.bipinnatus.messaging.core.domain.MessageRepository =
+        RoomMessageRepository(database.conversationDao(), legacy)
+
 
     /** telephony mms 表镜像网关(Z2;无状态可共享,引擎通道与接收用例共用)。 */
     @Provides

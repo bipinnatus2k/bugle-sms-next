@@ -32,3 +32,4 @@ include(":core:data")
 include(":core:mms-protocol")
 // Compose UI features (phase-5 U1): Nav3 destinations + flipped screens.
 include(":feature:conversationlist")
+include(":feature:conversation")

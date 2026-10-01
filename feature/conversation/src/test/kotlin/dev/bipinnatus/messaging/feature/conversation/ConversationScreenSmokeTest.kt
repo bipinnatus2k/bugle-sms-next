@@ -1,0 +1,71 @@
+package dev.bipinnatus.messaging.feature.conversation
+
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performTextInput
+import dev.bipinnatus.messaging.core.domain.ArchiveMode
+import dev.bipinnatus.messaging.core.domain.Conversation
+import dev.bipinnatus.messaging.core.domain.ConversationDeletion
+import dev.bipinnatus.messaging.core.domain.ConversationListItem
+import dev.bipinnatus.messaging.core.domain.ConversationRepository
+import dev.bipinnatus.messaging.core.domain.Draft
+import dev.bipinnatus.messaging.core.domain.Message
+import dev.bipinnatus.messaging.core.domain.MessageRepository
+import dev.bipinnatus.messaging.core.domain.OutgoingMessage
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOf
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+/** 冒烟:会话页在 Robolectric + Compose 下可渲染,输入可触发回调(U2)。 */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
+class ConversationScreenSmokeTest {
+
+    @get:Rule
+    val composeRule = createComposeRule()
+
+    private class FakeRepos : ConversationRepository, MessageRepository {
+        override fun observeConversations(archiveMode: ArchiveMode): Flow<List<Conversation>> =
+            flowOf(emptyList())
+
+        override fun observeMessages(conversationId: String): Flow<List<Message>> =
+            flowOf(emptyList())
+
+        override fun observeDraft(conversationId: String): Flow<Draft?> = flowOf(null)
+
+        override fun observeConversationListItems(
+            archiveMode: ArchiveMode,
+        ): Flow<List<ConversationListItem>> = flowOf(emptyList())
+
+        override suspend fun archiveConversation(conversationId: String) = Unit
+
+        override suspend fun unarchiveConversation(conversationId: String) = Unit
+
+        override suspend fun deleteConversations(conversations: List<ConversationDeletion>) = Unit
+
+        override suspend fun markConversationRead(conversationId: String) = Unit
+
+        override suspend fun sendMessage(message: OutgoingMessage) = Unit
+
+        override suspend fun saveDraft(conversationId: String, text: String) = Unit
+    }
+
+    @Test
+    fun screenRendersComposeBar_andAcceptsInput() {
+        composeRule.setContent {
+            val viewModel = ConversationViewModel(
+                conversationRepository = FakeRepos(),
+                messageRepository = FakeRepos(),
+                conversationId = "conv-smoke",
+            )
+            ConversationScreen(viewModel = viewModel, onBack = {})
+        }
+        composeRule.onNodeWithContentDescription("发送").assertExists()
+        composeRule.onNodeWithText("输入消息").performTextInput("hi")
+    }
+}

@@ -1,0 +1,65 @@
+/*
+ * Copyright (C) 2026 The Android Open Source Project
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *      http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package com.android.messaging.ui
+
+import androidx.activity.ComponentActivity
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.ViewCompositionStrategy
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.android.messaging.ui.conversation.ConversationActivity
+import dagger.hilt.EntryPoint
+import dagger.hilt.android.EntryPointAccessors
+import dagger.hilt.InstallIn
+import dagger.hilt.components.SingletonComponent
+import dev.bipinnatus.messaging.core.designsystem.BugleTheme
+import dev.bipinnatus.messaging.core.domain.ConversationRepository
+import dev.bipinnatus.messaging.core.domain.MessageRepository
+import dev.bipinnatus.messaging.feature.conversation.ConversationScreen
+import dev.bipinnatus.messaging.feature.conversation.ConversationViewModel
+
+/**
+ * U2(phase-5)会话页翻转桥:legacy [ConversationActivity](无 @AndroidEntryPoint)通过
+ * EntryPoint 取仓库,组装 [ConversationViewModel],把 [ConversationScreen] 装进
+ * ComposeView。QueueEngineAccess 同款接缝纪律(testOverride 不需要——会话页测试走
+ * feature 模块的直接构造)。
+ */
+@EntryPoint
+@InstallIn(SingletonComponent::class)
+interface ConversationAccessEntryPoint {
+    fun conversationRepository(): ConversationRepository
+    fun messageRepository(): MessageRepository
+}
+
+/** Java 侧翻转桥(仅 [ConversationActivity] 的 onCreate 一处调用,src/ 豁免申报)。 */
+fun ComposeView.bindConversationScreen(activity: ComponentActivity, conversationId: String) {
+    val entryPoint = EntryPointAccessors.fromApplication(
+        activity.applicationContext, ConversationAccessEntryPoint::class.java)
+    setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
+    // VM 在组合外构造一次:Kotlin 2.1.21 的 K2 IR 在"嵌套 composable lambda 内
+    // viewModel(factory=...)"上会触发生成器内部错误(实测);配置变更重建 VM 可接受
+    // ——草稿由屏幕的 ON_PAUSE 持久化兜底,重进自动加载。
+    val factory = ConversationViewModel.factory(
+        entryPoint.conversationRepository(),
+        entryPoint.messageRepository(),
+        conversationId,
+    )
+    val viewModel = factory.create(ConversationViewModel::class.java)
+    setContent {
+        BugleTheme {
+            ConversationScreen(viewModel = viewModel, onBack = { activity.finish() })
+        }
+    }
+}

@@ -100,9 +100,6 @@ public class ConversationActivity extends BugleActionBarActivity
         mUiState.setHost(this);
         mInstanceStateSaved = false;
 
-        // Don't animate UI state change for initial setup.
-        updateUiState(false /* animate */);
-
         // See if we're getting called from a widget to directly display an image or video
         final String extraToDisplay =
                 intent.getStringExtra(UIIntents.UI_INTENT_EXTRA_ATTACHMENT_URI);
@@ -120,6 +117,27 @@ public class ConversationActivity extends BugleActionBarActivity
                 UIIntents.get().launchFullScreenVideoViewer(this, Uri.parse(extraToDisplay));
             }
         }
+
+        // U2 (phase-5) strangler flip: existing-conversation mode renders the Compose
+        // screen (feature/conversation; sending goes through the phase-3 queue engine via
+        // the delegate seam). Contact-picker mode (empty conversation id, i.e. a new
+        // conversation) keeps the legacy fragment state machine until U3 lands.
+        if (!TextUtils.isEmpty(mUiState.getConversationId())) {
+            final androidx.compose.ui.platform.ComposeView composeView =
+                    new androidx.compose.ui.platform.ComposeView(this);
+            ((android.view.ViewGroup) findViewById(
+                    R.id.conversation_fragment_container)).addView(
+                    composeView,
+                    new android.view.ViewGroup.LayoutParams(
+                            android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                            android.view.ViewGroup.LayoutParams.MATCH_PARENT));
+            com.android.messaging.ui.ConversationAccessKt.bindConversationScreen(
+                    composeView, this, mUiState.getConversationId());
+            return;
+        }
+
+        // Don't animate UI state change for initial setup.
+        updateUiState(false /* animate */);
     }
 
     @Override

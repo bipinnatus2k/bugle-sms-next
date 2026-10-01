@@ -128,6 +128,7 @@ dependencies {
     // rememberNavBackStack) and lifecycle-runtime-compose + hilt-navigation-compose for
     // the host/entry wiring; :core:designsystem provides BugleTheme for AppNavHost.
     implementation(project(":feature:conversationlist"))
+    implementation(project(":feature:conversation"))
     implementation(project(":core:designsystem"))
     implementation(libs.androidx.navigation3.runtime)
     implementation(libs.androidx.navigation3.ui)

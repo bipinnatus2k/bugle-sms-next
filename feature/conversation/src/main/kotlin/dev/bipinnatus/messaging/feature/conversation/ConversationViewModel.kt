@@ -1,0 +1,92 @@
+package dev.bipinnatus.messaging.feature.conversation
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import dev.bipinnatus.messaging.core.domain.ConversationRepository
+import dev.bipinnatus.messaging.core.domain.Message
+import dev.bipinnatus.messaging.core.domain.MessageRepository
+import dev.bipinnatus.messaging.core.domain.OutgoingMessage
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+
+/**
+ * 会话页 ViewModel(U2):消息流(展示层翻转旧→新)、草稿(加载/编辑/离开持久化)、
+ * 已读标记、发送。全部经 [ConversationRepository]/[MessageRepository]——写路径在
+ * 委托缝后是旧 Action(零漂移),见 phase-5 U2 票面。
+ */
+class ConversationViewModel(
+    private val conversationRepository: ConversationRepository,
+    private val messageRepository: MessageRepository,
+    val conversationId: String,
+) : ViewModel() {
+
+    /** 消息流(DB 新→旧 → 展示旧→新,ConversationMessageData.java:789-790 分层)。 */
+    val messages: StateFlow<List<Message>> =
+        conversationRepository.observeMessages(conversationId)
+            .map { it.asReversed() }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    private val _draftText = MutableStateFlow("")
+    val draftText: StateFlow<String> = _draftText.asStateFlow()
+
+    /** 用户是否已编辑:草稿 DB 流的首个加载不得覆盖用户输入(竞态防护)。 */
+    private var userEdited = false
+
+    init {
+        viewModelScope.launch {
+            conversationRepository.observeDraft(conversationId).collect { draft ->
+                if (!userEdited) _draftText.value = draft?.text.orEmpty()
+            }
+        }
+    }
+
+    fun onDraftTextChange(text: String) {
+        userEdited = true
+        _draftText.value = text
+    }
+
+    /** 进入会话自动已读(旧 setConversationFocus → MarkAsReadAction 链,零漂移委托)。 */
+    fun markRead() {
+        viewModelScope.launch { conversationRepository.markConversationRead(conversationId) }
+    }
+
+    /** 发送(空文本静默忽略;发送后草稿随消息入库,本地输入框清空)。 */
+    fun send() {
+        val text = _draftText.value.trim()
+        if (text.isEmpty()) return
+        viewModelScope.launch {
+            messageRepository.sendMessage(OutgoingMessage(conversationId = conversationId, body = text))
+            _draftText.value = ""
+        }
+    }
+
+    /** 离开会话页时持久化草稿(空文本 = 清除草稿,旧 CLEAR 语义)。 */
+    fun persistDraft() {
+        viewModelScope.launch { messageRepository.saveDraft(conversationId, _draftText.value) }
+    }
+
+    companion object {
+        /** :app 的 ConversationAccess 桥构造(legacy Activity 无 @AndroidEntryPoint)。 */
+        fun factory(
+            conversationRepository: ConversationRepository,
+            messageRepository: MessageRepository,
+            conversationId: String,
+        ): ViewModelFactory = ViewModelFactory(conversationRepository, messageRepository, conversationId)
+    }
+
+    /** 简单工厂(避免为单 VM 引入 hilt-viewmodel 的 key 机制)。 */
+    class ViewModelFactory(
+        private val conversationRepository: ConversationRepository,
+        private val messageRepository: MessageRepository,
+        private val conversationId: String,
+    ) : androidx.lifecycle.ViewModelProvider.Factory {
+        @Suppress("UNCHECKED_CAST")
+        override fun <T : ViewModel> create(modelClass: Class<T>): T =
+            ConversationViewModel(conversationRepository, messageRepository, conversationId) as T
+    }
+}

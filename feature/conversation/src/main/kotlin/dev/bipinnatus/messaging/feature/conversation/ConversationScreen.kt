@@ -1,0 +1,145 @@
+package dev.bipinnatus.messaging.feature.conversation
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.bipinnatus.messaging.core.domain.Message
+
+/**
+ * 会话页(U2,phase-5):消息流 + 发送栏,Compose 化的 ConversationActivity 内容。
+ *
+ * 行为锚点(全部零漂移,委托层负责):
+ *  - 进入即标记已读(旧 setConversationFocus → MarkAsReadAction 链);
+ *  - 草稿:进入加载、编辑跟随、离开持久化(VM 的 DisposableEffect);
+ *  - 消息流:DB 新→旧,展示层翻转为旧→新(ConversationMessageData.java:789-790 分层)。
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ConversationScreen(
+    viewModel: ConversationViewModel,
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val messages by viewModel.messages.collectAsStateWithLifecycle()
+    val draftText by viewModel.draftText.collectAsStateWithLifecycle()
+
+    // 离开/转后台即持久化草稿(旧 onExit flush 语义;空文本按 CLEAR 清除)。
+    androidx.lifecycle.compose.LifecycleEventEffect(
+        androidx.lifecycle.Lifecycle.Event.ON_PAUSE,
+    ) {
+        viewModel.persistDraft()
+    }
+
+    Scaffold(
+        modifier = modifier,
+        topBar = {
+            TopAppBar(
+                title = { Text(text = viewModel.conversationId) },
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(imageVector = Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
+                    }
+                },
+            )
+        },
+    ) { padding ->
+        Column(modifier = Modifier.padding(padding).fillMaxSize()) {
+            LazyColumn(
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+                reverseLayout = true,
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(8.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                items(messages, key = { it.id }) { message ->
+                    MessageBubble(message)
+                }
+            }
+            ComposeBar(
+                text = draftText,
+                onTextChange = viewModel::onDraftTextChange,
+                onSend = viewModel::send,
+            )
+        }
+    }
+}
+
+@Composable
+private fun MessageBubble(message: Message) {
+    val outgoing = message.state.isOutgoing
+    Box(modifier = Modifier.fillMaxWidth()) {
+        Surface(
+            color = if (outgoing) MaterialTheme.colorScheme.primaryContainer
+            else MaterialTheme.colorScheme.surfaceVariant,
+            shape = RoundedCornerShape(12.dp),
+            modifier = Modifier.align(if (outgoing) Alignment.CenterEnd else Alignment.CenterStart),
+        ) {
+            Column(modifier = Modifier.padding(8.dp)) {
+                Text(text = message.text ?: "", style = MaterialTheme.typography.bodyMedium)
+                if (message.state.isFailed) {
+                    Text(
+                        text = "发送失败",
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.labelSmall,
+                    )
+                } else if (message.state.isPending) {
+                    Text(
+                        text = "发送中…",
+                        style = MaterialTheme.typography.labelSmall,
+                        modifier = Modifier.align(Alignment.End),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ComposeBar(
+    text: String,
+    onTextChange: (String) -> Unit,
+    onSend: () -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth().imePadding().padding(8.dp),
+        verticalAlignment = Alignment.Bottom,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        OutlinedTextField(
+            value = text,
+            onValueChange = onTextChange,
+            modifier = Modifier.weight(1f),
+            placeholder = { Text("输入消息") },
+            maxLines = 4,
+        )
+        IconButton(onClick = onSend, enabled = text.isNotBlank()) {
+            Icon(imageVector = Icons.AutoMirrored.Filled.Send, contentDescription = "发送")
+        }
+    }
+}

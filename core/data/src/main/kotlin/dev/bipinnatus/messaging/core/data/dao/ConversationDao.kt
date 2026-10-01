@@ -74,6 +74,19 @@ interface ConversationDao {
     /** 草稿的部件行(draft_parts_view 按 conversation_id 过滤;顺序不指定,与旧码一致)。 */
     @Query("SELECT * FROM draft_parts_view WHERE conversation_id = :conversationId")
     fun observeDraftPartRows(conversationId: Long): Flow<List<DraftPartsView>>
+
+    /**
+     * 观察一个会话参与者的规范化目的地(U2 发送请求的收件人来源;与旧 UI 构造
+     * recipients 串同源——conversation_participants JOIN participants,插入顺序即
+     * 参与者建立顺序,与旧 BugleDatabaseOperations 的读取一致)。
+     */
+    @Query(
+        "SELECT participants.normalized_destination AS normalizedDestination " +
+        "FROM conversation_participants " +
+        "INNER JOIN participants ON participants._id = conversation_participants.participant_id " +
+        "WHERE conversation_participants.conversation_id = :conversationId"
+    )
+    fun observeParticipantDestinations(conversationId: String): Flow<List<String>>
 }
 
 /**
