@@ -27,6 +27,7 @@
 
 - `shortService` 不可续期 ⇒ 必须显式超时预算;慢回执场景从"无限等待"变为"超时重试",这是**行为增强**(旧版 `wait()` 无界是隐患),需在特征测试中锁定等价或更优。
 - MMS 的 HTTP 由平台 `SmsManager` 进程外代发(或 ADR-0003 的兜底通道),应用只在等待回执的短窗口内持 FGS。
+- 送达报告(delivery report)消费属引擎职责(2026-10-03 S6 收口拍板):`PlatformSmsTransport` 的 DELIVERED 回执由引擎侧处理器消费(CDMA 归一化语义对齐旧 `ProcessDeliveryReportAction`),状态推进 DELIVERED,每卡 `delivery_reports` 偏好接线进 `SmsSendRequest`;修正 PlatformSmsTransport.kt:110"回执消费归删除票"的旧登记,避免开启偏好的用户状态停在 SENT。
 
 ## Phase 3 确认(2026-10-01)
 

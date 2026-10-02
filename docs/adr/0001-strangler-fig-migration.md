@@ -24,3 +24,4 @@ Bugle 是默认短信应用,收发链路横跨 Receiver/Service/Provider/数据�
 - schema 所有权在数据层切片时一次性转移:Room 成为唯一持有 SQLiteOpenHelper 的组件,旧 `DatabaseWrapper` 改为桥接 Room 打开的同一个数据库句柄,旧 SQL 原样继续执行;禁止两个 schema owner 并存。
 - AOSP 内部依赖(`libchips`、`libphotoviewer`、`com.android.vcard`、AOSP `libphonenumber`、`colorpicker`)不在 Maven 上,绞杀期以源码 vendor 进 `:legacy` 保编译,随后由 Compose 重写件逐步替换;`libframesequence` + `jni/GifTranscoder` 由 Coil 的 GIF 解码取代,直接删除。
 - 产品形态随之改变:从 LineageOS 系统应用变为独立第三方应用(sysconfig allowlist、`product_specific` 等系统化配置移除)。
+- 收官定义(2026-10-03 补充):迁移以**零 Java** 为完成线——`src/`、`:legacy` 与 vendor 模块全删,BugleApplication/receiver/UIIntents 等薄壳 Kotlin 化;R8 混淆与 schema 重设计均为"应用稳定期"门槛(真机长跑无回归后),不排在删除票内。
