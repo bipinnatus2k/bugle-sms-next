@@ -79,4 +79,12 @@ interface LegacyConversationOperations {
 
     /** 离开会话页解除聚焦(旧 onPause unsetFocus:973 → :481-483)。 */
     fun unsetConversationFocus()
+
+    /**
+     * 按收件人取/建会话(S2/U3):委托旧 `GetOrCreateConversationAction
+     * .getOrCreateConversation(participants, null, listener)`(同名静态,
+     * GetOrCreateConversationAction.java:57-66),挂起桥接监听器结果。
+     * sanitize/threadId/幂等取旧全在 action 体内,零漂移。
+     */
+    suspend fun getOrCreateConversation(recipients: List<String>): String
 }

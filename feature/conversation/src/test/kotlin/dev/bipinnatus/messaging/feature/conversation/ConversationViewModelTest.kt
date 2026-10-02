@@ -56,6 +56,7 @@ class ConversationViewModelTest {
         override suspend fun archiveConversation(conversationId: String) { archived += conversationId to true }
         override suspend fun unarchiveConversation(conversationId: String) { archived += conversationId to false }
         override suspend fun deleteConversations(conversations: List<ConversationDeletion>) { deleted += conversations }
+        override suspend fun getOrCreateConversation(recipients: List<String>): String = "conv-created"
         override fun observeConversations(archiveMode: ArchiveMode): kotlinx.coroutines.flow.Flow<List<Conversation>> = flowOf(emptyList())
         override fun observeMessages(conversationId: String): kotlinx.coroutines.flow.Flow<List<Message>> = messagesFlow
         override fun observeConversationListItems(archiveMode: ArchiveMode): kotlinx.coroutines.flow.Flow<List<ConversationListItem>> = flowOf(emptyList())

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="new_conversation_title">新信息</string>
+    <string name="recipient_hint">输入姓名或手机号码</string>
+    <string name="frequent_contacts">常联系人</string>
+    <string name="all_contacts">全部联系人</string>
+    <string name="start_conversation">开始聊天</string>
+    <string name="creating_conversation">正在打开…</string>
+    <string name="too_many_participants">收件人数过多</string>
+    <string name="invalid_destination">“%1$s”不是有效的手机号码或电子邮件地址</string>
+    <string name="create_failed">无法开始会话</string>
+</resources>

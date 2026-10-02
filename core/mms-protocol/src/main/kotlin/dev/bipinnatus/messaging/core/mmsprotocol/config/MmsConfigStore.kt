@@ -209,6 +209,13 @@ class MmsConfigStore(
             MmsConfigKeys.CONFIG_MAX_IMAGE_HEIGHT_DEFAULT,
         )
 
+    /** 旧 MmsConfig.getRecipientLimit(MmsConfig.java:212-215;S2 选人人数上限数据源)。 */
+    fun recipientLimit(subId: Int): Int =
+        values(subId).getInt(
+            MmsConfigKeys.CONFIG_RECIPIENT_LIMIT,
+            MmsConfigKeys.CONFIG_RECIPIENT_LIMIT_DEFAULT,
+        )
+
     /** 旧 MmsConfig.getTransIdEnabled(MmsConfig.java:192-195)。 */
     fun transIdEnabled(subId: Int): Boolean =
         values(subId).getBoolean(

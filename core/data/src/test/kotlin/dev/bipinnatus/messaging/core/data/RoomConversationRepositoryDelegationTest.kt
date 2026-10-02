@@ -47,6 +47,13 @@ class RoomConversationRepositoryDelegationTest {
     }
 
     @Test
+    fun getOrCreateConversationPassesRecipientsThrough() = runTest {
+        val id = repository.getOrCreateConversation(listOf("+8610001", " a@b.c "))
+        assertEquals(listOf(listOf("+8610001", " a@b.c ")), legacy.created)
+        assertEquals("conv-created-1", id)
+    }
+
+    @Test
     fun archiveAndUnarchivePassIdsThrough() = runTest {
         repository.archiveConversation("17")
         repository.unarchiveConversation("23")
@@ -91,6 +98,12 @@ class RoomConversationRepositoryDelegationTest {
 
 /** 记录型委托面(断言参数,不触任何真栈)。 */
 private class RecordingLegacyOperations : LegacyConversationOperations {
+    val created = mutableListOf<List<String>>()
+    override suspend fun getOrCreateConversation(recipients: List<String>): String {
+        created += recipients
+        return "conv-created-${created.size}"
+    }
+
     val archived = mutableListOf<String>()
     val unarchived = mutableListOf<String>()
     val deleted = mutableListOf<Pair<String, Long>>()

@@ -28,6 +28,8 @@ import dev.bipinnatus.messaging.core.designsystem.BugleTheme
 import dev.bipinnatus.messaging.core.domain.ConversationRepository
 import dev.bipinnatus.messaging.core.domain.MessageRepository
 import dev.bipinnatus.messaging.feature.conversation.ConversationScreen
+import dev.bipinnatus.messaging.feature.contactpicker.ContactPickerScreen
+import dev.bipinnatus.messaging.feature.contactpicker.ContactPickerViewModel
 import dev.bipinnatus.messaging.feature.conversation.ConversationViewModel
 
 /**
@@ -41,6 +43,7 @@ import dev.bipinnatus.messaging.feature.conversation.ConversationViewModel
 interface ConversationAccessEntryPoint {
     fun conversationRepository(): ConversationRepository
     fun messageRepository(): MessageRepository
+    fun contactRepository(): dev.bipinnatus.messaging.core.domain.ContactRepository
 }
 
 /** Java 侧翻转桥(仅 [ConversationActivity] 的 onCreate 一处调用,src/ 豁免申报)。 */
@@ -60,6 +63,44 @@ fun ComposeView.bindConversationScreen(activity: ComponentActivity, conversation
     setContent {
         BugleTheme {
             ConversationScreen(viewModel = viewModel, onBack = { activity.finish() })
+        }
+    }
+}
+
+/**
+ * S2/U3 新建会话选人屏翻转桥:legacy [ConversationActivity] 空会话分支(新会话)经此
+ * 装载 [ContactPickerScreen]。会话建好后**就地重设内容**为 [ConversationScreen](同一
+ * ComposeView,保持 document-task 语义,不新开 task);会话 VM 在回调(非组合)中构造,
+ * 避开 K2 嵌套 lambda 限制(同 bindConversationScreen)。
+ */
+fun ComposeView.bindNewConversationScreen(activity: ComponentActivity) {
+    val entryPoint = EntryPointAccessors.fromApplication(
+        activity.applicationContext, ConversationAccessEntryPoint::class.java)
+    setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
+    val contactRepository = entryPoint.contactRepository()
+    val conversationRepository = entryPoint.conversationRepository()
+    val messageRepository = entryPoint.messageRepository()
+    val pickerViewModel = ContactPickerViewModel.factory(contactRepository, conversationRepository)
+        .create(ContactPickerViewModel::class.java)
+    setContent {
+        BugleTheme {
+            ContactPickerScreen(
+                viewModel = pickerViewModel,
+                onConversationCreated = { conversationId ->
+                    val conversationViewModel = ConversationViewModel.factory(
+                        conversationRepository, messageRepository, conversationId,
+                    ).create(ConversationViewModel::class.java)
+                    setContent {
+                        BugleTheme {
+                            ConversationScreen(
+                                viewModel = conversationViewModel,
+                                onBack = { activity.finish() },
+                            )
+                        }
+                    }
+                },
+                onBack = { activity.finish() },
+            )
         }
     }
 }

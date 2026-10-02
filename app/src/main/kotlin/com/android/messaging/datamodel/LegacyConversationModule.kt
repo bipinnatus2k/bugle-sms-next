@@ -18,6 +18,7 @@ package com.android.messaging.datamodel
 import com.android.messaging.datamodel.DataModel
 import com.android.messaging.datamodel.action.DeleteConversationAction
 import com.android.messaging.datamodel.action.MarkAsReadAction
+import com.android.messaging.datamodel.action.GetOrCreateConversationAction
 import com.android.messaging.datamodel.action.UpdateConversationArchiveStatusAction
 import dagger.Binds
 import dagger.Module
@@ -67,6 +68,49 @@ class LegacyConversationOperationsImpl @Inject constructor() : LegacyConversatio
     override fun setConversationFocus(conversationId: String) {
         DataModel.get().setFocusedConversation(conversationId)
     }
+
+    override suspend fun getOrCreateConversation(recipients: List<String>): String =
+        kotlinx.coroutines.suspendCancellableCoroutine { cont ->
+            // 参与者组装照旧静态重载(GetOrCreateConversationAction.java:71-79):
+            // trim + 空值跳过 + getFromRawPhoneBySystemLocale。
+            val participants = ArrayList<com.android.messaging.datamodel.data.ParticipantData>()
+            for (recipient in recipients) {
+                val trimmed = recipient.trim()
+                if (trimmed.isNotEmpty()) {
+                    participants.add(
+                        com.android.messaging.datamodel.data.ParticipantData
+                            .getFromRawPhoneBySystemLocale(trimmed),
+                    )
+                }
+            }
+            val listener = object : GetOrCreateConversationAction
+                .GetOrCreateConversationActionListener {
+                override fun onGetOrCreateConversationSucceeded(
+                    monitor: com.android.messaging.datamodel.action.ActionMonitor,
+                    data: Any?,
+                    conversationId: String?,
+                ) {
+                    if (!conversationId.isNullOrEmpty()) {
+                        cont.resumeWith(Result.success(conversationId))
+                    } else {
+                        // 旧 threadId<0 失败分支返回 null → 统一失败。
+                        cont.resumeWith(
+                            Result.failure(IllegalStateException("thread creation failed")),
+                        )
+                    }
+                }
+
+                override fun onGetOrCreateConversationFailed(
+                    monitor: com.android.messaging.datamodel.action.ActionMonitor,
+                    data: Any?,
+                ) {
+                    cont.resumeWith(
+                        Result.failure(IllegalStateException("getOrCreateConversation failed")),
+                    )
+                }
+            }
+            GetOrCreateConversationAction.getOrCreateConversation(participants, null, listener)
+        }
 
     override fun unsetConversationFocus() {
         DataModel.get().setFocusedConversation(null)

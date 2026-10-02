@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- S2/U3 选人屏自有字符串(与被绞杀的 src/ 旧 res 脱钩)。 -->
+<resources>
+    <string name="new_conversation_title">New message</string>
+    <string name="recipient_hint">Enter name or phone number</string>
+    <string name="frequent_contacts">Frequent contacts</string>
+    <string name="all_contacts">All contacts</string>
+    <string name="start_conversation">Start conversation</string>
+    <string name="creating_conversation">Opening…</string>
+    <string name="too_many_participants">Too many recipients</string>
+    <string name="invalid_destination">“%1$s” is not a valid phone number or email</string>
+    <string name="create_failed">Couldn\'t start the conversation</string>
+</resources>

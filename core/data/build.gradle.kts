@@ -55,6 +55,8 @@ dependencies {
     // Protocol conversions are reused from core/domain (fromLegacyValue /
     // toLegacyValue), so domain is a first-class part of this module's API.
     api(project(":core:domain"))
+    // S2/U3 选人:原始号码可能性判定(同 :app 的 legacy 用途,Maven 版 libphonenumber)。
+    implementation(libs.libphonenumber)
 
     implementation(libs.androidx.room.runtime)
     implementation(libs.androidx.room.ktx)

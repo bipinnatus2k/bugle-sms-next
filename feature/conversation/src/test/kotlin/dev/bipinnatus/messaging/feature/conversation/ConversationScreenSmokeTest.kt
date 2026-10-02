@@ -53,6 +53,7 @@ class ConversationScreenSmokeTest {
         override suspend fun unarchiveConversation(conversationId: String) = Unit
 
         override suspend fun deleteConversations(conversations: List<ConversationDeletion>) = Unit
+        override suspend fun getOrCreateConversation(recipients: List<String>): String = "conv-created"
 
         override suspend fun markConversationRead(conversationId: String) = Unit
     override suspend fun setConversationFocus(conversationId: String) = Unit

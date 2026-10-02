@@ -111,6 +111,9 @@ class RoomConversationRepository(
                 .map { SelfSubscription(it.subId, it.subscriptionName) }
         }
 
+    override suspend fun getOrCreateConversation(recipients: List<String>): String =
+        legacy.getOrCreateConversation(recipients)
+
     override suspend fun setConversationFocus(conversationId: String) {
         legacy.setConversationFocus(conversationId)
     }

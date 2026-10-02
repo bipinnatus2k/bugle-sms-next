@@ -96,6 +96,14 @@ interface ConversationRepository {
      * 发送走系统默认订阅。
      */
     fun observeActiveSelfSubscriptions(): Flow<List<SelfSubscription>>
+
+    /**
+     * 按收件人列表取/建会话(S2/U3 新建会话流;旧 GetOrCreateConversationAction:
+     * sanitize → telephony getOrCreateThreadId → getOrCreateConversation,
+     * GetOrCreateConversationAction.java:95-121)。已存在同参与者会话则返回其 id
+     * (旧行为,幂等)。失败抛异常(旧返回 null 的分支)。
+     */
+    suspend fun getOrCreateConversation(recipients: List<String>): String
 }
 
 /**

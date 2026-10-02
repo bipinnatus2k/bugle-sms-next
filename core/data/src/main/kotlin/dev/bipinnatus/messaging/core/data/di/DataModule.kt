@@ -173,6 +173,13 @@ object DataModule {
         activeSubscriptions: dev.bipinnatus.messaging.core.data.subscription.ActiveSubscriptionsSource,
     ): ConversationRepository = RoomConversationRepository(database, legacy, activeSubscriptions)
 
+    /** S2/U3:联系人选人仓库(ContactsContract 直查,公共 API 非 legacy 耦合)。 */
+    @Provides
+    @Singleton
+    fun contactRepository(
+        impl: dev.bipinnatus.messaging.core.data.contacts.ContactsContractContactRepository,
+    ): dev.bipinnatus.messaging.core.domain.ContactRepository = impl
+
     /** B1:SIM 选择器活动性过滤源(telephony 实现,缺权限安全回退空集)。 */
     @Provides
     @Singleton

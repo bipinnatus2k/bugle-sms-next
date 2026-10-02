@@ -35,3 +35,5 @@ include(":feature:conversationlist")
 include(":feature:conversation")
 // Settings trio (S1/U5): hub / general / per-subscription, Compose content in legacy activities.
 include(":feature:settings")
+// Contact picker (S2/U3): new-conversation recipient chips + contact lists.
+include(":feature:contactpicker")

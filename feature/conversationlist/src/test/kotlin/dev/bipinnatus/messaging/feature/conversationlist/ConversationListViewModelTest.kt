@@ -200,6 +200,8 @@ private class FakeConversationRepository : ConversationRepository {
         deleted += conversations
     }
 
+    override suspend fun getOrCreateConversation(recipients: List<String>): String = "conv-created"
+
     override suspend fun markConversationRead(conversationId: String) {
         markedRead += conversationId
     }

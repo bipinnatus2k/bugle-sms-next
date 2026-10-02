@@ -4,6 +4,9 @@ import dev.bipinnatus.messaging.core.domain.LegacyConversationOperations
 
 /** 读路径测试的严格哨兵:任何委托写入都说明读测试误触了写路径,直接炸出来。 */
 class FailingLegacyConversationOperations : LegacyConversationOperations {
+    override suspend fun getOrCreateConversation(recipients: List<String>): String =
+        error("unexpected getOrCreateConversation($recipients) in read-path test")
+
     override fun archiveConversation(conversationId: String) =
         error("unexpected archiveConversation($conversationId) in read-path test")
 
