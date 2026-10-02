@@ -613,6 +613,47 @@ class SyncConversationOrchestrator(
     }
 
     /**
+     * 会话名/头像重算(旧 updateConversationNameAndAvatarInTransaction,
+     * BugleDatabaseOperations.java:771-805:会话存在才刷;以库内参与者回读重算 name/
+     * IS_ENTERPRISE/参与者三列)。C5 批量参与者刷新的消费面;旧 :803-804 的 Widget 广播
+     * 不做(C2 登记差异 3)。
+     */
+    internal fun updateConversationNameAndAvatarInTransaction(conversationId: Long) {
+        // 旧 :774-777 的存在性守卫(getConversationExists)。
+        db.query(
+            "SELECT 1 FROM conversations WHERE _id=?", arrayOf(conversationId.toString()),
+        ).use { cursor ->
+            if (!cursor.moveToFirst()) return
+        }
+        val stored = getParticipantsForConversation(conversationId)
+        val values = ContentValues()
+        values.put("name", generateConversationName(stored))
+        values.put("IS_ENTERPRISE", if (stored.any { it.isEnterpriseContact }) 1 else 0)
+        fillParticipantData(values, stored)
+        db.update(
+            "conversations", SQLiteDatabase.CONFLICT_NONE, values,
+            "_id=?", arrayOf(conversationId.toString()),
+        )
+    }
+
+    /**
+     * 会话 self id 切换(旧 updateConversationSelfIdInTransaction,
+     * BugleDatabaseOperations.java:811-820:目标 self 有效(slot != -1)才落列)。
+     * C5 会话 self id 回退的消费面。@return 是否落列。
+     */
+    internal fun updateConversationSelfIdInTransaction(conversationId: Long, selfId: Long): Boolean {
+        val values = ContentValues()
+        if (addConversationSelfIdToContentValues(selfId, values)) {
+            db.update(
+                "conversations", SQLiteDatabase.CONFLICT_NONE, values,
+                "_id=?", arrayOf(conversationId.toString()),
+            )
+            return true
+        }
+        return false
+    }
+
+    /**
      * auto-switch 判定(旧 addSelfIdAutoSwitchInfoToContentValues,
      * BugleDatabaseOperations.java:603-645):行级事实(入向性/self id 在场性/槽位/subId/
      * 会话有效订阅)在此读出,**六分支决策**经 core/domain 的 [SelfIdAutoSwitch] 单一事实源

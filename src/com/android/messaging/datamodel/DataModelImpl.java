@@ -25,6 +25,8 @@ import android.telephony.SubscriptionManager;
 import com.android.messaging.datamodel.action.ActionService;
 import com.android.messaging.datamodel.action.BackgroundWorker;
 import com.android.messaging.datamodel.action.ProcessPendingMessagesAction;
+import dev.bipinnatus.messaging.core.data.di.ParticipantRefreshAccess;
+
 import com.android.messaging.datamodel.data.BlockedParticipantsData;
 import com.android.messaging.datamodel.data.BlockedParticipantsData.BlockedParticipantsDataListener;
 import com.android.messaging.datamodel.data.ContactListItemData;
@@ -198,7 +200,8 @@ public class DataModelImpl extends DataModel {
 
         // Trigger a participant refresh if needed, we should only need to refresh if there is
         // contact change while the activity was paused.
-        ParticipantRefresh.refreshParticipantsIfNeeded();
+        // S6/C5: flipped to the modern stack (was ParticipantRefresh.refreshParticipantsIfNeeded()).
+        ParticipantRefreshAccess.refreshParticipantsIfNeeded(mContext);
     }
 
     @Override
@@ -231,7 +234,9 @@ public class DataModelImpl extends DataModel {
                         // to check the usage of mms config and handle the dynamic change
                         // gracefully
                         MmsConfig.loadAsync();
-                        ParticipantRefresh.refreshSelfParticipants();
+                        // S6/C5: flipped to the modern stack (was
+                        // ParticipantRefresh.refreshSelfParticipants()).
+                        ParticipantRefreshAccess.refreshSelfParticipants(mContext);
                         createConnectivityUtilForEachActiveSubscription();
                     }
                 });

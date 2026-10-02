@@ -168,4 +168,8 @@ interface MessagingCoreEntryPoint {
      * LegacySmsReceiveModule → LegacyConversationUiReadsImpl)。
      */
     fun conversationUiReads(): ConversationUiAccess.UiReads
+
+    /** 参与者批量刷新服务单例(S6/C5 接缝供给点,消费方 = [ParticipantRefreshAccess])。 */
+    fun participantRefreshService():
+        dev.bipinnatus.messaging.core.data.participant.ParticipantRefreshService
 }

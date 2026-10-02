@@ -34,7 +34,7 @@ import androidx.preference.PreferenceFragmentCompat;
 
 import com.android.messaging.Factory;
 import com.android.messaging.R;
-import com.android.messaging.datamodel.ParticipantRefresh;
+import dev.bipinnatus.messaging.core.data.di.ParticipantRefreshAccess;
 import com.android.messaging.datamodel.data.ParticipantData;
 import com.android.messaging.sms.MmsConfig;
 import com.android.messaging.ui.BugleActionBarActivity;
@@ -181,7 +181,9 @@ public class PerSubscriptionSettingsActivity extends BugleActionBarActivity {
                 }
                 // Update the self participants so the new phone number will be reflected
                 // everywhere in the UI.
-                ParticipantRefresh.refreshSelfParticipants();
+                // S6/C5: flipped to the modern stack (was ParticipantRefresh.refreshSelfParticipants()).
+                ParticipantRefreshAccess.refreshSelfParticipants(
+                    com.android.messaging.Factory.get().getApplicationContext());
             }
         }
 

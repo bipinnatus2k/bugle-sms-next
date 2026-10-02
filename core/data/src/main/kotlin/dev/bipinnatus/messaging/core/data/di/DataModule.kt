@@ -18,6 +18,7 @@ import dev.bipinnatus.messaging.core.data.LegacyDatabaseBridge
 import dev.bipinnatus.messaging.core.data.TelephonySmsGatewayImpl
 import dev.bipinnatus.messaging.core.data.datastore.MessagingDataStore
 import dev.bipinnatus.messaging.core.data.datastore.SubscriptionDataStore
+import dev.bipinnatus.messaging.core.data.participant.ParticipantRefreshService
 import dev.bipinnatus.messaging.core.data.participant.ParticipantRefresher
 import dev.bipinnatus.messaging.core.data.sync.SyncConversationOrchestrator
 import dev.bipinnatus.messaging.core.data.sync.SyncPhoneCodec
@@ -159,6 +160,8 @@ object DataModule {
      * 时钟 = UTC 墙钟(System.currentTimeMillis() 同一参照系,旧 SyncMessagesAction 的
      * now 派生);编排器工厂注入 SIM 国别源(号码规范化照旧 getCanonicalBySimLocale 的
      * SIM 优先语义,PhoneUtils.java:493-495;缺权限/无订阅 → null → 系统 locale 回退)。
+     * S6/C5:编排器工厂注入参与者刷新钩子 —— **C2 登记差异 1 闭合**(sync 链创建参与者时
+     * 的内联联系人刷新,旧 BugleDatabaseOperations.java:1599-1602,与接收链同一实现)。
      */
     @Provides
     @Singleton
@@ -169,6 +172,7 @@ object DataModule {
         dataStore: MessagingDataStore,
     ): SyncService {
         val clock: java.time.Clock = java.time.Clock.systemUTC()
+        val refresher = participantRefresher(context)
         return RoomSyncService(
             gateway = gateway,
             database = database,
@@ -189,8 +193,51 @@ object DataModule {
                             null
                         }
                     },
+                    participantInitializer = refresher::refreshParticipant,
                 )
             },
+        )
+    }
+
+    /**
+     * 参与者批量刷新服务单例(S6/C5):行级刷新器与接收/同步编排器共享同一实例(单一
+     * 刷新实现);消费方 = ParticipantRefreshAccess(receiver/DataModelImpl 接线点)。
+     */
+    @Provides
+    @Singleton
+    fun participantRefreshService(
+        @ApplicationContext context: Context,
+        database: BugleDatabase,
+        dataStore: MessagingDataStore,
+        gateway: TelephonySmsGateway,
+    ): ParticipantRefreshService = ParticipantRefreshService(
+        context = context,
+        database = database,
+        dataStore = dataStore,
+        refresher = participantRefresher(context),
+        gateway = gateway,
+    )
+
+    /** 行级参与者刷新器(订阅信息源与编排器工厂同款;缺权限/异常 → null)。 */
+    private fun participantRefresher(context: Context): ParticipantRefresher {
+        val subscriptionInfoForSub = { subId: Int ->
+            try {
+                context.getSystemService(SubscriptionManager::class.java)
+                    ?.getActiveSubscriptionInfo(subId)
+            } catch (_: SecurityException) {
+                null
+            }
+        }
+        return ParticipantRefresher(
+            context = context,
+            codec = SyncPhoneCodec(
+                simCountryForSub = { subId ->
+                    subscriptionInfoForSub(subId)?.countryIso
+                        ?.uppercase()?.takeIf { it.isNotEmpty() }
+                },
+                defaultSmsSubscriptionId = { SmsManager.getDefaultSmsSubscriptionId() },
+            ),
+            subscriptionInfoForSub = subscriptionInfoForSub,
         )
     }
 
@@ -251,22 +298,7 @@ object DataModule {
                 null
             }
         }
-        val subscriptionInfoForSub = { subId: Int ->
-            try {
-                context.getSystemService(SubscriptionManager::class.java)
-                    ?.getActiveSubscriptionInfo(subId)
-            } catch (_: SecurityException) {
-                null
-            }
-        }
-        val refresher = ParticipantRefresher(
-            context = context,
-            codec = SyncPhoneCodec(
-                simCountryForSub = simCountryForSub,
-                defaultSmsSubscriptionId = { SmsManager.getDefaultSmsSubscriptionId() },
-            ),
-            subscriptionInfoForSub = subscriptionInfoForSub,
-        )
+        val refresher = participantRefresher(context)
         return { gw ->
             SyncConversationOrchestrator(
                 database = database,

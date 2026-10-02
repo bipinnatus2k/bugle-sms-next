@@ -22,7 +22,7 @@ import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 
-import com.android.messaging.datamodel.ParticipantRefresh;
+import dev.bipinnatus.messaging.core.data.di.ParticipantRefreshAccess;
 
 /**
  * Responds to default SMS subscription selection changes from system Settings.
@@ -30,8 +30,10 @@ import com.android.messaging.datamodel.ParticipantRefresh;
 public class DefaultSmsSubscriptionChangeReceiver extends BroadcastReceiver {
     @Override
     public void onReceive(Context context, Intent intent) {
+        // S6/C5: self participant refresh flipped to the modern stack (was
+        // ParticipantRefresh.refreshSelfParticipants()).
         if (ACTION_DEFAULT_SMS_SUBSCRIPTION_CHANGED.equals(intent.getAction())) {
-            ParticipantRefresh.refreshSelfParticipants();
+            ParticipantRefreshAccess.refreshSelfParticipants(context);
         }
     }
 }

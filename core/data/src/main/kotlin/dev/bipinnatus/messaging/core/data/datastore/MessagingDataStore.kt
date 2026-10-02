@@ -3,6 +3,7 @@ package dev.bipinnatus.messaging.core.data.datastore
 import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.preferencesDataStoreFile
@@ -51,6 +52,19 @@ class MessagingDataStore private constructor(
         dataStore.edit { prefs -> prefs[KEY_LAST_FULL_SYNC_TIME] = value }
     }
 
+    /**
+     * 联系人变更标记(S6/C5):旧 `ParticipantRefresh.ContactContentObserver.mContactChanged`
+     * 的持久化形态 —— 联系人 ContentObserver 触发即置位,全量刷新开场复位(旧
+     * ParticipantRefresh.java:109-136/:216-220)。进程内存镜像之外落盘一份:进程在"置位 →
+     * 刷新"之间死亡时,下次启动仍能补一次全量刷新(旧内存标记做不到,行为增强)。
+     */
+    suspend fun isParticipantRefreshNeeded(): Boolean =
+        dataStore.data.first()[KEY_PARTICIPANT_REFRESH_NEEDED] ?: false
+
+    suspend fun setParticipantRefreshNeeded(value: Boolean) {
+        dataStore.edit { prefs -> prefs[KEY_PARTICIPANT_REFRESH_NEEDED] = value }
+    }
+
     companion object {
         /** 文件名 "bugle":与 legacy SHARED_PREFERENCES_NAME 同名(BuglePrefs.java:28)。 */
         const val STORE_NAME: String = "bugle"
@@ -61,6 +75,10 @@ class MessagingDataStore private constructor(
         /** 键名照旧 BuglePrefsKeys.LAST_FULL_SYNC_TIME = "last_full_sync_time_millis"(:47)。 */
         val KEY_LAST_FULL_SYNC_TIME: Preferences.Key<Long> =
             longPreferencesKey("last_full_sync_time_millis")
+
+        /** 联系人变更标记键(S6/C5 新键,legacy 无对应持久化键,见 [isParticipantRefreshNeeded])。 */
+        val KEY_PARTICIPANT_REFRESH_NEEDED: Preferences.Key<Boolean> =
+            booleanPreferencesKey("participant_refresh_needed")
 
         /** 旧 LAST_SYNC_TIME_DEFAULT / LAST_FULL_SYNC_TIME_DEFAULT = -1(BuglePrefsKeys.java:41/49)。 */
         const val LAST_SYNC_TIME_DEFAULT: Long = -1L

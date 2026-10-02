@@ -207,3 +207,64 @@ LegacySenderHandle/IncomingSmsBugleWrite 退役)。
 保住 fake 驱动),7/7;测试 fake 补 getOrCreateThreadId 三处(SyncTestSupport/
 MmsLaneEngineTest/SendQueueEngineTest,机械);全仓 :app + :core:data + :core:domain 绿,
 src/** 零改动。
+
+## C5 完成回写(2026-10-03)
+
+**落地清单**:`participant/ParticipantRefreshService.kt`(旧 ParticipantRefresh 批量面移植,
+下称 旧:行号):`refreshParticipants(mode)`(旧 :197-287:权限门 READ_CONTACTS+READ_PHONE_STATE
+(:211-214)→ FULL 开场复位变更标记(:216-220)→ FULL/SELF_ONLY 先刷 self 名册(:222-224)
+→ 逐参与者行级刷新(委托 C4 的 ParticipantRefresher)+ 行更新(旧 updateParticipant :560-586:
+self 额外写 normalized/display + 七刷新列)→ 单参与者异常不中断循环(:262-267)→ 变更参与者
+的会话名/头像重算(旧 refreshConversationsForParticipants :1684-1695));`refreshSelfParticipantList`
+(旧 :330-381:新订阅按 CREATE_SELF_PARTICIPANT_SQL 形态建行(DatabaseHelper.java:455-458)、
+槽位/色/名回写(默认订阅额外映射默认 self :353-357)、非活跃 self 复位(:370-373)、
+refreshConversationSelfIds(:675-694:持非活跃 self 的会话回退默认 self,默认行缺失按
+getOrCreateSelf 语义补建));变更标记 DataStore 化(MessagingDataStore 增
+participant_refresh_needed 布尔键:observer 置位 + FULL 开场复位;进程内存镜像保热路径
+零盘读);`di/ParticipantRefreshAccess.kt`(SyncAccess 模式静态缝:refreshParticipantsIfNeeded
+(refreshParticipantsIfNeeded 的 CAS 防重 + ContactContentObserver 注册语义整体移植,
+Phone.CONTENT_URI observe descendents,首注册即置位强制进程首刷)+ refreshSelfParticipants);
+编排器补 `updateConversationNameAndAvatarInTransaction`(旧 :771-805)与
+`updateConversationSelfIdInTransaction`(旧 :811-820)两块 internal 落库面(会话名/头像重算
+与 self id 切换的单一事实源)。**C2 登记差异 1 全量闭合**:DataModule 的 sync 编排器工厂
+与接收链工厂共享同一 ParticipantRefresher 实例(refreshParticipant 作 participantInitializer
+注入),sync/接收两条链创建参与者时的内联刷新与旧 getOrCreateParticipantInTransaction
+(:1599-1602)对齐;**批量刷新语义**(编排器建参与者后不逐个补刷,而由批量刷新跑)——理由:
+批量面与旧刷新的三模式(FULL/INCREMENTAL/SELF_ONLY)一一对应,且观察者驱动的"联系人有变"
+天然是批面语义;单参刷新只在插入瞬间做(= 旧 :1599-1602 的内联语义),两相结合即完整闭环。
+
+**接线(4 处,均为单行翻转)**:DefaultSmsSubscriptionChangeReceiver(:34)→
+ParticipantRefreshAccess.refreshSelfParticipants;DataModelImpl.onActivityResume(:201 附近)
+→ refreshParticipantsIfNeeded(mContext);DataModelImpl.onApplicationCreated 的
+OnSubscriptionsChangedListener(:234)→ refreshSelfParticipants(mContext)(MmsConfig.loadAsync
+与 createConnectivityUtilForEachActiveSubscription 副作用原样保留);PerSubscriptionSettingsActivity
+(:184)与 EnterSelfPhoneNumberDialog(:81)两处 UI 触发点同款翻转(票面未列,同为
+refreshSelfParticipants 语义,留旧会产生双实现分叉,故一并收编)。
+
+**登记差异(旧行号 → 新位置 → 原因)**:
+1. 刷新尾部的 provider 播发(notifyAllParticipantsChanged/notifyAllMessagesChanged :282-286、
+   逐会话 notify 三连 :666-668/:712-714)与逐会话 conversation_self_id_change 本地广播(:668)
+   → 不移植 → 新栈直写 Room,失效追踪器自动驱动 Compose Flow(C2 差异 2 同一裁决)。
+2. 无活动订阅时的 "NOT IN ()" SQL 语法错(旧 :370-373 空集边界)→ 空集跳过复位语句 →
+   崩溃面消除;该边界 = 无活跃订阅,订阅上线时名册刷新会重新回写(行为增强)。
+3. 旧逐参与者独立事务(updateParticipant :578-585)与逐会话独立事务(refreshConversation
+   :1703-1710)→ 并入刷新单事务 → 原子性更优,行级异常兜底语义不变(循环内 catch)。
+4. ContactContentObserver 内存标记(mContactChanged)→ 内存镜像 + DataStore 持久化腿 →
+   进程在"置位→刷新"之间死亡时下次启动仍能补刷(旧内存标记做不到,行为增强);热路径
+   (onActivityResume 主线程)只读内存镜像,零盘读。
+5. refreshParticipantsIfNeeded 的单线程执行器(:145)→ 协程 scope(SupervisorJob+IO)+
+   AtomicBoolean CAS(:96 的 sFullRefreshScheduled 同型)。
+
+**测试**:participant/ParticipantRefreshServiceTest 5 条(假 CP2 = FakeContactsProvider,
+ContentProviderController 注册模式照 FakeTelephonyProvider;全量:匹配落列/无匹配
+NOT_FOUND/contact_destination 补列/会话名重算;增量:仅未解析行;self 名册:新订阅建行/槽位
+色名回写/默认订阅映射/非活跃复位/会话 self id 回退;DataStore 标记 FULL 复位;权限门整体跳过)
++ FakeTelephonyGateway 复用。**Windows 勘记**:Robolectric per-test dataDir 路径 = tmp 目录 +
+测试类_方法名,dataDir+databases+库名总长逼近 Windows MAX_PATH(260)——本测试类方法名长,
+长库名直接 SQLITE_CANTOPEN,库名取两字符短名规避(后续长名测试类沿用此纪律)。
+
+**全仓收尾**:./gradlew test 绿(app 100 + core 416 + feature 90;含 C4/C5 新增);
+src/** 改动仅 5 处单行翻转(receiver/DataModelImpl x2/两处 UI 触发点),legacy
+ParticipantRefresh.java 原文保留(其 refreshParticipant 仍服务 legacy 发送/同步链的
+getOrCreateParticipantInTransaction 内联面;Factory 的 ContactContentObserver 装配随之
+休眠——旧 refreshParticipantsIfNeeded 已无调用方,不删避免牵动 Factory 接口)。

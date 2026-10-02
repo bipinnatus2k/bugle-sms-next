@@ -28,7 +28,7 @@ import androidx.appcompat.app.AlertDialog;
 import androidx.fragment.app.DialogFragment;
 
 import com.android.messaging.R;
-import com.android.messaging.datamodel.ParticipantRefresh;
+import dev.bipinnatus.messaging.core.data.di.ParticipantRefreshAccess;
 import com.android.messaging.util.BuglePrefs;
 import com.android.messaging.util.UiUtils;
 
@@ -78,6 +78,8 @@ public class EnterSelfPhoneNumberDialog extends DialogFragment {
                 newPhoneNumber);
         // Update the self participants so the new phone number will be reflected
         // everywhere in the UI.
-        ParticipantRefresh.refreshSelfParticipants();
+        // S6/C5: flipped to the modern stack (was ParticipantRefresh.refreshSelfParticipants()).
+        ParticipantRefreshAccess.refreshSelfParticipants(
+            com.android.messaging.Factory.get().getApplicationContext());
     }
 }

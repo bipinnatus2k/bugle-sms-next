@@ -31,7 +31,8 @@ import dev.bipinnatus.messaging.core.data.sync.SyncPhoneCodec
  * ContactUtil 语义 = 空查询 → 无匹配分支(Refresh.java:481-491)。
  *
  * 纯只读外部源(telephony/CP2/prefs),**不写库**——落库由编排器的 get-or-create 以
- * [SyncParticipant.toContentValues] 承担;行更新(批量刷新)归 C5。
+ * [SyncParticipant.toContentValues] 承担;行更新(批量刷新)由
+ * [ParticipantRefreshService] 承担(C5 批量面)。
  */
 class ParticipantRefresher(
     private val context: Context,
@@ -40,6 +41,18 @@ class ParticipantRefresher(
     /** 订阅信息源(旧 PhoneUtils.getActiveSubscriptionInfo,PhoneUtils.java:320-335;异常吞掉返回 null)。 */
     private val subscriptionInfoForSub: (Int) -> SubscriptionInfo?,
 ) {
+
+    /** 刷新模式(旧 ParticipantRefresh.REFRESH_MODE_*,:66-79)。 */
+    object RefreshMode {
+        /** 全量(含已解析参与者;应用启动/联系人变更后)。 */
+        const val FULL: Int = 0
+
+        /** 增量(仅未解析参与者)。 */
+        const val INCREMENTAL: Int = 1
+
+        /** 仅 self(订阅/设置变更)。 */
+        const val SELF_ONLY: Int = 2
+    }
 
     /**
      * 刷新一个参与者(旧 Refresh.java:387-406 的 1:1):self → 先 self profile 段,命中
