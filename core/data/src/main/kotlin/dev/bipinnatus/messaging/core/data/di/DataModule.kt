@@ -22,6 +22,7 @@ import dev.bipinnatus.messaging.core.data.participant.ParticipantRefreshService
 import dev.bipinnatus.messaging.core.data.participant.ParticipantRefresher
 import dev.bipinnatus.messaging.core.data.sync.SyncConversationOrchestrator
 import dev.bipinnatus.messaging.core.data.sync.SyncPhoneCodec
+import dev.bipinnatus.messaging.core.data.queue.DeliveryReportProcessor
 import dev.bipinnatus.messaging.core.data.queue.FgsWindowImpl
 import dev.bipinnatus.messaging.core.data.queue.MmsRetryCounter
 import dev.bipinnatus.messaging.core.data.queue.PlatformSmsTransport
@@ -43,6 +44,7 @@ import dev.bipinnatus.messaging.core.domain.MmsTransport
 import dev.bipinnatus.messaging.core.domain.QueueEngine
 import dev.bipinnatus.messaging.core.domain.QueueEngineConfig
 import dev.bipinnatus.messaging.core.domain.QueueEngineLimits
+import dev.bipinnatus.messaging.core.domain.SmsSendRequest
 import dev.bipinnatus.messaging.core.domain.SubscriptionCatalog
 import dev.bipinnatus.messaging.core.domain.SyncService
 import dev.bipinnatus.messaging.core.domain.SystemEngineClock
@@ -54,6 +56,11 @@ import dev.bipinnatus.messaging.core.mmsprotocol.pdu.PduFacade
 import dev.bipinnatus.messaging.core.mmsprotocol.pdu.PduPersisterBridge
 import dev.bipinnatus.messaging.core.data.RoomConversationRepository
 import javax.inject.Singleton
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 
 /**
  * Y1(phase-3 Hilt 接线票):`:core:data` 的 Hilt 绑定,装入应用级单例图。
@@ -103,6 +110,12 @@ object DataModule {
     /**
      * 队列引擎单例(ADR-0002 第 ② 层;Y3 发送链翻转的供给点)。依赖面与 y2-report §6.1
      * 接线清单一一对应;测试注入 testDispatcher 驱动的 scope 的形态见 SendQueueEngineTest。
+     *
+     * S6/C6 追加:
+     *  - **送达报告偏好**([SettingsRepository] per-sub → [SmsSendRequest.deliveryReportRequired],
+     *    旧 MmsUtils.isDeliveryReportRequired(subId) 读 BugleSubscriptionPrefs 的引擎对应物);
+     *  - **DELIVERED 回执落点**(PlatformSmsTransport 的 sink → [DeliveryReportProcessor],
+     *    双回写 telephony + bugle,ADR-0002 后果节"送达报告消费属引擎职责")。
      */
     @Provides
     @Singleton
@@ -112,15 +125,30 @@ object DataModule {
         gateway: TelephonySmsGateway,
         mms: MmsEngineChannels,
         sendFailureNotifier: SendFailureNotifier,
+        settings: dev.bipinnatus.messaging.core.domain.SettingsRepository,
     ): SendQueueEngine {
         val appContext = context.applicationContext
         val sendTimeoutMs =
             if (Build.VERSION.SDK_INT >= 34) SHORT_SERVICE_SEND_TIMEOUT_MS
             else QueueEngineLimits.SEND_HARD_TIMEOUT_MS
+        val deliveryProcessor = DeliveryReportProcessor(
+            database = database,
+            gateway = gateway,
+            sendFailureNotifier = sendFailureNotifier,
+        )
         return SendQueueEngine(
             database = database,
             gateway = gateway,
-            transport = PlatformSmsTransport(appContext),
+            transport = PlatformSmsTransport(
+                appContext,
+                deliveryReportSink = { uri, resultCode, subId, format ->
+                    // onReceive 在主线程(ordered broadcast):双回写甩 IO 协程 fire-and-forget
+                    // (旧链在 ActionService 工作线程落库同型;回执分派不等落库)。
+                    deliveryReportScope.launch {
+                        deliveryProcessor.process(uri, resultCode, subId, format)
+                    }
+                },
+            ),
             fgsWindow = FgsWindowImpl(WindowSessions.forDevice(appContext)),
             notifier = QueueNotifierImpl(appContext),
             sendFailureNotifier = sendFailureNotifier,
@@ -135,6 +163,13 @@ object DataModule {
             // 旧 ProcessSentMessageAction.java:254-268 的 PhoneNumberUtils.isEmergencyNumber
             // 对应物(平台静态,默认国家区);紧急收件人 → FAILED_EMERGENCY_NUMBER 终态。
             isEmergencyNumber = { number -> PhoneNumberUtils.isEmergencyNumber(number) },
+            // S6/C6:每卡送达报告偏好(SmsSendRequest.deliveryReportRequired 的供给源)。
+            // 引擎消费协程在 Dispatchers.IO 调用,BuglePrefs 同步读经 runBlocking 桥接与旧
+            // 发送链的同步读同语义(主线程不触达;per-sub 语义 =
+            // LegacySettingsRepositoryImpl.getSubscriptionSettings.deliveryReports 同款读取)。
+            deliveryReportsSource = { subId ->
+                runBlocking { settings.getSubscriptionSettings(subId).deliveryReports }
+            },
             // Z2(phase-4):MMS 发送/下载车道(协议守卫解封 SMS|MMS;healDownloading
             // 随 QueueEngineConfig 默认解冻)。
             mms = mms,
@@ -435,6 +470,12 @@ object DataModule {
             emptySet()
         }
     }
+
+    /**
+     * 送达报告回执的处理 scope(S6/C6):接收器 onReceive 在主线程,双回写甩本 scope 的
+     * IO 协程 fire-and-forget(SupervisorJob:单份回执处理失败不连坐后续回执)。
+     */
+    private val deliveryReportScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     /** API 34+ 的发送硬超时:shortService 3 分钟预算内的 clamp 档(见类 KDoc)。 */
     private const val SHORT_SERVICE_SEND_TIMEOUT_MS: Long = 165_000L

@@ -400,6 +400,35 @@ interface QueueDao {
             "ORDER BY _id LIMIT 1",
     )
     suspend fun findMessageText(messageId: Long): String?
+
+    // ---------------------------------------------------------------------------
+    // 送达报告(S6/C6;旧 ProcessDeliveryReportAction 的 bugle 侧对应物)
+    // ---------------------------------------------------------------------------
+
+    /**
+     * 按 telephony 行地址取消息行(旧 readMessageData(db, smsMessageUri),
+     * BugleDatabaseOperations.java:931-946 的最小投影;旧 `Assert.inRange(0,1)` 的
+     * 事实唯一性以 LIMIT 1 表达)。null = 行已被删除(旧 :92 的判空早退——送达报告
+     * 迟到、消息先被用户删掉的竞态)。
+     */
+    @Query(
+        "SELECT _id AS id, conversation_id AS conversationId FROM messages " +
+            "WHERE sms_message_uri = :smsMessageUri LIMIT 1",
+    )
+    suspend fun findDeliveryReportRow(smsMessageUri: String): DeliveryReportRow?
+
+    /**
+     * 送达报告的 bugle 行回写(旧 :84-96 的 updateMessageRow values,**无 from 态守卫**
+     * ——旧 updateMessageRow 按 id 无条件写;迟到的 PENDING 报告把 DELIVERED 打回
+     * COMPLETE 的旧 quirk 原样保留)。**sent_timestamp 单位 = 微秒**(旧 :85-86 的
+     * `MILLISECONDS.toMicros`,1:1 复刻;发送路径本 DAO 的 markSending/markComplete 写
+     * 毫秒——旧库两制本就并存,详见 DeliveryReportProcessor KDoc)。
+     */
+    @Query(
+        "UPDATE messages SET message_status = :status, sent_timestamp = :sentTimestampMicros " +
+            "WHERE _id = :messageId",
+    )
+    suspend fun markDeliveryReportStatus(messageId: Long, status: Int, sentTimestampMicros: Long): Int
 }
 
 /**
@@ -493,4 +522,15 @@ data class MmsPartRow(
     val contentType: String?,
     val width: Int? = null,
     val height: Int? = null,
+)
+
+/**
+ * [QueueDao.findDeliveryReportRow] 的行载体(S6/C6 送达报告的 bugle 回写所需最小列集)。
+ *
+ * @property id             messages._id(markDeliveryReportStatus 的键)。
+ * @property conversationId 所属会话(失败通知回调用;可 null)。
+ */
+data class DeliveryReportRow(
+    val id: Long,
+    val conversationId: Long?,
 )

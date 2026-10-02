@@ -248,6 +248,7 @@ class SendQueueEngineTest {
         subscriptions: Set<Int> = setOf(SEED_SUB_ID),
         config: QueueEngineConfig = QueueEngineConfig(),
         emergency: (String) -> Boolean = { false },
+        deliveryReports: (subId: Int) -> Boolean = { false },
         testScope: TestScope,
     ): SendQueueEngine = SendQueueEngine(
         database = db,
@@ -261,6 +262,7 @@ class SendQueueEngineTest {
         trigger = trigger,
         config = config,
         isEmergencyNumber = emergency,
+        deliveryReportsSource = deliveryReports,
         // backgroundScope:测试结束自动取消消费协程,防泄漏;Unconfined:入队即执行,
         // delay/withTimeout 挂 testScheduler(虚拟时间)。
         scope = testScope.backgroundScope + UnconfinedTestDispatcher(testScope.testScheduler),
@@ -605,6 +607,36 @@ class SendQueueEngineTest {
         assertEquals(4, statusOf(seeded.messageId))
         assertTrue(transport.requests.isEmpty())
         assertTrue(trigger.delayedPokes.isEmpty())
+    }
+
+    // ------------------------------------------------------------------
+    // 送达报告偏好(S6/C6:per-sub 源 → SmsSendRequest.deliveryReportRequired)
+    // ------------------------------------------------------------------
+
+    @Test
+    fun deliveryReportsPreference_ridesTheSendRequest_perSub() = runTest {
+        // 偏好源:订阅 1 开、订阅 2 关(生产 = SettingsRepository per-sub 的窄源对应物)。
+        val on = seed(subId = 1, received = 1_000L, recipient = "555-0011")
+        val off = seed(subId = 2, received = 2_000L, recipient = "555-0022")
+        val transport = RecordingTransport()
+        val engine = newEngine(
+            transport,
+            subscriptions = setOf(1, 2),
+            deliveryReports = { it == 1 },
+            testScope = this,
+        )
+
+        engine.enqueue(on.messageId)
+        engine.enqueue(off.messageId)
+
+        awaitUntil { transport.requests.size == 2 }
+        assertEquals(
+            mapOf(
+                on.messageId to true, // 开偏好卡 → deliveryReportRequired=true
+                off.messageId to false, // 关偏好卡 → false(旧 delivery_reports_pref_default)
+            ),
+            transport.requests.associate { it.messageId to it.deliveryReportRequired },
+        )
     }
 
     // ------------------------------------------------------------------

@@ -26,6 +26,7 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowApplication
+import java.util.Collections
 
 /**
  * Y3: PlatformSmsTransport 的语义测试(旧 SmsSender.sendInternal/sendMessage + SendStatusReceiver
@@ -56,6 +57,7 @@ class PlatformSmsTransportTest {
         text: String = "hello engine",
         subId: Int = -1,
         serviceCenter: String? = null,
+        deliveryReportRequired: Boolean = false,
     ) = SmsSendRequest(
         messageId = 1L,
         smsMessageUri = uri,
@@ -63,6 +65,7 @@ class PlatformSmsTransportTest {
         text = text,
         subId = subId,
         serviceCenter = serviceCenter,
+        deliveryReportRequired = deliveryReportRequired,
     )
 
     private fun multipartParams(subId: Int = -1): org.robolectric.shadows.ShadowSmsManager.TextMultipartParams {
@@ -277,4 +280,68 @@ class PlatformSmsTransportTest {
         assertNull(shadowSms().lastSentMultipartTextMessageParams)
         assertNull(shadowSms().lastSentTextMessageParams)
     }
+
+    // ------------------------------------------------------------------
+    // S6/C6:DELIVERED 回执收口(sink 消费;不阻塞 sent 闸)
+    // ------------------------------------------------------------------
+
+    @Test
+    fun deliveryReceiptFiresSinkWithoutBlockingTheSentGate() = runBlocking {
+        // 记录型 sink(uri, resultCode, subId, format)——消费语义归 DeliveryReportProcessor
+        // (其双回写在 DeliveryReportProcessorTest),此处只锁"收到即交 sink + 闸不受扰"。
+        val reports =
+            Collections.synchronizedList(mutableListOf<Quadruple<String, Int, Int, String?>>())
+        val transport = PlatformSmsTransport(context, deliveryReportSink = { uri, code, subId, format ->
+            reports.add(Quadruple(uri, code, subId, format))
+        })
+        val deferred = sendScope().async(start = CoroutineStart.UNDISPATCHED) {
+            transport.send(request(deliveryReportRequired = true))
+        }
+        val params = multipartParams()
+
+        // 开启偏好 → 最后一 part 挂 DELIVERED PendingIntent(immutable,data=subId/partId 齐)。
+        assertEquals(1, params.deliveryIntents.size)
+        val delivered = Shadows.shadowOf(params.deliveryIntents[0])
+        assertTrue(delivered.isImmutable)
+        assertEquals(Uri.parse("content://sms/1"), delivered.savedIntent.data)
+        assertEquals(0, delivered.savedIntent.getIntExtra(PlatformSmsTransport.EXTRA_PART_ID, -1))
+        assertEquals(-1, delivered.savedIntent.getIntExtra(PlatformSmsTransport.EXTRA_SUB_ID, -1))
+
+        // 先派 DELIVERED 回执(resultCode = 平台回填的 TP-Status 原始字节,format 照平台
+        // 在 intent 上补 "format" extra 的形态):sent 闸必须保持挂起(不阻塞)。
+        val app = context.applicationContext as Application
+        val deliveredIntent = Intent(delivered.savedIntent).putExtra("format", "3gpp2")
+        val deliveredReceiver = Shadows.shadowOf(app).registeredReceivers
+            .last { it.intentFilter.hasAction(PlatformSmsTransport.ACTION_DELIVERED) }
+            .broadcastReceiver
+        grantPendingResult(deliveredReceiver, 64) // 任意原始状态字节,透传即可
+        deliveredReceiver.onReceive(app, deliveredIntent)
+
+        assertEquals(
+            listOf(Quadruple("content://sms/1", 64, -1, "3gpp2")),
+            reports.toList(),
+        )
+        assertTrue("DELIVERED must not complete the sent gate", deferred.isActive)
+
+        // sent 回执补齐 → 发送闭环照旧。
+        fireReceipts(params.sentIntents, listOf(Activity.RESULT_OK))
+        assertEquals(SendOutcome.SENT, awaitOutcome(deferred))
+    }
+
+    @Test
+    fun deliveredReceiptWithDefaultNoopSinkIsHarmless() = runBlocking {
+        // 缺省构造(默认 no-op sink):DELIVERED 回执被静默忽略、发送闭环零破坏
+        // (既有引擎/传输器测试零改的保底形态)。
+        val transport = PlatformSmsTransport(context)
+        val deferred = sendScope().async(start = CoroutineStart.UNDISPATCHED) {
+            transport.send(request(deliveryReportRequired = true))
+        }
+        val params = multipartParams()
+        fireReceipts(listOf(params.deliveryIntents[0]!!), listOf(64))
+        fireReceipts(params.sentIntents, listOf(Activity.RESULT_OK))
+        assertEquals(SendOutcome.SENT, awaitOutcome(deferred))
+    }
+
+    /** 四元组(测试局部记录用;避免为单测引依赖)。 */
+    private data class Quadruple<A, B, C, D>(val first: A, val second: B, val third: C, val fourth: D)
 }

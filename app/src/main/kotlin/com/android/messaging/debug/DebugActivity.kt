@@ -85,6 +85,23 @@ class DebugActivity : ComponentActivity() {
                             appendLine("聚焦抑制: 由 DataModel 判断(会话页打开中)")
                         }
                     },
+                    syncStatus = {
+                        // S6/D1:Sync 引擎状态(单飞/首启标志经 SyncAccess 取图内 SyncService)
+                        // + DataStore 水位。挂起读,由屏幕的 withContext(Dispatchers.IO) 驱动
+                        // (主线程零 DataStore 同步读;SyncAccess.hasFirstSyncCompleted 的
+                        // runBlocking 路径不经此——直接走服务的挂起面)。
+                        val service = dev.bipinnatus.messaging.core.data.di.SyncAccess
+                            .syncService(applicationContext)
+                        val store = entryPoint.messagingDataStore()
+                        buildString {
+                            appendLine("同步中: ${service.isSyncing()}")
+                            appendLine("首启同步完成: ${service.hasFirstSyncCompleted()}")
+                            appendLine("last_sync: ${formatWatermark(store.getLastSyncTimestamp())}")
+                            appendLine(
+                                "last_full_sync: ${formatWatermark(store.getLastFullSyncTimestamp())}",
+                            )
+                        }
+                    },
                     runUpdateErrors = {
                         entryPoint.messagingNotifier().updateErrors(silent = true)
                     },
@@ -109,6 +126,16 @@ class DebugActivity : ComponentActivity() {
         "未知(Factory 未就绪)"
     }
 
+    /** 水位显示:哨兵 -1 = 从未同步(SyncManager/LAST_SYNC_TIME_DEFAULT 语义),否则本地时间。 */
+    private fun formatWatermark(millis: Long): String =
+        if (millis <= 0) {
+            "$millis(从未同步)"
+        } else {
+            "$millis(" + java.time.Instant.ofEpochMilli(millis)
+                .atZone(java.time.ZoneId.systemDefault())
+                .format(java.time.format.DateTimeFormatter.ofPattern("MM-dd HH:mm:ss")) + ")"
+        }
+
     /** 供屏幕读取的 EntryPoint(DAO/用例/配置;Room 类型不出 :core:data)。 */
     @EntryPoint
     @InstallIn(SingletonComponent::class)
@@ -120,6 +147,9 @@ class DebugActivity : ComponentActivity() {
         fun activeSubscriptions(): ActiveSubscriptionsSource
         fun transportModeStore(): TransportModeStore
         fun messagingNotifier(): dev.bipinnatus.messaging.core.domain.MessagingNotifier
+
+        /** S6/D1:Sync 状态卡的水位读取(DataStore 单例;DataModule @Provides 同源)。 */
+        fun messagingDataStore(): dev.bipinnatus.messaging.core.data.datastore.MessagingDataStore
     }
 
     companion object {

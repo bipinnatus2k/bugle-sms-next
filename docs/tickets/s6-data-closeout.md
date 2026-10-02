@@ -268,3 +268,78 @@ src/** 改动仅 5 处单行翻转(receiver/DataModelImpl x2/两处 UI 触发点
 ParticipantRefresh.java 原文保留(其 refreshParticipant 仍服务 legacy 发送/同步链的
 getOrCreateParticipantInTransaction 内联面;Factory 的 ContactContentObserver 装配随之
 休眠——旧 refreshParticipantsIfNeeded 已无调用方,不删避免牵动 Factory 接口)。
+
+## C6+D1 完成回写(2026-10-03)
+
+**C6 落地清单**:
+- **偏好接线**:`SendQueueEngine` 新构造参数 `deliveryReportsSource: (subId: Int) -> Boolean`
+  (默认恒 false = 旧 `delivery_reports_pref_default`,既有引擎测试零改),`dispatch` 组装
+  `SmsSendRequest` 时喂入 `deliveryReportRequired`(旧发送链 MmsUtils.isDeliveryReportRequired
+  的引擎对应物);DataModule.sendQueueEngine 注入 `SettingsRepository`,窄源 = runBlocking 桥
+  `settings.getSubscriptionSettings(subId).deliveryReports`(引擎消费协程在 Dispatchers.IO,
+  主线程不触达;与旧 BugleSubscriptionPrefs 同步读同语义)。
+- **DELIVERED 消费**:新建 `queue/DeliveryReportProcessor.kt`(+ `DeliveryReportSink`
+  fun interface):`process(messageUri, resultCode, subId, format)`——
+  ①`normalizeTelephonyStatus`(SendStatusReceiver.java:86-110 的 CDMA "3gpp2" 归一化表逐行
+  移植:errorClass=0+statusCode=0x02→COMPLETE/否则 PENDING;=2→PENDING;=3→FAILED;
+  其余→PENDING;非 3gpp2 原样透传)②`gateway.updateSmsDeliveryStatus`(telephony
+  STATUS+DATE_SENT,X3 已就绪面)③bugle 行回写(`QueueDao.findDeliveryReportRow` 判空早退
+  + `markDeliveryReportStatus`,状态 = 单一事实源 `bugleStatusForSms(true, SENT, status)`——
+  COMPLETE→DELIVERED(2)/PENDING→COMPLETE(1)/FAILED 族→FAILED(8);**sent_timestamp 微秒**
+  (旧 ProcessDeliveryReportAction.java:85-86 `MILLISECONDS.toMicros` 1:1 复刻;与发送路径的
+  毫秒双制并存是旧库既有 quirk,登记差异 3)④归一化为 FAILED → 走既有 `SendFailureNotifier`
+  (旧 Action 不触发通知刷新,新栈通知面靠该扳机,S4 语义;登记差异 2)⑤Room 失效自动刷新
+  (旧 notifyMessagesChanged 的现代对应物,C2/C4 同裁决)。DataModule 组装 sink:single-flight
+  `deliveryReportScope`(SupervisorJob+IO)接 `DeliveryReportProcessor`(onReceive 在主线程,
+  双回写甩 IO fire-and-forget)。
+- **PlatformSmsTransport**:构造参数 `deliveryReportSink`(默认 no-op 保测试零改);
+  SentStatusReceiver 的 DELIVERED 分支改交 sink(resultCode = 平台
+  `intent.send(ctx, TP-Status, ...)` 回填的原始状态字节,"format" extra 随行;**不碰 sent
+  闸**,deliveryIntent 与 sentIntent 相互独立,SmsSender 同型);两处"记录即弃/归删除票"旧
+  注释与类 KDoc 全部更新为收口现状(ADR-0002 后果节已修正归属)。
+- **测试**:新建 `DeliveryReportProcessorTest` 10 条(Robolectric + 真 BugleDatabase +
+  真 TelephonySmsGatewayImpl 跑在 FakeTelephonyProvider 上,环境复刻 RoomSyncServiceLoopTest):
+  归一化表逐行(GSM 透传/CDMA errorClass 0/2/3/default 各 statusCode)×5 + 双回写
+  (DELIVERED→telephony status/date_sent + bugle 2/微秒;FAILED→8+通知;CDMA 两腿;PENDING
+  把 DELIVERED 打回 COMPLETE 的无守卫 quirk 原样;bugle 行已删仅 telephony 侧;telephony 行
+  缺失 bugle 照收)×5。PlatformSmsTransportTest 增 2 条(deliveryIntents 形态 + "收到即交
+  sink、sent 闸不受扰" + 默认 no-op 无害);SendQueueEngineTest 增 1 条(双卡 per-sub 偏好
+  随请求:sub1=true/sub2=false);既有断言零改(request() 助手仅加缺省参数)。
+
+**D1 落地清单**:DebugScreen 环境区新增"Sync 状态"卡片(DebugCard 同款分区)——新增
+`syncStatus: suspend () -> String` 参数,refresh() 的 withContext(IO) 内异步加载(主线程
+零 DataStore 读);DebugActivity 实现:SyncService 经 `SyncAccess.syncService`(MessagingCore
+EntryPoint 既有 accessor,零接口改动)取 `isSyncing()` + `hasFirstSyncCompleted()`(挂起面,
+不走 SyncAccess 的 runBlocking 快路径);水位经 DebugEntryPoint 新 accessor
+`messagingDataStore()` 读 `MessagingDataStore.getLastSyncTimestamp/getLastFullSyncTimestamp`
+(键 last_sync_time_millis/last_full_sync_time_millis,X3 原样;-1 哨兵显示"从未同步",
+其余本地时区格式化)。
+
+**登记差异(旧 → 新 → 原因)**:
+1. 回执载体:旧经 PDU 解析取状态(`SmsMessage.createFromPdu(pdu, format).getStatus()`,
+   MmsUtils.java:1113-1117)→ 新取 resultCode——平台对 delivery PendingIntent 的回填即
+   `send(ctx, TP-Status, ...)`(AOSP SMSDispatcher.handleStatusReport),与 PDU 内 status
+   同值;引擎路径 DELIVERED PendingIntent 本栈自建,无需再解析 PDU。"format" extra 随
+   sink 参数传递(旧读自同一 intent)。
+2. 失败通知:旧 ProcessDeliveryReportAction 失败映射后只写库 + notify provider,不触发
+   错误通知 → 新栈归一化为 FAILED 时调 SendFailureNotifier(S4 失败通知的扳机缝,
+   与引擎发送终态失败同语义;行为增强:失败即时可见)。
+3. sent_timestamp 单位:旧 :85-86 写微秒(MILLISECONDS.toMicros),而发送路径
+   (SendMessageAction.markMessageSent/新栈 QueueDao.markComplete)写毫秒——旧库两制本就
+   并存(旧 UI 按 millis 直读,送达后时间显示漂移为旧有 quirk),1:1 复刻不修正,是否统一
+   归后续收口票。
+4. sink 处理时序:旧链 DELIVERED intent 由 manifest 接收器转 ActionService 工作线程串行
+   落库 → 新 sink 在主线程 onReceive 内甩独立 IO 协程 fire-and-forget(单份失败不连坐);
+   多份回执到达次序即派发次序,与旧 ActionService 排队等价。
+5. bugle 读回断言:旧 `Assert.isTrue(smsMessageUri.equals(messageData.getSmsMessageUri()))`
+   (读回即查 uri 列的同值断言)→ 省略(按 uri 查回的行恒等,不可为假)。
+
+**测试**:全仓 `./gradlew test` 绿零失败:app 50×2 变体 + core:data 148×2 变体
+(DeliveryReportProcessorTest 10 + PlatformSmsTransport 7→9 + SendQueueEngine 18→19)+
+core:domain 42 + core:mms-protocol 52×2 变体 + feature 90(debug+release 合计);
+新增合计 13 用例,既有断言零改。src/** 零改动。
+
+**真机待验**(票面验收清单余项):开启送达报告 → 对端确认后消息状态 SENT→DELIVERED
+(现由 DeliveryReportProcessor 收口);首启历史同步(D1 水位卡片可见 last_sync/
+last_full_sync);系统短信应用删一条 → 收敛;换 SIM → 参与者/self 即时刷新;
+收发回归(发送/接收/重试)。

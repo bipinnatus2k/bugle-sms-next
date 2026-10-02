@@ -111,6 +111,15 @@ class SendQueueEngine(
      */
     private val isEmergencyNumber: (String) -> Boolean = { false },
     /**
+     * 每卡送达报告偏好的窄源(S6/C6):构造 [SmsSendRequest] 时喂入
+     * `deliveryReportRequired`(旧发送链在 MmsUtils.sendSmsMessage →
+     * isDeliveryReportRequired(subId) 读 BugleSubscriptionPrefs 的引擎对应物;票面
+     * "现恒 false,引擎不读偏好" 的接线点)。默认恒 false = 旧
+     * `delivery_reports_pref_default`(既有引擎测试零改);生产装配(DataModule)从
+     * SettingsRepository 的 per-sub 读取喂入。
+     */
+    private val deliveryReportsSource: (subId: Int) -> Boolean = { false },
+    /**
      * MMS 通道(Z2,phase-4 发送/下载翻转;null = 无 MMS 车道,协议守卫保持 Y3 的
      * "MMS 留队" 冻结行为)。生产装配恒非空(DataModule);既有测试的缺省构造不传,
      * 行为不变。
@@ -376,6 +385,9 @@ class SendQueueEngine(
             text = dao.findMessageText(row.id) ?: "",
             subId = subId,
             serviceCenter = dao.findSmsServiceCenter(row.conversationId),
+            // S6/C6:每卡送达报告偏好接线(偏好 on → PlatformSmsTransport 挂 DELIVERED
+            // PendingIntent,回执经 DeliveryReportProcessor 收口)。
+            deliveryReportRequired = deliveryReportsSource(subId),
         )
 
         val outcome = try {

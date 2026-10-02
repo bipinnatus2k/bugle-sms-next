@@ -49,6 +49,7 @@ fun DebugScreen(
     receiveSms: suspend (sender: String, body: String, subId: Int) -> ReceiveSmsUseCaseResult,
     transportMode: suspend () -> String,
     envInfo: suspend () -> String,
+    syncStatus: suspend () -> String,
     activeNotifications: () -> String,
     runUpdateErrors: suspend () -> Unit = {},
     onBack: () -> Unit,
@@ -62,6 +63,7 @@ fun DebugScreen(
     var messages by remember { mutableStateOf<List<DebugMessageRow>>(emptyList()) }
     var participants by remember { mutableStateOf<List<DebugParticipantRow>>(emptyList()) }
     var env by remember { mutableStateOf("") }
+    var sync by remember { mutableStateOf("") }
     var notifs by remember { mutableStateOf("") }
     var mode by remember { mutableStateOf("") }
     var lastResult by remember { mutableStateOf("") }
@@ -83,6 +85,7 @@ fun DebugScreen(
                 messages = debugDao.recentMessages()
                 participants = debugDao.participants()
                 env = envInfo()
+                sync = syncStatus()
                 mode = transportMode()
             }
             notifs = activeNotifications()
@@ -199,6 +202,9 @@ fun DebugScreen(
 
             // ---- 检查:环境 ----
             item { DebugCard(title = "环境") { Mono(env) } }
+
+            // ---- 检查:Sync 状态(S6/D1:引擎单飞 + 首启标志 + DataStore 水位)----
+            item { DebugCard(title = "Sync 状态") { Mono(sync) } }
 
             // ---- 检查:会话 ----
             item { DebugCard(title = "会话(${conversations.size})") {

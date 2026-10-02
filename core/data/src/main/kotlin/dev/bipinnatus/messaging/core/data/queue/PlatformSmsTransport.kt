@@ -39,14 +39,16 @@ import kotlinx.coroutines.CompletableDeferred
  *    (DataModule)暂以旧码 fallback 默认 false 供给(MmsConfig 供给面归 Phase 4,登记)。
  *  - **PendingIntent**:每 part 一个 **immutable** sent PendingIntent(SmsSender.java:270-275),
  *    intent data = 消息的 telephony 行地址(request.smsMessageUri,回执闭环锚,W1b §6.6)+
- *    EXTRA_PART_ID / EXTRA_SUB_ID;deliveryIntents 恒 null(默认交付报告关,
- *    MmsUtils.isDeliveryReportRequired ← delivery_reports_pref_default=false;engine 的
- *    SmsSendRequest.deliveryReportRequired 默认 false 同语义)。
+ *    EXTRA_PART_ID / EXTRA_SUB_ID;deliveryIntents 仅当 request.deliveryReportRequired 为真
+ *    时创建(开启时仅最后一 part 挂 DELIVERED PendingIntent,同型 SmsSender.java:253-269;
+ *    false = 旧 delivery_reports_pref_default),回执经 [deliveryReportSink] 交
+ *    DeliveryReportProcessor(S6/C6 收口)。
  *  - **等待回执**:运行期注册的 [SentStatusReceiver](ordered broadcast,系统以
  *    `PendingIntent.send(context, resultCode, intent)` 回填 resultCode,与旧
  *    SendStatusReceiver.onReceive 的 getResultCode 同源)逐 part 恢复挂起协程;回执键 =
  *    (data uri, partId)。挂起而非旧码的 `pendingResult.wait`(SmsSender.java:222-238):
- *    硬超时归引擎 `withTimeout`(ADR-0002 决定 3),本类不计时。
+ *    硬超时归引擎 `withTimeout`(ADR-0002 决定 3),本类不计时。DELIVERED 回执不参与
+ *    sent 闸,收到即交 sink(deliveryIntent 与 sentIntent 相互独立,SmsSender 同型)。
  *  - **结果归并**:取各 part 的**最高失败等级**(旧 SendResult.setHighestFailureLevel,
  *    SmsSender.java:122-127)映射 [SendOutcome]——等级表照抄 getFailureLevel
  *    (SmsSender.java:105-119):RESULT_OK → NONE → [SendOutcome.SENT];
@@ -61,6 +63,14 @@ class PlatformSmsTransport(
     private val context: Context,
     /** per-subId 运营商"分段独立发送"开关(见类 KDoc;Y3 装配默认 false)。 */
     private val separateMultipart: (Int) -> Boolean = { false },
+    /**
+     * DELIVERED 回执落点(S6/C6 收口,ADR-0002 后果节):请求开启送达报告时挂的
+     * DELIVERED PendingIntent 收到回执后交此 sink(消费 = [DeliveryReportProcessor],
+     * 生产装配在 DataModule 甩 IO 协程)。默认 no-op 保既有传输器/引擎测试零改;
+     * **DELIVERED 回执不阻塞 sent 闸**——deliveryIntent 与 sentIntent 相互独立
+     * (SmsSender 同型),收到即交 sink、立即返回。
+     */
+    private val deliveryReportSink: DeliveryReportSink = DeliveryReportSink { _, _, _, _ -> },
 ) : SmsTransport {
 
     private val appContext: Context = context.applicationContext
@@ -105,9 +115,10 @@ class PlatformSmsTransport(
         }
 
         // deliveryIntents:与旧 sendInternal(SmsSender.java:253-269)同型 —— 每 part 一个槽位;
-        // 引擎路径默认不开启送达报告(SmsSendRequest.deliveryReportRequired=false = 旧
-        // delivery_reports_pref_default),开启时仅最后一 part 挂 DELIVERED PendingIntent,
-        // 回执消费(ProcessDeliveryReportAction 集成)归删除票,接收器按"记录即弃"处理。
+        // 请求未开启送达报告(deliveryReportRequired=false = 旧 delivery_reports_pref_default)
+        // 时恒 null;开启时仅最后一 part 挂 DELIVERED PendingIntent,回执经
+        // [deliveryReportSink] 交引擎侧 DeliveryReportProcessor 收口(S6/C6;ADR-0002 已
+        // 修正本处旧登记"回执消费归删除票")。
         val deliveryIntents = ArrayList<PendingIntent?>(parts.size)
         parts.forEachIndexed { index, _ ->
             if (request.deliveryReportRequired && index == parts.size - 1) {
@@ -128,7 +139,7 @@ class PlatformSmsTransport(
             }
         }
 
-        val receiver = SentStatusReceiver(partResults)
+        val receiver = SentStatusReceiver(partResults, deliveryReportSink)
         val filter = IntentFilter(ACTION_SENT)
         filter.addAction(ACTION_DELIVERED)
         ContextCompat.registerReceiver(appContext, receiver, filter, ContextCompat.RECEIVER_EXPORTED)
@@ -167,10 +178,22 @@ class PlatformSmsTransport(
     /** 回执接收器:per-send 实例,按 partId 闸恢复挂起;resultCode 语义见类 KDoc。 */
     private class SentStatusReceiver(
         private val partResults: List<CompletableDeferred<Int>>,
+        private val deliveryReportSink: DeliveryReportSink,
     ) : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             if (ACTION_DELIVERED == intent.action) {
-                // 引擎路径不消费送达报告(默认关;删除票集成 ProcessDeliveryReportAction)。
+                // S6/C6 收口:DELIVERED 回执交注入的 sink(引擎侧 DeliveryReportProcessor;
+                // ADR-0002 已修正旧登记"记录即弃/归删除票")。不碰 sent 闸——deliveryIntent
+                // 与 sentIntent 相互独立(SmsSender 同型),取数后立即返回。
+                val uri = intent.data?.toString()
+                if (uri != null) {
+                    deliveryReportSink.onDeliveryReport(
+                        messageUri = uri,
+                        resultCode = getResultCode(), // 平台回填的 TP-Status 原始字节
+                        subId = intent.getIntExtra(EXTRA_SUB_ID, NO_SUB_ID),
+                        format = intent.getStringExtra(EXTRA_FORMAT),
+                    )
+                }
                 return
             }
             val partId = intent.getIntExtra(EXTRA_PART_ID, NO_PART_ID)
@@ -210,7 +233,10 @@ class PlatformSmsTransport(
         const val ACTION_SENT: String =
             "dev.bipinnatus.messaging.core.data.queue.PlatformSmsTransport.SENT"
 
-        /** 送达报告 action(引擎路径默认不创建对应 PendingIntent;见 send 内注释)。 */
+        /**
+         * 送达报告 action(request.deliveryReportRequired 时最后一 part 挂对应
+         * PendingIntent;回执经 [DeliveryReportSink] 消费,S6/C6 收口)。
+         */
         const val ACTION_DELIVERED: String =
             "dev.bipinnatus.messaging.core.data.queue.PlatformSmsTransport.DELIVERED"
 
@@ -218,6 +244,12 @@ class PlatformSmsTransport(
         const val EXTRA_PART_ID: String = "partId"
         const val EXTRA_SUB_ID: String = "subId"
         private const val NO_PART_ID: Int = -1
+
+        /** 平台定义的协议 extra 键(无框架常量;旧 SendStatusReceiver.java:87 的字面量 "format")。 */
+        private const val EXTRA_FORMAT: String = "format"
+
+        /** EXTRA_SUB_ID 缺省哨兵(ParticipantData.DEFAULT_SELF_SUB_ID = -1 的同值常量)。 */
+        private const val NO_SUB_ID: Int = -1
 
         /**
          * 各 part resultCode → [SendOutcome](旧码映射的收编,行号见类 KDoc):取最高失败等级。
