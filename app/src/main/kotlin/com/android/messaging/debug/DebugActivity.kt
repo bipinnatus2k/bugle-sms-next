@@ -63,6 +63,10 @@ class DebugActivity : ComponentActivity() {
                             put(Sms.BODY, body)
                             put(Sms.SUBSCRIPTION_ID, subId)
                             put(Sms.DATE, System.currentTimeMillis())
+                            // 旧接收链预填面(SmsReceiver 填 DATE/READ/SEEN/SUB_ID);
+                            // 新到消息 = 未读未见。
+                            put(Sms.Inbox.READ, 0)
+                            put(Sms.Inbox.SEEN, 0)
                         }
                         entryPoint.receiveSmsUseCase().receive(values)
                     },

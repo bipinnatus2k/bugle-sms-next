@@ -36,3 +36,12 @@ buildConfig 生成)。`DebugActivity`(manifest 注册,exported=false,无 launche
 - 应用内环形日志(LogUtil 事件流查看器);
 - MMS 注入(PDU 构造)、时间偏移(重试窗口快进)、sync 状态/时间戳展示;
 - ADB 广播驱动(自动化脚本入口)。
+
+## 真机修复(2026-10-02,注入崩溃)
+- **崩溃**:注入缺 `READ` 键 → `ReceiveSmsUseCase.kt:93` 的
+  `getAsBoolean(Sms.Inbox.READ) || …` 对 null 拆箱 NPE(真实链路 legacy SmsReceiver
+  恒预填 DATE/READ/SEEN,故从未触发;暴露该缝对最小键集不鲁棒)。
+- **修复**:① 用例 `?: false` 防御(缺键 = 未读,合语义);② 注入器补齐旧预填面
+  (READ=0/SEEN=0)。
+- **教训(记忆)**:Java 互操作 `getAsBoolean` 返回平台类型,`||` 直接拆箱——所有
+  ContentValues 消费缝对可选键必须 `?:` 兜底;调试注入器是暴露这类缝缺陷的探针。

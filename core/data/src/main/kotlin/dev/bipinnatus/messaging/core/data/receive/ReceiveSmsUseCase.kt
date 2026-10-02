@@ -90,7 +90,9 @@ class ReceiveSmsUseCase(
         var messageId: String? = null
         if (!legacy.isSecondaryUser()) {
             // Only the primary user inserts(旧 :100-114;secondary user 只走通知)。
-            val read = messageValues.getAsBoolean(Sms.Inbox.READ) || resolved.inFocusedConversation
+            // 旧接收链(SmsReceiver)恒预填 READ;其他入口(调试注入)缺键时按未读。
+            val read = (messageValues.getAsBoolean(Sms.Inbox.READ) ?: false) ||
+                resolved.inFocusedConversation
             // If you have read it you have seen it
             val seen = read || resolved.inObservableConversation || resolved.blocked
             messageValues.put(Sms.Inbox.READ, if (read) 1 else 0)
