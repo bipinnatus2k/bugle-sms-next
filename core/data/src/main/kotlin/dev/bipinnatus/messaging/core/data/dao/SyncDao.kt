@@ -3,6 +3,7 @@ package dev.bipinnatus.messaging.core.data.dao
 import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.Query
+import androidx.room.Update
 import dev.bipinnatus.messaging.core.data.entity.MessageEntity
 import dev.bipinnatus.messaging.core.data.entity.PartEntity
 
@@ -80,6 +81,33 @@ interface SyncDao {
      */
     @Query("DELETE FROM messages WHERE _id IN (:ids)")
     suspend fun deleteMessagesByIds(ids: List<Long>): Int
+
+    // ---- C4 接收链落库面(旧 BugleDatabaseOperations 的行级动作;ReceiveSmsUseCase /
+    // MmsReceiveFinalizer 消费)------------------------------------------------------
+
+    /**
+     * 行存在性(旧 BugleDatabaseOperations.readMessageData/readMessage 的判空用途,
+     * BugleDatabaseOperations.java:1058-1065 updateMessageInTransaction 的 "message still
+     * exists" 守卫;MMS finalize :486-495 同款)。1 = 存在。
+     */
+    @Query("SELECT COUNT(*) FROM messages WHERE _id = :id")
+    suspend fun countMessageRow(id: Long): Int
+
+    /**
+     * 全列覆写既有行(旧 updateMessageInTransaction 的 `populate(values)` +
+     * updateMessageRowIfExists,BugleDatabaseOperations.java:1076-1078;MMS finalize 以此
+     * 覆写占位行,ProcessDownloadedMmsAction.java:492-494)。@Update 按主键写全部列
+     * (含 NULL 化),与旧 populate 全列绑定同型。@return 影响行数(0 = 行已不在)。
+     */
+    @Update
+    suspend fun updateSyncMessage(message: MessageEntity): Int
+
+    /**
+     * 删除一条消息的全部部件(旧 deletePartsForMessage,BugleDatabaseOperations.java:
+     * 1101-1107;updateMessageInTransaction 重插部件前的清理)。
+     */
+    @Query("DELETE FROM parts WHERE message_id = :messageId")
+    suspend fun deletePartsForMessage(messageId: Long): Int
 }
 
 /**
@@ -100,3 +128,28 @@ data class SyncMessageRow(
     val receivedTimestamp: Long,
     val conversationId: Long?,
 )
+
+/**
+ * 纯文本部件行(SMS 接收/同步链共用的落库形态):旧
+ * `MessagePartData.createTextMessagePart`(MessagePartData.java:127-130)的列语义 ——
+ * contentType 恒 text/plain、uri 空、宽高未指定哨兵 -1
+ * (MessagingContentProvider.UNSPECIFIED_SIZE);C4 起接收链(ReceiveSmsUseCase)与
+ * C2 同步链(RoomSyncService.insertTextPart)共用。
+ */
+internal fun messageTextPart(messageId: Long, conversationId: Long, text: String): PartEntity =
+    PartEntity(
+        messageId = messageId,
+        text = text,
+        contentType = "text/plain",
+        uri = null,
+        width = UNSPECIFIED_SIZE,
+        height = UNSPECIFIED_SIZE,
+        conversationId = conversationId,
+    )
+
+/** 旧 MessagePartData.createEmptyMessagePart(MessagePartData.java:199-201):空文本 part。 */
+internal fun emptyTextPart(messageId: Long, conversationId: Long): PartEntity =
+    messageTextPart(messageId, conversationId, "")
+
+/** parts 宽/高未指定哨兵(MessagingContentProvider.UNSPECIFIED_SIZE = -1)。 */
+internal const val UNSPECIFIED_SIZE: Int = -1

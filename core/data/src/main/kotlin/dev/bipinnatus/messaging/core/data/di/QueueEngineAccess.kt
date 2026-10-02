@@ -162,4 +162,10 @@ interface MessagingCoreEntryPoint {
 
     /** 图内唯一同步服务单例(S6/C3 接缝供给点,消费方 = [SyncAccess])。 */
     fun syncService(): dev.bipinnatus.messaging.core.domain.SyncService
+
+    /**
+     * 接收链的 UI 读点缝实现(S6/C4;[ConversationUiAccess] 的供给点,绑定在 :app 的
+     * LegacySmsReceiveModule → LegacyConversationUiReadsImpl)。
+     */
+    fun conversationUiReads(): ConversationUiAccess.UiReads
 }

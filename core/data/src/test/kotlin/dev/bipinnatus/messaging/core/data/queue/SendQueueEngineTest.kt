@@ -178,6 +178,9 @@ class SendQueueEngineTest {
 
         override suspend fun getRecipientsByThread(threadId: Long): List<String> =
             throw UnsupportedOperationException()
+
+        override suspend fun getOrCreateThreadId(recipient: String): Long =
+            throw UnsupportedOperationException()
     }
 
     /**

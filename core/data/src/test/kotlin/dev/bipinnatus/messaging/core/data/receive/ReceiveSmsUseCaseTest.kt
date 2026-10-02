@@ -1,8 +1,20 @@
 package dev.bipinnatus.messaging.core.data.receive
 
 import android.content.ContentValues
+import android.content.Context
 import android.provider.Telephony.Sms
+import dev.bipinnatus.messaging.core.data.BugleDatabase
+import dev.bipinnatus.messaging.core.data.di.ConversationUiAccess
+import dev.bipinnatus.messaging.core.data.di.SyncAccess
+import dev.bipinnatus.messaging.core.data.participant.ParticipantRefresher
+import dev.bipinnatus.messaging.core.data.sync.SyncConversationOrchestrator
+import dev.bipinnatus.messaging.core.data.sync.SyncPhoneCodec
+import dev.bipinnatus.messaging.core.data.sync.SyncParticipant
+import dev.bipinnatus.messaging.core.domain.MessageState
+import dev.bipinnatus.messaging.core.domain.SyncService
 import dev.bipinnatus.messaging.core.domain.TelephonySmsGateway
+import kotlinx.coroutines.runBlocking
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -11,27 +23,79 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 
 /**
- * ReceiveSmsUseCase 的编排面单测(Y4):用例自身持有的纯逻辑(subId/地址缺省、read/seen 判定、
- * smsc 条件、ContentValues → IncomingSms 列映射、主/secondary 分支、通知触发顺序)以
- * 记录型 fake 委托面锁定;bugle 事务/通知的**语义**零漂移由 :app 特征测试
- * (ReceiveSmsMessageActionCharacterizationTest)在真实 legacy 适配器上裁判,本类不重复。
+ * ReceiveSmsUseCase 的编排面单测(S6/C4 重排:落库半边自持后,原 fake 委托面记录断言改为
+ * **同语义的 Room 行断言**——断言意图(subId/地址缺省、read/seen 判定、smsc 条件、
+ * 主/secondary 分支、通知顺序)逐条保留,bugle 事务的端到端等价仍由 :app 特征测试
+ * (ReceiveSmsMessageActionCharacterizationTest,断言零改)在真实链上裁判)。
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class ReceiveSmsUseCaseTest {
 
+    private lateinit var context: Context
+    private lateinit var db: BugleDatabase
     private lateinit var legacy: FakeLegacyOperations
     private lateinit var gateway: FakeGateway
+    private lateinit var syncService: RecordingSyncService
     private lateinit var useCase: ReceiveSmsUseCase
 
     @Before
     fun setUp() {
+        context = RuntimeEnvironment.getApplication() as Context
+        db = BugleDatabase.create(context, "c4-receive-test-${System.nanoTime()}")
         legacy = FakeLegacyOperations()
         gateway = FakeGateway()
-        useCase = ReceiveSmsUseCase(legacy, gateway)
+        syncService = RecordingSyncService()
+        SyncAccess.testOverride = syncService
+        ConversationUiAccess.testOverride = FakeUiReads(legacy)
+        useCase = ReceiveSmsUseCase(
+            context = context,
+            database = db,
+            gateway = gateway,
+            legacy = legacy,
+            orchestratorFactory = { gw ->
+                val codec = SyncPhoneCodec(
+                    simCountryForSub = { null },
+                    defaultSmsSubscriptionId = { -1 },
+                )
+                val refresher = ParticipantRefresher(
+                    context = context,
+                    codec = codec,
+                    subscriptionInfoForSub = { null },
+                )
+                SyncConversationOrchestrator(
+                    database = db,
+                    gateway = gw,
+                    simCountryForSub = { null },
+                    defaultSmsSubscriptionId = { -1 },
+                    participantInitializer = refresher::refreshParticipant,
+                )
+            },
+            isSecondaryUser = { legacy.secondaryUser },
+        )
+    }
+
+    /** 预置一名拉黑参与者(normalized 与发件人同串;旧 isBlockedDestination 的查询锚)。 */
+    private fun seedBlockedSender() {
+        val normalized = SyncPhoneCodec(
+            simCountryForSub = { null },
+            defaultSmsSubscriptionId = { -1 },
+        ).canonicalBySimLocale("15557654321", 2)
+        db.openHelper.writableDatabase.execSQL(
+            "INSERT INTO participants (sub_id, sim_slot_id, normalized_destination," +
+                " send_destination, blocked) VALUES (-2, -1, '$normalized', '15557654321', 1)",
+        )
+    }
+
+    @After
+    fun tearDown() {
+        SyncAccess.testOverride = null
+        ConversationUiAccess.testOverride = null
+        db.close()
     }
 
     /** SmsReceiver.deliverSmsMessages 的组包形状(SmsReceiver.java:119-132)。 */
@@ -49,6 +113,12 @@ class ReceiveSmsUseCaseTest {
         put(Sms.SUBSCRIPTION_ID, subId)
     }
 
+    /** 查单行 helper(行级断言面)。 */
+    private fun queryRow(sql: String): android.database.Cursor =
+        db.openHelper.writableDatabase.query(sql).apply { moveToNext() }
+
+    private fun countRows(sql: String): Int = queryRow(sql).let { it.getInt(0).also { _ -> it.close() } }
+
     @Test
     fun subIdAndAddressFallbacksMirrorLegacy() {
         val values = deliverStyleValues(7)
@@ -58,10 +128,10 @@ class ReceiveSmsUseCaseTest {
         val result = useCase.receive(values)
 
         assertEquals(-1, result.subId) // 旧 DEFAULT_SELF_SUB_ID(ReceiveSmsMessageAction.java:68-69)
-        // 空地址回退为 legacy 哨兵并回写 values(旧 :72-77)
-        assertEquals("<<UNKNOWN>>", values.getAsString(Sms.ADDRESS))
-        assertEquals("<<UNKNOWN>>", legacy.resolvedAddress)
-        assertEquals(-1, legacy.resolvedSubId)
+        // 空地址回退为 unknown-sender 哨兵并回写 values(旧 :72-77;哨兵与 legacy 同字面量)
+        assertEquals(SyncParticipant.UNKNOWN_SENDER_DESTINATION, values.getAsString(Sms.ADDRESS))
+        assertEquals(SyncParticipant.UNKNOWN_SENDER_DESTINATION, gateway.recorded.single().address)
+        assertEquals(2_000L, syncService.insertedTimestamps.single()) // 记 sync 时刻仍走(旧 :82-83)
     }
 
     @Test
@@ -91,36 +161,74 @@ class ReceiveSmsUseCaseTest {
         useCase.receive(deliverStyleValues(2))
         // focused → read=true → seen=true(旧 :107-110)
         assertTrue(gateway.recorded.single().read)
-        val write = legacy.writes.single()
-        assertTrue(write.read)
-        assertTrue(write.seen)
+        queryRow("SELECT read, seen, 1 FROM messages").use { c ->
+            assertTrue(c.getInt(0) == 1)
+            assertTrue(c.getInt(1) == 1)
+        }
 
         setUp(); legacy.inObservable = true
         useCase.receive(deliverStyleValues(2))
         // observable → read=false、seen=true
         assertFalse(gateway.recorded.single().read)
-        val write2 = legacy.writes.single()
-        assertFalse(write2.read)
-        assertTrue(write2.seen)
+        queryRow("SELECT read, seen FROM messages").use { c ->
+            assertEquals(0, c.getInt(0))
+            assertEquals(1, c.getInt(1))
+        }
 
-        setUp(); legacy.blocked = true
+        setUp(); seedBlockedSender()
         useCase.receive(deliverStyleValues(2))
         // blocked → seen=true(bugle 行),telephony READ 仍 0
         assertFalse(gateway.recorded.single().read)
-        assertTrue(legacy.writes.single().seen)
-        assertTrue(legacy.writes.single().keepArchived) // blocked 传入 keepArchived(旧 :152-153)
+        queryRow("SELECT seen, archive_status FROM messages m JOIN conversations c" +
+            " ON m.conversation_id = c._id").use { c ->
+            assertEquals(1, c.getInt(0))
+            assertEquals(1, c.getInt(1)) // blocked 以 archived 语义传会话(keepArchived 同源)
+        }
     }
 
     @Test
     fun smsServiceCenterOnlyWhenReplyPathPresent() {
         useCase.receive(deliverStyleValues(2))
-        assertNull(legacy.writes.single().smsServiceCenter) // REPLY_PATH_PRESENT=0 → null
+        queryRow("SELECT sms_service_center FROM conversations").use { c ->
+            assertTrue(c.isNull(0)) // REPLY_PATH_PRESENT=0 → 不落 sms_service_center(旧 :135-139)
+        }
 
-        legacy.writes.clear()
+        setUp()
         val values = deliverStyleValues(2)
         values.put(Sms.REPLY_PATH_PRESENT, 1)
         useCase.receive(values)
-        assertEquals("+15550001111", legacy.writes.single().smsServiceCenter) // 旧 :135-139
+        queryRow("SELECT sms_service_center FROM conversations").use { c ->
+            assertEquals("+15550001111", c.getString(0)) // 旧 :135-139
+        }
+    }
+
+    @Test
+    fun messageRowAndTextPartMirrorCreateReceivedSmsMessage() {
+        val result = useCase.receive(deliverStyleValues(2))
+
+        val messageId = result.messageId!!.toLong()
+        queryRow(
+            "SELECT message_protocol, message_status, seen, read, received_timestamp," +
+                " sent_timestamp, sms_message_uri, conversation_id, sender_id, self_id" +
+                " FROM messages WHERE _id = $messageId",
+        ).use { c ->
+            assertEquals(0, c.getInt(0)) // PROTOCOL_SMS(MessageData.java:287)
+            assertEquals(MessageState.INCOMING_COMPLETE.toLegacyValue(), c.getInt(1)) // :288
+            assertEquals(0, c.getInt(2)) // seen(read=observable=blocked=false)
+            assertEquals(0, c.getInt(3)) // read(not focused)
+            assertEquals(2_000L, c.getLong(4))
+            assertEquals(1_000L, c.getLong(5))
+            assertEquals("content://sms/inbox/1", c.getString(6)) // telephony uri 随行
+            assertEquals(result.conversationId, c.getString(7))
+        }
+        // 一条 text part(MessageData.java:292 → createTextMessagePart)
+        assertEquals(
+            1,
+            countRows(
+                "SELECT COUNT(*) FROM parts WHERE message_id = $messageId" +
+                    " AND content_type = 'text/plain' AND uri IS NULL AND text = 'hello'",
+            ),
+        )
     }
 
     @Test
@@ -133,8 +241,8 @@ class ReceiveSmsUseCaseTest {
         assertFalse(result.inserted)
         assertNull(result.messageId)
         assertTrue(gateway.recorded.isEmpty()) // 不插 telephony(旧 :168-173)
-        assertTrue(legacy.writes.isEmpty())
-        assertEquals(listOf("conv-1"), legacy.notified) // 通知仍走(旧 :174-178)
+        assertEquals(0, countRows("SELECT COUNT(*) FROM messages"))
+        assertEquals(listOf("1"), legacy.notified) // 通知仍走(旧 :174-178)
     }
 
     @Test
@@ -142,12 +250,39 @@ class ReceiveSmsUseCaseTest {
         val result = useCase.receive(deliverStyleValues(2))
 
         assertTrue(result.inserted)
-        assertEquals("msg-1", result.messageId)
-        assertEquals("conv-1", result.conversationId)
+        assertEquals("1", result.messageId)
+        assertEquals(result.conversationId, "1")
         // 顺序:先落库事务、后通知(旧 :140-161 → :174-178)
-        assertEquals(1, legacy.writes.size)
-        assertEquals(listOf("conv-1"), legacy.notified)
-        assertTrue(legacy.notifiedAfterWrite)
+        assertEquals(1, countRows("SELECT COUNT(*) FROM messages"))
+        assertEquals(listOf("1"), legacy.notified)
+        assertTrue(legacy.notifiedAfterInsert)
+    }
+
+    private class FakeUiReads(val legacy: FakeLegacyOperations) : ConversationUiAccess.UiReads {
+        override fun isFocusedConversation(conversationId: String): Boolean = legacy.inFocused
+        override fun isNewMessageObservable(conversationId: String): Boolean = legacy.inObservable
+        override fun broadcastConversationSelfIdChange(conversationId: String, selfId: String?) {
+            legacy.broadcasts.add(conversationId to selfId)
+        }
+    }
+
+    /** 记录型 SyncService 替身(只暴露用例触达的 onNewMessageInserted)。 */
+    private class RecordingSyncService : SyncService {
+        val insertedTimestamps = mutableListOf<Long>()
+        override fun startSyncBatch(upperBoundTimestamp: Long) = Unit
+        override fun onNewMessageInserted(timestamp: Long) {
+            insertedTimestamps.add(timestamp)
+        }
+        override fun isBatchDirty(lowerBoundTimestamp: Long): Boolean = false
+        override suspend fun shouldSync(full: Boolean, startTimestamp: Long): Boolean = false
+        override fun complete() = Unit
+        override fun isSyncing(): Boolean = false
+        override fun isSyncing(upperBoundTimestamp: Long): Boolean = false
+        override suspend fun delayUntilFullSync(startTimestamp: Long): Long = 0L
+        override suspend fun hasFirstSyncCompleted(): Boolean = true
+        override suspend fun resetLastSyncTimestamps() = Unit
+        override suspend fun sync(full: Boolean, startTimestamp: Long) =
+            dev.bipinnatus.messaging.core.domain.SyncResult(started = false)
     }
 
     private class FakeGateway : TelephonySmsGateway {
@@ -204,48 +339,27 @@ class ReceiveSmsUseCaseTest {
 
         override suspend fun getRecipientsByThread(threadId: Long): List<String> =
             throw UnsupportedOperationException()
+
+        override suspend fun getOrCreateThreadId(recipient: String): Long = 42L
     }
 
     private class FakeLegacyOperations : LegacySmsReceiveOperations {
         var secondaryUser = false
         var inFocused = false
         var inObservable = false
-        var blocked = false
-        var resolvedAddress: String? = null
-        var resolvedSubId: Int? = null
-        val writes = mutableListOf<IncomingSmsBugleWrite>()
+        val broadcasts = mutableListOf<Pair<String, String?>>()
         val notified = mutableListOf<String>()
-        var notifiedAfterWrite = false
-
-        override val unknownSenderDestination: String = "<<UNKNOWN>>"
-
-        override fun isSecondaryUser(): Boolean = secondaryUser
-
-        override fun resolveIncomingConversation(
-            address: String,
-            subId: Int,
-            receivedTimestampMillis: Long,
-        ): ResolvedIncomingConversation {
-            resolvedAddress = address
-            resolvedSubId = subId
-            return ResolvedIncomingConversation(
-                sender = LegacySenderHandle("sender"),
-                threadId = 42L,
-                blocked = blocked,
-                conversationId = "conv-1",
-                inFocusedConversation = inFocused,
-                inObservableConversation = inObservable,
-            )
-        }
-
-        override fun insertIncomingSmsInTransaction(write: IncomingSmsBugleWrite): String? {
-            writes.add(write)
-            return "msg-1"
-        }
+        var notifiedAfterInsert = false
 
         override fun notifyReceiveHandled(conversationId: String) {
-            notifiedAfterWrite = writes.isNotEmpty()
+            notifiedAfterInsert = notified.isEmpty()
             notified.add(conversationId)
         }
+
+        override fun toastMessageReceived(
+            conversationId: String,
+            senderDisplayName: String?,
+            messageText: String,
+        ) = Unit
     }
 }

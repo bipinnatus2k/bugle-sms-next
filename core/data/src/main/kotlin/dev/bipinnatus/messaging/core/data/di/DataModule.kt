@@ -3,6 +3,7 @@ package dev.bipinnatus.messaging.core.data.di
 import android.content.Context
 import android.os.Build
 import android.telephony.PhoneNumberUtils
+import android.telephony.SmsManager
 import android.telephony.SubscriptionManager
 import android.util.Log
 import dagger.Module
@@ -17,7 +18,9 @@ import dev.bipinnatus.messaging.core.data.LegacyDatabaseBridge
 import dev.bipinnatus.messaging.core.data.TelephonySmsGatewayImpl
 import dev.bipinnatus.messaging.core.data.datastore.MessagingDataStore
 import dev.bipinnatus.messaging.core.data.datastore.SubscriptionDataStore
+import dev.bipinnatus.messaging.core.data.participant.ParticipantRefresher
 import dev.bipinnatus.messaging.core.data.sync.SyncConversationOrchestrator
+import dev.bipinnatus.messaging.core.data.sync.SyncPhoneCodec
 import dev.bipinnatus.messaging.core.data.queue.FgsWindowImpl
 import dev.bipinnatus.messaging.core.data.queue.MmsRetryCounter
 import dev.bipinnatus.messaging.core.data.queue.PlatformSmsTransport
@@ -31,6 +34,7 @@ import dev.bipinnatus.messaging.core.data.receive.LegacySmsReceiveOperations
 import dev.bipinnatus.messaging.core.data.receive.ReceiveSmsUseCase
 import dev.bipinnatus.messaging.core.data.mms.LegacyMmsOperations
 import dev.bipinnatus.messaging.core.data.mms.MmsEngineChannels
+import dev.bipinnatus.messaging.core.data.mms.MmsReceiveFinalizer
 import dev.bipinnatus.messaging.core.data.mms.MmsTelephonyGateway
 import dev.bipinnatus.messaging.core.data.mms.MmsTelephonyGatewayImpl
 import dev.bipinnatus.messaging.core.data.mms.ReceiveMmsUseCase
@@ -192,15 +196,86 @@ object DataModule {
 
     /**
      * SMS 接收入库用例(Y4 接收链翻转的供给点,ReceiveSmsAccess 经 EntryPoint 取用)。
-     * [LegacySmsReceiveOperations] 的绑定在 :app 侧(legacy `BugleDatabaseOperations.
-     * *InTransaction` 系列只能从 :app 触达,过渡态、Phase 5 随 DB 写路径统一撤除)。
+     * S6/C4 起落库事务自持(编排器 + Room):编排器工厂注入刷新钩子(SubscriptionInfo/
+     * CP2,S6/C4 闭合 C2 登记差异 1 的接收侧);[LegacySmsReceiveOperations] 的绑定在 :app
+     * 侧(通知/toast 残余面)。
      */
     @Provides
     @Singleton
     fun receiveSmsUseCase(
-        legacy: LegacySmsReceiveOperations,
+        @ApplicationContext context: Context,
+        database: BugleDatabase,
         gateway: TelephonySmsGateway,
-    ): ReceiveSmsUseCase = ReceiveSmsUseCase(legacy, gateway)
+        legacy: LegacySmsReceiveOperations,
+    ): ReceiveSmsUseCase = ReceiveSmsUseCase(
+        context = context,
+        database = database,
+        gateway = gateway,
+        legacy = legacy,
+        orchestratorFactory = receiveOrchestratorFactory(context, database),
+    )
+
+    /**
+     * MMS 下载成功的最终落行承接者(S6/C4):消费方 = :app 的 LegacyMmsOperationsImpl
+     * (telephony/通知面留在 :app,落库半边在此)。
+     */
+    @Provides
+    @Singleton
+    fun mmsReceiveFinalizer(
+        @ApplicationContext context: Context,
+        database: BugleDatabase,
+        gateway: TelephonySmsGateway,
+    ): MmsReceiveFinalizer = MmsReceiveFinalizer(
+        context = context,
+        database = database,
+        gateway = gateway,
+        orchestratorFactory = receiveOrchestratorFactory(context, database),
+    )
+
+    /**
+     * 接收链编排器工厂(每次接收/落行新建一个;刷新钩子 = [ParticipantRefresher])。
+     * SIM 国别源与 [syncService] 的编排器工厂同款(号码规范化 SIM 优先语义)。
+     */
+    private fun receiveOrchestratorFactory(
+        context: Context,
+        database: BugleDatabase,
+    ): (TelephonySmsGateway) -> SyncConversationOrchestrator {
+        val simCountryForSub = { subId: Int ->
+            try {
+                context.getSystemService(SubscriptionManager::class.java)
+                    ?.getActiveSubscriptionInfo(subId)
+                    ?.countryIso
+                    ?.uppercase()
+                    ?.takeIf { it.isNotEmpty() }
+            } catch (_: SecurityException) {
+                null
+            }
+        }
+        val subscriptionInfoForSub = { subId: Int ->
+            try {
+                context.getSystemService(SubscriptionManager::class.java)
+                    ?.getActiveSubscriptionInfo(subId)
+            } catch (_: SecurityException) {
+                null
+            }
+        }
+        val refresher = ParticipantRefresher(
+            context = context,
+            codec = SyncPhoneCodec(
+                simCountryForSub = simCountryForSub,
+                defaultSmsSubscriptionId = { SmsManager.getDefaultSmsSubscriptionId() },
+            ),
+            subscriptionInfoForSub = subscriptionInfoForSub,
+        )
+        return { gw ->
+            SyncConversationOrchestrator(
+                database = database,
+                gateway = gw,
+                simCountryForSub = simCountryForSub,
+                participantInitializer = refresher::refreshParticipant,
+            )
+        }
+    }
 
     /**
      * 会话仓库(U1,phase-5 列表翻转的供给点;:feature:conversationlist 的 ViewModel 经

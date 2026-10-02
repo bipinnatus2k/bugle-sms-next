@@ -88,6 +88,9 @@ internal class FakeTelephonyGateway : TelephonySmsGateway {
     /** C2:线程收件人(storeSms 会话编排的输入);X4 场景返回空 = unknown sender 兜底。 */
     override suspend fun getRecipientsByThread(threadId: Long): List<String> = emptyList()
 
+    override suspend fun getOrCreateThreadId(recipient: String): Long =
+        throw UnsupportedOperationException()
+
     private fun inWindow(dateMillis: Long, fromMillis: Long, toMillis: Long): Boolean =
         (fromMillis <= 0 || dateMillis >= fromMillis) && (toMillis <= 0 || dateMillis < toMillis)
 

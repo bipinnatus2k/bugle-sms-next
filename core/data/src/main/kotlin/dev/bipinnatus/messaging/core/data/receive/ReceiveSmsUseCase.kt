@@ -1,64 +1,96 @@
 package dev.bipinnatus.messaging.core.data.receive
 
 import android.content.ContentValues
+import android.content.Context
+import android.os.UserManager
 import android.provider.Telephony.Sms
 import android.text.TextUtils
+import dev.bipinnatus.messaging.core.data.BugleDatabase
+import dev.bipinnatus.messaging.core.data.dao.messageTextPart
+import dev.bipinnatus.messaging.core.data.di.ConversationUiAccess
+import dev.bipinnatus.messaging.core.data.di.SyncAccess
+import dev.bipinnatus.messaging.core.data.entity.MessageEntity
+import dev.bipinnatus.messaging.core.data.sync.SyncConversationOrchestrator
+import dev.bipinnatus.messaging.core.data.sync.SyncParticipant
+import dev.bipinnatus.messaging.core.domain.MessageState
+import dev.bipinnatus.messaging.core.domain.Protocol
+import dev.bipinnatus.messaging.core.domain.SelfIdAutoSwitch
 import dev.bipinnatus.messaging.core.domain.TelephonySmsGateway
 import kotlinx.coroutines.runBlocking
+import androidx.room.withTransaction
 
 /**
- * SMS 接收入库用例(phase-3 Y4,ADR-0001 绞杀缝的接收侧翻转物):旧
+ * SMS 接收入库用例(Y4 建链,S6/C4 **事务自持**):旧
  * `ReceiveSmsMessageAction.executeAction` 的 SMS 主分支(ReceiveSmsMessageAction.java:60-181)
- * 的编排权接收者。
+ * 的编排权接收者。C4 起落库链不再委托 legacy BugleDatabaseOperations——thread 解析、
+ * blocked 判定、会话 get-or-create、self/sender 参与者(含 SubscriptionInfo 回填)、
+ * 消息+parts 落库、会话元数据刷新(auto-switch 决策经 core/domain [SelfIdAutoSwitch])
+ * 全部在 [SyncConversationOrchestrator] + Room 事务内完成;等价性由接收面特征测试
+ * (ReceiveSmsMessageActionCharacterizationTest,断言零改)机判。
  *
  * ## 用例持有什么 / 委托什么
  *
- * **持有(本类内的纯编排逻辑)**:
+ * **持有(本类内的编排逻辑)**:
  *  - subId 缺省(`Sms.SUBSCRIPTION_ID` 缺失 → 旧 DEFAULT_SELF_SUB_ID = -1,
  *    ReceiveSmsMessageAction.java:67-70);
- *  - 发件人地址缺省(空地址 → legacy unknown-sender 哨兵并回写 values,:72-77);
+ *  - 发件人地址缺省(空地址 → legacy unknown-sender 哨兵并回写 values,:72-77;哨兵字面量
+ *    已收编为 [SyncParticipant.UNKNOWN_SENDER_DESTINATION],与 legacy 同串);
+ *  - 接收前置顺序(:78-98 的原样顺序):构建发件人 → 记 sync 时刻
+ *    ([SyncAccess.onNewMessageInserted]) → thread id 解析(网关
+ *    [TelephonySmsGateway.getOrCreateThreadId])→ blocked 判定 → 会话 get-or-create
+ *    (收件人 = 发送者)→ focus/observable 读点([ConversationUiAccess]);
  *  - read/seen 判定(read = values READ || focused;seen = read || observable || blocked,
- *    :107-110)与 telephony 侧 read 回写、seen 无条件置 1(:111-114——W1c 惊讶点 3:
- *    telephony 行 SEEN=1/READ=0 与 bugle 行 seen/read 不对齐,迁移不得假设对齐);
- *  - 会话短信中心条件(仅 REPLY_PATH_PRESENT=1 且非空才传,:135-139);
- *  - ContentValues → [TelephonySmsGateway.IncomingSms] 的列映射(telephony 收件箱插入面)。
+ *    :107-110)与 telephony 侧 read 回写、seen 无条件置 1(:111-114——W1c 惊讶点 3);
+ *  - 事务内编排(:140-161):参与者两行 → INCOMING_COMPLETE 消息 + text part → 元数据刷新
+ *    (smsServiceCenter/keepArchived=blocked/auto-switch=true)→ **无条件** self id 广播
+ *    (W1c 惊讶点 2 quirk 经 [ConversationUiAccess.UiReads] 原样保留)→ 接收 toast;
+ *  - ContentValues → [TelephonySmsGateway.IncomingSms] 的列映射(telephony 收件箱插入面);
+ *  - secondary user 判定(UserManager.isSystemUser,C3 TelephonySyncObserver 同款换算)。
  *
- * **委托([LegacySmsReceiveOperations],零漂移过渡态,Phase 5 随 DB 写路径统一迁移)**:
- *  - bugle 落库事务(参与者三行 / 会话 upsert / 消息 INCOMING_COMPLETE / parts 行 / toast)
- *    ——逐行复用 `BugleDatabaseOperations.*InTransaction` 系列,因而**auto-switch 的
- *    ParticipantRefresh 隐式耦合**(W1c 惊讶点 1:入库瞬间用 SubscriptionInfo 回填 self 的
- *    sim_slot_id,"切换是否发生"由"系统能否报出该订阅"决定)原样保留在 legacy 事务内;
- *  - **conversation_self_id_change 本地广播**(W1c 惊讶点 2:legacy
- *    `updateConversationMetadataInTransaction` 无条件播发、未切换也通告当前 self id)随同一
- *    legacy 方法保留,本用例不做任何再播发;
- *  - 通知本体(接收通知未迁移):`BugleNotifications.update` + provider 播发。
+ * **委托([LegacySmsReceiveOperations],S6/C4 收窄后的残余面)**:通知本体
+ * ([LegacySmsReceiveOperations.notifyReceiveHandled],通知状态机按票面"刻意不做"归
+ * legacy)与接收 toast。
  *
  * ## 与旧路径的对应关系
  *
  * ```
- * ReceiveSmsMessageAction.executeAction            ← 翻转点(:app,薄壳化)
+ * ReceiveSmsMessageAction.executeAction            ← 翻转点(:app,薄壳)
  *   └─ ReceiveSmsUseCase.receive(messageValues)     ← 本类
- *        ├─ resolveIncomingConversation(legacy:sync/thread/blocked/会话 upsert/focus)  [委托]
+ *        ├─ 发件人构建(orchestrator.newOtherParticipant)                         [纯]
+ *        ├─ SyncAccess.onNewMessageInserted(received)                             [sync 缝]
+ *        ├─ TelephonySmsGateway.getOrCreateThreadId(address)                      [X3 网关]
+ *        ├─ orchestrator.isBlockedDestination / getOrCreateConversationFromRecipient
+ *        ├─ ConversationUiAccess:isFocusedConversation / isNewMessageObservable   [UI 缝]
  *        ├─ read/seen 判定 + values 回写(本类,纯)
- *        ├─ TelephonySmsGateway.insertInbox(telephony 收件箱 insert)                   [X3 网关]
- *        ├─ insertIncomingSmsInTransaction(bugle 事务:INCOMING_COMPLETE/三行/auto-switch)
- *        │    [委托;广播随 updateConversationMetadataInTransaction 无条件播发]
- *        └─ notifyReceiveHandled(BugleNotifications + provider notifies)               [委托]
+ *        ├─ TelephonySmsGateway.insertInbox(telephony 收件箱 insert)              [X3 网关]
+ *        ├─ Room 事务:参与者两行(SubscriptionInfo/CP2 刷新回填)→ 消息+text part →
+ *        │    元数据刷新(auto-switch = true)→ 无条件广播 → toast
+ *        └─ legacy.notifyReceiveHandled(BugleNotifications + provider notifies)   [委托]
  *   └─ (action 侧保留)ProcessPendingMessagesAction.scheduleProcessPendingMessagesAction(
- *        false, this) —— 排队扳机仍以**正在执行的 action** 为 MMS background-work 载体
- *        (SendMessageAction.queueAction 会 requestBackgroundWork 挂到载体上,新造 action
- *        会丢工作),且仅主 user 分支执行(ReceiveSmsMessageAction.java:166-167)。
+ *        false, this) —— 排队扳机仍以**正在执行的 action** 为 MMS background-work 载体。
  * ```
  *
- * MMS 接收分支(ReceiveMmsMessageAction/WAP push/下载)**不在本票范围**(Phase 4),零接触。
- *
- * 线程模型:调用方为 legacy 工作线程(ActionService worker / 测试 worker);[telephonyInsert]
- * 的挂起网关在本方法内以 runBlocking 收口(与旧码同为同步方法体,Phase 5 用例全协程化时
- * 该收口自然消失)。
+ * 线程模型:调用方为 legacy 工作线程(ActionService worker / 测试 worker);挂起面(网关/
+ * Room 事务)在本方法内以 runBlocking 收口(与旧码同为同步方法体)。
  */
 class ReceiveSmsUseCase(
-    private val legacy: LegacySmsReceiveOperations,
+    private val context: Context,
+    private val database: BugleDatabase,
     private val gateway: TelephonySmsGateway,
+    private val legacy: LegacySmsReceiveOperations,
+    /**
+     * 编排器工厂(**每次 receive 新建一个**):新实例 = 无跨条缓存(threadToConversationId
+     * 等),与旧接收路径"逐次查库、无 ThreadInfoCache"的语义一致(缓存等价物只属于 sync 链)。
+     */
+    private val orchestratorFactory: (TelephonySmsGateway) -> SyncConversationOrchestrator,
+    /**
+     * 副用户判定(旧 OsUtil.isSecondaryUser,OsUtil.java:40-56:serial != 0;缺省 =
+     * UserManager.isSystemUser 取反,C3 TelephonySyncObserver 同款换算)。参数化为测试
+     * 注入位(fake 面,ReceiveSmsUseCaseTest 的主/secondary 分支锁定)。
+     */
+    private val isSecondaryUser: () -> Boolean = {
+        context.getSystemService(UserManager::class.java)?.isSystemUser != true
+    },
 ) {
 
     /**
@@ -74,27 +106,47 @@ class ReceiveSmsUseCase(
         // Get the SIM subscription ID(ReceiveSmsMessageAction.java:67-70;缺省 = -1)。
         val subId = messageValues.getAsInteger(Sms.SUBSCRIPTION_ID) ?: LEGACY_DEFAULT_SELF_SUB_ID
 
-        // Make sure we have a sender address(:72-77;哨兵地址来自 legacy,locale 契约不收编)。
+        // Make sure we have a sender address(:72-77;哨兵串与 legacy
+        // ParticipantData.getUnknownSenderDestination 同字面量,locale 契约不收编)。
         var address = messageValues.getAsString(Sms.ADDRESS)
         if (TextUtils.isEmpty(address)) {
-            address = legacy.unknownSenderDestination
+            address = SyncParticipant.UNKNOWN_SENDER_DESTINATION
             messageValues.put(Sms.ADDRESS, address)
         }
 
-        // 前置解析(sync/thread/blocked/会话 upsert/focus)——顺序即旧码 :78-98。
         val received = messageValues.getAsLong(Sms.DATE) ?: 0L
-        val resolved = legacy.resolveIncomingConversation(address, subId, received)
-        messageValues.put(Sms.THREAD_ID, resolved.threadId) // 旧 :89 的 values 回写
+        // 每次接收一个编排器(见工厂参数 KDoc);刷新钩子由工厂装配(SubscriptionInfo/CP2)。
+        val orchestrator = orchestratorFactory(gateway)
+
+        // ---- 接收前置(旧 :78-98 的原样顺序)------------------------------------
+        // 构建发件人(旧 :80-79 ParticipantData.getFromRawPhoneBySimLocale)。
+        val sender = orchestrator.newOtherParticipant(address, subId)
+        // Inform sync that message has been added at local received timestamp(旧 :82-83)。
+        SyncAccess.onNewMessageInserted(context, received)
+        // Make sure we've got a thread id(旧 :87-89;失败抛 IllegalArgumentException,
+        // 与旧 MmsSmsUtils.Threads.getOrCreateThreadId 同语义)。
+        val threadId = runBlocking { gateway.getOrCreateThreadId(address) }
+        // blocked 判定(旧 :91-92;participants.blocked,normalized + sub_id = -2)。
+        val blocked = orchestrator.isBlockedDestination(sender.normalizedDestination)
+        // 会话 get-or-create,收件人 = 发送者(旧 :94-96 getOrCreateConversationFromRecipient;
+        // blocked 以 archived 语义传入,旧 :188 同参)。
+        val conversationId = orchestrator
+            .getOrCreateConversationFromRecipient(threadId, subId, archived = blocked, recipient = address)
+            .toString()
+        // focus/observable 读点(旧 :98-99 经 DataModel;原样保留在 legacy,经 UI 缝)。
+        val ui = ConversationUiAccess.reads(context)
+        val inFocusedConversation = ui.isFocusedConversation(conversationId)
+        val inObservableConversation = ui.isNewMessageObservable(conversationId)
 
         val inserted: Boolean
         var messageId: String? = null
-        if (!legacy.isSecondaryUser()) {
+        if (!isSecondaryUser()) {
             // Only the primary user inserts(旧 :100-114;secondary user 只走通知)。
             // 旧接收链(SmsReceiver)恒预填 READ;其他入口(调试注入)缺键时按未读。
             val read = (messageValues.getAsBoolean(Sms.Inbox.READ) ?: false) ||
-                resolved.inFocusedConversation
+                inFocusedConversation
             // If you have read it you have seen it
-            val seen = read || resolved.inObservableConversation || resolved.blocked
+            val seen = read || inObservableConversation || blocked
             messageValues.put(Sms.Inbox.READ, if (read) 1 else 0)
             // incoming messages are marked as seen in the telephony db(telephony SEEN 恒 1,
             // 与 bugle 行的 seen/read 无对齐关系——W1c 惊讶点 3)。
@@ -103,40 +155,88 @@ class ReceiveSmsUseCase(
             // Insert into telephony(旧 :117-127 的 ContentResolver.insert → X3 网关;返回
             // null = telephony insert 失败,旧码同样继续落 bugle 行,uri 记 null)。
             val telephonyUri = runBlocking {
-                gateway.insertInbox(messageValues.toIncomingSms(subId, read, resolved.threadId))
+                gateway.insertInbox(messageValues.toIncomingSms(subId, read, threadId))
             }
 
-            // bugle 落库事务(旧 :140-161;参与者三行/会话 upsert/INCOMING_COMPLETE/
-            // auto-switch/无条件广播/toast 全部在 legacy 事务方法内,零漂移)。
-            messageId = legacy.insertIncomingSmsInTransaction(
-                IncomingSmsBugleWrite(
-                    sender = resolved.sender,
-                    selfSubId = subId,
-                    telephonyUri = telephonyUri,
-                    conversationId = resolved.conversationId,
-                    text = messageValues.getAsString(Sms.BODY) ?: "",
-                    subject = messageValues.getAsString(Sms.SUBJECT),
-                    sentTimestampMillis = messageValues.getAsLong(Sms.DATE_SENT) ?: 0L,
-                    receivedTimestampMillis = received,
-                    seen = seen,
-                    read = read,
-                    keepArchived = resolved.blocked,
-                    // Only set service center if message REPLY_PATH_PRESENT = 1(旧 :135-139)。
-                    smsServiceCenter = conversationServiceCenter(messageValues),
-                ),
-            )
+            // bugle 落库事务(旧 :140-161 的语句序列;Room 单事务)。
+            val text = messageValues.getAsString(Sms.BODY) ?: ""
+            messageId = runBlocking {
+                database.withTransaction {
+                    // 发件人/self 参与者 get-or-create(旧 :143-146;插入前经刷新钩子回填
+                    // SubscriptionInfo 槽位/号码——auto-switch 的使能事实,W1c 惊讶点 1)。
+                    val senderParticipantId = orchestrator.getOrCreateParticipant(sender)
+                    val selfId = orchestrator.getOrCreateParticipant(
+                        SyncParticipant.selfParticipant(subId),
+                    )
+
+                    // MessageData.createReceivedSmsMessage 的列语义(MessageData.java:278-296):
+                    // INCOMING_COMPLETE + SMS 协议 + 一条 text part,其余列取缺省。
+                    val rowId = database.syncDao().insertSyncMessage(
+                        MessageEntity(
+                            conversationId = conversationId.toLong(),
+                            senderParticipantId = senderParticipantId,
+                            selfParticipantId = selfId,
+                            sentTimestamp = messageValues.getAsLong(Sms.DATE_SENT) ?: 0L,
+                            receivedTimestamp = received,
+                            protocol = Protocol.SMS.toLegacyValue(),
+                            status = MessageState.INCOMING_COMPLETE.toLegacyValue(),
+                            seen = if (seen) 1 else 0,
+                            read = if (read) 1 else 0,
+                            smsMessageUri = telephonyUri,
+                            // 伪主题(Sms.SUBJECT;解析路径仅非空才写入,可为 null)。
+                            mmsSubject = messageValues.getAsString(Sms.SUBJECT),
+                            smsPriority = 0,
+                            smsMessageSize = 0L,
+                            mmsExpiry = 0L,
+                            rawTelephonyStatus = 0,
+                            retryStartTimestamp = 0L,
+                        ),
+                    )
+                    database.syncDao().insertSyncPart(
+                        messageTextPart(rowId, conversationId.toLong(), text),
+                    )
+
+                    // 会话元数据刷新(旧 :152-156:smsServiceCenter 条件、keepArchived = blocked、
+                    // shouldAutoSwitchSelfId = true;auto-switch 决策经 domain SelfIdAutoSwitch)。
+                    orchestrator.updateConversationMetadataInTransaction(
+                        conversationId = conversationId.toLong(),
+                        messageId = rowId,
+                        latestTimestamp = received,
+                        keepArchived = blocked,
+                        shouldAutoSwitchSelfId = true,
+                        // Only set service center if message REPLY_PATH_PRESENT = 1(旧 :135-139)。
+                        smsServiceCenter = conversationServiceCenter(messageValues),
+                    )
+
+                    // **无条件** self id 广播(旧 :549-555 的 quirk:忽略切换布尔,未切换也
+                    // 通告当前 self id;接收面特征测试 #2/#3 锁定)。读取刷新后的当前值。
+                    ui.broadcastConversationSelfIdChange(
+                        conversationId,
+                        orchestrator.getConversationSelfId(conversationId.toLong())?.toString(),
+                    )
+
+                    // 接收 toast(旧 :158-159;无障碍面,判定在 :app 实现)。
+                    val senderRow = orchestrator.getParticipantRow(senderParticipantId)
+                    legacy.toastMessageReceived(
+                        conversationId,
+                        senderRow?.displayName(preferFullName = false),
+                        text,
+                    )
+                    rowId
+                }
+            }.toString()
             inserted = true
         } else {
             inserted = false
         }
 
         // Show a notification ...(旧 :174-178;主/secondary user 都走,顺序照旧)
-        legacy.notifyReceiveHandled(resolved.conversationId)
+        legacy.notifyReceiveHandled(conversationId)
 
         return ReceiveSmsUseCaseResult(
             subId = subId,
             inserted = inserted,
-            conversationId = resolved.conversationId,
+            conversationId = conversationId,
             messageId = messageId,
         )
     }

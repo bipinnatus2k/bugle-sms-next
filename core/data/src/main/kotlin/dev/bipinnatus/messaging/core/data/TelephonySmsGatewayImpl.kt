@@ -7,6 +7,7 @@ import android.net.Uri
 import android.provider.Telephony.Mms
 import android.provider.Telephony.Sms
 import dev.bipinnatus.messaging.core.data.sync.SyncMmsText
+import dev.bipinnatus.messaging.core.data.sync.SyncPhoneCodec
 import dev.bipinnatus.messaging.core.domain.MessageState
 import dev.bipinnatus.messaging.core.domain.TelephonySmsGateway
 import dev.bipinnatus.messaging.core.domain.TelephonySmsGateway.IncomingSms
@@ -381,6 +382,33 @@ class TelephonySmsGatewayImpl(
             }
         }
         numbers
+    }
+
+    override suspend fun getOrCreateThreadId(recipient: String): Long = withContext(ioDispatcher) {
+        // 旧 MmsSmsUtils.Threads.getOrCreateThreadId(context, recipient),MmsSmsUtils.java:
+        // 168-209:邮箱先剥 `Name <addr>` 外壳(:184-190),查 threadID Uri 取首行 _id;
+        // null 游标/空结果 → IllegalArgumentException(:207-209)。
+        val address = if (SyncPhoneCodec.isEmailAddress(recipient)) {
+            SyncPhoneCodec.extractAddrSpec(recipient)
+        } else {
+            recipient
+        }
+        val uri = Uri.parse("content://mms-sms/threadID")
+            .buildUpon()
+            .appendQueryParameter("recipient", address)
+            .build()
+        val threadId = try {
+            appContext.contentResolver.query(
+                uri,
+                arrayOf("_id"),
+                null, null, null,
+            )?.use { cursor -> if (cursor.moveToFirst()) cursor.getLong(0) else null }
+        } catch (_: SQLiteException) {
+            null
+        } catch (_: IllegalArgumentException) {
+            null
+        }
+        threadId ?: throw IllegalArgumentException("Unable to find or allocate a thread ID.")
     }
 
     /**

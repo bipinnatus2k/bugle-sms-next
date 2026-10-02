@@ -10,6 +10,7 @@ import com.google.i18n.phonenumbers.NumberParseException
 import com.google.i18n.phonenumbers.PhoneNumberUtil
 import com.google.i18n.phonenumbers.PhoneNumberUtil.PhoneNumberFormat
 import dev.bipinnatus.messaging.core.data.BugleDatabase
+import dev.bipinnatus.messaging.core.domain.SelfIdAutoSwitch
 import dev.bipinnatus.messaging.core.domain.TelephonySmsGateway
 import java.util.Locale
 
@@ -27,11 +28,15 @@ import java.util.Locale
  * `sNormalizedPhoneNumberToParticipantIdCache` 进程级缓存的 run 级替代——
  * 跨 run 不复用(旧缓存只是只读语义下的加速,行为等价)。
  *
- * **登记差异(票面勘记 3 + C2 报告)**:
+ * **登记差异(票面勘记 3 + C2/C4 报告)**:
  *  - 参与者创建时的内联联系人刷新(ParticipantRefresh.refreshParticipant,
- *    BugleDatabaseOperations.java:1599-1602)不做——归 C5 的刷新机制;
+ *    BugleDatabaseOperations.java:1599-1602)→ C4 起 [participantInitializer] 钩子承接
+ *    (接收链注入 [dev.bipinnatus.messaging.core.data.participant.ParticipantRefresher];
+ *    sync 链的注入闭合计入 C5);
  *  - auto-switch 命中后的 UI 广播(broadcastConversationSelfIdChange,
- *    BugleDatabaseOperations.java:553-554)不做——现代 UI 走 Room Flow 自动刷新;
+ *    BugleDatabaseOperations.java:553-554)→ 决策本体已下沉 core/domain 的
+ *    SelfIdAutoSwitch;广播由接收链用例在元数据刷新后显式触发(接收面特征测试锁定的
+ *    无条件广播语义),sync 链仍不广播——现代 UI 走 Room Flow 自动刷新;
  *  - 会话名/头像更新后的 Widget 广播(WidgetConversationProvider.notifyConversationRenamed,
  *    BugleDatabaseOperations.java:803-804)不做(S4 已由 Glance 接管);
  *  - ThreadInfoCache.getOrCreateConversation 的 customization 参数(库升级恢复归档态,
@@ -53,9 +58,21 @@ class SyncConversationOrchestrator(
      * effectiveSubId] 复刻。
      */
     private val defaultSmsSubscriptionId: () -> Int = { SmsManager.getDefaultSmsSubscriptionId() },
+    /**
+     * 参与者创建时的行级刷新钩子(S6/C4 注入,闭合 C2 登记差异 1):插入 participants 前
+     * 对 contactId 未解析的壳跑一次刷新(旧 getOrCreateParticipantInTransaction 的
+     * `ParticipantRefresh.refreshParticipant`,BugleDatabaseOperations.java:1599-1602)。
+     * 生产 = [dev.bipinnatus.messaging.core.data.participant.ParticipantRefresher] 的
+     * refreshParticipant(self → SubscriptionInfo 号码/槽位 + CP2 profile,他人 → CP2
+     * 联系人匹配);缺省恒等(sync 路径 C2 形态,刷新闭合计入 C5)。
+     */
+    private val participantInitializer: (SyncParticipant) -> SyncParticipant = { it },
 ) {
 
     private val db get() = database.openHelper.writableDatabase
+
+    /** 编解码器(刷新面复用同一 SIM 国别源;内部可见,避免第二份 codec 实例)。 */
+    internal val phoneCodec: SyncPhoneCodec get() = phone
 
     // ---- ThreadInfoCache 等价物(SyncManager.java:362-455;run 级,见类 KDoc)----
 
@@ -115,7 +132,24 @@ class SyncConversationOrchestrator(
         val recipients = getThreadRecipients(threadId)
         val participants =
             recipients.map { SyncParticipant.fromRawPhoneBySimLocale(it, refSubId, phone) }
+        return getOrCreateConversation(threadId, refSubId, archived, participants)
+    }
 
+    /**
+     * 会话 get-or-create 的**显式参与者形态**(旧 getOrCreateConversation,
+     * BugleDatabaseOperations.java:205-237 的收口):[participants] 直接给定而不查线程收件人。
+     * 两个消费面:
+     *  - sync 链([getOrCreateConversation] 两参重载,收件人来自 telephony 线程);
+     *  - 接收链([getOrCreateConversationFromRecipient],收件人 = 已构建的发送者——接收时
+     *    telephony 线程行可能尚不存在,查不到收件人,旧 ReceiveSmsMessageAction.java:94-96
+     *    为此走 getOrCreateConversationFromRecipient 形态)。
+     */
+    private fun getOrCreateConversation(
+        threadId: Long,
+        refSubId: Int,
+        archived: Boolean,
+        participants: List<SyncParticipant>,
+    ): Long? {
         var conversationId = getExistingConversation(threadId)
         if (conversationId == null) {
             val conversationName = generateConversationName(participants)
@@ -133,6 +167,26 @@ class SyncConversationOrchestrator(
         }
         threadToConversationId[threadId] = conversationId // SyncManager.java:421-423
         return conversationId
+    }
+
+    /**
+     * 按已知的单个收件人取或建会话(旧 getOrCreateConversationFromRecipient,
+     * BugleDatabaseOperations.java:187-193;接收链专用,见 [getOrCreateConversation] 重载
+     * KDoc)。参与者壳由 [recipient] 原地址按 [refSubId] 的 SIM 国别构建(与接收链构建
+     * 发件人同一构造,保证只规范化一次)。
+     *
+     * 会话插入失败按旧接收链的断言语义抛出(旧 :369 Assert.isTrue(rowId != -1);sync 链
+     * 的 null 早退语义只属于 sync 侧调用方)。
+     */
+    fun getOrCreateConversationFromRecipient(
+        threadId: Long,
+        refSubId: Int,
+        archived: Boolean,
+        recipient: String,
+    ): Long {
+        val participants = listOf(SyncParticipant.fromRawPhoneBySimLocale(recipient, refSubId, phone))
+        return getOrCreateConversation(threadId, refSubId, archived, participants)
+            ?: throw IllegalStateException("Failed to create conversation for thread $threadId")
     }
 
     /** 旧 isArchived(SyncManager.java:381-383)。 */
@@ -269,7 +323,8 @@ class SyncConversationOrchestrator(
     /**
      * 参与者 get-or-create:缓存键 = "SELF(<subId>)"(self)或规范化地址(他人)
      * (:1583-1591);查库:self 按 sub_id(:1518-1523),他人按 normalized+sub_id=-2
-     * (:1524-1532)。未命中 → (不做联系人刷新,类 KDoc 登记差异)按
+     * (:1524-1532)。未命中 → contactId 未解析时先跑 [participantInitializer] 刷新(旧
+     * :1599-1602 的 ParticipantRefresh.refreshParticipant;C4 起闭合 C2 登记差异 1)→ 按
      * [SyncParticipant.toContentValues] 落 participants 表并回填缓存。
      */
     fun getOrCreateParticipant(participant: SyncParticipant): Long {
@@ -284,12 +339,32 @@ class SyncConversationOrchestrator(
         }
         getParticipantId(subId, canonicalRecipient)?.let { return it }
 
-        // 旧 :1599-1602 的 ParticipantRefresh.refreshParticipant 不做(C5,类 KDoc)。
+        // 旧 :1599-1602:contactId 未解析(新壳)→ 刷新后再落库(已解析行直接返回,不刷)。
+        val toInsert =
+            if (participant.isContactIdResolved) participant else participantInitializer(participant)
         val participantId = db.insert(
-            "participants", SQLiteDatabase.CONFLICT_NONE, participant.toContentValues(),
+            "participants", SQLiteDatabase.CONFLICT_NONE, toInsert.toContentValues(),
         )
         participantIdCache[canonicalRecipient] = participantId // 旧 :1611-1614
         return participantId
+    }
+
+    /**
+     * 按规范化地址判拉黑(旧 isBlockedDestination,BugleDatabaseOperations.java:299-323 的
+     * normalized_destination 形态):`blocked` 列 + sub_id = -2;无行 = 未拉黑。
+     * 接收链的发件人判定入口(ReceiveSmsMessageAction.java:92-93 / LegacyMmsOperationsImpl
+     * 的 placeholder/finalize 面)。
+     */
+    fun isBlockedDestination(normalizedDestination: String?): Boolean {
+        if (normalizedDestination == null) return false
+        db.query(
+            "SELECT blocked FROM participants WHERE normalized_destination=? AND sub_id=?",
+            arrayOf(normalizedDestination, SyncParticipant.OTHER_THAN_SELF_SUB_ID.toString()),
+        ).use { cursor ->
+            check(cursor.count <= 1) // 旧 :317 Assert.inRange(0,1)
+            if (cursor.moveToFirst()) return cursor.getInt(0) == 1
+        }
+        return false
     }
 
     /** 旧 getParticipantId(BugleDatabaseOperations.java:1503-1553):run 级缓存 → 库。 */
@@ -362,6 +437,40 @@ class SyncConversationOrchestrator(
         }
     }
 
+    /**
+     * 按需刷新的**离开消息**形态(旧五参重载,BugleDatabaseOperations.java:1227-1250):
+     * 仅当会话 latest_message_id == [leavingMessageId](正在离开/已被搬走的消息)时才刷新
+     * ——MMS finalize 的会话迁移记账面(ProcessDownloadedMmsAction.java:253-256)。
+     * @return 是否实际执行了刷新(调用方据此播发 self id 广播,与旧 updateConversationMetadata
+     * 的无条件广播同位)。
+     */
+    fun maybeRefreshConversationMetadataForLeavingMessageInTransaction(
+        conversationId: Long,
+        leavingMessageId: Long,
+        shouldAutoSwitchSelfId: Boolean,
+        keepArchived: Boolean,
+    ): Boolean {
+        // 旧 :1232-1246:messageId 非空才比对(latest_message_id == messageId)。
+        var refresh = true
+        if (leavingMessageId >= 0) {
+            refresh = false
+            db.query(
+                "SELECT latest_message_id FROM conversations WHERE _id=?",
+                arrayOf(conversationId.toString()),
+            ).use { cursor ->
+                if (cursor.moveToFirst() && !cursor.isNull(0)) {
+                    refresh = cursor.getString(0) == leavingMessageId.toString()
+                }
+            }
+        }
+        if (refresh) {
+            refreshConversationMetadataInTransaction(
+                conversationId, shouldAutoSwitchSelfId, keepArchived,
+            )
+        }
+        return refresh
+    }
+
     /** 旧 QUERY_CONVERSATIONS_LATEST_MESSAGE_SQL(:1257-1259)的取值。 */
     private fun queryLatestMessageOfConversation(conversationId: Long): String? {
         db.query(
@@ -417,19 +526,25 @@ class SyncConversationOrchestrator(
      * 会话元数据落列(旧 updateConversationMetadataInTransaction,
      * BugleDatabaseOperations.java:518-556):latest_message_id/sort_timestamp、
      * (keepArchived 为假才)unarchive(:532-536)、snippet/preview(:538-539 → :578-596)、
-     * auto-switch(:541-543 → :603-645)。sms_service_center 分支(:528-530)sync 链恒
-     * null,不落。命中 auto-switch 后不广播(类 KDoc 登记差异)。
+     * sms_service_center(:528-530,接收链传值、sync 链恒 null)、auto-switch(:541-543 →
+     * :603-645,决策经 core/domain SelfIdAutoSwitch)。命中 auto-switch 后不广播(sync 链;
+     * 接收链的广播由用例在刷新后显式触发,见类 KDoc)。internal = 接收链
+     * (ReceiveSmsUseCase/MmsReceiveFinalizer)在事务内直调,与旧接收路径同一入口。
      */
-    private fun updateConversationMetadataInTransaction(
+    internal fun updateConversationMetadataInTransaction(
         conversationId: Long,
         messageId: Long,
         latestTimestamp: Long,
         keepArchived: Boolean,
         shouldAutoSwitchSelfId: Boolean,
+        smsServiceCenter: String? = null,
     ) {
         val values = ContentValues()
         values.put("latest_message_id", messageId)
         values.put("sort_timestamp", latestTimestamp)
+        if (!smsServiceCenter.isNullOrEmpty()) {
+            values.put("sms_service_center", smsServiceCenter) // 旧 :528-530
+        }
         if (!keepArchived) {
             values.put("archive_status", 0)
         }
@@ -499,10 +614,10 @@ class SyncConversationOrchestrator(
 
     /**
      * auto-switch 判定(旧 addSelfIdAutoSwitchInfoToContentValues,
-     * BugleDatabaseOperations.java:603-645):仅入向消息(:606-608,message_status >= 100
-     * 即 MessageData.getIsIncoming :650-652);消息 self 活跃(slot 基,:629-632)且
-     * subId != -1(:633-636);与会话有效 subId(effectiveSubId,:638-639)不同才切;
-     * 落列前经 addConversationSelfIdToContentValues 校验目标 self 有效(:652-668)。
+     * BugleDatabaseOperations.java:603-645):行级事实(入向性/self id 在场性/槽位/subId/
+     * 会话有效订阅)在此读出,**六分支决策**经 core/domain 的 [SelfIdAutoSwitch] 单一事实源
+     * (C4 下沉);切时落列仍经 [addConversationSelfIdToContentValues] 的目标 self 有效性
+     * 守卫(:652-668)。
      */
     private fun addSelfIdAutoSwitchInfoToContentValues(
         conversationId: Long,
@@ -521,22 +636,26 @@ class SyncConversationOrchestrator(
                 if (!c.isNull(1)) messageSelfId = c.getLong(1)
             }
         }
-        if (messageStatus < INCOMING_STATUS_BASE) return false
-        val messageSelfRowId = messageSelfId ?: return false
+        val messageSelfRowId = messageSelfId
+        val conversationSelfId = getConversationSelfId(conversationId)
 
-        val conversationSelfId = getConversationSelfId(conversationId) ?: return false
+        val conversationSelf = conversationSelfId?.let { getParticipantRow(it) }
+        val messageSelf = messageSelfRowId?.let { getParticipantRow(it) }
 
-        val conversationSelf = getParticipantRow(conversationSelfId) ?: return false
-        val messageSelf = getParticipantRow(messageSelfRowId) ?: return false
-        if (!messageSelf.isActiveSubscription()) return false // :629-632(slot 基语义)。
-        val messageSubId = messageSelf.subId
-        if (messageSubId == SyncParticipant.DEFAULT_SELF_SUB_ID) return false // :633-636。
-
-        val conversationEffectiveSubId = phone.effectiveSubId(conversationSelf.subId)
-        if (conversationEffectiveSubId != messageSubId) {
-            return addConversationSelfIdToContentValues(messageSelfRowId, values) // :641-643。
-        }
-        return false
+        // 六分支决策(旧 :606-644 的判定段,现 SingleSource = SelfIdAutoSwitch)。
+        val shouldSwitch = SelfIdAutoSwitch.shouldSwitch(
+            incoming = messageStatus >= INCOMING_STATUS_BASE,
+            messageSelfPresent = messageSelf != null,
+            conversationSelfPresent = conversationSelf != null,
+            messageSelfSlotActive = messageSelf?.isActiveSubscription() ?: false,
+            messageSelfSubId = messageSelf?.subId ?: SyncParticipant.DEFAULT_SELF_SUB_ID,
+            // 旧 :638-639:会话有效订阅(getEffectiveSubId,PhoneUtils.java:193-198)。
+            conversationSelfEffectiveSubId = conversationSelf?.let {
+                phone.effectiveSubId(it.subId)
+            } ?: SyncParticipant.DEFAULT_SELF_SUB_ID,
+        )
+        if (!shouldSwitch) return false
+        return addConversationSelfIdToContentValues(messageSelfRowId!!, values) // 旧 :641-643
     }
 
     /**
@@ -567,8 +686,9 @@ class SyncConversationOrchestrator(
         return null
     }
 
-    /** 参与者行读取([SyncParticipant.fromRow];旧 getExistingParticipant :871-886 的行级形态)。 */
-    private fun getParticipantRow(participantId: Long): SyncParticipant? {
+    /** 参与者行读取([SyncParticipant.fromRow];旧 getExistingParticipant :871-886 的行级形态)。
+     *  internal = 接收链读刷新后的发件人显示名(toast 面)复用。 */
+    internal fun getParticipantRow(participantId: Long): SyncParticipant? {
         db.query("SELECT * FROM participants WHERE _id=?", arrayOf(participantId.toString())).use { cursor ->
             if (cursor.moveToFirst()) return SyncParticipant.fromRow(cursor)
         }
@@ -666,10 +786,53 @@ class SyncParticipant private constructor(
     val blocked: Boolean,
     val subscriptionColor: Int,
     val subscriptionName: String?,
+    /** 匹配联系人在 CP2 里的主数据地址(ParticipantData.java:114,contact_destination 列;
+     * 仅刷新面写入,C5;插入路径不落列——旧 toContentValues 亦不写,ParticipantData.java:520-541)。 */
+    val contactDestination: String? = null,
 ) {
 
     /** 旧 isEmail(:503-505,构造时按 MmsSmsUtils.isEmailAddress 语义判定,见 [SyncPhoneCodec])。 */
     val isEmail: Boolean = SyncPhoneCodec.isEmailAddress(sendDestination)
+
+    /** 旧 isContactIdResolved(:507-509):contactId 已被刷新面解析(非"未解析"哨兵)。 */
+    val isContactIdResolved: Boolean
+        get() = contactId != CONTACT_ID_NOT_RESOLVED
+
+    /**
+     * 刷新面的字段替换(旧 ParticipantRefresh 直接改 ParticipantData 私有字段,如
+     * setContactId/setFullName/updateSubscriptionInfoForSelfIfChanged;新栈不可变行模型以
+     * 显式 copy 表达同一语义)。仅刷新面(ParticipantRefresher)使用。
+     */
+    fun copy(
+        slotId: Int = this.slotId,
+        sendDestination: String? = this.sendDestination,
+        normalizedDestination: String? = this.normalizedDestination,
+        displayDestination: String? = this.displayDestination,
+        fullName: String? = this.fullName,
+        firstName: String? = this.firstName,
+        profilePhotoUri: String? = this.profilePhotoUri,
+        contactId: Long = this.contactId,
+        lookupKey: String? = this.lookupKey,
+        subscriptionColor: Int = this.subscriptionColor,
+        subscriptionName: String? = this.subscriptionName,
+        contactDestination: String? = this.contactDestination,
+    ): SyncParticipant = SyncParticipant(
+        isSelf = isSelf,
+        subId = subId,
+        slotId = slotId,
+        sendDestination = sendDestination,
+        normalizedDestination = normalizedDestination,
+        displayDestination = displayDestination,
+        fullName = fullName,
+        firstName = firstName,
+        profilePhotoUri = profilePhotoUri,
+        contactId = contactId,
+        lookupKey = lookupKey,
+        blocked = blocked,
+        subscriptionColor = subscriptionColor,
+        subscriptionName = subscriptionName,
+        contactDestination = contactDestination,
+    )
 
     /** 企业联系人判定(旧 ConversationListItemData.hasAnyEnterpriseContact :447-455 的单行形态;
      * ContactUtil.isEnterpriseContactId = ContactsContract.Contacts.isEnterpriseContactId)。 */
@@ -840,6 +1003,7 @@ class SyncParticipant private constructor(
                 blocked = int("blocked") != 0,
                 subscriptionColor = int("subscription_color"),
                 subscriptionName = str("subscription_name"),
+                contactDestination = str("contact_destination"),
             )
         }
     }
@@ -952,8 +1116,8 @@ class SyncPhoneCodec(
             return android.util.Patterns.EMAIL_ADDRESS.matcher(s).matches()
         }
 
-        /** 旧 extractAddrSpec(MmsSmsUtils.java:83-91)。 */
-        private fun extractAddrSpec(address: String): String {
+        /** 旧 extractAddrSpec(MmsSmsUtils.java:83-91;线程 id 解析与接收链共用)。 */
+        fun extractAddrSpec(address: String): String {
             val match = NAME_ADDR_EMAIL_PATTERN.matcher(address)
             return if (match.matches()) match.group(2) ?: address else address
         }

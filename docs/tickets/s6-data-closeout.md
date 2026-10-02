@@ -141,3 +141,69 @@ app 62(含 C1 SyncLoopCharacterizationTest 6/6),src/** 零改动。
   (SyncAccessTestDouble;无 Hilt 图,与 QueueEngineAccess.testOverride 同纪律;安装点在
   setUp 最前——Room create 回调可先于工厂注册触达 onCreateTables 水位复位)。
 - 全仓 :app + :core:data + :core:domain 测试绿。
+
+## C4 完成回写(2026-10-03)
+
+**落地清单**:core/domain 新增 `SelfIdAutoSwitch`(auto-switch 六分支纯函数,单一事实源,
+六分支单测 SelfIdAutoSwitchTest 锁定);`SyncConversationOrchestrator` 扩展——
+getOrCreateConversation 收口显式参与者形态 + `getOrCreateConversationFromRecipient`
+(接收链专用,BugleDatabaseOperations.java:187-193 语义)、`isBlockedDestination`
+(normalized+sub_id=-2,:299-323)、`updateConversationMetadataInTransaction` 增
+sms_service_center 列(:528-530)并 open 给接收链、五参 `maybeRefresh…ForLeavingMessage`
+(:1227-1250,返回是否刷新)、auto-switch 判定改调 domain 函数、`participantInitializer`
+钩子(插入前对未解析壳跑刷新,:1599-1602 —— C2 登记差异 1 的接收侧就此闭合);
+SyncParticipant 增 contact_destination 只读字段 + copy + isContactIdResolved;
+`participant/ParticipantRefresher.kt`(行级刷新切片:self → telephony 号码(
+buglesub_<subId> 覆盖优先)+ SubscriptionInfo 槽位/色/名 + CP2 Profile → 联系人匹配
+(PhoneLookup/EmailLookup/StructName,无匹配 → CONTACT_ID_NOT_FOUND);C5 再扩批量面);
+网关增 `getOrCreateThreadId`(MmsSmsUtils.Threads.getOrCreateThreadId 等价,失败抛
+IllegalArgumentException 同旧);`di/ConversationUiAccess`(最小静态缝,SyncAccess 模式:
+焦点/可观察读点 + self id 广播,实现由 :app LegacyConversationUiReadsImpl 委托 DataModel/
+UIIntents);**短信接收自持**:ReceiveSmsUseCase 重写(每次 receive 新建编排器;构建发件人 →
+SyncAccess 记时刻 → thread → blocked → 会话 → focus/observable → read/seen 判定 →
+telephony insert → Room 事务:参与者两行(含 SubscriptionInfo 回填)→ INCOMING_COMPLETE
+消息 + text part → 元数据刷新(smsc/keepArchived=blocked/auto-switch=true)→ **无条件**
+self id 广播(quirk 原样)→ 接收 toast;runBlocking 收口);**彩信接收自持**:
+`mms/MmsReceiveFinalizer.kt`(finalizeDownloadedMms 的落库半边 :443-511:参与者两行 →
+发件人解析(1:1 短路/addr 表/unknown)→ blocked → 会话 → **mRead=focused、
+mSeen=observable**(可见性语义锁死)→ createMmsMessage 等价组装(rawStatus=resp_st 旧实现
+原样)→ 覆写占位行(@Update 全列 + 删旧部件重插)→ 会话迁移记账(删空/五参按需刷新)→
+最终刷新;SyncAccess.onNewMessageInserted(:484-485)随迁),LegacyMmsOperationsImpl 保留
+telephony 面(删通知行/loadMms/READ 回写)+ 载荷映射 + toast(复用
+LegacySmsReceiveOperationsImpl 的无障碍实现);LegacySmsReceiveOperations 收窄为
+notifyReceiveHandled + toastMessageReceived(ResolvedIncomingConversation/
+LegacySenderHandle/IncomingSmsBugleWrite 退役)。
+
+**登记差异(旧行号 → 新位置 → 原因)**:
+1. resolveIncomingConversation/insertIncomingSmsInTransaction 委托面 → 收窄接口 +
+   ReceiveSmsUseCase 内联 → 落库链自持(本票主体);legacy BugleDatabaseOperations 原方法
+   保留(service/发送链仍用)。
+2. 会话创建的独立事务(getOrCreateConversation 内 begin/endTransaction)→ 并入接收 Room
+   单事务(会话+参与者+消息+元数据原子提交)→ 崩溃一致性严格更优;特征测试不可观测
+   (两阶段同步执行)。
+3. 参与者插入前的刷新(BugleDatabaseOperations.java:1599-1602)→ participantInitializer
+   钩子 + ParticipantRefresher → C2 差异闭合;**sync 链的钩子注入归 C5**(保持 C2 形态,
+   避免本票翻动同步行为)。
+4. BugleActionToasts.onMessageReceived 的 toast(事务内 :158-159)→ 接口收窄为
+   toastMessageReceived(conversationId, senderDisplayName, messageText),实现 = :app 端
+   BugleActionToasts.java:84-107 原样搬移(LegacySmsReceiveOperationsImpl)→ :core:data
+   无资源/无障碍依赖;MMS finalize 的 auto toast 同一实现(单一事实源)。
+5. updateSizesForImageParts(ProcessDownloadedMmsAction.java:482)→ 不移植 → 只改内存尺寸,
+   parts 表无尺寸列,落库无差。
+6. mms.mRead/mSeen 赋值在 PDU 内存对象上(:475-476)→ 不改对象,值直接进 MessageEntity 的
+   seen/read 列 → 等价(该对象其余字段经 FinalizedMmsRecord 纯数据过桥)。
+7. MmsUtils.loadMms 的 loadMedia=true(部件文件尺寸/类型修正)→ 留在 :app 适配器(Java
+   资产原样),载荷携修正后值 → 无差(C2 登记差异 6 的"文件取文不做"只属于 sync 链;
+   接收链经 legacy 装载保持完整)。
+8. finalize 的 telephony mms 行 sub_id 经 getSubIdFromTelephony 负值→默认映射(旧
+   load :365)→ 原样保留(:app loadMms 产物自带映射后的值;与 C2 差异 5 的 raw 透传不同
+   面,接收链遵旧)。
+
+**测试**:ReceiveSmsMessageActionCharacterizationTest **5/5 零改全绿**(从 legacy action
+打新实现:SubscriptionInfo 槽位回填、auto-switch + 无条件广播 quirk、read/seen、telephony
+列、通知——全部机判通过);SelfIdAutoSwitchTest 9 条(六分支 + 未绑定会话按系统默认比较 +
+契约值);ReceiveSmsUseCaseTest 机械重排(fake 记录断言 → 同语义 Room 行断言;blocked 场景
+改为预置拉黑参与者行——真实链的 blocked 输入来自 participants 表;isSecondaryUser 参数化
+保住 fake 驱动),7/7;测试 fake 补 getOrCreateThreadId 三处(SyncTestSupport/
+MmsLaneEngineTest/SendQueueEngineTest,机械);全仓 :app + :core:data + :core:domain 绿,
+src/** 零改动。

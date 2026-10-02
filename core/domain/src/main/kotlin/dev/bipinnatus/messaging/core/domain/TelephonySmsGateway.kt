@@ -202,6 +202,16 @@ interface TelephonySmsGateway {
     suspend fun getRecipientsByThread(threadId: Long): List<String>
 
     /**
+     * 按单个收件人取或建 telephony 线程 id(S6/C4 接收链读面;旧
+     * `MmsSmsUtils.Threads.getOrCreateThreadId(context, recipient)`,MmsSmsUtils.java:
+     * 168-176 → 178-209):查 `content://mms-sms/threadID?recipient=<地址>`(邮箱先剥
+     * `Name <addr>` 外壳取 addr-spec,:184-190)取首行 `_id`。查询失败或空结果 → 抛
+     * IllegalArgumentException("Unable to find or allocate a thread ID.",旧 :207-209;
+     * 调用方不捕获,与旧接收链同语义)。
+     */
+    suspend fun getOrCreateThreadId(recipient: String): Long
+
+    /**
      * telephony 侧 SMS 行的最小领域记录(X4 扫描所需列;旧行模型 =
      * `DatabaseMessages.SmsMessage`,src/com/android/messaging/sms/DatabaseMessages.java)。
      *

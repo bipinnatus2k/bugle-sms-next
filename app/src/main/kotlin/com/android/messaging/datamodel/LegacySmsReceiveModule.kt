@@ -15,104 +15,29 @@
  */
 package com.android.messaging.datamodel
 
-import android.net.Uri
+import android.widget.Toast
 import com.android.messaging.Factory
-import dev.bipinnatus.messaging.core.data.di.SyncAccess
-import com.android.messaging.datamodel.action.BugleActionToasts
-import com.android.messaging.datamodel.data.MessageData
-import com.android.messaging.datamodel.data.ParticipantData
-import com.android.messaging.sms.MmsSmsUtils
-import com.android.messaging.util.OsUtil
+import com.android.messaging.util.AccessibilityUtil
+import com.android.messaging.util.ThreadUtil
+import com.android.messaging.R
 import dagger.Binds
 import dagger.Module
 import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
-import dev.bipinnatus.messaging.core.data.receive.IncomingSmsBugleWrite
-import dev.bipinnatus.messaging.core.data.receive.LegacySenderHandle
+import dev.bipinnatus.messaging.core.data.di.ConversationUiAccess
 import dev.bipinnatus.messaging.core.data.receive.LegacySmsReceiveOperations
-import dev.bipinnatus.messaging.core.data.receive.ResolvedIncomingConversation
+import dev.bipinnatus.messaging.core.data.receive.ReceiveSmsUseCase
 import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * Y4(phase-3 接收链翻转)的 [LegacySmsReceiveOperations] 实现侧:SMS 接收用例
- * (`:core:data` ReceiveSmsUseCase)把 bugle 侧语义**逐行委托回旧栈**——本类就是那个
- * "逐行"的发生地,每个方法体都是旧 ReceiveSmsMessageAction 的原样语句搬移(行号逐条
- * 标注),不含任何新逻辑。
- *
- * **过渡态**:本接口/实现是"用例持编排权、legacy 持事务语义"的交接缝,Phase 5 DB 写路径
- * 统一后随用例的等价实现一起撤除。文件放在 `app/src/main/kotlin`(非 AOSP 的 `src/` 树):
- * 它是新翻转面的一部分,不是被绞杀的旧代码。
+ * [LegacySmsReceiveOperations] 实现侧(S6/C4 收窄后的残余面)。C4 起接收落库事务已由
+ * `:core:data` 的 [ReceiveSmsUseCase] 经 SyncConversationOrchestrator + Room 自持,本类
+ * 只剩两件无法迁出 :app 的 UI/通知面(方法体 = 旧 ReceiveSmsMessageAction 通知段与
+ * BugleActionToasts 的原样搬移,行号逐条标注;通知状态机按票面"刻意不做"归 legacy)。
  */
 @Singleton
 class LegacySmsReceiveOperationsImpl @Inject constructor() : LegacySmsReceiveOperations {
-
-    override val unknownSenderDestination: String
-        get() = ParticipantData.getUnknownSenderDestination()
-
-    override fun isSecondaryUser(): Boolean = OsUtil.isSecondaryUser()
-
-    override fun resolveIncomingConversation(
-        address: String,
-        subId: Int,
-        receivedTimestampMillis: Long,
-    ): ResolvedIncomingConversation {
-        // 旧 ReceiveSmsMessageAction.java:78-98 的原样顺序(构建发件人 → sync 记时刻 →
-        // thread id → blocked 判定 → 会话 upsert → focus/observable 判定)。
-        val context = Factory.get().applicationContext
-        val rawSender = ParticipantData.getFromRawPhoneBySimLocale(address, subId)
-        // Inform sync that message has been added at local received timestamp
-        // S6/C3: moved to the Room sync service (was SyncManager).
-        SyncAccess.onNewMessageInserted(context, receivedTimestampMillis)
-        // Make sure we've got a thread id
-        val threadId = MmsSmsUtils.Threads.getOrCreateThreadId(context, address)
-        val db = DataModel.get().database
-        val blocked = BugleDatabaseOperations.isBlockedDestination(
-            db, rawSender.normalizedDestination)
-        val conversationId = BugleDatabaseOperations.getOrCreateConversationFromRecipient(
-            db, threadId, blocked, rawSender)
-        return ResolvedIncomingConversation(
-            sender = LegacySenderHandle(rawSender),
-            threadId = threadId,
-            blocked = blocked,
-            conversationId = conversationId,
-            inFocusedConversation = DataModel.get().isFocusedConversation(conversationId),
-            inObservableConversation = DataModel.get().isNewMessageObservable(conversationId),
-        )
-    }
-
-    override fun insertIncomingSmsInTransaction(write: IncomingSmsBugleWrite): String? {
-        // 旧 ReceiveSmsMessageAction.java:140-161 的原样事务(auto-switch 的 ParticipantRefresh
-        // 隐式耦合与无条件广播都在这些 legacy 方法内部,见接口 KDoc 惊讶点 1/2)。
-        val db = DataModel.get().database
-        val rawSender = write.sender.value as ParticipantData
-        val self = ParticipantData.getSelfParticipant(write.selfSubId)
-        db.beginTransaction()
-        try {
-            val participantId =
-                BugleDatabaseOperations.getOrCreateParticipantInTransaction(db, rawSender)
-            val selfId = BugleDatabaseOperations.getOrCreateParticipantInTransaction(db, self)
-
-            val message = MessageData.createReceivedSmsMessage(
-                write.telephonyUri?.let { Uri.parse(it) }, write.conversationId,
-                participantId, selfId, write.text, write.subject,
-                write.sentTimestampMillis, write.receivedTimestampMillis,
-                write.seen, write.read)
-
-            BugleDatabaseOperations.insertNewMessageInTransaction(db, message)
-
-            BugleDatabaseOperations.updateConversationMetadataInTransaction(
-                db, write.conversationId, message.messageId, message.receivedTimeStamp,
-                write.keepArchived, write.smsServiceCenter, true /* shouldAutoSwitchSelfId */)
-
-            val sender = ParticipantData.getFromId(db, participantId)
-            BugleActionToasts.onMessageReceived(write.conversationId, sender, message)
-            db.setTransactionSuccessful()
-            return message.messageId
-        } finally {
-            db.endTransaction()
-        }
-    }
 
     override fun notifyReceiveHandled(conversationId: String) {
         // 旧 ReceiveSmsMessageAction.java:174-178(先通知后 provider 播发,顺序照旧)。
@@ -121,11 +46,62 @@ class LegacySmsReceiveOperationsImpl @Inject constructor() : LegacySmsReceiveOpe
         MessagingContentProvider.notifyMessagesChanged(conversationId)
         MessagingContentProvider.notifyPartsChanged()
     }
+
+    override fun toastMessageReceived(
+        conversationId: String,
+        senderDisplayName: String?,
+        messageText: String,
+    ) {
+        // 旧 BugleActionToasts.onMessageReceived(BugleActionToasts.java:84-100):仅无障碍
+        // 触摸探索开启且会话正被聚焦时,以 incoming_message_announcement 文案出 toast。
+        // (发送方显示名/正文由 :core:data 按刷新后参与者行与消息正文给出——等价旧
+        // ParticipantData.getDisplayName(false) + MessageData.getMessageText 读点。)
+        val context = Factory.get().applicationContext
+        if (AccessibilityUtil.isTouchExplorationEnabled(context)) {
+            if (DataModel.get().isFocusedConversation(conversationId)) {
+                val res = context.resources
+                val announcement = res.getString(
+                    R.string.incoming_message_announcement,
+                    senderDisplayName ?: res.getString(R.string.unknown_sender),
+                    messageText,
+                )
+                showToast(announcement)
+            }
+        }
+    }
+
+    /** 旧 BugleActionToasts.showToast(String)(BugleActionToasts.java:103-107)的原样搬移。 */
+    private fun showToast(announcement: String) {
+        ThreadUtil.getMainThreadHandler().post {
+            val context = Factory.get().applicationContext
+            Toast.makeText(context, announcement, Toast.LENGTH_LONG).show()
+        }
+    }
 }
 
 /**
- * Hilt 绑定:把 :app 的 legacy 适配器装进单例图(`:core:data` 的 DataModule.receiveSmsUseCase
- * 经此取得实现)。模块仅此一个绑定——旧栈的其余部分不经 Hilt。
+ * [ConversationUiAccess.UiReads] 实现侧(S6/C4 静态缝的 :app 委托):接收链的焦点/可观察
+ * 读点原样保留在 legacy DataModel(DataModel.java:125-129/:144-147),self id 广播原样经
+ * UIIntents(UIIntentsImpl.java:321-327)。
+ */
+@Singleton
+class LegacyConversationUiReadsImpl @Inject constructor() : ConversationUiAccess.UiReads {
+    override fun isFocusedConversation(conversationId: String): Boolean =
+        DataModel.get().isFocusedConversation(conversationId)
+
+    override fun isNewMessageObservable(conversationId: String): Boolean =
+        DataModel.get().isNewMessageObservable(conversationId)
+
+    override fun broadcastConversationSelfIdChange(conversationId: String, selfId: String?) {
+        Factory.get().uiIntents.broadcastConversationSelfIdChange(
+            Factory.get().applicationContext, conversationId, selfId,
+        )
+    }
+}
+
+/**
+ * Hilt 绑定:把 :app 的 legacy 残余面装进单例图(`:core:data` 的 DataModule.receiveSmsUseCase
+ * 经此取得实现;UI 读点缝同理)。模块仅这两个绑定——旧栈的其余部分不经 Hilt。
  */
 @Module
 @InstallIn(SingletonComponent::class)
@@ -135,4 +111,10 @@ abstract class LegacySmsReceiveModule {
     abstract fun bindLegacySmsReceiveOperations(
         impl: LegacySmsReceiveOperationsImpl,
     ): LegacySmsReceiveOperations
+
+    @Binds
+    @Singleton
+    abstract fun bindConversationUiReads(
+        impl: LegacyConversationUiReadsImpl,
+    ): ConversationUiAccess.UiReads
 }

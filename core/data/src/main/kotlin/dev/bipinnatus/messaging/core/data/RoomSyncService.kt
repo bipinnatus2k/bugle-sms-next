@@ -4,6 +4,8 @@ import android.database.sqlite.SQLiteException
 import androidx.room.withTransaction
 import dev.bipinnatus.messaging.core.data.dao.SyncDao
 import dev.bipinnatus.messaging.core.data.dao.SyncMessageRow
+import dev.bipinnatus.messaging.core.data.dao.emptyTextPart
+import dev.bipinnatus.messaging.core.data.dao.messageTextPart
 import dev.bipinnatus.messaging.core.data.datastore.MessagingDataStore
 import dev.bipinnatus.messaging.core.data.entity.MessageEntity
 import dev.bipinnatus.messaging.core.data.entity.PartEntity
@@ -887,31 +889,9 @@ class RoomSyncService(
         return rows
     }
 
-    /** 旧 MessagePartData.createEmptyMessagePart(MessagePartData.java:199-201):空文本 part。 */
-    private fun emptyTextPart(messageId: Long, conversationId: Long): PartEntity =
-        PartEntity(
-            messageId = messageId,
-            text = "",
-            contentType = "text/plain",
-            uri = null,
-            width = UNSPECIFIED_SIZE,
-            height = UNSPECIFIED_SIZE,
-            conversationId = conversationId,
-        )
-
     /** 旧 insertNewMessagePartInTransaction 的 text part 形态(SMS 一条 text/plain 部件)。 */
     private suspend fun insertTextPart(messageId: Long, conversationId: Long, text: String) {
-        syncDao.insertSyncPart(
-            PartEntity(
-                messageId = messageId,
-                text = text,
-                contentType = "text/plain",
-                uri = null,
-                width = UNSPECIFIED_SIZE,
-                height = UNSPECIFIED_SIZE,
-                conversationId = conversationId,
-            ),
-        )
+        syncDao.insertSyncPart(messageTextPart(messageId, conversationId, text))
     }
 
     /**
