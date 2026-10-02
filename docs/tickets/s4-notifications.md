@@ -50,3 +50,21 @@
   点击 → ConversationActivity 直达该会话(旧 destinationIntent 语义补全)。
 - 多会话失败:InboxStyle 逐会话行 `[会话名 ×条数] 摘要`(最多 5 行);点击回列表。
 - 测试:multi-failure InboxStyle 构建用例;单失败标题/正文格式化随现有用例覆盖。
+
+## 真机反馈四:每次点进会话都弹失败通知(2026-10-02,根因=守卫缺一条腿,已对齐)
+- **对齐验证结论**:触发链与 legacy 完全一致——进入会话 → markConversationRead →
+  MarkAsReadAction → `update(false, UPDATE_ALL)`(MarkAsReadAction.java:91,含失败检查)。
+  legacy 不弹的原因在**守卫**:`isNewMessageObservable = 列表停在最新 OR 会话聚焦`;
+  "列表停在最新"由旧列表持续维护(ConversationListData.java:200-209),且置 true 时
+  顺带 handleMessagesSeen(:181-185 → markAllMessagesAsSeen + 取消副用户通知)。
+  Compose 列表从未设置该标志(DataModel 字段默认 false)→ 守卫只剩"聚焦会话"一条腿
+  → 进入任意**其他**会话时,陈年失败会话不在聚焦内 → 弹通知。
+- **修复**(全链对齐):
+  1. ConversationListScreen 跟踪 LazyListState(DESC 列表 index 0 = 最新),
+     `onScrolledToNewestChanged` 出参;
+  2. conversationListEntries 透传;AppNavHost 接线 →
+     `DataModel.setConversationListScrolledToNewestConversation` + 置 true 时
+     `BugleNotifications.markAllMessagesAsSeen`(旧 handleMessagesSeen 语义);
+  3. 连带修复(同标志的下游):列表可见时收信自动 seen(接收路径的
+     inObservableConversation 分支自此生效)、列表在场不再积累未读通知。
+- 全仓 test 全绿;APK 33.5MB。

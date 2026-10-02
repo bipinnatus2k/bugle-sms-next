@@ -70,6 +70,17 @@ fun AppNavHost(activity: ComponentActivity) {
                     onOpenBlocked = {
                         UIIntents.get().launchBlockedParticipantsActivity(activity)
                     },
+                    // S4 对齐修复:Compose 列表维护"停在最新"标志;置 true 时照旧
+                    // handleMessagesSeen(ConversationListData.java:200-209 →
+                    // BugleNotifications.markAllMessagesAsSeen + 取消副用户通知)。
+                    onScrolledToNewestChanged = { scrolledToNewest ->
+                        com.android.messaging.datamodel.DataModel.get()
+                            .setConversationListScrolledToNewestConversation(scrolledToNewest)
+                        if (scrolledToNewest) {
+                            com.android.messaging.datamodel.BugleNotifications
+                                .markAllMessagesAsSeen()
+                        }
+                    },
                 )
             },
         )

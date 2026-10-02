@@ -89,6 +89,8 @@ fun ConversationListScreen(
     onArchiveSelection: (Boolean) -> Unit,
     onDeleteSelection: () -> Unit,
     onClearSelection: () -> Unit,
+    /** 列表是否停在最新(旧 ConversationListData.setScrolledToNewestConversation;S4 对齐修复)。 */
+    onScrolledToNewestChanged: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     Scaffold(
@@ -121,12 +123,27 @@ fun ConversationListScreen(
                 archiveMode = archiveMode,
                 modifier = Modifier.padding(padding),
             )
-            else -> LazyColumn(
-                modifier = Modifier
-                    .padding(padding)
-                    .fillMaxSize()
-                    .testTag("conversation_list"),
-            ) {
+            else -> {
+                // S4 对齐修复:旧列表经 ConversationListData.setScrolledToNewestConversation
+                // (:200-209)持续维护"停在最新"标志(DESC 列表 index 0 可见 = 最新),
+                // 通知守卫 isNewMessageObservable 与接收自动 seen 都依赖它;置 true 时
+                // 旧码顺带 handleMessagesSeen(可见即已见),由 :app 接线方负责。
+                val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+                val scrolledToNewestState = androidx.compose.runtime.remember {
+                    androidx.compose.runtime.derivedStateOf {
+                        listState.firstVisibleItemIndex == 0
+                    }
+                }
+                androidx.compose.runtime.LaunchedEffect(scrolledToNewestState.value) {
+                    onScrolledToNewestChanged(scrolledToNewestState.value)
+                }
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier
+                        .padding(padding)
+                        .fillMaxSize()
+                        .testTag("conversation_list"),
+                ) {
                 items(state.items, key = { it.id }) { item ->
                     ConversationListCard(
                         item = item,
@@ -145,7 +162,8 @@ fun ConversationListScreen(
                         onLongClick = { onToggleSelection(item.id) },
                     )
                 }
-            }
+                } // LazyColumn
+            } // else ->(块)
         }
     }
 }

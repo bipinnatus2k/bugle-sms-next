@@ -55,6 +55,7 @@ fun EntryProviderScope<NavKey>.conversationListEntries(
     onOpenSettings: () -> Unit,
     onOpenArchived: () -> Unit,
     onOpenBlocked: () -> Unit,
+    onScrolledToNewestChanged: (Boolean) -> Unit = {},
 ) {
     entry<ConversationListKey> {
         val viewModel: ConversationListViewModel =
@@ -69,6 +70,7 @@ fun EntryProviderScope<NavKey>.conversationListEntries(
         onOpenSettings = onOpenSettings,
         onOpenArchived = onOpenArchived,
         onOpenBlocked = onOpenBlocked,
+            onScrolledToNewestChanged = onScrolledToNewestChanged,
             onToggleSelection = viewModel::toggleSelection,
             onArchiveSelection = viewModel::archiveSelected,
             onDeleteSelection = viewModel::deleteSelected,
