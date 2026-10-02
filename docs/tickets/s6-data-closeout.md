@@ -343,3 +343,18 @@ core:domain 42 + core:mms-protocol 52×2 变体 + feature 90(debug+release 合�
 (现由 DeliveryReportProcessor 收口);首启历史同步(D1 水位卡片可见 last_sync/
 last_full_sync);系统短信应用删一条 → 收敛;换 SIM → 参与者/self 即时刷新;
 收发回归(发送/接收/重试)。
+
+## 评审收口回写(2026-10-03,code-review 两轴)
+
+**Standards 轴硬违规(已修)**:① RoomSyncService 私有 bugleStatusForSms 副本 + 7 个
+telephony 契约常量与 C3 上收的 core/domain SmsStatusMapping 重复 → 删副本改调 domain 单源;
+② DataModule 中 participantRefresher 被两个 @Provides 各建一次(与刷新服务 KDoc"单一实现"
+相悖)+ simCountry lambda 重复 → Refresher 升格 @Provides @Singleton 共享注入,simCountry
+抽模块级 helper。修正后全仓 test 绿。
+**Standards 判断性项(登记不修)**:哨兵 -1 五处各自声明(域语义不同:订阅哨兵/槽位哨兵/
+传输缺省,合并属过度抽象);FakeTelephonyProvider 双份(票面刻意,C7 收口票合并);
+RoomSyncService+Orchestrator 1200 行多因变更(移植锚注充分,S7 拆分);颜色常量名
+PARTICIPATION_/SUBSCRIPTION_ 前缀不一致(C7 顺手)。
+**Spec 轴**:C1 测试退役超出票面原文授权但语义已由 Room 侧镜像接棒(已在 C3 回写登记);
+C5 多翻 2 个 UI 触发点、C6 FAILED 走 SendFailureNotifier 均为登记过的行为增强;
+CDMA 归一化"平台回填即 TP-Status"假设与 runBlocking 事务线程模型 → 记入真机清单关注项。

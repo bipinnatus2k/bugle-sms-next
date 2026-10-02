@@ -9,6 +9,8 @@ import dev.bipinnatus.messaging.core.data.dao.messageTextPart
 import dev.bipinnatus.messaging.core.data.datastore.MessagingDataStore
 import dev.bipinnatus.messaging.core.data.entity.MessageEntity
 import dev.bipinnatus.messaging.core.data.entity.PartEntity
+import dev.bipinnatus.messaging.core.domain.TELEPHONY_TYPE_INBOX
+import dev.bipinnatus.messaging.core.domain.bugleStatusForSms
 import dev.bipinnatus.messaging.core.data.sync.SyncConversationOrchestrator
 import dev.bipinnatus.messaging.core.data.sync.SyncMmsText
 import dev.bipinnatus.messaging.core.data.sync.SyncParticipant
@@ -689,7 +691,7 @@ class RoomSyncService(
         }
 
         // 旧 :140:出向判定。
-        val isOutgoing = record.type != MESSAGE_TYPE_INBOX
+        val isOutgoing = record.type != TELEPHONY_TYPE_INBOX
 
         // 旧 :147-148(经 ThreadInfoCache;customization 恒无,见编排器 KDoc)。
         val conversationId = orchestrator.getOrCreateConversation(
@@ -710,7 +712,7 @@ class RoomSyncService(
             )
         }
 
-        val bugleStatus = bugleStatusForSms(isOutgoing, record.type, record.status)
+        val bugleStatus = bugleStatusForSms(isOutgoing, record.type, record.status)  // domain 单源
 
         // 旧 :166-176 createSmsMessage 的列语义:protocol=SMS、status=bugleStatus、
         // sent = date_sent(缺 0)、received = date、seen/read、uri、一条 text part。
@@ -919,30 +921,10 @@ class RoomSyncService(
     }
 
     // ---------------------------------------------------------------------------
-    // bugle 状态映射(SyncMessageBatch.bugleStatusForSms + MmsUtils.bugleStatusForMms)
+    // bugle 状态映射(单一事实源 = core/domain SmsStatusMapping;S6 评审修正:
+    // 本类原有 bugleStatusForSms 私有副本与其 7 个 telephony 契约常量,与 C3 上收的
+    // domain 版重复,现删除副本改调 domain;MMS 映射暂无第二消费方,留在本类)
     // ---------------------------------------------------------------------------
-
-    /**
-     * 旧 SyncMessageBatch.bugleStatusForSms(Batch.java:194-218):出向 FAILED/OUTBOX/
-     * QUEUED/(SENT 且 status >= 64)→ OUTGOING_FAILED;status == 0 → OUTGOING_DELIVERED;
-     * 其余出向 → OUTGOING_COMPLETE;入向恒 INCOMING_COMPLETE。
-     */
-    private fun bugleStatusForSms(isOutgoing: Boolean, type: Int, status: Int): Int {
-        if (isOutgoing) {
-            return if (type == MESSAGE_TYPE_FAILED ||
-                type == MESSAGE_TYPE_OUTBOX ||
-                type == MESSAGE_TYPE_QUEUED ||
-                (type == MESSAGE_TYPE_SENT && status >= STATUS_FAILED)
-            ) {
-                MessageState.OUTGOING_FAILED.toLegacyValue()
-            } else if (status == STATUS_COMPLETE) {
-                MessageState.OUTGOING_DELIVERED.toLegacyValue()
-            } else {
-                MessageState.OUTGOING_COMPLETE.toLegacyValue()
-            }
-        }
-        return MessageState.INCOMING_COMPLETE.toLegacyValue()
-    }
 
     /**
      * 旧 MmsUtils.bugleStatusForMms(MmsUtils.java:1486-1506):出向 OUTBOX/FAILED →
@@ -1061,15 +1043,6 @@ class RoomSyncService(
 
         /** 删除分批大小(MmsUtils.MAX_IDS_PER_QUERY,MmsUtils.java:1163)。 */
         const val DELETE_BATCH_SIZE: Int = 128
-
-        /** telephony TYPE/STATUS 契约值(bugleStatusForSms 判定,SyncMessageBatch.java:194-218)。 */
-        const val MESSAGE_TYPE_INBOX: Int = 1
-        const val MESSAGE_TYPE_SENT: Int = 2
-        const val MESSAGE_TYPE_OUTBOX: Int = 4
-        const val MESSAGE_TYPE_FAILED: Int = 5
-        const val MESSAGE_TYPE_QUEUED: Int = 6
-        const val STATUS_COMPLETE: Int = 0
-        const val STATUS_FAILED: Int = 64
 
         /** parts 宽/高未指定哨兵(MessagingContentProvider.UNSPECIFIED_SIZE = -1)。 */
         const val UNSPECIFIED_SIZE: Int = -1

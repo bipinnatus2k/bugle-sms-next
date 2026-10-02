@@ -205,9 +205,9 @@ object DataModule {
         gateway: TelephonySmsGateway,
         database: BugleDatabase,
         dataStore: MessagingDataStore,
+        refresher: ParticipantRefresher,
     ): SyncService {
         val clock: java.time.Clock = java.time.Clock.systemUTC()
-        val refresher = participantRefresher(context)
         return RoomSyncService(
             gateway = gateway,
             database = database,
@@ -217,17 +217,7 @@ object DataModule {
                 SyncConversationOrchestrator(
                     database = database,
                     gateway = gw,
-                    simCountryForSub = { subId ->
-                        try {
-                            context.getSystemService(SubscriptionManager::class.java)
-                                ?.getActiveSubscriptionInfo(subId)
-                                ?.countryIso
-                                ?.uppercase()
-                                ?.takeIf { it.isNotEmpty() }
-                        } catch (_: SecurityException) {
-                            null
-                        }
-                    },
+                    simCountryForSub = simCountryForSub(context),
                     participantInitializer = refresher::refreshParticipant,
                 )
             },
@@ -245,16 +235,22 @@ object DataModule {
         database: BugleDatabase,
         dataStore: MessagingDataStore,
         gateway: TelephonySmsGateway,
+        refresher: ParticipantRefresher,
     ): ParticipantRefreshService = ParticipantRefreshService(
         context = context,
         database = database,
         dataStore = dataStore,
-        refresher = participantRefresher(context),
+        refresher = refresher,
         gateway = gateway,
     )
 
-    /** 行级参与者刷新器(订阅信息源与编排器工厂同款;缺权限/异常 → null)。 */
-    private fun participantRefresher(context: Context): ParticipantRefresher {
+    /**
+     * 行级参与者刷新器单例(S6 评审修正:syncService 与 participantRefreshService 共享同一
+     * 实例——刷新服务 KDoc 的"单一刷新实现"承诺自此成立)。
+     */
+    @Provides
+    @Singleton
+    fun participantRefresher(@ApplicationContext context: Context): ParticipantRefresher {
         val subscriptionInfoForSub = { subId: Int ->
             try {
                 context.getSystemService(SubscriptionManager::class.java)
@@ -274,6 +270,19 @@ object DataModule {
             ),
             subscriptionInfoForSub = subscriptionInfoForSub,
         )
+    }
+
+    /** SIM 国别源(编排器号码规范化用;缺权限/无订阅 → null → 系统 locale 回退)。 */
+    private fun simCountryForSub(context: Context): (Int) -> String? = { subId ->
+        try {
+            context.getSystemService(SubscriptionManager::class.java)
+                ?.getActiveSubscriptionInfo(subId)
+                ?.countryIso
+                ?.uppercase()
+                ?.takeIf { it.isNotEmpty() }
+        } catch (_: SecurityException) {
+            null
+        }
     }
 
     /**
