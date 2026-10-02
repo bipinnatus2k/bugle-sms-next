@@ -60,9 +60,9 @@ class MessagingNotifierImplTest {
     @Test
     fun updateErrors_sendFailure_formatsPluralsWithBothArgs_andPosts() = runTest {
         exec("INSERT INTO conversations (_id, sort_timestamp, archive_status, name) " +
-            "VALUES (95, 1000, 0, 'Bob')")
+            "VALUES (95, ${System.currentTimeMillis()}, 0, 'Bob')")
         exec("INSERT INTO messages (_id, conversation_id, message_status, received_timestamp, " +
-            "read, seen, sent_timestamp) VALUES (96, 95, 8, 500, 1, 1, 500)")
+            "read, seen, sent_timestamp) VALUES (96, 95, 8, ${System.currentTimeMillis()}, 1, 1, ${System.currentTimeMillis()})")
         notifier.updateErrors(silent = true)
         assertTrue(
             "error notification posted",
@@ -73,9 +73,9 @@ class MessagingNotifierImplTest {
     @Test
     fun updateErrors_downloadFailureOnly_usesDownloadPlurals() = runTest {
         exec("INSERT INTO conversations (_id, sort_timestamp, archive_status, name) " +
-            "VALUES (96, 1000, 0, 'Bob')")
+            "VALUES (96, ${System.currentTimeMillis()}, 0, 'Bob')")
         exec("INSERT INTO messages (_id, conversation_id, message_status, received_timestamp, " +
-            "read, seen, sent_timestamp) VALUES (97, 96, 106, 500, 1, 1, 500)")
+            "read, seen, sent_timestamp) VALUES (97, 96, 106, ${System.currentTimeMillis()}, 1, 1, ${System.currentTimeMillis()})")
         notifier.updateErrors(silent = true)
         assertTrue(
             manager.activeNotifications.any { it.tag == MessagingNotifierImpl.ERROR_TAG },
@@ -85,13 +85,13 @@ class MessagingNotifierImplTest {
     @Test
     fun updateErrors_multiConversation_inboxLinesPosted() = runTest {
         exec("INSERT INTO conversations (_id, sort_timestamp, archive_status, name) " +
-            "VALUES (98, 1000, 0, '甲')")
+            "VALUES (98, ${System.currentTimeMillis()}, 0, '甲')")
         exec("INSERT INTO conversations (_id, sort_timestamp, archive_status, name) " +
-            "VALUES (99, 2000, 0, '乙')")
+            "VALUES (99, ${System.currentTimeMillis()}, 0, '乙')")
         exec("INSERT INTO messages (_id, conversation_id, message_status, received_timestamp, " +
-            "read, seen, sent_timestamp) VALUES (100, 98, 8, 500, 1, 1, 500)")
+            "read, seen, sent_timestamp) VALUES (100, 98, 8, ${System.currentTimeMillis()}, 1, 1, ${System.currentTimeMillis()})")
         exec("INSERT INTO messages (_id, conversation_id, message_status, received_timestamp, " +
-            "read, seen, sent_timestamp) VALUES (101, 99, 106, 600, 1, 1, 600)")
+            "read, seen, sent_timestamp) VALUES (101, 99, 106, ${System.currentTimeMillis()}, 1, 1, ${System.currentTimeMillis()})")
         notifier.updateErrors(silent = true)
         // 通知存在即双参复数格式化与 InboxStyle 构建通过(标题经 extras 断言)。
         val error = manager.activeNotifications
@@ -112,9 +112,9 @@ class MessagingNotifierImplTest {
         exec("INSERT INTO conversations (_id, sort_timestamp, archive_status, name) " +
             "VALUES (91, 2000, 0, 'Bob')")
         exec("INSERT INTO messages (_id, conversation_id, message_status, received_timestamp, " +
-            "read, seen) VALUES (92, 90, 100, 500, 0, 0)")
+            "read, seen) VALUES (92, 90, 100, ${System.currentTimeMillis()}, 0, 0)")
         exec("INSERT INTO messages (_id, conversation_id, message_status, received_timestamp, " +
-            "read, seen) VALUES (93, 91, 100, 600, 0, 0)")
+            "read, seen) VALUES (93, 91, 100, ${System.currentTimeMillis()}, 0, 0)")
         exec("INSERT INTO parts (_id, message_id, conversation_id, text, content_type) " +
             "VALUES (900, 92, 90, 'hello', 'text/plain')")
         notifier.updateMessages(silent = true, conversationId = null)

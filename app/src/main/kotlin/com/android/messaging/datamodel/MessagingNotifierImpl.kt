@@ -97,6 +97,10 @@ class MessagingNotifierImpl @Inject constructor(
     override suspend fun updateErrors(silent: Boolean) = withContext(Dispatchers.Default) {
         ensureChannel()
         var rows = dao.failedMessages()
+        // 主动增强(用户裁定,工单申报):陈年失败(>3 天)不再系统通知——应用内
+        // 红色标注仍在;legacy 无年龄机制,其隐性抑制 = 可观察守卫,实践等价。
+        val ageCutoff = System.currentTimeMillis() - FAILURE_NOTIFY_MAX_AGE_MS
+        rows = rows.filter { it.receivedTimestamp >= ageCutoff }
         // 旧守卫(MessageNotificationState.java:1123):可观察会话(列表停在最新或
         // 会话聚焦)不发失败系统通知——列表/会话内已有红色失败标注。
         val dataModel = dataModelOrNull()
@@ -349,6 +353,8 @@ class MessagingNotifierImpl @Inject constructor(
         const val SUMMARY_ID = 2
         const val MESSAGES_GROUP = "sms"
         const val ERROR_LIST_REQUEST = 4
+        /** 陈年失败不再系统通知的年龄上限(用户裁定;legacy 无此机制)。 */
+        const val FAILURE_NOTIFY_MAX_AGE_MS = 3L * 24 * 60 * 60 * 1000
         const val MAX_MESSAGES = 8
     }
 }

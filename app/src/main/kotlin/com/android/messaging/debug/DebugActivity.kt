@@ -81,8 +81,12 @@ class DebugActivity : ComponentActivity() {
                             appendLine("彩信传输模式: ${entryPoint.transportModeStore().mode()}")
                             appendLine("recipientLimit(-1): ${mmsConfig.recipientLimit(-1)}")
                             appendLine("maxMessageSize(-1): ${mmsConfig.maxMessageSize(-1)}")
+                            appendLine("列表停在最新: ${listScrolledToNewest()}")
                             appendLine("聚焦抑制: 由 DataModel 判断(会话页打开中)")
                         }
+                    },
+                    runUpdateErrors = {
+                        entryPoint.messagingNotifier().updateErrors(silent = true)
                     },
                     activeNotifications = {
                         val nm = getSystemService(NOTIFICATION_SERVICE)
@@ -98,6 +102,13 @@ class DebugActivity : ComponentActivity() {
         setContentView(composeView)
     }
 
+    private fun listScrolledToNewest(): String = try {
+        com.android.messaging.datamodel.DataModel.get()
+            .isConversationListScrolledToNewestConversation().toString()
+    } catch (_: Exception) {
+        "未知(Factory 未就绪)"
+    }
+
     /** 供屏幕读取的 EntryPoint(DAO/用例/配置;Room 类型不出 :core:data)。 */
     @EntryPoint
     @InstallIn(SingletonComponent::class)
@@ -108,6 +119,7 @@ class DebugActivity : ComponentActivity() {
         fun mmsConfigStore(): MmsConfigStore
         fun activeSubscriptions(): ActiveSubscriptionsSource
         fun transportModeStore(): TransportModeStore
+        fun messagingNotifier(): dev.bipinnatus.messaging.core.domain.MessagingNotifier
     }
 
     companion object {

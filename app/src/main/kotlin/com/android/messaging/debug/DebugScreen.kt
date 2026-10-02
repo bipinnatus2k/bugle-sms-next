@@ -50,6 +50,7 @@ fun DebugScreen(
     transportMode: suspend () -> String,
     envInfo: suspend () -> String,
     activeNotifications: () -> String,
+    runUpdateErrors: suspend () -> Unit = {},
     onBack: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
@@ -187,6 +188,12 @@ fun DebugScreen(
             item {
                 DebugCard(title = "通知面(未读 $unreadCount / 失败 $failedCount / 模式 $mode)") {
                     Mono(notifs.ifEmpty { "(无活动通知)" })
+                    Button(onClick = {
+                        scope.launch {
+                            withContext(Dispatchers.IO) { runUpdateErrors() }
+                            notifs = activeNotifications()
+                        }
+                    }) { Text("手动触发失败通知检查") }
                 }
             }
 
