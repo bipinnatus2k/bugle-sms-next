@@ -32,26 +32,20 @@ import com.android.messaging.util.Assert;
  * An activity that hosts VCardDetailFragment that shows the content of a VCard that contains one
  * or more contacts.
  */
-public class VCardDetailActivity extends BugleActionBarActivity
-        implements FragmentOnAttachListener {
+public class VCardDetailActivity extends BugleActionBarActivity {
     @Override
     protected void onCreate(final Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        getSupportFragmentManager().addFragmentOnAttachListener(this);
-        setContentView(R.layout.vcard_detail_activity);
-        getSupportActionBar().setDisplayHomeAsUpEnabled(true);
-    }
-
-    @Override
-    public void onAttachFragment(@NonNull FragmentManager fragmentManager,
-                                 @NonNull final Fragment fragment) {
-        if (fragment instanceof VCardDetailFragment) {
-            final Uri vCardUri =
-                    getIntent().getParcelableExtra(UIIntents.UI_INTENT_EXTRA_VCARD_URI, Uri.class);
-            Assert.notNull(vCardUri);
-            final VCardDetailFragment vCardDetailFragment = (VCardDetailFragment) fragment;
-            vCardDetailFragment.setVCardUri(vCardUri);
-        }
+        // S3b flip (ticket s3b-entry-flips): the VCardDetailFragment plumbing is replaced by a
+        // ComposeView hosting VCardDetailScreen (ez-vcard parse in app/src/main/kotlin).
+        final Uri vCardUri =
+                getIntent().getParcelableExtra(UIIntents.UI_INTENT_EXTRA_VCARD_URI, Uri.class);
+        Assert.notNull(vCardUri);
+        final androidx.compose.ui.platform.ComposeView composeView =
+                new androidx.compose.ui.platform.ComposeView(this);
+        com.android.messaging.ui.VCardDetailAccessKt.bindVCardDetailScreen(
+                composeView, this, vCardUri);
+        setContentView(composeView);
     }
 
     @Override

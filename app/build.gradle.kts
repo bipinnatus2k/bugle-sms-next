@@ -119,6 +119,8 @@ dependencies {
     implementation(libs.guava)
     implementation(libs.jsr305)
     implementation(libs.libphonenumber)
+    // S3b:VCard 附件详情解析(ez-vcard;vendor vcard 库的现代替换面)。
+    implementation(libs.ezvcard)
     // hilt-android / hilt-android-compiler come from the messaging.hilt convention.
     implementation(project(":vendor:vcard"))
     implementation(project(":vendor:chips"))
@@ -144,6 +146,9 @@ dependencies {
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.compose.ui)
     implementation(libs.androidx.compose.foundation)
+    // S3b:app 内 Compose 屏(ClassZero/VCard 详情桥)用到 M3 组件与图标。
+    implementation(libs.androidx.compose.material3)
+    implementation(libs.androidx.compose.material.icons.extended)
     implementation(project(":core:designsystem"))
     implementation(libs.androidx.navigation3.runtime)
     implementation(libs.androidx.navigation3.ui)

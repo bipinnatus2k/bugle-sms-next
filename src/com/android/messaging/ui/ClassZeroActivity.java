@@ -1,6 +1,6 @@
 /*
  * Copyright (C) 2015 The Android Open Source Project
- * Copyright (C) 2024 The LineageOS Project
+ * Copyright (C) 2024-2025 The LineageOS Project
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -14,13 +14,10 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-
 package com.android.messaging.ui;
 
 import android.app.Activity;
-import android.app.AlertDialog;
 import android.content.ContentValues;
-import android.content.DialogInterface.OnClickListener;
 import android.content.Intent;
 import android.os.Bundle;
 import android.os.Handler;
@@ -28,24 +25,30 @@ import android.os.Looper;
 import android.os.Message;
 import android.os.SystemClock;
 import android.provider.Telephony.Sms;
-import android.text.TextUtils;
-import android.util.Log;
-import android.view.Window;
+import android.telephony.SmsManager;
 
 import androidx.annotation.NonNull;
+import androidx.appcompat.app.AppCompatActivity;
 
 import com.android.messaging.R;
-import com.android.messaging.datamodel.action.ReceiveSmsMessageAction;
 import com.android.messaging.datamodel.BugleNotifications;
+import com.android.messaging.datamodel.action.ReceiveSmsMessageAction;
 import com.android.messaging.util.Assert;
+import com.android.messaging.util.LogUtil;
 
 import java.util.ArrayList;
 
 /**
  * Display a class-zero SMS message to the user. Wait for the user to dismiss
  * it.
+ *
+ * S3b flip (ticket s3b-entry-flips): the AlertDialog is replaced by a
+ * ComposeView hosting ClassZeroScreen (app/src/main/kotlin); the queue/timer/
+ * save logic below is preserved verbatim. AppCompatActivity (not plain
+ * Activity) so ComposeView gets the view-tree lifecycle owners; the
+ * BugleTheme.DialogActivity manifest theme governs the dialog window.
  */
-public class ClassZeroActivity extends Activity {
+public class ClassZeroActivity extends AppCompatActivity {
     private static final boolean VERBOSE = false;
     private static final String TAG = "display_00";
     private static final int ON_AUTO_SAVE = 1;
@@ -63,9 +66,12 @@ public class ClassZeroActivity extends Activity {
 
     /** The timer to dismiss the dialog automatically. */
     private long mTimerSet = 0;
-    private AlertDialog mDialog = null;
 
     private ArrayList<ContentValues> mMessageQueue = null;
+
+    /** 当前展示的消息正文(null = 无可展示;S3b 取代旧 mDialog 的显示状态)。 */
+    private final androidx.compose.runtime.MutableState<String> mDialogMessage =
+            com.android.messaging.ui.ClassZeroAccessKt.newClassZeroDialogMessageState();
 
     private final Handler mHandler = new Handler(Looper.getMainLooper()) {
         @Override
@@ -73,7 +79,7 @@ public class ClassZeroActivity extends Activity {
             // Do not handle an invalid message.
             if (msg.what == ON_AUTO_SAVE) {
                 mRead = false;
-                mDialog.dismiss();
+                mDialogMessage.setValue(null);
                 saveMessage();
                 processNextMessage();
             }
@@ -86,7 +92,7 @@ public class ClassZeroActivity extends Activity {
                         ContentValues.class);
         // that takes the format argument is a hidden API right now.
         final String message = messageValues.getAsString(Sms.BODY);
-        if (TextUtils.isEmpty(message)) {
+        if (message == null || message.isEmpty()) {
             if (mMessageQueue.size() == 0) {
                 finish();
             }
@@ -115,14 +121,33 @@ public class ClassZeroActivity extends Activity {
         action.start();
     }
 
+    /** 取消(旧 mCancelListener):丢弃本条,展示下一条。 */
+    private void onCancel() {
+        mDialogMessage.setValue(null);
+        processNextMessage();
+    }
+
+    /** 保存(旧 mSaveListener):标记已读后入库,再展示下一条。 */
+    private void onSave() {
+        mRead = true;
+        saveMessage();
+        mDialogMessage.setValue(null);
+        processNextMessage();
+    }
+
     @Override
     protected void onCreate(final Bundle icicle) {
         super.onCreate(icicle);
-        requestWindowFeature(Window.FEATURE_NO_TITLE);
 
         if (mMessageQueue == null) {
             mMessageQueue = new ArrayList<>();
         }
+        final androidx.compose.ui.platform.ComposeView composeView =
+                new androidx.compose.ui.platform.ComposeView(this);
+        com.android.messaging.ui.ClassZeroAccessKt.bindClassZeroScreen(
+                composeView, this, mDialogMessage, this::onSave, this::onCancel);
+        setContentView(composeView);
+
         if (!queueMsgFromIntent(getIntent())) {
             return;
         }
@@ -139,13 +164,8 @@ public class ClassZeroActivity extends Activity {
     private void displayZeroMessage(final ContentValues messageValues) {
         /* This'll be used by the save action */
         mMessageValues = messageValues;
-        final String message = messageValues.getAsString(Sms.BODY);;
-
-        mDialog = new AlertDialog.Builder(this).setMessage(message)
-            .setPositiveButton(R.string.save, mSaveListener)
-            .setNegativeButton(android.R.string.cancel, mCancelListener)
-            .setTitle(R.string.class_0_message_activity)
-            .setCancelable(false).show();
+        final String message = messageValues.getAsString(Sms.BODY);
+        mDialogMessage.setValue(message);
         final long now = SystemClock.uptimeMillis();
         mTimerSet = now + DEFAULT_TIMER;
     }
@@ -165,9 +185,6 @@ public class ClassZeroActivity extends Activity {
             mHandler.sendEmptyMessage(ON_AUTO_SAVE);
         } else {
             mHandler.sendEmptyMessageAtTime(ON_AUTO_SAVE, mTimerSet);
-            if (VERBOSE) {
-                Log.d(TAG, "onRestart time = " + mTimerSet + " " + this);
-            }
         }
     }
 
@@ -175,29 +192,11 @@ public class ClassZeroActivity extends Activity {
     protected void onSaveInstanceState(@NonNull final Bundle outState) {
         super.onSaveInstanceState(outState);
         outState.putLong(TIMER_FIRE, mTimerSet);
-        if (VERBOSE) {
-            Log.d(TAG, "onSaveInstanceState time = " + mTimerSet + " " + this);
-        }
     }
 
     @Override
     protected void onStop() {
         super.onStop();
         mHandler.removeMessages(ON_AUTO_SAVE);
-        if (VERBOSE) {
-            Log.d(TAG, "onStop time = " + mTimerSet + " " + this);
-        }
     }
-
-    private final OnClickListener mCancelListener = (dialog, whichButton) -> {
-        dialog.dismiss();
-        processNextMessage();
-    };
-
-    private final OnClickListener mSaveListener = (dialog, whichButton) -> {
-        mRead = true;
-        saveMessage();
-        dialog.dismiss();
-        processNextMessage();
-    };
 }

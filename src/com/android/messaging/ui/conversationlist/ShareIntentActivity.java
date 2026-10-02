@@ -51,8 +51,7 @@ import java.io.InputStreamReader;
 import java.util.ArrayList;
 import java.util.Map;
 
-public class ShareIntentActivity extends BaseBugleActivity implements
-        ShareIntentFragment.HostInterface, FragmentOnAttachListener {
+public class ShareIntentActivity extends BaseBugleActivity {
 
     private MessageData mDraftMessage;
 
@@ -78,13 +77,19 @@ public class ShareIntentActivity extends BaseBugleActivity implements
             finish();
             return;
         }
-        getSupportFragmentManager().addFragmentOnAttachListener(this);
-        new ShareIntentFragment().show(getSupportFragmentManager(), "ShareIntentFragment");
+        // S3b flip (ticket s3b-entry-flips): the ShareIntentFragment below is replaced by a
+        // ComposeView picker; the draft-building logic (old onAttachFragment body) is preserved
+        // verbatim, renamed buildDraftFromIntent, and now runs directly in onCreate.
+        buildDraftFromIntent();
+        final androidx.compose.ui.platform.ComposeView composeView =
+                new androidx.compose.ui.platform.ComposeView(this);
+        com.android.messaging.ui.ConversationPickerAccessKt.bindShareIntentPicker(
+                composeView, this, mDraftMessage);
+        setContentView(composeView);
     }
 
-    @Override
-    public void onAttachFragment(@NonNull FragmentManager fragmentManager,
-                                 @NonNull Fragment fragment) {
+    /** S3b: 旧 onAttachFragment 的 draft 构建体,原样搬迁(仅去掉 fragment 上下文)。 */
+    private void buildDraftFromIntent() {
         final Intent intent = getIntent();
         final String action = intent.getAction();
 
@@ -255,16 +260,4 @@ public class ShareIntentActivity extends BaseBugleActivity implements
         }
     }
 
-    @Override
-    public void onConversationClick(final ConversationListItemData conversationListItemData) {
-        UIIntents.get().launchConversationActivity(
-                this, conversationListItemData.getConversationId(), mDraftMessage);
-        finish();
-    }
-
-    @Override
-    public void onCreateConversationClick() {
-        UIIntents.get().launchCreateNewConversationActivity(this, mDraftMessage);
-        finish();
-    }
 }

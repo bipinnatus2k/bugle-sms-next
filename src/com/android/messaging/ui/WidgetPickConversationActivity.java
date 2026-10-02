@@ -33,8 +33,7 @@ import com.android.messaging.util.Assert;
 import com.android.messaging.util.BuglePrefs;
 import com.android.messaging.widget.WidgetConversationProvider;
 
-public class WidgetPickConversationActivity extends BaseBugleActivity implements
-        ShareIntentFragment.HostInterface, FragmentOnAttachListener {
+public class WidgetPickConversationActivity extends BaseBugleActivity {
 
     private int mAppWidgetId = AppWidgetManager.INVALID_APPWIDGET_ID;
 
@@ -59,45 +58,14 @@ public class WidgetPickConversationActivity extends BaseBugleActivity implements
             finish();
         }
 
-        getSupportFragmentManager().addFragmentOnAttachListener(this);
-
-        final ShareIntentFragment convPicker = new ShareIntentFragment();
-        final Bundle bundle = new Bundle();
-        bundle.putBoolean(ShareIntentFragment.HIDE_NEW_CONVERSATION_BUTTON_KEY, true);
-        convPicker.setArguments(bundle);
-        convPicker.show(getSupportFragmentManager(), "ShareIntentFragment");
-    }
-
-    @Override
-    public void onAttachFragment(@NonNull FragmentManager fragmentManager,
-                                 @NonNull Fragment fragment) {
-        final Intent intent = getIntent();
-        final String action = intent.getAction();
-        if (!AppWidgetManager.ACTION_APPWIDGET_CONFIGURE.equals(action)) {
-            // Unsupported action.
-            Assert.fail("Unsupported action type: " + action);
-        }
-    }
-
-    @Override
-    public void onConversationClick(final ConversationListItemData conversationListItemData) {
-        saveConversationidPref(mAppWidgetId, conversationListItemData.getConversationId());
-
-        // Push widget update to surface with newly set prefix
-        WidgetConversationProvider.rebuildWidget(this, mAppWidgetId);
-
-        // Make sure we pass back the original appWidgetId
-        Intent resultValue = new Intent();
-        resultValue.putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, mAppWidgetId);
-        setResult(RESULT_OK, resultValue);
-        finish();
-    }
-
-    @Override
-    public void onCreateConversationClick() {
-        // We should never get here because we're hiding the new conversation button in the
-        // ShareIntentFragment by setting HIDE_NEW_CONVERSATION_BUTTON_KEY in the arguments.
-        finish();
+        // S3b flip (ticket s3b-entry-flips): the ShareIntentFragment picker below is replaced
+        // by a ComposeView picker (pick handling + widget pref/rebuild/result live in the
+        // Kotlin bridge ConversationPickerAccess.bindWidgetPickPicker).
+        final androidx.compose.ui.platform.ComposeView composeView =
+                new androidx.compose.ui.platform.ComposeView(this);
+        com.android.messaging.ui.ConversationPickerAccessKt.bindWidgetPickPicker(
+                composeView, this, mAppWidgetId);
+        setContentView(composeView);
     }
 
     // Write the ConversationId to the SharedPreferences object for this widget

@@ -37,11 +37,20 @@ public class ForwardMessageActivity extends BaseBugleActivity
     @Override
     protected void onCreate(final Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        final ConversationListFragment fragment =
-                ConversationListFragment.createForwardMessageConversationListFragment();
-        getSupportFragmentManager().beginTransaction().add(android.R.id.content, fragment).commit();
+        // S3b flip (ticket s3b-entry-flips): the pick-mode list fragment below is replaced
+        // by a ComposeView picker (feature/conversationlist ConversationPickerScreen); pick
+        // handling (launch conversation with the forwarded draft) lives in the Kotlin bridge.
+        //
+        // final ConversationListFragment fragment =
+        //         ConversationListFragment.createForwardMessageConversationListFragment();
+        // getSupportFragmentManager().beginTransaction().add(android.R.id.content, fragment).commit();
         mDraftMessage = getIntent().getParcelableExtra(UIIntents.UI_INTENT_EXTRA_DRAFT_DATA,
                 MessageData.class);
+        final androidx.compose.ui.platform.ComposeView composeView =
+                new androidx.compose.ui.platform.ComposeView(this);
+        com.android.messaging.ui.ConversationPickerAccessKt.bindForwardMessagePicker(
+                composeView, this, mDraftMessage);
+        setContentView(composeView);
     }
 
     @Override
