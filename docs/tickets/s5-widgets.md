@@ -29,3 +29,11 @@ APK 41.7MB(+8MB Glance 调试 dex,R8 后回落)。
 **真机清单**:桌面长按 → 小部件列表出现两个 Messaging 入口;添加列表小部件 →
 显示会话/点击进会话;添加单会话小部件 → 配置页选会话 → 显示消息/点击进入;
 收发消息后两个小部件自动刷新(注入短信亦可验证)。
+
+## 真机反馈修复(2026-10-02):列表部件对齐
+- **可滚动**:Column+take(5) → Glance LazyColumn(旧 RemoteViews ListView 语义,
+  不因部件高度截断;数据面取前 30 行)。
+- **头像**:每行 36dp 头像——协程侧解码联系人缩略图为 Bitmap(Glance 1.2 的
+  ImageProvider 无 Uri 重载),无图/失败回退首字母色块(与列表屏 ContactAvatar 同语义)。
+- 工程坑(记忆):Glance 1.2 items() 无 itemId 形参;cornerRadius/Box 均需显式 import
+  (修饰符链上不能全限定);纠缠的字符串补丁果断整文件重写。
