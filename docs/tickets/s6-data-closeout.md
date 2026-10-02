@@ -55,3 +55,27 @@ PDU 纯 Kotlin 重写(既定不做);通知 Kotlin 重写(S4 已收口)。
 全仓 `gradlew test` 绿(C1 新增 + 既有 289 条零改);
 **真机清单**:首启历史同步(D1 水位可见);系统短信应用删一条 → 收敛;换 SIM → 参与者/self
 即时刷新;开启送达报告 → 对端确认后消息状态 SENT→DELIVERED;收发回归(发送/接收/重试)。
+
+## C2 实施勘记(2026-10-03,实施中回写)
+
+**1. 发现 X4 备胎的数据丢失隐患(本票修复)**:`SyncDao` 本地过滤 `sms_message_uri
+NOT NULL` 在旧库同时命中 SMS 与 MMS 行(MMS 也存 `content://mms/N` 到该列,
+DatabaseMessages.MmsMessage.load :364 → MessageData.smsMessageUri),而 X4 远端只查 SMS
+→ 接线后首个增量同步会把全部本地 MMS 行判"本地独有"删除。C2 必须含 MMS 合并扫描
+(远端 = SMS∪MMS 按 date DESC 归并,SyncCursorPair.RemoteCursorsIterator 同型)。
+**2. 旧本地投影只取 5 列**(_id, received_timestamp, sms_message_uri, protocol,
+conversation_id;SyncCursorPair.java:337-350)——同时间戳组按 uri 判等,跨协议无碰撞。
+**3. applyBatch 完整编排 = 移植 SyncMessageBatch + 其依赖的 BugleDatabaseOperations 编排**
+(Kotlin + Room DAO,供 C4 接收路径复用):getOrCreateConversation(threadId→recipients→
+participants→找 sms_thread_id→建会话含 default self);getOrCreateParticipant(缓存键:
+SELF(subId) 或 normalized_destination;self 按 sub_id 查、他人按 normalized+sub_id(-2) 查);
+createConversation 列组(:353-362);deleteConversationIfEmpty(非草稿 LIMIT 1);
+refreshConversationMetadata(最新非草稿消息→snippet/preview/sort/auto-switch);
+auto-switch 规则(:603-645):仅入向、message self 活跃(slot≠-1)、subId≠-1、
+与会话有效 subId 不同才切。**登记差异**:创建参与者时的内联联系人刷新
+(ParticipantRefresh.refreshParticipant)延后到 C5 的刷新机制;auto-switch 后的
+UI 广播省略(现代 UI 走 Room Flow 自动刷新)。
+**4. MMS 列名陷阱**:Telephony.Mms.SUBJECT_CHARSET = **sub_cs**(非 sub_charset)——
+FakeTelephonyProvider 建表曾踩坑,网关实现注意。
+**5. 测试策略**:C1 的 SyncLoop 场景在 :core:data 用 RoomSyncService.sync() 复刻
+(DataStore 水位 + 行级断言);FakeTelephonyProvider 复制一份到 :core:data 测试源集。
