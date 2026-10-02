@@ -122,6 +122,85 @@ interface TelephonySmsGateway {
      */
     suspend fun countSmsInWindow(fromMillis: Long, toMillis: Long): Int
 
+    // ---------------------------------------------------------------------------
+    // 读面(MMS 侧,S6/C2 扩展)。语义权威 = SyncCursorPair.RemoteCursorsIterator 的
+    // MMS 光标(SyncCursorPair.java:429-545)+ SyncMessagesAction.loadMmsParts /
+    // setMmsSenders(SyncMessagesAction.java:518-602)+ MmsUtils.getRecipientsByThread
+    // (MmsUtils.java:702-772)。C2 勘记 1(X4 数据丢失隐患):本地过滤
+    // `sms_message_uri NOT NULL` 同时命中 MMS 本地行(MMS 也存 content://mms/N 到该列),
+    // 远端若只查 SMS 会把全部本地 MMS 行判"本地独有"误删——MMS 读面即该隐患的修复面。
+    // ---------------------------------------------------------------------------
+
+    /**
+     * 读取同步窗口内的可同步 MMS 行(SyncCursorPair 远端 MMS 查询的批量等价物)。
+     *
+     * 类型过滤照旧(REMOTE_MMS_SELECTION,MmsUtils.java:156-167):
+     * `msg_box IN (INBOX=1, OUTBOX=4, SENT=2, FAILED=5)` 且
+     * `m_type IN (SEND_REQ=128, NOTIFICATION_IND=130, RETRIEVE_CONF=132)`。
+     *
+     * 窗口过滤做 **毫秒→秒换算**(SyncCursorPair.java:101-102):
+     * `(bound < 0) ? bound : (bound + 999) / 1000`(0 归 0,负哨兵直通),再按旧
+     * `getTimeConstrainedQuery`(SyncCursorPair.java:579-594)语义:**> 0** 才生成
+     * `date >= from` / `date < to`(MMS 的 date 列为秒)。
+     *
+     * 排序照旧 `date DESC`(SyncCursorPair.java:325)——双流归并的 MMS 侧即此序
+     * (同时间戳时 SMS 优先,见 RemoteCursorsIterator.next :485-505 的 `>=`)。
+     *
+     * @return 窗口内行,按 date 降序;[MmsRecord.uri] 为 `content://mms/<_id>`。
+     *   **subId 为 telephony 行的原始 sub_id 列值**——旧码在此处经
+     *   getEffectiveIncomingSubIdFromSystem(PhoneUtils.java:252-263)做负值→默认订阅
+     *   映射,新栈保持与 [querySmsInWindow] 相同的原始透传(X4 已锁定的 SMS 语义),
+     *   差异登记于 C2 报告(Robolectric/单卡默认场景两者等价)。
+     */
+    suspend fun queryMmsInWindow(fromMillis: Long, toMillis: Long): List<MmsRecord>
+
+    /**
+     * 统计同步窗口内的可同步 MMS 行数(SyncCursorPair.isSynchronized 的远端 MMS 计数,
+     * SyncCursorPair.java:669-677;remoteCount = smsCount + mmsCount 于 :678 合成)。
+     * 类型过滤与窗口换算语义与 [queryMmsInWindow] 完全一致。
+     */
+    suspend fun countMmsInWindow(fromMillis: Long, toMillis: Long): Int
+
+    /**
+     * 批量读取一组 MMS 的部件(SyncMessagesAction.loadMmsParts,SyncMessagesAction.java:
+     * 518-561 的批量等价物;旧每批 `ct != 'application/smil' AND mid IN (...)`,分批
+     * MAX_IDS_PER_QUERY = 128)。列组 = DatabaseMessages.MmsPart.PROJECTION 五列
+     * (DatabaseMessages.java:533-539:_id/mid/chset/ct/text)。
+     *
+     * **不加载媒体**(旧 loadMedia=false,:546-550 的延迟加载注释同源):[MmsPartRecord.text]
+     * 为 telephony `text` 列原始值(嵌入文本类型的真实文本;文件型部件该列为 null——
+     * 旧码此时会开流读文件,新栈不做,差异登记于 C2 报告)。
+     *
+     * @return 与入参消息 id 对应的全部非 SMIL 部件行(不分消息归组,调用方按
+     *   [MmsPartRecord.messageId] 归组)。
+     */
+    suspend fun queryMmsParts(messageIds: List<Long>): List<MmsPartRecord>
+
+    /**
+     * 读取一条 MMS 的发件人地址(群发场景;SyncMessagesAction.getMmsSender,
+     * SyncMessagesAction.java:590-602 → MmsUtils.getMmsSender,MmsUtils.java:1459-1484 的
+     * addr 表查询腿:查 `content://mms/<id>/addr`,`type = FROM(137)`,取 address 列并按
+     * MmsAddr 语义解码(DatabaseMessages.java:886-903:PduPersister 以 ISO_8859_1 存储,
+     * 以行内 charset 列解码还原)。1:1 会话的发件人短路(recipients 唯一即发件人)由
+     * 调用方实现——旧 MmsUtils.getMmsSender :1463-1465。
+     *
+     * @return 解码后的发件人地址;无 addr 行(null 游标/空结果)返回 null(调用方按
+     *   unknown sender 兜底,SyncMessagesAction.java:577-581)。
+     */
+    suspend fun queryMmsSenderAddress(mmsId: Long): String?
+
+    /**
+     * 读取一个 telephony 线程的收件人地址列表(MmsUtils.getRecipientsByThread,
+     * MmsUtils.java:702-772):查 `content://mms-sms/conversations`(simple=true,同旧
+     * ALL_THREADS_URI)按 `_id=?` 取 recipient_ids(空格分隔的 canonical-address id 串),
+     * 逐个查 `content://mms-sms/canonical-address/<id>` 取地址(空地址跳过,MmsUtils.java:
+     * 737-772)。threadId <= 0 或线程行缺失 → 空表(旧返回 null,归一化)。
+     *
+     * **全空回退 unknown sender 的语义归调用方**(ThreadInfoCache.getThreadRecipients,
+     * SyncManager.java:443-451),本方法不做兜底。
+     */
+    suspend fun getRecipientsByThread(threadId: Long): List<String>
+
     /**
      * telephony 侧 SMS 行的最小领域记录(X4 扫描所需列;旧行模型 =
      * `DatabaseMessages.SmsMessage`,src/com/android/messaging/sms/DatabaseMessages.java)。
@@ -152,6 +231,76 @@ interface TelephonySmsGateway {
         val subId: Int,
         val read: Boolean,
         val seen: Boolean,
+    )
+
+    /**
+     * telephony 侧 MMS 行的最小领域记录(S6/C2;旧行模型 =
+     * `DatabaseMessages.MmsMessage`,src/com/android/messaging/sms/DatabaseMessages.java:
+     * 248-527,投影 :272-300)。
+     *
+     * @property uri             行地址 `content://mms/<_id>`(旧 mUri;也是扫描判等锚——
+     *                           旧 DatabaseMessage.equals 仅比 uri,DatabaseMessages.java:66-81)。
+     * @property id              mms._id(parts 批量查询的 mid 键;旧 getId :421-423)。
+     * @property threadId        telephony 线程 id(旧 mThreadId;会话编排键)。
+     * @property subId           订阅 id(SUBSCRIPTION_ID;原始透传,见 [queryMmsInWindow])。
+     * @property type            消息框(msg_box;旧 mType,出向判定输入 :229)。
+     * @property mType           PDU 消息类型(m_type;NOTIFICATION_IND 判定输入 :230-231)。
+     * @property dateMillis      行时刻(`date` 秒 × 1000,旧 mTimestampInMillis :348)。
+     * @property sentMillis      发出时刻(`date_sent` 秒 × 1000,旧 mSentTimestampInMillis :349)。
+     * @property subject         主题 **原始列值**(旧在 load :336-345 解码;新栈把解码留在
+     *                           落库侧,列值原样上抛以保持网关只读不译)。
+     * @property subjectCharset  主题字符集 MIB 枚举(sub_cs;旧 mSubjectCharset :337)。
+     * @property read            已读位(旧 mRead :353)。
+     * @property seen            已看位(旧 mSeen :354)。
+     * @property contentLocation 下载地址(ct_l;旧 mContentLocation :355)。
+     * @property transactionId   事务 id(tr_id;旧 mTransactionId :356)。
+     * @property priority        优先级(pri;旧 mPriority :351)。
+     * @property expirySeconds   过期时刻(exp,秒;旧乘 1000 落库 :358,新栈落库侧同乘)。
+     * @property responseStatus  发送响应状态(resp_st;旧 mResponseStatus :359)。
+     * @property retrieveStatus  取回状态(retr_st;旧 mRetrieveStatus :360)。
+     * @property messageSize     消息大小(m_size;旧 mSize;<= 0 时落库侧按部件尺寸折算,
+     *                           DatabaseMessages.java:399-414)。
+     */
+    data class MmsRecord(
+        val uri: String,
+        val id: Long,
+        val threadId: Long,
+        val subId: Int,
+        val type: Int,
+        val mType: Int,
+        val dateMillis: Long,
+        val sentMillis: Long,
+        val subject: String?,
+        val subjectCharset: Int,
+        val read: Boolean,
+        val seen: Boolean,
+        val contentLocation: String?,
+        val transactionId: String?,
+        val priority: Int,
+        val expirySeconds: Long,
+        val responseStatus: Int,
+        val retrieveStatus: Int,
+        val messageSize: Long,
+    )
+
+    /**
+     * telephony 侧 MMS 部件行(DatabaseMessages.MmsPart 的投影五列,DatabaseMessages.java:
+     * 533-539;旧 load :563-589)。
+     *
+     * @property partId      part._id(dataUri 的数字段;旧 mRowId)。
+     * @property messageId   所属 MMS 的 mid(旧 mMessageId;调用方归组键)。
+     * @property contentType MIME 类型(ct;旧 mContentType)。
+     * @property text        文本列原始值(text;嵌入文本类型才有值,见 [queryMmsParts])。
+     * @property charset     文本字符集 MIB 枚举(chset;旧 mCharset,文本解码输入)。
+     * @property dataUri     部件内容地址 `content://mms/part/<partId>`(旧 getDataUri :758-760)。
+     */
+    data class MmsPartRecord(
+        val partId: Long,
+        val messageId: Long,
+        val contentType: String?,
+        val text: String?,
+        val charset: Int,
+        val dataUri: String,
     )
 
 
@@ -239,5 +388,31 @@ interface TelephonySmsGateway {
 
         /** telephony STATUS:送达失败。 */
         const val STATUS_FAILED: Int = 64
+
+        // ---- MMS 原始常量(S6/C2;android.provider.Telephony.Mms / PduHeaders 契约值)----
+
+        /** MMS 消息框:收件(Telephony.Mms.MESSAGE_BOX_INBOX;出向判定 SyncMessageBatch.java:229)。 */
+        const val MESSAGE_BOX_INBOX: Int = 1
+
+        /** MMS 消息框:已发(Telephony.Mms.MESSAGE_BOX_SENT)。 */
+        const val MESSAGE_BOX_SENT: Int = 2
+
+        /** MMS 消息框:发件箱在途(Telephony.Mms.MESSAGE_BOX_OUTBOX)。 */
+        const val MESSAGE_BOX_OUTBOX: Int = 4
+
+        /** MMS 消息框:发送失败(Telephony.Mms.MESSAGE_BOX_FAILED)。 */
+        const val MESSAGE_BOX_FAILED: Int = 5
+
+        /** PDU 消息类型:发送请求(PduHeaders.MESSAGE_TYPE_SEND_REQ;REMOTE_MMS_SELECTION)。 */
+        const val MMS_MESSAGE_TYPE_SEND_REQ: Int = 128
+
+        /** PDU 消息类型:下载通知(PduHeaders.MESSAGE_TYPE_NOTIFICATION_IND;MmsUtils.java:1512-1513)。 */
+        const val MMS_MESSAGE_TYPE_NOTIFICATION_IND: Int = 130
+
+        /** PDU 消息类型:取回确认(PduHeaders.MESSAGE_TYPE_RETRIEVE_CONF;REMOTE_MMS_SELECTION)。 */
+        const val MMS_MESSAGE_TYPE_RETRIEVE_CONF: Int = 132
+
+        /** MMS addr 表 type 列的"发件人"值(PduHeaders.FROM = 137;MmsUtils.java:1473)。 */
+        const val MMS_ADDR_TYPE_FROM: Int = 137
     }
 }

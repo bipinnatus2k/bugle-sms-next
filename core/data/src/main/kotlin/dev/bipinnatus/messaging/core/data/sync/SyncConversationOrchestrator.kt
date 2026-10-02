@@ -1,0 +1,997 @@
+package dev.bipinnatus.messaging.core.data.sync
+
+import android.content.ContentValues
+import android.database.Cursor
+import android.database.sqlite.SQLiteDatabase
+import android.net.Uri
+import android.provider.ContactsContract
+import android.telephony.SmsManager
+import com.google.i18n.phonenumbers.NumberParseException
+import com.google.i18n.phonenumbers.PhoneNumberUtil
+import com.google.i18n.phonenumbers.PhoneNumberUtil.PhoneNumberFormat
+import dev.bipinnatus.messaging.core.data.BugleDatabase
+import dev.bipinnatus.messaging.core.domain.TelephonySmsGateway
+import java.util.Locale
+
+/**
+ * 同步侧会话/参与者编排器(S6/C2):旧 `SyncManager.ThreadInfoCache` +
+ * `BugleDatabaseOperations` 中被 SyncMessageBatch 消费的那组编排算法的 Kotlin/Room 移植,
+ * 供 [dev.bipinnatus.messaging.core.data.RoomSyncService.applyBatch] 与 C4 接收路径复用。
+ *
+ * 全部方法要求运行在 Room 事务内(`withTransaction`;旧码以
+ * `Assert.isTrue(db.inTransaction())` 表达同一纪律)。SQL 经 `openHelper.writableDatabase`
+ * 直书 —— 与旧 DatabaseWrapper 的 rawQuery/insert/delete 一一同型,行号锚点逐处标注。
+ *
+ * **每次 sync run 新建一个实例**(票面勘记 3):实例即 ThreadInfoCache 等价物
+ * (threadId→conversationId、threadId→recipients、archived 集合)与旧
+ * `sNormalizedPhoneNumberToParticipantIdCache` 进程级缓存的 run 级替代——
+ * 跨 run 不复用(旧缓存只是只读语义下的加速,行为等价)。
+ *
+ * **登记差异(票面勘记 3 + C2 报告)**:
+ *  - 参与者创建时的内联联系人刷新(ParticipantRefresh.refreshParticipant,
+ *    BugleDatabaseOperations.java:1599-1602)不做——归 C5 的刷新机制;
+ *  - auto-switch 命中后的 UI 广播(broadcastConversationSelfIdChange,
+ *    BugleDatabaseOperations.java:553-554)不做——现代 UI 走 Room Flow 自动刷新;
+ *  - 会话名/头像更新后的 Widget 广播(WidgetConversationProvider.notifyConversationRenamed,
+ *    BugleDatabaseOperations.java:803-804)不做(S4 已由 Glance 接管);
+ *  - ThreadInfoCache.getOrCreateConversation 的 customization 参数(库升级恢复归档态,
+ *    SyncMessageBatch.java:147-148)恒为 false/无——现代栈无该恢复面。
+ */
+class SyncConversationOrchestrator(
+    private val database: BugleDatabase,
+    private val gateway: TelephonySmsGateway,
+    /**
+     * 订阅 → SIM 国家码(旧 PhoneUtils.getSimCountry,PhoneUtils.java:96-106)。
+     * 生产由 DataModule 接 SubscriptionManager;默认 null = 无 SIM 国别信息,规范化
+     * 直接走系统 locale 回退(旧 getSimOrDefaultLocaleCountry 的回退腿,PhoneUtils.java:
+     * 417-423;缺省降级的差异登记于 C2 报告)。
+     */
+    private val simCountryForSub: (Int) -> String? = { null },
+    /**
+     * 系统默认 SMS 订阅 id(旧 PhoneUtils.getDefaultSmsSubscriptionId,PhoneUtils.java:
+     * 221-228;静态 SmsManager,免 Context)。负值归 -1 的旧语义在 [SyncPhoneCodec.
+     * effectiveSubId] 复刻。
+     */
+    private val defaultSmsSubscriptionId: () -> Int = { SmsManager.getDefaultSmsSubscriptionId() },
+) {
+
+    private val db get() = database.openHelper.writableDatabase
+
+    // ---- ThreadInfoCache 等价物(SyncManager.java:362-455;run 级,见类 KDoc)----
+
+    /** 旧 mThreadToConversationId(:364)。 */
+    private val threadToConversationId = HashMap<Long, Long>()
+
+    /** 旧 mThreadToRecipients(:367)。 */
+    private val threadToRecipients = HashMap<Long, List<String>>()
+
+    /** 旧 mArchivedConversations(:370)。 */
+    private val archivedConversations = HashSet<Long>()
+
+    /** 旧 sNormalizedPhoneNumberToParticipantIdCache(BugleDatabaseOperations.java:70-71)。 */
+    private val participantIdCache = HashMap<String, Long>()
+
+    private val phone = SyncPhoneCodec(
+        simCountryForSub = { simCountryForSub(it) },
+        defaultSmsSubscriptionId = { defaultSmsSubscriptionId() },
+    )
+
+    // ---------------------------------------------------------------------------
+    // 收件人(ThreadInfoCache.getThreadRecipients,SyncManager.java:434-454)
+    // ---------------------------------------------------------------------------
+
+    /**
+     * 线程收件人(带缓存 + unknown sender 兜底):缓存只存非空结果(:438-440);查不到
+     * (网关空表)→ unknown sender 单元素表(:443-451),**兜底结果不入缓存**(与旧一致:
+     * 旧只缓存 MmsUtils.getRecipientsByThread 的非空返回)。
+     */
+    suspend fun getThreadRecipients(threadId: Long): List<String> {
+        threadToRecipients[threadId]?.let { return it }
+        val recipients = gateway.getRecipientsByThread(threadId)
+        if (recipients.isNotEmpty()) {
+            threadToRecipients[threadId] = recipients
+            return recipients
+        }
+        // SyncManager.java:443-451:收件人信息损坏时以 unknown sender 兜底尽力导入。
+        return listOf(SyncParticipant.UNKNOWN_SENDER_DESTINATION)
+    }
+
+    // ---------------------------------------------------------------------------
+    // 会话 get-or-create(ThreadInfoCache.getOrCreateConversation,
+    // SyncManager.java:393-427 + BugleDatabaseOperations.getOrCreateConversation:205-237)
+    // ---------------------------------------------------------------------------
+
+    /**
+     * 按线程 id 取或建会话。缓存命中直接返回(:399-402);未命中 → 收件人 → 参与者列表 →
+     * 查既有会话(sms_thread_id)→ 无则建(默认 self + 参与者全落);归档定制经
+     * [archived] 恢复并记入 archived 集合(:409-419)。返回 null = 建会话失败(旧调用方
+     * storeSms/storeMms 以 null 早退,SyncMessageBatch.java:149-154/240-244)。
+     *
+     * @param refSubId 号码规范化参考订阅(消息的 subId;旧 getOrCreateConversation :389)。
+     */
+    suspend fun getOrCreateConversation(threadId: Long, refSubId: Int, archived: Boolean): Long? {
+        threadToConversationId[threadId]?.let { return it }
+
+        val recipients = getThreadRecipients(threadId)
+        val participants =
+            recipients.map { SyncParticipant.fromRawPhoneBySimLocale(it, refSubId, phone) }
+
+        var conversationId = getExistingConversation(threadId)
+        if (conversationId == null) {
+            val conversationName = generateConversationName(participants)
+            // BugleDatabaseOperations.java:217-233:默认 self(系统默认订阅)+ 参与者。
+            val self = SyncParticipant.selfParticipant(SyncParticipant.DEFAULT_SELF_SUB_ID)
+            val selfId = getOrCreateParticipant(self)
+            conversationId = createConversationInTransaction(
+                threadId, conversationName, selfId, participants, archived,
+            )
+        }
+        if (conversationId == null) return null
+
+        if (archived) {
+            archivedConversations.add(conversationId) // SyncManager.java:413-415
+        }
+        threadToConversationId[threadId] = conversationId // SyncManager.java:421-423
+        return conversationId
+    }
+
+    /** 旧 isArchived(SyncManager.java:381-383)。 */
+    fun isArchived(conversationId: Long): Boolean = archivedConversations.contains(conversationId)
+
+    /**
+     * 他人参与者壳构造(ParticipantData.getFromRawPhoneBySimLocale,ParticipantData.java:
+     * 251-262;供落库侧构造 sender 参与者,codec 由本编排器持有)。
+     */
+    fun newOtherParticipant(address: String, subId: Int): SyncParticipant =
+        SyncParticipant.fromRawPhoneBySimLocale(address, subId, phone)
+
+    /** 清空三张缓存(旧 ThreadInfoCache.clear :372-379;run 级实例下仅测试/C4 复用面)。 */
+    fun clearCache() {
+        threadToConversationId.clear()
+        threadToRecipients.clear()
+        archivedConversations.clear()
+    }
+
+    /**
+     * 按线程 id 查既有会话(旧 getExistingConversation,BugleDatabaseOperations.java:
+     * 248-266):`SELECT _id FROM conversations WHERE sms_thread_id=?`;命中 0 行 → null。
+     */
+    private fun getExistingConversation(threadId: Long): Long? {
+        db.query("SELECT _id FROM conversations WHERE sms_thread_id=$threadId").use { cursor ->
+            if (cursor.moveToFirst()) {
+                // 旧 Assert.isTrue(cursor.getCount() == 1)(:260);线程 id 是会话键,多行即坏库。
+                check(cursor.count == 1) { "Multiple conversations for sms_thread_id=$threadId" }
+                return cursor.getLong(0)
+            }
+        }
+        return null
+    }
+
+    /**
+     * 事务内建会话(旧 createConversationInTransaction,BugleDatabaseOperations.java:
+     * 337-399):列组(:353-362)→ fillParticipantData(:401-425)→ 逐参与者挂会话
+     * (addParticipantToConversation :1478-1488)→ 以**库内已落参与者**重算会话名/头像
+     * (:383-396;旧 b/16437575 注释:参与者可能已存在,须回读而非信内存壳)。
+     */
+    private fun createConversationInTransaction(
+        threadId: Long,
+        conversationName: String,
+        selfId: Long,
+        participants: List<SyncParticipant>,
+        archived: Boolean,
+    ): Long? {
+        // 旧 :342-348:任一参与者是 email → include_email_addr。
+        val hasEmailAddress = participants.any { it.isEmail }
+
+        val values = ContentValues()
+        values.put("sms_thread_id", threadId)
+        // :355-356:会话起手隐藏(sort_timestamp = 0),发送/存草稿才会改变。
+        values.put("sort_timestamp", 0L)
+        values.put("current_self_id", selfId.toString())
+        values.put("participant_count", participants.size)
+        values.put("include_email_addr", if (hasEmailAddress) 1 else 0)
+        if (archived) {
+            values.put("archive_status", 1) // :360-362。
+        }
+        fillParticipantData(values, participants)
+
+        val rowId = db.insert("conversations", SQLiteDatabase.CONFLICT_NONE, values)
+        if (rowId == -1L) {
+            return null // 旧 :370-373。
+        }
+        val conversationId = rowId
+
+        // :377-381:参与者逐个 get-or-create 并挂会话(旧 addParticipantToConversation :1478-1488)。
+        for (participant in participants) {
+            val participantId = getOrCreateParticipant(participant)
+            val linkValues = ContentValues()
+            linkValues.put("conversation_id", conversationId)
+            linkValues.put("participant_id", participantId)
+            db.insert(
+                "conversation_participants", SQLiteDatabase.CONFLICT_NONE, linkValues,
+            )
+        }
+
+        // :383-396:回读库内参与者,更新会话名/头像/IS_ENTERPRISE(旧
+        // updateConversationNameAndAvatarInTransaction :784-805)。
+        val stored = getParticipantsForConversation(conversationId)
+        val nameValues = ContentValues()
+        nameValues.put("name", generateConversationName(stored))
+        nameValues.put("IS_ENTERPRISE", if (stored.any { it.isEnterpriseContact }) 1 else 0)
+        fillParticipantData(nameValues, stored)
+        db.update(
+            "conversations", SQLiteDatabase.CONFLICT_NONE, nameValues,
+            "_id=?", arrayOf(conversationId.toString()),
+        )
+        // 旧 :803-804 的 Widget 广播不做(类 KDoc 登记差异)。
+        return conversationId
+    }
+
+    /**
+     * 旧 fillParticipantData(BugleDatabaseOperations.java:401-425):单参与者 → 联系人
+     * id/lookupKey/规范化地址;群发 → 0/null/null;icon = 头像 URI。
+     */
+    private fun fillParticipantData(values: ContentValues, participants: List<SyncParticipant>) {
+        if (participants.isEmpty()) return
+        values.put("icon", createAvatarUri(participants).toString())
+        val first = participants.first()
+        if (participants.size == 1) {
+            values.put("participant_contact_id", first.contactId)
+            values.put("participant_lookup_key", first.lookupKey)
+            values.put("participant_normalized_destination", first.normalizedDestination)
+        } else {
+            values.put("participant_contact_id", 0L)
+            values.put("participant_lookup_key", null as String?)
+            values.put("participant_normalized_destination", null as String?)
+        }
+    }
+
+    /** 回读会话参与者(旧 getParticipantsForConversation,BugleDatabaseOperations.java:899-919)。 */
+    private fun getParticipantsForConversation(conversationId: Long): List<SyncParticipant> {
+        val out = ArrayList<SyncParticipant>()
+        db.query(
+            "SELECT * FROM participants WHERE _id IN (" +
+                "SELECT participant_id FROM conversation_participants WHERE conversation_id = ?)",
+            arrayOf(conversationId.toString()),
+        ).use { cursor ->
+            while (cursor.moveToNext()) {
+                out.add(SyncParticipant.fromRow(cursor))
+            }
+        }
+        return out
+    }
+
+    // ---------------------------------------------------------------------------
+    // 参与者 get-or-create(旧 getOrCreateParticipantInTransaction,
+    // BugleDatabaseOperations.java:1579-1617 + getParticipantId :1503-1553)
+    // ---------------------------------------------------------------------------
+
+    /**
+     * 参与者 get-or-create:缓存键 = "SELF(<subId>)"(self)或规范化地址(他人)
+     * (:1583-1591);查库:self 按 sub_id(:1518-1523),他人按 normalized+sub_id=-2
+     * (:1524-1532)。未命中 → (不做联系人刷新,类 KDoc 登记差异)按
+     * [SyncParticipant.toContentValues] 落 participants 表并回填缓存。
+     */
+    fun getOrCreateParticipant(participant: SyncParticipant): Long {
+        val subId: Int
+        val canonicalRecipient: String
+        if (participant.isSelf) {
+            subId = participant.subId
+            canonicalRecipient = "SELF($subId)" // 旧 getCanonicalRecipientFromSubId :1493-1495
+        } else {
+            subId = SyncParticipant.OTHER_THAN_SELF_SUB_ID
+            canonicalRecipient = participant.normalizedDestination!! // 旧 :1590 + Assert :1592
+        }
+        getParticipantId(subId, canonicalRecipient)?.let { return it }
+
+        // 旧 :1599-1602 的 ParticipantRefresh.refreshParticipant 不做(C5,类 KDoc)。
+        val participantId = db.insert(
+            "participants", SQLiteDatabase.CONFLICT_NONE, participant.toContentValues(),
+        )
+        participantIdCache[canonicalRecipient] = participantId // 旧 :1611-1614
+        return participantId
+    }
+
+    /** 旧 getParticipantId(BugleDatabaseOperations.java:1503-1553):run 级缓存 → 库。 */
+    private fun getParticipantId(subId: Int, canonicalRecipient: String): Long? {
+        participantIdCache[canonicalRecipient]?.let { return it }
+
+        val cursor = if (subId != SyncParticipant.OTHER_THAN_SELF_SUB_ID) {
+            // self:按 sub_id 查(:1518-1523)。
+            db.query(
+                "SELECT _id FROM participants WHERE sub_id=?",
+                arrayOf(subId.toString()),
+            )
+        } else {
+            // 他人:按规范化地址 + sub_id=-2 查(:1524-1532)。
+            db.query(
+                "SELECT _id FROM participants WHERE normalized_destination=? AND sub_id=?",
+                arrayOf(canonicalRecipient, subId.toString()),
+            )
+        }
+        cursor.use { c ->
+            if (c.moveToFirst()) {
+                check(c.count == 1) { // 旧 :1536 Assert.isTrue(getCount()==1)
+                    "Multiple participants for $canonicalRecipient"
+                }
+                val participantId = c.getLong(0)
+                participantIdCache[canonicalRecipient] = participantId
+                return participantId
+            }
+        }
+        return null
+    }
+
+    // ---------------------------------------------------------------------------
+    // 会话元数据(SyncMessageBatch.updateConversations :323-335 的依赖链)
+    // ---------------------------------------------------------------------------
+
+    /**
+     * 空会话删除(旧 deleteConversationIfEmptyInTransaction,BugleDatabaseOperations.java:
+     * 1153-1178):无非草稿消息 → 删会话行(消息/parts 级联),返回 true。
+     */
+    fun deleteConversationIfEmptyInTransaction(conversationId: Long): Boolean {
+        db.query(
+            "SELECT _id FROM messages WHERE conversation_id=? AND message_status!=3 " +
+                "ORDER BY received_timestamp DESC LIMIT 1",
+            arrayOf(conversationId.toString()),
+        ).use { cursor ->
+            // 旧 :1168:无(非草稿)消息 → 删会话行。
+            if (cursor.count == 0) {
+                db.delete("conversations", "_id=?", arrayOf(conversationId.toString()))
+                return true
+            }
+        }
+        return false
+    }
+
+    /**
+     * 按需刷新(旧 maybeRefreshConversationMetadataInTransaction 三参重载,
+     * BugleDatabaseOperations.java:1308-1331):会话 latest_message_id 与 messages 最新行
+     * (**不限草稿**,QUERY_MESSAGES_LATEST_MESSAGE_SQL :1278-1281)不一致时刷新。
+     */
+    fun maybeRefreshConversationMetadataInTransaction(
+        conversationId: Long,
+        shouldAutoSwitchSelfId: Boolean,
+        keepArchived: Boolean,
+    ) {
+        val currentLatestMessageId = queryLatestMessageOfConversation(conversationId)
+        val latestMessageId = queryLatestMessageIdAny(conversationId)
+        if (currentLatestMessageId.isNullOrEmpty() || currentLatestMessageId != latestMessageId) {
+            refreshConversationMetadataInTransaction(conversationId, shouldAutoSwitchSelfId, keepArchived)
+        }
+    }
+
+    /** 旧 QUERY_CONVERSATIONS_LATEST_MESSAGE_SQL(:1257-1259)的取值。 */
+    private fun queryLatestMessageOfConversation(conversationId: Long): String? {
+        db.query(
+            "SELECT latest_message_id FROM conversations WHERE _id=? LIMIT 1",
+            arrayOf(conversationId.toString()),
+        ).use { cursor ->
+            if (cursor.moveToFirst()) return if (cursor.isNull(0)) null else cursor.getString(0)
+        }
+        return null
+    }
+
+    /** 旧 QUERY_MESSAGES_LATEST_MESSAGE_SQL(:1278-1281;SQLiteDoneException → null 由空表表达)。 */
+    private fun queryLatestMessageIdAny(conversationId: Long): String? {
+        db.query(
+            "SELECT _id FROM messages WHERE conversation_id=? ORDER BY received_timestamp DESC LIMIT 1",
+            arrayOf(conversationId.toString()),
+        ).use { cursor ->
+            if (cursor.moveToFirst()) return cursor.getString(0)
+        }
+        return null
+    }
+
+    /**
+     * 刷新会话元数据(旧 refreshConversationMetadataInTransaction,
+     * BugleDatabaseOperations.java:1191-1216):最新**非草稿**消息 → sender 拉黑态并入
+     * keepArchived(:1210-1213)→ [updateConversationMetadataInTransaction]。
+     */
+    fun refreshConversationMetadataInTransaction(
+        conversationId: Long,
+        shouldAutoSwitchSelfId: Boolean,
+        keepArchived: Boolean,
+    ) {
+        db.query(
+            "SELECT _id, received_timestamp, sender_id FROM messages " +
+                "WHERE conversation_id=? AND message_status!=3 " +
+                "ORDER BY received_timestamp DESC LIMIT 1",
+            arrayOf(conversationId.toString()),
+        ).use { cursor ->
+            if (cursor.moveToFirst()) {
+                val latestMessageId = cursor.getLong(0)
+                val latestTimestamp = cursor.getLong(1)
+                val senderParticipantId = cursor.getLong(2)
+                val senderBlocked = isBlockedParticipant(senderParticipantId)
+                updateConversationMetadataInTransaction(
+                    conversationId, latestMessageId, latestTimestamp,
+                    senderBlocked || keepArchived, shouldAutoSwitchSelfId,
+                )
+            }
+        }
+    }
+
+    /**
+     * 会话元数据落列(旧 updateConversationMetadataInTransaction,
+     * BugleDatabaseOperations.java:518-556):latest_message_id/sort_timestamp、
+     * (keepArchived 为假才)unarchive(:532-536)、snippet/preview(:538-539 → :578-596)、
+     * auto-switch(:541-543 → :603-645)。sms_service_center 分支(:528-530)sync 链恒
+     * null,不落。命中 auto-switch 后不广播(类 KDoc 登记差异)。
+     */
+    private fun updateConversationMetadataInTransaction(
+        conversationId: Long,
+        messageId: Long,
+        latestTimestamp: Long,
+        keepArchived: Boolean,
+        shouldAutoSwitchSelfId: Boolean,
+    ) {
+        val values = ContentValues()
+        values.put("latest_message_id", messageId)
+        values.put("sort_timestamp", latestTimestamp)
+        if (!keepArchived) {
+            values.put("archive_status", 0)
+        }
+        addSnippetTextAndPreviewToContentValues(messageId, values)
+
+        if (shouldAutoSwitchSelfId) {
+            addSelfIdAutoSwitchInfoToContentValues(conversationId, messageId, values)
+        }
+
+        db.update(
+            "conversations", SQLiteDatabase.CONFLICT_NONE, values,
+            "_id=?", arrayOf(conversationId.toString()),
+        )
+    }
+
+    /**
+     * snippet/preview(旧 addSnippetTextAndPreviewToContentValues,
+     * BugleDatabaseOperations.java:578-596):show_draft = 0;snippet = 文本部件以
+     * System.lineSeparator() 拼接(旧 MessageData.getMessageText,MessageData.java:662-673);
+     * subject = messages.mms_subject;preview = 第一个可预览附件部件(audio/video/image/
+     * vcard,ContentType.java:127-130)。
+     */
+    private fun addSnippetTextAndPreviewToContentValues(messageId: Long, values: ContentValues) {
+        values.put("show_draft", 0)
+        var previewType: String? = null
+        var previewUri: String? = null
+        val text = StringBuilder()
+        db.query(
+            "SELECT text, uri FROM parts WHERE message_id=?",
+            arrayOf(messageId.toString()),
+        ).use { cursor ->
+            while (cursor.moveToNext()) {
+                val partText = if (cursor.isNull(0)) null else cursor.getString(0)
+                val partUri = if (cursor.isNull(1)) null else cursor.getString(1)
+                // 旧 :666:非附件(uri == null)且非空文本才进 snippet。
+                if (partUri == null && !partText.isNullOrEmpty()) {
+                    if (text.isNotEmpty()) {
+                        text.append(System.lineSeparator())
+                    }
+                    text.append(partText)
+                }
+            }
+        }
+        // preview 走第二遍查询(附件判定需要 content_type;旧 :585-593 取第一个命中即 break)。
+        db.query(
+            "SELECT uri, content_type FROM parts WHERE message_id=? AND uri IS NOT NULL",
+            arrayOf(messageId.toString()),
+        ).use { cursor ->
+            while (cursor.moveToNext()) {
+                val partUri = if (cursor.isNull(0)) null else cursor.getString(0)
+                val contentType = if (cursor.isNull(1)) null else cursor.getString(1)
+                if (SyncMessageText.isConversationListPreviewableType(contentType)) {
+                    previewUri = partUri
+                    previewType = contentType
+                    break
+                }
+            }
+        }
+        values.put("snippet_text", text.toString())
+        // 旧 :582:subject_text = message.getMmsSubject()(messages.mms_subject 列)。
+        db.query("SELECT mms_subject FROM messages WHERE _id=?", arrayOf(messageId.toString())).use { c ->
+            values.put("subject_text", if (c.moveToFirst() && !c.isNull(0)) c.getString(0) else null)
+        }
+        values.put("preview_content_type", previewType)
+        values.put("preview_uri", previewUri)
+    }
+
+    /**
+     * auto-switch 判定(旧 addSelfIdAutoSwitchInfoToContentValues,
+     * BugleDatabaseOperations.java:603-645):仅入向消息(:606-608,message_status >= 100
+     * 即 MessageData.getIsIncoming :650-652);消息 self 活跃(slot 基,:629-632)且
+     * subId != -1(:633-636);与会话有效 subId(effectiveSubId,:638-639)不同才切;
+     * 落列前经 addConversationSelfIdToContentValues 校验目标 self 有效(:652-668)。
+     */
+    private fun addSelfIdAutoSwitchInfoToContentValues(
+        conversationId: Long,
+        messageId: Long,
+        values: ContentValues,
+    ): Boolean {
+        // 消息入向性 + self id(:606-615)。
+        var messageStatus = 0
+        var messageSelfId: Long? = null
+        db.query(
+            "SELECT message_status, self_id FROM messages WHERE _id=?",
+            arrayOf(messageId.toString()),
+        ).use { c ->
+            if (c.moveToFirst()) {
+                messageStatus = c.getInt(0)
+                if (!c.isNull(1)) messageSelfId = c.getLong(1)
+            }
+        }
+        if (messageStatus < INCOMING_STATUS_BASE) return false
+        val messageSelfRowId = messageSelfId ?: return false
+
+        val conversationSelfId = getConversationSelfId(conversationId) ?: return false
+
+        val conversationSelf = getParticipantRow(conversationSelfId) ?: return false
+        val messageSelf = getParticipantRow(messageSelfRowId) ?: return false
+        if (!messageSelf.isActiveSubscription()) return false // :629-632(slot 基语义)。
+        val messageSubId = messageSelf.subId
+        if (messageSubId == SyncParticipant.DEFAULT_SELF_SUB_ID) return false // :633-636。
+
+        val conversationEffectiveSubId = phone.effectiveSubId(conversationSelf.subId)
+        if (conversationEffectiveSubId != messageSubId) {
+            return addConversationSelfIdToContentValues(messageSelfRowId, values) // :641-643。
+        }
+        return false
+    }
+
+    /**
+     * 旧 addConversationSelfIdToContentValues(BugleDatabaseOperations.java:652-668):
+     * 目标 self 存在且 slot != -1 才落 current_self_id。
+     */
+    private fun addConversationSelfIdToContentValues(selfId: Long, values: ContentValues): Boolean {
+        db.query(
+            "SELECT _id FROM participants WHERE _id=? AND sim_slot_id<>?",
+            arrayOf(selfId.toString(), SyncParticipant.INVALID_SLOT_ID.toString()),
+        ).use { cursor ->
+            if (cursor.count > 0) {
+                values.put("current_self_id", selfId.toString())
+                return true
+            }
+        }
+        return false
+    }
+
+    /** 旧 getConversationSelfId(BugleDatabaseOperations.java:822-836)。 */
+    fun getConversationSelfId(conversationId: Long): Long? {
+        db.query(
+            "SELECT current_self_id FROM conversations WHERE _id=?",
+            arrayOf(conversationId.toString()),
+        ).use { cursor ->
+            if (cursor.moveToFirst() && !cursor.isNull(0)) return cursor.getLong(0)
+        }
+        return null
+    }
+
+    /** 参与者行读取([SyncParticipant.fromRow];旧 getExistingParticipant :871-886 的行级形态)。 */
+    private fun getParticipantRow(participantId: Long): SyncParticipant? {
+        db.query("SELECT * FROM participants WHERE _id=?", arrayOf(participantId.toString())).use { cursor ->
+            if (cursor.moveToFirst()) return SyncParticipant.fromRow(cursor)
+        }
+        return null
+    }
+
+    /** 旧 isBlockedParticipant(BugleDatabaseOperations.java:308-323):_id 命中 + sub_id=-2 的 blocked 列。 */
+    private fun isBlockedParticipant(participantId: Long): Boolean {
+        db.query(
+            "SELECT blocked FROM participants WHERE _id=? AND sub_id=?",
+            arrayOf(participantId.toString(), SyncParticipant.OTHER_THAN_SELF_SUB_ID.toString()),
+        ).use { cursor ->
+            if (cursor.moveToFirst()) return cursor.getInt(0) == 1
+        }
+        return false
+    }
+
+    /**
+     * 会话名(旧 ConversationListItemData.generateConversationName,
+     * ConversationListItemData.java:485-500):单人 → displayName(preferFullName);
+     * 群发 → displayName(取 first name 优先)以 ", " 连接(DIVIDER_TEXT :445)。
+     */
+    private fun generateConversationName(participants: List<SyncParticipant>): String {
+        if (participants.size == 1) {
+            return participants[0].displayName(preferFullName = true)
+        }
+        return participants.joinToString(", ") { it.displayName(preferFullName = false) }
+    }
+
+    /**
+     * 会话头像 URI(旧 AvatarUriUtil.createAvatarUri 的 sync 命中面:同步参与者无照片无
+     * 姓名时走 identifier 形态 messaging://avatar/d?i=<地址>;有姓名走 letter tile
+     * messaging://avatar/l?n=<名>&i=<lookupKey|名>;群发拼 messaging://avatar/g?p=<...>,
+     * 最多 4 人。AvatarUriUtil.java:92-135/156-176/241-264)。
+     */
+    private fun createAvatarUri(participants: List<SyncParticipant>): Uri {
+        fun individual(p: SyncParticipant): Uri {
+            val name = p.fullName
+            if (!name.isNullOrEmpty() && name[0].isLetter()) {
+                // fromName(:241-254):letter tile + identifier = lookupKey ?: name。
+                return Uri.Builder()
+                    .scheme("messaging")
+                    .authority("avatar")
+                    .appendPath("l")
+                    .appendQueryParameter("n", name)
+                    .appendQueryParameter("i", p.lookupKey ?: name)
+                    .build()
+            }
+            // fromIdentifier(:256-264)。
+            return Uri.Builder()
+                .scheme("messaging")
+                .authority("avatar")
+                .appendPath("d")
+                .appendQueryParameter("i", p.normalizedDestination ?: "")
+                .build()
+        }
+        if (participants.size == 1) return individual(participants[0])
+        // joinAvatarUriToGroup(:114-136):最多 4 个参与者 uri 拼 g 型。
+        val builder = Uri.Builder().scheme("messaging").authority("avatar").appendPath("g")
+        for (p in participants.take(MAX_GROUP_PARTICIPANTS)) {
+            builder.appendQueryParameter("p", individual(p).toString())
+        }
+        return builder.build()
+    }
+
+    private companion object {
+        /** MessageData.BUGLE_STATUS_FIRST_INCOMING = 100(MessageData.java:189;入向判定基线)。 */
+        const val INCOMING_STATUS_BASE: Int = 100
+
+        /** 旧 AvatarUriUtil.MAX_GROUP_PARTICIPANTS(AvatarUriUtil.java:70)。 */
+        const val MAX_GROUP_PARTICIPANTS: Int = 4
+    }
+}
+
+/**
+ * 同步参与者模型:旧 `ParticipantData`(src/com/android/messaging/datamodel/data/
+ * ParticipantData.java)中被 sync 链消费的最小面。self 行仅 sub_id 有效(其余列空,
+ * getSelfParticipant :264-283);他人行经 raw phone 构造(getFromRawPhoneBySimLocale
+ * :251-262):send = Unicode 数字替换后的原串(:206)、normalized = E164 规范化(:254-256)、
+ * display = formatForDisplay(:257-259)、email 判定(:207)、unknown sender 复位
+ * (maybeSetupUnknownSender :313-321)。
+ */
+class SyncParticipant private constructor(
+    val isSelf: Boolean,
+    val subId: Int,
+    val slotId: Int,
+    val sendDestination: String?,
+    val normalizedDestination: String?,
+    val displayDestination: String?,
+    val fullName: String?,
+    val firstName: String?,
+    val profilePhotoUri: String?,
+    val contactId: Long,
+    val lookupKey: String?,
+    val blocked: Boolean,
+    val subscriptionColor: Int,
+    val subscriptionName: String?,
+) {
+
+    /** 旧 isEmail(:503-505,构造时按 MmsSmsUtils.isEmailAddress 语义判定,见 [SyncPhoneCodec])。 */
+    val isEmail: Boolean = SyncPhoneCodec.isEmailAddress(sendDestination)
+
+    /** 企业联系人判定(旧 ConversationListItemData.hasAnyEnterpriseContact :447-455 的单行形态;
+     * ContactUtil.isEnterpriseContactId = ContactsContract.Contacts.isEnterpriseContactId)。 */
+    val isEnterpriseContact: Boolean
+        get() = ContactsContract.Contacts.isEnterpriseContactId(contactId)
+
+    /** 旧 isActiveSubscription(:464-466):slot 基,默认 self 行(未知槽位)恒非活跃。 */
+    fun isActiveSubscription(): Boolean = slotId != INVALID_SLOT_ID
+
+    /** 旧 isUnknownSender(:515-518)。 */
+    fun isUnknownSender(): Boolean = sendDestination == UNKNOWN_SENDER_DESTINATION
+
+    /**
+     * 旧 getDisplayName(:347-373):preferFullName → fullName ?? firstName ?? display ??
+     * "Unknown sender"(R.string.unknown_sender,res/values/strings.xml:140 的字面量,
+     * :core:data 不引 app 资源)。
+     */
+    fun displayName(preferFullName: Boolean): String {
+        if (preferFullName) {
+            if (!fullName.isNullOrEmpty()) return fullName
+            if (!firstName.isNullOrEmpty()) return firstName
+        } else {
+            if (!firstName.isNullOrEmpty()) return firstName
+            if (!fullName.isNullOrEmpty()) return fullName
+        }
+        if (!displayDestination.isNullOrEmpty()) return displayDestination
+        return UNKNOWN_SENDER_DISPLAY
+    }
+
+    /**
+     * 旧 toContentValues(:520-541):unknown sender 行只落 sub/slot/send(+常量列)——
+     * display/normalized/姓名列刻意留空(:526-532;显示串由读取侧 on-the-fly 生成,
+     * maybeSetupUnknownSender :313-321 注释)。
+     */
+    fun toContentValues(): ContentValues {
+        val values = ContentValues()
+        values.put("sub_id", subId)
+        values.put("sim_slot_id", slotId)
+        values.put("send_destination", sendDestination)
+        if (!isUnknownSender()) {
+            values.put("display_destination", displayDestination)
+            values.put("normalized_destination", normalizedDestination)
+            values.put("full_name", fullName)
+            values.put("first_name", firstName)
+        }
+        values.put("profile_photo_uri", profilePhotoUri)
+        values.put("contact_id", contactId)
+        values.put("lookup_key", lookupKey)
+        values.put("blocked", blocked)
+        values.put("subscription_color", subscriptionColor)
+        values.put("subscription_name", subscriptionName)
+        return values
+    }
+
+    companion object {
+        /** ParticipantData.DEFAULT_SELF_SUB_ID = -1(:51)。 */
+        const val DEFAULT_SELF_SUB_ID: Int = -1
+
+        /** ParticipantData.OTHER_THAN_SELF_SUB_ID = -2(:54)。 */
+        const val OTHER_THAN_SELF_SUB_ID: Int = -2
+
+        /** ParticipantData.INVALID_SLOT_ID = -1(:57)。 */
+        const val INVALID_SLOT_ID: Int = -1
+
+        /** 未知发件人哨兵(getUnknownSenderDestination :102-106 的原字面量)。 */
+        const val UNKNOWN_SENDER_DESTINATION: String = "\u02BCUNKNOWN_SENDER!\u02BC"
+
+        /** 显示名回退(R.string.unknown_sender,strings.xml:140)。 */
+        const val UNKNOWN_SENDER_DISPLAY: String = "Unknown sender"
+
+        /** PARTICIPANT_CONTACT_ID_NOT_RESOLVED(:60)。 */
+        const val CONTACT_ID_NOT_RESOLVED: Long = -1L
+
+        /** 订阅色透明(Color.TRANSPARENT,:214/280)。 */
+        const val SUBSCRIPTION_COLOR_TRANSPARENT: Int = 0
+
+        /** self 行(getSelfParticipant :264-283):仅 subId,其余空/哨兵。 */
+        fun selfParticipant(subId: Int): SyncParticipant = SyncParticipant(
+            isSelf = true,
+            subId = subId,
+            slotId = INVALID_SLOT_ID,
+            sendDestination = null,
+            normalizedDestination = null,
+            displayDestination = null,
+            fullName = null,
+            firstName = null,
+            profilePhotoUri = null,
+            contactId = CONTACT_ID_NOT_RESOLVED,
+            lookupKey = null,
+            blocked = false,
+            subscriptionColor = SUBSCRIPTION_COLOR_TRANSPARENT,
+            subscriptionName = null,
+        )
+
+        /**
+         * 他人行(getFromRawPhoneBySimLocale :251-262):send = Unicode 数字替换、
+         * email 判定、normalized(SIM locale)、display(formatForDisplay)、
+         * unknown sender 复位。
+         */
+        fun fromRawPhoneBySimLocale(
+            phoneNumber: String,
+            subId: Int,
+            codec: SyncPhoneCodec,
+        ): SyncParticipant {
+            val sendDestination = SyncPhoneCodec.replaceUnicodeDigits(phoneNumber) // :206
+            val isEmail = SyncPhoneCodec.isEmailAddress(sendDestination) // :207
+            val normalized =
+                if (isEmail) sendDestination else codec.canonicalBySimLocale(sendDestination, subId)
+            val display = if (isEmail) normalized else codec.formatForDisplay(normalized)
+            val participant = SyncParticipant(
+                isSelf = false,
+                subId = OTHER_THAN_SELF_SUB_ID,
+                slotId = INVALID_SLOT_ID,
+                sendDestination = sendDestination,
+                normalizedDestination = normalized,
+                displayDestination = display,
+                fullName = null,
+                firstName = null,
+                profilePhotoUri = null,
+                contactId = CONTACT_ID_NOT_RESOLVED,
+                lookupKey = null,
+                blocked = false,
+                subscriptionColor = SUBSCRIPTION_COLOR_TRANSPARENT,
+                subscriptionName = null,
+            )
+            if (participant.isUnknownSender()) {
+                // maybeSetupUnknownSender(:313-321):display/fullName = 本地化未知发件人。
+                return SyncParticipant(
+                    isSelf = false,
+                    subId = OTHER_THAN_SELF_SUB_ID,
+                    slotId = INVALID_SLOT_ID,
+                    sendDestination = sendDestination,
+                    normalizedDestination = normalized,
+                    displayDestination = UNKNOWN_SENDER_DISPLAY,
+                    fullName = UNKNOWN_SENDER_DISPLAY,
+                    firstName = null,
+                    profilePhotoUri = null,
+                    contactId = CONTACT_ID_NOT_RESOLVED,
+                    lookupKey = null,
+                    blocked = false,
+                    subscriptionColor = SUBSCRIPTION_COLOR_TRANSPARENT,
+                    subscriptionName = null,
+                )
+            }
+            return participant
+        }
+
+        /** 从 participants 表行构造(getFromCursor :129-150;email 判定取 send_destination,:144)。 */
+        fun fromRow(cursor: Cursor): SyncParticipant {
+            fun str(column: String): String? {
+                val idx = cursor.getColumnIndexOrThrow(column)
+                return if (cursor.isNull(idx)) null else cursor.getString(idx)
+            }
+            fun int(column: String): Int = cursor.getInt(cursor.getColumnIndexOrThrow(column))
+            val sendDestination = str("send_destination")
+            return SyncParticipant(
+                isSelf = int("sub_id") != OTHER_THAN_SELF_SUB_ID,
+                subId = int("sub_id"),
+                slotId = int("sim_slot_id"),
+                sendDestination = sendDestination,
+                normalizedDestination = str("normalized_destination"),
+                displayDestination = str("display_destination"),
+                fullName = str("full_name"),
+                firstName = str("first_name"),
+                profilePhotoUri = str("profile_photo_uri"),
+                contactId = cursor.getLong(cursor.getColumnIndexOrThrow("contact_id")),
+                lookupKey = str("lookup_key"),
+                blocked = int("blocked") != 0,
+                subscriptionColor = int("subscription_color"),
+                subscriptionName = str("subscription_name"),
+            )
+        }
+    }
+}
+
+/**
+ * 号码编解码(旧 PhoneUtils 的 sync 命中面:getCanonicalBySimLocale :493-520、
+ * formatForDisplay :549-569、getEffectiveSubId :193-198;email 判定 =
+ * MmsSmsUtils.isEmailAddress :94-105;Unicode 数字 = TextUtil.replaceUnicodeDigits :46-57)。
+ */
+class SyncPhoneCodec(
+    private val simCountryForSub: (Int) -> String?,
+    private val defaultSmsSubscriptionId: () -> Int,
+    private val canonicalCache: MutableMap<Pair<String, String?>, String> = HashMap(),
+) {
+
+    /** SIM 国别(优先)否则系统 locale 国别(旧 getSimOrDefaultLocaleCountry,PhoneUtils.java:417-423)。 */
+    private fun simOrDefaultLocaleCountry(subId: Int): String? =
+        simCountryForSub(subId) ?: systemCountry()
+
+    private fun systemCountry(): String? =
+        Locale.getDefault().country.ifEmpty { null }?.uppercase()
+
+    /** 旧 getCanonicalBySimLocale(getCanonicalByCountry :505-520):E164 或原串,带缓存。 */
+    fun canonicalBySimLocale(phoneText: String, subId: Int): String {
+        val country = simOrDefaultLocaleCountry(subId)
+        val key = phoneText to country
+        canonicalCache[key]?.let { return it }
+        val canonical = validE164(phoneText, country) ?: phoneText
+        canonicalCache[key] = canonical
+        return canonical
+    }
+
+    /** 旧 getValidE164Number(:462-474):parse + isValidNumber → E164;否则 null。 */
+    private fun validE164(phoneText: String, country: String?): String? {
+        val util = PhoneNumberUtil.getInstance()
+        return try {
+            val number = util.parse(phoneText, country)
+            if (util.isValidNumber(number)) {
+                util.format(number, PhoneNumberFormat.E164)
+            } else {
+                null
+            }
+        } catch (_: NumberParseException) {
+            null
+        }
+    }
+
+    /**
+     * 旧 formatForDisplay(PhoneUtils.java:549-569):数字位数 < 6 原样;系统国别码与
+     * 号码国别码一致 → NATIONAL,否则 INTERNATIONAL;解析失败原样。
+     */
+    fun formatForDisplay(phoneText: String): String {
+        if (phoneText.isEmpty() || phoneText.replace(Regex("\\D"), "").length < MIN_LENGTH_TO_FORMAT) {
+            return phoneText
+        }
+        val util = PhoneNumberUtil.getInstance()
+        val systemCountry = systemCountry()
+        val systemCountryCode =
+            if (systemCountry == null) 0 else util.getCountryCodeForRegion(systemCountry)
+        return try {
+            val parsed = util.parse(phoneText, systemCountry)
+            val format =
+                if (systemCountryCode > 0 && parsed.countryCode == systemCountryCode) {
+                    PhoneNumberFormat.NATIONAL
+                } else {
+                    PhoneNumberFormat.INTERNATIONAL
+                }
+            util.format(parsed, format)
+        } catch (_: NumberParseException) {
+            phoneText
+        }
+    }
+
+    /** 旧 getEffectiveSubId(PhoneUtils.java:193-198):默认订阅映射到系统默认 SMS 订阅。 */
+    fun effectiveSubId(subId: Int): Int {
+        if (subId == SyncParticipant.DEFAULT_SELF_SUB_ID) {
+            val systemDefault = defaultSmsSubscriptionId()
+            // 旧 221-228:系统负值一律归 -1。
+            return if (systemDefault < 0) SyncParticipant.DEFAULT_SELF_SUB_ID else systemDefault
+        }
+        return subId
+    }
+
+    companion object {
+        /** 旧 MINIMUM_PHONE_NUMBER_LENGTH_TO_FORMAT(PhoneUtils.java:68)。 */
+        private const val MIN_LENGTH_TO_FORMAT = 6
+
+        /**
+         * 旧 TextUtil.replaceUnicodeDigits(TextUtil.java:46-57):Unicode 数字字符
+         * (Character.digit 可解析的)替换为 ASCII 数字,其余字符原样。
+         */
+        fun replaceUnicodeDigits(number: String): String {
+            val sb = StringBuilder(number.length)
+            for (c in number) {
+                val digit = Character.digit(c, 10)
+                if (digit != -1) sb.append(digit) else sb.append(c)
+            }
+            return sb.toString()
+        }
+
+        /**
+         * 旧 MmsSmsUtils.isEmailAddress(MmsSmsUtils.java:78-105):先剥
+         * `Name <addr>` 外壳(extractAddrSpec :83-91),再按
+         * android.util.Patterns.EMAIL_ADDRESS 全串匹配。
+         */
+        fun isEmailAddress(address: String?): Boolean {
+            if (address.isNullOrEmpty()) return false
+            val s = extractAddrSpec(address)
+            return android.util.Patterns.EMAIL_ADDRESS.matcher(s).matches()
+        }
+
+        /** 旧 extractAddrSpec(MmsSmsUtils.java:83-91)。 */
+        private fun extractAddrSpec(address: String): String {
+            val match = NAME_ADDR_EMAIL_PATTERN.matcher(address)
+            return if (match.matches()) match.group(2) ?: address else address
+        }
+
+        /** 旧 NAME_ADDR_EMAIL_PATTERN(MmsSmsUtils.java:78-79)。 */
+        private val NAME_ADDR_EMAIL_PATTERN =
+            Regex("\\s*(\"[^\"]*\"|[^<>\"]+)\\s*<([^<>]+)>\\s*").toPattern()
+    }
+}
+
+/** 文本/预览判定(旧 MessageData.getMessageText 与 ContentType 预览面的行级等价物)。 */
+internal object SyncMessageText {
+
+    /**
+     * 旧 MessageData.getMessageText(MessageData.java:662-673):非附件且非空文本的部件,
+     * 以 System.lineSeparator() 拼接(part = (text, uri) 对;uri 非空即附件 :306-308)。
+     */
+    fun joinMessageText(parts: List<Pair<String?, String?>>): String {
+        val text = StringBuilder()
+        for ((partText, partUri) in parts) {
+            if (partUri == null && !partText.isNullOrEmpty()) {
+                if (text.isNotEmpty()) text.append(System.lineSeparator())
+                text.append(partText)
+            }
+        }
+        return text.toString()
+    }
+
+    /**
+     * 旧 ContentType.isConversationListPreviewableType(ContentType.java:127-130):
+     * audio/video/image 前缀型 + vCard 精确型(TEXT_VCARD = "text/vCard",
+     * ContentType.java:118-121)。
+     */
+    fun isConversationListPreviewableType(contentType: String?): Boolean {
+        if (contentType == null) return false
+        return contentType.startsWith("audio/") ||
+            contentType.startsWith("video/") ||
+            contentType.startsWith("image/") ||
+            contentType.equals("text/vCard", ignoreCase = true)
+    }
+}

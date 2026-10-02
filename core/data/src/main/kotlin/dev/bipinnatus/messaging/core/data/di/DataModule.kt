@@ -12,10 +12,12 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import dev.bipinnatus.messaging.core.data.BugleDatabase
 import dev.bipinnatus.messaging.core.data.RoomMessageRepository
+import dev.bipinnatus.messaging.core.data.RoomSyncService
 import dev.bipinnatus.messaging.core.data.LegacyDatabaseBridge
 import dev.bipinnatus.messaging.core.data.TelephonySmsGatewayImpl
 import dev.bipinnatus.messaging.core.data.datastore.MessagingDataStore
 import dev.bipinnatus.messaging.core.data.datastore.SubscriptionDataStore
+import dev.bipinnatus.messaging.core.data.sync.SyncConversationOrchestrator
 import dev.bipinnatus.messaging.core.data.queue.FgsWindowImpl
 import dev.bipinnatus.messaging.core.data.queue.MmsRetryCounter
 import dev.bipinnatus.messaging.core.data.queue.PlatformSmsTransport
@@ -37,6 +39,7 @@ import dev.bipinnatus.messaging.core.domain.QueueEngine
 import dev.bipinnatus.messaging.core.domain.QueueEngineConfig
 import dev.bipinnatus.messaging.core.domain.QueueEngineLimits
 import dev.bipinnatus.messaging.core.domain.SubscriptionCatalog
+import dev.bipinnatus.messaging.core.domain.SyncService
 import dev.bipinnatus.messaging.core.domain.SystemEngineClock
 import dev.bipinnatus.messaging.core.domain.TelephonySmsGateway
 import dev.bipinnatus.messaging.core.domain.ConversationRepository
@@ -146,6 +149,46 @@ object DataModule {
     @Singleton
     fun telephonySmsGateway(@ApplicationContext context: Context): TelephonySmsGateway =
         TelephonySmsGatewayImpl(context)
+
+    /**
+     * 同步引擎单例(S6/C2 接线点;X4/X3 期为"备胎不接线",C3 起改道生产调用面)。
+     * 时钟 = UTC 墙钟(System.currentTimeMillis() 同一参照系,旧 SyncMessagesAction 的
+     * now 派生);编排器工厂注入 SIM 国别源(号码规范化照旧 getCanonicalBySimLocale 的
+     * SIM 优先语义,PhoneUtils.java:493-495;缺权限/无订阅 → null → 系统 locale 回退)。
+     */
+    @Provides
+    @Singleton
+    fun syncService(
+        @ApplicationContext context: Context,
+        gateway: TelephonySmsGateway,
+        database: BugleDatabase,
+        dataStore: MessagingDataStore,
+    ): SyncService {
+        val clock: java.time.Clock = java.time.Clock.systemUTC()
+        return RoomSyncService(
+            gateway = gateway,
+            database = database,
+            dataStore = dataStore,
+            clock = clock,
+            orchestratorFactory = { gw ->
+                SyncConversationOrchestrator(
+                    database = database,
+                    gateway = gw,
+                    simCountryForSub = { subId ->
+                        try {
+                            context.getSystemService(SubscriptionManager::class.java)
+                                ?.getActiveSubscriptionInfo(subId)
+                                ?.countryIso
+                                ?.uppercase()
+                                ?.takeIf { it.isNotEmpty() }
+                        } catch (_: SecurityException) {
+                            null
+                        }
+                    },
+                )
+            },
+        )
+    }
 
     /**
      * SMS 接收入库用例(Y4 接收链翻转的供给点,ReceiveSmsAccess 经 EntryPoint 取用)。

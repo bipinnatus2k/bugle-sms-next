@@ -4,6 +4,7 @@ import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.Query
 import dev.bipinnatus.messaging.core.data.entity.MessageEntity
+import dev.bipinnatus.messaging.core.data.entity.PartEntity
 
 /**
  * 同步扫描 DAO(phase-2 X4):bugle 侧(本地 messages 表)在同步窗口内的行读/计数/落库/
@@ -51,13 +52,23 @@ interface SyncDao {
 
     /**
      * 新增一条同步来的消息行(旧 SyncMessageBatch.storeSms →
-     * BugleDatabaseOperations.insertNewMessageInTransaction 的落库动作;X4 为最小行——
-     * 会话/参与者编排不在本票,见 [RoomSyncService] 类 KDoc 的占位登记)。
+     * BugleDatabaseOperations.insertNewMessageInTransaction 的落库动作;C2 起为全列行,
+     * 会话/参与者编排见 [dev.bipinnatus.messaging.core.data.sync.SyncConversationOrchestrator])。
      *
      * @return 新行 _id。
      */
     @Insert
     suspend fun insertSyncMessage(message: MessageEntity): Long
+
+    /**
+     * 新增一条部件行(C2;旧 SyncMessageBatch → insertNewMessagePartInTransaction,
+     * BugleDatabaseOperations.java:1013-1029 的落库动作;timestamp 列由 parts_TRIGGER
+     * 反填,与旧同机制)。
+     *
+     * @return 新行 _id。
+     */
+    @Insert
+    suspend fun insertSyncPart(part: PartEntity): Long
 
     /**
      * 按主键批量删除本地行(旧 SyncMessageBatch.batchDelete,SyncMessageBatch.java:344-364;

@@ -59,8 +59,34 @@ internal class FakeTelephonyGateway : TelephonySmsGateway {
     override suspend fun countSmsInWindow(fromMillis: Long, toMillis: Long): Int =
         sms.count { syncable(it) && inWindow(it.dateMillis, fromMillis, toMillis) }
 
+    // ---- MMS 读面(C2;X4 引擎测试的 SMS-only 替身恒返回空集 = 无 MMS 可同步)----
+
+    /** C2:可拨动的 MMS 行集(X4 场景恒空;S6/C2 的 loop 测试用真实网关 + FakeTelephonyProvider)。 */
+    val mms = mutableListOf<TelephonySmsGateway.MmsRecord>()
+
+    override suspend fun queryMmsInWindow(fromMillis: Long, toMillis: Long): List<TelephonySmsGateway.MmsRecord> {
+        beforeQuery?.invoke()
+        return mms
+            .filter { mmsSyncable(it) && inWindow(it.dateMillis, fromMillis, toMillis) }
+            .sortedByDescending { it.dateMillis }
+    }
+
+    override suspend fun countMmsInWindow(fromMillis: Long, toMillis: Long): Int =
+        mms.count { mmsSyncable(it) && inWindow(it.dateMillis, fromMillis, toMillis) }
+
     private fun syncable(record: TelephonySmsGateway.TelephonySmsRecord): Boolean =
         record.type in SYNCABLE_TYPES
+
+    private fun mmsSyncable(record: TelephonySmsGateway.MmsRecord): Boolean =
+        record.type in MMS_SYNCABLE_MSG_BOXES && record.mType in MMS_SYNCABLE_M_TYPES
+
+    override suspend fun queryMmsParts(messageIds: List<Long>): List<TelephonySmsGateway.MmsPartRecord> =
+        emptyList()
+
+    override suspend fun queryMmsSenderAddress(mmsId: Long): String? = null
+
+    /** C2:线程收件人(storeSms 会话编排的输入);X4 场景返回空 = unknown sender 兜底。 */
+    override suspend fun getRecipientsByThread(threadId: Long): List<String> = emptyList()
 
     private fun inWindow(dateMillis: Long, fromMillis: Long, toMillis: Long): Boolean =
         (fromMillis <= 0 || dateMillis >= fromMillis) && (toMillis <= 0 || dateMillis < toMillis)
@@ -87,6 +113,10 @@ internal class FakeTelephonyGateway : TelephonySmsGateway {
     private companion object {
         /** REMOTE_SMS_SELECTION 的类型集(MmsUtils.java:146-154)。 */
         val SYNCABLE_TYPES = setOf(1, 4, 6, 5, 2)
+
+        /** REMOTE_MMS_SELECTION 的 msg_box / m_type 集(MmsUtils.java:156-167)。 */
+        val MMS_SYNCABLE_MSG_BOXES = setOf(1, 4, 2, 5)
+        val MMS_SYNCABLE_M_TYPES = setOf(128, 130, 132)
 
         const val TYPE_INBOX: Int = 1
     }

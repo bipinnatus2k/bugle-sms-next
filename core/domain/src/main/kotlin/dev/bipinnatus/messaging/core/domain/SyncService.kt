@@ -137,7 +137,10 @@ interface SyncService {
  * @property batches        实际扫描的批次总数(含脏重扫;旧每批 = 一次 doBackgroundWork)。
  * @property dirtyRescans   isBatchDirty == true 触发的同窗口重扫次数(java:372-382)。
  * @property smsAdded       实际落库的新增 SMS 行数(不含被脏重扫丢弃的扫描结果)。
- * @property smsDeleted     实际删除的本地行数(同上)。
+ * @property mmsAdded       实际落库的新增 MMS 行数(S6/C2 扩展;旧 smsToAdd/mmsToAdd
+ *                          双容器的 mms 侧)。
+ * @property smsDeleted     实际删除的本地行数(同上;SMS+MMS 本地行合计——本地扫描过滤
+ *                          `sms_message_uri NOT NULL` 天然含 MMS 行,C2 勘记 1)。
  */
 data class SyncResult(
     val started: Boolean,
@@ -147,5 +150,6 @@ data class SyncResult(
     val batches: Int = 0,
     val dirtyRescans: Int = 0,
     val smsAdded: Int = 0,
+    val mmsAdded: Int = 0,
     val smsDeleted: Int = 0,
 )

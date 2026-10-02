@@ -159,6 +159,25 @@ class SendQueueEngineTest {
 
         override suspend fun countSmsInWindow(fromMillis: Long, toMillis: Long): Int =
             throw UnsupportedOperationException()
+
+        // ---- C2 MMS 读面(引擎测试不触达)----
+        override suspend fun queryMmsInWindow(
+            fromMillis: Long,
+            toMillis: Long,
+        ): List<TelephonySmsGateway.MmsRecord> = throw UnsupportedOperationException()
+
+        override suspend fun countMmsInWindow(fromMillis: Long, toMillis: Long): Int =
+            throw UnsupportedOperationException()
+
+        override suspend fun queryMmsParts(
+            messageIds: List<Long>,
+        ): List<TelephonySmsGateway.MmsPartRecord> = throw UnsupportedOperationException()
+
+        override suspend fun queryMmsSenderAddress(mmsId: Long): String? =
+            throw UnsupportedOperationException()
+
+        override suspend fun getRecipientsByThread(threadId: Long): List<String> =
+            throw UnsupportedOperationException()
     }
 
     /**

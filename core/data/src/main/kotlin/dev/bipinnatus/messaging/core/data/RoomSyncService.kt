@@ -6,6 +6,10 @@ import dev.bipinnatus.messaging.core.data.dao.SyncDao
 import dev.bipinnatus.messaging.core.data.dao.SyncMessageRow
 import dev.bipinnatus.messaging.core.data.datastore.MessagingDataStore
 import dev.bipinnatus.messaging.core.data.entity.MessageEntity
+import dev.bipinnatus.messaging.core.data.entity.PartEntity
+import dev.bipinnatus.messaging.core.data.sync.SyncConversationOrchestrator
+import dev.bipinnatus.messaging.core.data.sync.SyncMmsText
+import dev.bipinnatus.messaging.core.data.sync.SyncParticipant
 import dev.bipinnatus.messaging.core.domain.MessageState
 import dev.bipinnatus.messaging.core.domain.Protocol
 import dev.bipinnatus.messaging.core.domain.SyncResult
@@ -19,14 +23,13 @@ import java.time.Clock
 import kotlin.coroutines.CoroutineContext
 
 /**
- * [SyncService] 的 Room 实现(phase-2 X4,备胎——**不接线运行**,绞杀期 legacy
- * SyncManager/SyncMessagesAction 在岗;接线归 Phase 3 引擎票)。
- *
- * 控制流 = SyncMessagesAction 的三段移植(SMS 侧;下称 Action.java,源
- * src/com/android/messaging/datamodel/action/SyncMessagesAction.java):
+ * [SyncService] 的 Room 实现(phase-2 X4 + S6/C2)。控制流/状态机 = SyncMessagesAction 的
+ * 三段移植(下称 Action.java,源 src/com/android/messaging/datamodel/action/
+ * SyncMessagesAction.java):
  *  1. [sync] 入口:lowerBound 取 last_sync_time(Action.java:118-121);增量窗口失同步且
  *     全量退避已过则提升为全量(:153-176);shouldSync 门(:179)后 startSyncBatch(:180);
- *  2. 批次扫描:SyncCursorPair 的双流按时间戳降序合并比对(SMS 侧移植,见 [scanBatch]);
+ *  2. 批次扫描:SyncCursorPair 的双流(SMS+MMS)按时间戳降序合并比对(S6/C2 起含 MMS,
+ *     见 [scanBatch]);
  *  3. 批次裁决:processBackgroundResponse 移植——orphan 丢弃(:352-358)→ 脏重扫
  *     (:360-382)→ 落库(:396-412)→ 批次推进 lastTimestamp+1(:427-444)→ 终局
  *     双持久化 + recents/olders 复查(:446-486)。
@@ -34,24 +37,24 @@ import kotlin.coroutines.CoroutineContext
  * 状态三件套(批次窗口 upperBound / 脏标记 max / in-progress)与旧 SyncManager 字段一一
  * 对应(SyncManager.java:70/75/80),锁与判异策略:
  *  - 单飞:票面指定 kotlinx Mutex,[shouldSync] 以 **tryLock** 取令牌(取不到 = 拒绝,
- *    与旧"在飞即拒"同型;改用挂起 lock 排队会变成 W1d 未锁定的"等待"语义);令牌状态同时
- *    镜像在 [syncInProgressTimestamp] 上(旧 mSyncInProgressTimestamp),两者只在
- *    [stateLock] 监视器内一起变更。
+ *    与旧"在飞即拒"同型);令牌状态同时镜像在 [syncInProgressTimestamp] 上
+ *    (旧 mSyncInProgressTimestamp),两者只在 [stateLock] 监视器内一起变更。
  *  - 批次窗口字段全部在 [stateLock] 内变更——旧五个状态机方法均为 synchronized 方法
- *    (SyncManager.java:115/126/149/225/234),监视器锁即其对应物。
+ *    (SyncManager.java:115/126/149/225/234)。
  *  - 违规判异:旧用 eng 式 Assert 抛 AssertionError(SyncManager.java:116/127/235);
- *    新实现按票面改抛 IllegalStateException(触发条件逐一相同),原因::core:* 模块
- *    不依赖 legacy util 的 Assert 体系,Kotlin 惯用 check();差异登记于 x4-report。
+ *    新实现按票面改抛 IllegalStateException(触发条件逐一相同),差异登记于 x4-report。
  *
- * **占位登记(Phase 3 引擎票接管点)**:新增 SMS 的落库为**最小 messages 行**
- * ([toPlaceholderEntity]):sms_message_uri / received_timestamp / sent_timestamp /
- * message_status / message_protocol / seen / read 齐备,但 conversation_id 与参与者列为
- * null——旧 storeSms(SyncMessageBatch.java:126-192)先经 ThreadInfoCache.getOrCreateConversation
- * 做会话/参与者编排(telephony 收件人解析 + 规范化号码匹配 + 会话元数据刷新),该管线
- * 不在 X4 票面;null-conversation 行仅供计数收敛(旧 isSynchronized 按
- * `sms_message_uri NOTNULL` 计数比对,SyncCursorPair.java:642-706)与批次推进验证,
- * UI 不可见(列表视图按 sort_timestamp > 0 隐藏空会话,且行不入任何会话)。
- * Phase 3 接线时以完整编排替换 [applyBatch]。
+ * **S6/C2:applyBatch 完整移植**(票据勘记 3):storeSms/storeMms 全编排 =
+ * SyncMessageBatch(SyncMessageBatch.java,下称 Batch.java)+ 其依赖的
+ * BugleDatabaseOperations 编排(经 [SyncConversationOrchestrator]):正文/地址兜底
+ * (Batch.java:127-137)、会话 get-or-create(threadId→recipients→participants)、
+ * self/sender 参与者 get-or-create、bugleStatusForSms/ForMms、消息全列(含 MMS 专有列)、
+ * parts 落库(SMS 一条 text part;MMS 按 createMmsMessagePart 的 text/media 语义过滤
+ * SMIL,无部件补 empty part,MmsUtils.java:1531-1533)、删除分批 128
+ * (Batch.java:344-364)、updateConversations(删空会话→否则 refresh 元数据:
+ * snippet/preview/sort/latest_message_id + auto-switch + keepArchived = blocked ||
+ * cache.isArchived,Batch.java:323-335)。编排器(含 ThreadInfoCache 等价物)按票面
+ **每次 sync run 新建**([orchestratorFactory])。
  */
 class RoomSyncService(
     private val gateway: TelephonySmsGateway,
@@ -59,6 +62,13 @@ class RoomSyncService(
     private val dataStore: MessagingDataStore,
     private val clock: Clock,
     private val ioDispatcher: CoroutineContext = Dispatchers.IO,
+    /**
+     * 编排器工厂(每次 sync run 一个;票面勘记 3)。缺省 = 无 SIM 国别源的降级装配
+     * (规范化走系统 locale 回退,差异见 [SyncConversationOrchestrator] KDoc);
+     * 生产接线(DataModule)注入带 SubscriptionManager 源的工厂。
+     */
+    private val orchestratorFactory: (TelephonySmsGateway) -> SyncConversationOrchestrator =
+        { gw -> SyncConversationOrchestrator(database, gw) },
 ) : SyncService {
 
     private val syncDao: SyncDao = database.syncDao()
@@ -180,7 +190,7 @@ class RoomSyncService(
             val lowerBound = if (full) -1L else dataStore.getLastSyncTimestamp()
             var promotedToFull = false
             if (!full && lowerBound >= 0) {
-                // Action.java:153-176:窗口之下(-1..lowerBound)失同步 → 全量退避已过则提升。
+                // Action.java:153-176:窗口之下(-1..lower)失同步 → 全量退避已过则提升。
                 if (!isWindowSynchronized(-1L, lowerBound) && delayUntilFullSync(startTimestamp) == 0L) {
                     promotedToFull = true
                 }
@@ -192,6 +202,8 @@ class RoomSyncService(
             }
             // complete() 幂等(runBatchLoop 的正常/orphan 终局已各自调用),finally 兜底保证
             // 取消(CancellationException)或未捕获异常时单飞令牌必然释放——否则同步被永久楔死。
+            // 编排器(含 ThreadInfoCache 等价物)按票面每次 run 新建(勘记 3)。
+            val orchestrator = orchestratorFactory(gateway)
             try {
                 // upperBound = startTimestamp(Action.java:85/123 构造参数 → :180 startSyncBatch)。
                 startSyncBatch(startTimestamp)
@@ -200,6 +212,7 @@ class RoomSyncService(
                     lowerBound = if (promotedToFull) -1L else lowerBound,
                     startTimestamp = startTimestamp,
                     promotedToFull = promotedToFull,
+                    orchestrator = orchestrator,
                 )
             } finally {
                 complete()
@@ -208,7 +221,8 @@ class RoomSyncService(
 
     /**
      * 批次循环(Action.java executeAction → doBackgroundWork → processBackgroundResponse 的
-     * 归并形态;每轮 = 一批):扫描([scanBatch])→ orphan 检查(:352-358)→ 脏重扫
+     * 归并形态;每轮 = 一批):扫描([scanBatch])→ MMS 部件/发件人补齐
+     * ([hydrateMmsAdds],Action.java:219-247)→ orphan 检查(:352-358)→ 脏重扫
      * (:372-382,丢弃扫描结果、同窗口重开)→ 落库(:396-412)→ 推进 lastTimestamp+1
      * (:427-444)→ 终局双持久化 + recents/olders 复查(:446-486)。
      */
@@ -216,6 +230,7 @@ class RoomSyncService(
         lowerBound: Long,
         startTimestamp: Long,
         promotedToFull: Boolean,
+        orchestrator: SyncConversationOrchestrator,
     ): SyncResult {
         var currentLowerBound = lowerBound
         // 初始批次更新上限照旧传 0(Action.java:86/124),扫描前经 GServices 上/下限收敛
@@ -226,6 +241,7 @@ class RoomSyncService(
         var batches = 0
         var dirtyRescans = 0
         var smsAdded = 0
+        var mmsAdded = 0
         var smsDeleted = 0
 
         try {
@@ -240,11 +256,14 @@ class RoomSyncService(
                         batches = batches,
                         dirtyRescans = dirtyRescans,
                         smsAdded = smsAdded,
+                        mmsAdded = mmsAdded,
                         smsDeleted = smsDeleted,
                     )
                 }
-                val scan = scanBatch(currentLowerBound, upperBound, maxUpdateParam)
+                val scan = scanBatch(currentLowerBound, upperBound, maxUpdateParam, orchestrator)
                 batches++
+                // :219-247 doBackgroundWork 的部件/发件人批量补齐(事务外,与旧同位)。
+                hydrateMmsAdds(scan.adds, orchestrator)
 
                 // ---- 批次裁决(Action.java processBackgroundResponse :343-493)----
                 if (!isSyncing(upperBound)) {
@@ -256,6 +275,7 @@ class RoomSyncService(
                         batches = batches,
                         dirtyRescans = dirtyRescans,
                         smsAdded = smsAdded,
+                        mmsAdded = mmsAdded,
                         smsDeleted = smsDeleted,
                     )
                 }
@@ -272,12 +292,13 @@ class RoomSyncService(
                 // :396-412 落库(单事务;更新数 = 增 + 删,供 nextBatchSize)。
                 val txnMillis = if (scan.adds.isNotEmpty() || scan.deletes.isNotEmpty()) {
                     val t0 = clock.millis()
-                    applyBatch(scan)
+                    applyBatch(scan, orchestrator)
                     clock.millis() - t0
                 } else {
                     0L
                 }
-                smsAdded += scan.adds.size
+                smsAdded += scan.adds.count { it is RemoteAdd.SmsAdd }
+                mmsAdded += scan.adds.count { it is RemoteAdd.MmsAdd }
                 smsDeleted += scan.deletes.size
                 val messagesUpdated = scan.adds.size + scan.deletes.size
 
@@ -323,6 +344,7 @@ class RoomSyncService(
                     batches = batches,
                     dirtyRescans = dirtyRescans,
                     smsAdded = smsAdded,
+                    mmsAdded = mmsAdded,
                     smsDeleted = smsDeleted,
                 )
             }
@@ -343,32 +365,70 @@ class RoomSyncService(
                 batches = batches,
                 dirtyRescans = dirtyRescans,
                 smsAdded = smsAdded,
+                mmsAdded = mmsAdded,
                 smsDeleted = smsDeleted,
             )
         }
     }
 
     // ---------------------------------------------------------------------------
-    // 批次扫描(SyncCursorPair SMS 侧移植)
+    // 批次扫描(SyncCursorPair 全量移植:SMS+MMS 双流归并)
     // ---------------------------------------------------------------------------
+
+    /**
+     * 扫描批的远端"待加"项(旧以 ArrayList<SmsMessage> + LongSparseArray<MmsMessage>
+     * 双容器承载;新栈以密封类归一——归并流按时间戳降序交错两种记录)。
+     */
+    private sealed interface RemoteAdd {
+        /** 扫描/归并与批次推进的时间基准(旧 getTimestampInMillis)。 */
+        val timestampMillis: Long
+
+        /** 判等锚(旧 DatabaseMessage.equals 仅比 uri,DatabaseMessages.java:66-81)。 */
+        val uri: String
+
+        /** 会话编排键(旧 mThreadId;saveMessageToAdd :613-628 的收件人预取输入)。 */
+        val threadId: Long
+
+        /** SMS(旧 SmsMessage;Batch.java:126-192 的落库输入)。 */
+        data class SmsAdd(val record: TelephonySmsGateway.TelephonySmsRecord) : RemoteAdd {
+            override val timestampMillis: Long get() = record.dateMillis
+            override val uri: String get() = record.uri
+            override val threadId: Long get() = record.threadId
+        }
+
+        /**
+         * MMS(旧 MmsMessage;Batch.java:223-278 的落库输入)。[parts]/[sender] 由
+         * [hydrateMmsAdds] 在扫描后补齐(旧 loadMmsParts/setMmsSenders,
+         * Action.java:219-247/566-585)。
+         */
+        data class MmsAdd(
+            val record: TelephonySmsGateway.MmsRecord,
+            var parts: List<TelephonySmsGateway.MmsPartRecord> = emptyList(),
+            var sender: String? = null,
+        ) : RemoteAdd {
+            override val timestampMillis: Long get() = record.dateMillis
+            override val uri: String get() = record.uri
+            override val threadId: Long get() = record.threadId
+        }
+    }
 
     /**
      * 一批扫描结果(旧以 ArrayList/Bundle 在 Action 与 SyncCursorPair 间传递)。
      *
-     * @property adds          远端独有(待落库)。
+     * @property adds          远端独有(待落库;SMS+MMS 归并序)。
      * @property deletes       本地独有/重复(待删除)。
      * @property lastTimestamp 本批见过的最小时间戳(SYNC_STARTING 起步取 min;
      *                         双侧扫尽 = [SYNC_COMPLETE] = -1)。
      */
     private data class BatchScan(
-        val adds: List<TelephonySmsGateway.TelephonySmsRecord>,
+        val adds: List<RemoteAdd>,
         val deletes: List<SyncMessageRow>,
         val lastTimestamp: Long,
     )
 
     /**
-     * SyncCursorPair.scan(SyncCursorPair.java:150-275)的 SMS 侧移植:两侧按时间戳降序
-     * (远端 date / 本地 received_timestamp)合并比对:
+     * SyncCursorPair.scan(SyncCursorPair.java:150-275)的全量移植(SMS+MMS 归并):
+     * 两侧按时间戳降序(远端 date / 本地 received_timestamp)合并比对:
      *  - 本地时间戳更大(或远端已尽)→ 本地独有,删(旧 :174-185);
      *  - 远端更大(或本地已尽)→ 远端独有,增(旧 :186-197);
      *  - 同时间戳 → 聚成组按 uri 判等(旧 DatabaseMessage.equals 仅比 uri,
@@ -376,20 +436,37 @@ class RoomSyncService(
      *    (旧 :261-265)、远端独有增(旧 :266-270);旧的单对快速路径(:212-229)是
      *    组大小为 1 的特例,组化实现覆盖同语义(等值组内 uri 相同 → 双侧都不动)。
      *
+     * 远端两流 = gateway.querySmsInWindow + queryMmsInWindow(各自 date DESC),按
+     * RemoteCursorsIterator.next(SyncCursorPair.java:485-505)的 `>=` 规则归并:
+     * 同时间戳 SMS 优先。
+     *
+     * **C2 勘记 1(X4 数据丢失隐患修复)**:本地侧过滤 `sms_message_uri NOT NULL`
+     * 本就同时命中 SMS 与 MMS 本地行(MMS 也存 content://mms/N 到该列),X4 远端只查
+     * SMS 会把全部本地 MMS 行判"本地独有"误删——MMS 归并流即修复。
+     *
      * 扫描/更新双上限与旧同源:scan 上限 4000(BugleGservicesKeys.java:73-74,
      * = SIZE_MAX * 4);update 上限 = clamp(参数, 80, 1000)(BugleGservicesKeys.java:70-71 +
      * Action.java:201-202)。上限只在循环顶检查,同时间戳组内不设限——与旧一致。
      */
-    private suspend fun scanBatch(lowerBound: Long, upperBound: Long, maxUpdateParam: Int): BatchScan {
+    private suspend fun scanBatch(
+        lowerBound: Long,
+        upperBound: Long,
+        maxUpdateParam: Int,
+        orchestrator: SyncConversationOrchestrator,
+    ): BatchScan {
         val maxMessagesToUpdate = SMS_SYNC_BATCH_SIZE_MIN
             .coerceAtLeast(minOf(maxUpdateParam, SMS_SYNC_BATCH_SIZE_MAX))
 
-        // 远端:gateway 读(类型过滤 + 窗口 + date DESC);本地:Room DAO(投影 +
-        // received_timestamp DESC)。窗口哨兵(<= 0 = 无界)由 gateway 实现与 [toDaoWindow] 同规则。
-        val remote = gateway.querySmsInWindow(lowerBound, upperBound)
+        // 远端:SMS 流 + MMS 流(类型过滤 + 窗口 + date DESC,SyncCursorPair.java:92-103);
+        // 本地:Room DAO(投影 + received_timestamp DESC)。窗口哨兵(<= 0 = 无界)由
+        // gateway 实现与 [toDaoWindow] 同规则(MMS 秒级换算在网关内,SyncCursorPair.java:
+        // 101-102)。
+        val remoteSms = gateway.querySmsInWindow(lowerBound, upperBound)
+        val remoteMms = gateway.queryMmsInWindow(lowerBound, upperBound)
+        val remote = mergeRemoteByDateDesc(remoteSms, remoteMms)
         val local = syncDao.querySyncRows(toDaoWindow(lowerBound), toDaoWindow(upperBound))
 
-        val adds = ArrayList<TelephonySmsGateway.TelephonySmsRecord>()
+        val adds = ArrayList<RemoteAdd>()
         val deletes = ArrayList<SyncMessageRow>()
         var lastTimestamp = SYNC_STARTING
         var localIndex = 0
@@ -409,7 +486,7 @@ class RoomSyncService(
             val remoteRow = remote.getOrNull(remoteIndex)
             when {
                 remoteRow == null ||
-                    (localRow != null && localRow.receivedTimestamp > remoteRow.dateMillis) -> {
+                    (localRow != null && localRow.receivedTimestamp > remoteRow.timestampMillis) -> {
                     // 本地独有 → 删(旧 174-185)。
                     deletes.add(localRow!!)
                     lastTimestamp = minOf(lastTimestamp, localRow.receivedTimestamp)
@@ -417,10 +494,12 @@ class RoomSyncService(
                     scanned++
                 }
 
-                localRow == null || localRow.receivedTimestamp < remoteRow.dateMillis -> {
+                localRow == null || localRow.receivedTimestamp < remoteRow.timestampMillis -> {
                     // 远端独有 → 增(旧 186-197)。
                     adds.add(remoteRow)
-                    lastTimestamp = minOf(lastTimestamp, remoteRow.dateMillis)
+                    // 旧 saveMessageToAdd(:613-628)在此预取线程收件人(事务外缓存)。
+                    orchestrator.getThreadRecipients(remoteRow.threadId)
+                    lastTimestamp = minOf(lastTimestamp, remoteRow.timestampMillis)
                     remoteIndex++
                     scanned++
                 }
@@ -436,8 +515,10 @@ class RoomSyncService(
                         localGroup.add(local[localIndex])
                         localIndex++
                     }
-                    val remoteGroup = ArrayList<TelephonySmsGateway.TelephonySmsRecord>()
-                    while (remoteIndex < remote.size && remote[remoteIndex].dateMillis == matchedTimestamp) {
+                    val remoteGroup = ArrayList<RemoteAdd>()
+                    while (remoteIndex < remote.size &&
+                        remote[remoteIndex].timestampMillis == matchedTimestamp
+                    ) {
                         remoteGroup.add(remote[remoteIndex])
                         remoteIndex++
                     }
@@ -456,7 +537,7 @@ class RoomSyncService(
                     val seenRemoteUris = HashSet<String>()
                     for (record in remoteGroup) {
                         check(seenRemoteUris.add(record.uri)) {
-                            "Duplicate remote SMS uri in matched group: ${record.uri}"
+                            "Duplicate remote message uri in matched group: ${record.uri}"
                         }
                         if (record.uri !in seenLocalUris) {
                             adds.add(record)
@@ -475,56 +556,461 @@ class RoomSyncService(
     }
 
     /**
-     * 落库(Action.java:396-412 SyncMessageBatch.updateLocalDatabase 的 X4 子集):
-     * 单事务内先增后删(旧顺序 :84-98);删除按 128/组分批(旧 batchDelete,
-     * SyncMessageBatch.java:344-364;MmsUtils.MAX_IDS_PER_QUERY = 128,MmsUtils.java:1163)。
+     * 远端 SMS/MMS 双流归并(RemoteCursorsIterator.next,SyncCursorPair.java:485-505):
+     * 双流各按 date DESC;两流都有头时 `sms >= mms` 取 SMS(同刻 SMS 优先,与旧一致),
+     * 单流剩余直通。
      */
-    private suspend fun applyBatch(scan: BatchScan): Unit = withContext(ioDispatcher) {
-        database.withTransaction {
-            for (record in scan.adds) {
-                syncDao.insertSyncMessage(toPlaceholderEntity(record))
+    private fun mergeRemoteByDateDesc(
+        sms: List<TelephonySmsGateway.TelephonySmsRecord>,
+        mms: List<TelephonySmsGateway.MmsRecord>,
+    ): List<RemoteAdd> {
+        val out = ArrayList<RemoteAdd>(sms.size + mms.size)
+        var i = 0
+        var j = 0
+        while (i < sms.size || j < mms.size) {
+            when {
+                i < sms.size && j < mms.size ->
+                    if (sms[i].dateMillis >= mms[j].dateMillis) {
+                        out.add(RemoteAdd.SmsAdd(sms[i++]))
+                    } else {
+                        out.add(RemoteAdd.MmsAdd(mms[j++]))
+                    }
+
+                i < sms.size -> out.add(RemoteAdd.SmsAdd(sms[i++]))
+                else -> out.add(RemoteAdd.MmsAdd(mms[j++]))
             }
+        }
+        return out
+    }
+
+    // ---------------------------------------------------------------------------
+    // 落库(Action.java:396-412 SyncMessageBatch.updateLocalDatabase 完整移植)
+    // ---------------------------------------------------------------------------
+
+    /**
+     * 落库(旧 SyncMessageBatch.updateLocalDatabase,Batch.java:79-113):单事务内
+     * ① 全部 SMS(Batch.java:84-87)、② 全部 MMS(:88-91)、③ 删除消息的会话记账
+     * (:92-95)、④ 分批删除(:97-98)、⑤ updateConversations(:107)。删除按 128/组分批
+     * (旧 batchDelete,:344-364;MmsUtils.MAX_IDS_PER_QUERY = 128)。
+     */
+    private suspend fun applyBatch(
+        scan: BatchScan,
+        orchestrator: SyncConversationOrchestrator,
+    ): Unit = withContext(ioDispatcher) {
+        val conversationsToUpdate = HashSet<Long>() // 旧 mConversationsToUpdate(:57)。
+        database.withTransaction {
+            // ① 旧 :84-87 storeSms。
+            for (add in scan.adds) {
+                when (add) {
+                    is RemoteAdd.SmsAdd -> storeSms(add.record, orchestrator)
+                        ?.let { conversationsToUpdate.add(it) }
+
+                    is RemoteAdd.MmsAdd -> storeMms(add, orchestrator)
+                        ?.let { conversationsToUpdate.add(it) }
+                }
+            }
+            // ③ 旧 :92-95:删除消息的会话记账(删除后需刷新会话元数据/清理空会话)。
+            for (message in scan.deletes) {
+                message.conversationId?.let { conversationsToUpdate.add(it) }
+            }
+            // ④ 旧 :97-98 batchDelete(分批 128)。
             for (chunk in scan.deletes.chunked(DELETE_BATCH_SIZE)) {
                 syncDao.deleteMessagesByIds(chunk.map { it.id })
+            }
+            // ⑤ 旧 :107 updateConversations(:323-335):删空会话,否则刷新元数据
+            // (auto-switch 恒开,keepArchived = cache.isArchived)。
+            for (conversationId in conversationsToUpdate) {
+                if (orchestrator.deleteConversationIfEmptyInTransaction(conversationId)) {
+                    continue
+                }
+                orchestrator.maybeRefreshConversationMetadataInTransaction(
+                    conversationId,
+                    shouldAutoSwitchSelfId = true,
+                    keepArchived = orchestrator.isArchived(conversationId),
+                )
             }
         }
     }
 
     /**
-     * 远端记录 → 最小 messages 行(占位,见类 KDoc);状态映射 =
-     * SyncMessageBatch.bugleStatusForSms(SyncMessageBatch.java:194-218)移植。
+     * MMS 部件/发件人批量补齐(Action.java doBackgroundWork :219-247 的 loadMmsParts +
+     * setMmsSenders;事务外执行,与旧同位):
+     *  - 部件:gateway.queryMmsParts 一次批量取回,按 mid 归组(:518-561);
+     *  - 发件人:仅入向需要(:572-582)。1:1 线程 → 收件人即发件人(MmsUtils.getMmsSender
+     *    :1463-1465 短路);群发 → addr 表查询(:590-602 → [TelephonySmsGateway.
+     *    queryMmsSenderAddress]);两路皆空 → unknown sender(:577-581)。
      */
-    private fun toPlaceholderEntity(record: TelephonySmsGateway.TelephonySmsRecord): MessageEntity {
-        val isOutgoing = record.type != MESSAGE_TYPE_INBOX
-        val state = if (isOutgoing) {
-            if (record.type == MESSAGE_TYPE_FAILED ||
-                record.type == MESSAGE_TYPE_OUTBOX ||
-                record.type == MESSAGE_TYPE_QUEUED ||
-                (record.type == MESSAGE_TYPE_SENT && record.status >= STATUS_FAILED)
-            ) {
-                MessageState.OUTGOING_FAILED
-            } else if (record.status == STATUS_COMPLETE) {
-                MessageState.OUTGOING_DELIVERED
-            } else {
-                MessageState.OUTGOING_COMPLETE
+    private suspend fun hydrateMmsAdds(
+        adds: List<RemoteAdd>,
+        orchestrator: SyncConversationOrchestrator,
+    ) {
+        val mmsAdds = adds.filterIsInstance<RemoteAdd.MmsAdd>()
+        if (mmsAdds.isEmpty()) return
+        // 部件批量取回 + 归组(loadMmsParts,Action.java:518-561)。
+        val partsByMid = gateway.queryMmsParts(mmsAdds.map { it.record.id })
+            .groupBy { it.messageId }
+        for (add in mmsAdds) {
+            add.parts = partsByMid[add.record.id].orEmpty()
+            if (add.record.type == TelephonySmsGateway.MESSAGE_BOX_INBOX) {
+                // 仅入向找发件人(setMmsSenders,Action.java:572-582)。
+                val recipients = orchestrator.getThreadRecipients(add.record.threadId)
+                add.sender = if (recipients.size == 1) {
+                    recipients[0]
+                } else {
+                    gateway.queryMmsSenderAddress(add.record.id)
+                } ?: SyncParticipant.UNKNOWN_SENDER_DESTINATION
             }
-        } else {
-            MessageState.INCOMING_COMPLETE
         }
-        return MessageEntity(
-            // 占位:会话/参与者编排不在 X4(类 KDoc);FK 列可空,schema 合法。
-            conversationId = null,
-            senderParticipantId = null,
-            selfParticipantId = null,
+    }
+
+    /**
+     * 旧 SyncMessageBatch.storeSms(Batch.java:126-192):正文兜底(:127-131)、地址兜底
+     * (:133-137)→ 会话 get-or-create(:147-148)→ self/sender 参与者(:155-162)→
+     * bugleStatusForSms(:164)→ 消息全列 + 一条 text part(MessageData.createSmsMessage
+     * 的列语义 + insertNewMessageInTransaction)。
+     *
+     * @return 会话 id(旧 mConversationsToUpdate 记账;建会话失败 = null 早退,:149-154)。
+     */
+    private suspend fun storeSms(
+        record: TelephonySmsGateway.TelephonySmsRecord,
+        orchestrator: SyncConversationOrchestrator,
+    ): Long? {
+        var body = record.body
+        if (body == null) {
+            // 旧 :127-131:无正文的 SMS 补空串。
+            body = ""
+        }
+        var address = record.address
+        if (address.isNullOrEmpty()) {
+            // 旧 :133-137:无地址 → unknown sender。
+            address = SyncParticipant.UNKNOWN_SENDER_DESTINATION
+        }
+
+        // 旧 :140:出向判定。
+        val isOutgoing = record.type != MESSAGE_TYPE_INBOX
+
+        // 旧 :147-148(经 ThreadInfoCache;customization 恒无,见编排器 KDoc)。
+        val conversationId = orchestrator.getOrCreateConversation(
+            threadId = record.threadId,
+            refSubId = record.subId,
+            archived = false,
+        ) ?: return null
+
+        // 旧 :155-162:self 必建;出向 sender = self,入向 = raw phone 构造。
+        val selfId = orchestrator.getOrCreateParticipant(
+            SyncParticipant.selfParticipant(record.subId),
+        )
+        val participantId = if (isOutgoing) {
+            selfId
+        } else {
+            orchestrator.getOrCreateParticipant(
+                orchestrator.newOtherParticipant(address, record.subId),
+            )
+        }
+
+        val bugleStatus = bugleStatusForSms(isOutgoing, record.type, record.status)
+
+        // 旧 :166-176 createSmsMessage 的列语义:protocol=SMS、status=bugleStatus、
+        // sent = date_sent(缺 0)、received = date、seen/read、uri、一条 text part。
+        val message = MessageEntity(
+            conversationId = conversationId,
+            senderParticipantId = participantId,
+            selfParticipantId = selfId,
             sentTimestamp = record.dateSentMillis ?: 0L,
             receivedTimestamp = record.dateMillis,
             protocol = Protocol.SMS.toLegacyValue(),
-            status = state.toLegacyValue(),
+            status = bugleStatus,
             seen = if (record.seen) 1 else 0,
             read = if (record.read) 1 else 0,
             smsMessageUri = record.uri,
+            // 旧 MessageData 字段缺省 + getInsertStatement 恒绑定 0 的列(MessageData.java:
+            // 445-476):SMS 专有 MMS 列全 0/NULL。
+            smsPriority = 0,
+            smsMessageSize = 0L,
+            mmsExpiry = 0L,
+            rawTelephonyStatus = 0,
+            retryStartTimestamp = 0L,
+        )
+        val messageId = syncDao.insertSyncMessage(message)
+        insertTextPart(messageId, conversationId, body)
+        return conversationId
+    }
+
+    /**
+     * 旧 SyncMessageBatch.storeMms(Batch.java:223-278):出向/通知判定(:229-231)→
+     * 会话/参与者(:238-251)→ bugleStatusForMms(:253)→ createMmsMessage 的列语义
+     * (MmsUtils.java:1508-1536:subject 解码、MMS 专有列、rawStatus、部件 text/media
+     * 过滤、无部件补 empty part)。
+     *
+     * @return 会话 id(建会话失败 = null 早退,:240-244)。
+     */
+    private suspend fun storeMms(
+        add: RemoteAdd.MmsAdd,
+        orchestrator: SyncConversationOrchestrator,
+    ): Long? {
+        val record = add.record
+        // 旧 :229-231。
+        val isOutgoing = record.type != TelephonySmsGateway.MESSAGE_BOX_INBOX
+        val isNotification = record.mType == TelephonySmsGateway.MMS_MESSAGE_TYPE_NOTIFICATION_IND
+
+        // 旧 :238-239。
+        val conversationId = orchestrator.getOrCreateConversation(
+            threadId = record.threadId,
+            refSubId = record.subId,
+            archived = false,
+        ) ?: return null
+
+        // 旧 :245-251:入向 sender = add.sender(扫描后已按 unknown sender 兜底,
+        // Action.java:577-581);出向 sender = self。
+        val selfId = orchestrator.getOrCreateParticipant(
+            SyncParticipant.selfParticipant(record.subId),
+        )
+        val participantId = if (isOutgoing) {
+            selfId
+        } else {
+            orchestrator.getOrCreateParticipant(
+                orchestrator.newOtherParticipant(
+                    add.sender ?: SyncParticipant.UNKNOWN_SENDER_DESTINATION, record.subId,
+                ),
+            )
+        }
+
+        // 旧 :253(MmsUtils.bugleStatusForMms,MmsUtils.java:1486-1506)。
+        val bugleStatus = bugleStatusForMms(isOutgoing, isNotification, record.type)
+
+        // 旧 MmsUtils.createMmsMessage:1508-1521 的列语义:
+        //  - rawStatus = bugleStatus < FIRST_INCOMING ? retrieveStatus : responseStatus
+        //    (MmsUtils.java:1514-1515——与 MessageData.getRawTelephonyStatus 的 KDoc 相反的
+        //    旧实现原样,1:1 复刻并登记);
+        //  - subject 按 MmsMessage.load :336-345 解码(ISO_8859_1 存储 → sub_cs 还原);
+        //  - retry_start 仅在自动下载/重发两态写(同步链不产生,:361-366 → 0)。
+        val mmsSubject = record.subject?.takeIf { it.isNotEmpty() }?.let {
+            SyncMmsText.decodeSubject(it, record.subjectCharset)
+        }
+        val rawStatus =
+            if (bugleStatus < MessageState.INCOMING_LEGACY_BASE) record.retrieveStatus
+            else record.responseStatus
+        val size = mmsMessageSize(record, add.parts, mmsSubject)
+
+        val message = MessageEntity(
+            conversationId = conversationId,
+            senderParticipantId = participantId,
+            selfParticipantId = selfId,
+            sentTimestamp = record.sentMillis,
+            receivedTimestamp = record.dateMillis,
+            // 旧 :354:通知 → PROTOCOL_MMS_PUSH_NOTIFICATION(2),否则 PROTOCOL_MMS(1)。
+            protocol = if (isNotification) {
+                Protocol.MMS_PUSH_NOTIFICATION.toLegacyValue()
+            } else {
+                Protocol.MMS.toLegacyValue()
+            },
+            status = bugleStatus,
+            seen = if (record.seen) 1 else 0,
+            read = if (record.read) 1 else 0,
+            smsMessageUri = record.uri,
+            smsPriority = record.priority,
+            smsMessageSize = size,
+            mmsSubject = mmsSubject,
+            mmsTransactionId = record.transactionId,
+            mmsContentLocation = record.contentLocation,
+            // 旧 :358:exp 秒 × 1000。
+            mmsExpiry = record.expirySeconds * 1000L,
+            rawTelephonyStatus = rawStatus,
+            retryStartTimestamp = 0L,
+        )
+        val messageId = syncDao.insertSyncMessage(message)
+
+        // 旧 :1523-1533:部件 text/media 过滤;无部件补 empty part。
+        val partRows = mmsPartRows(messageId, conversationId, add.parts)
+        if (partRows.isEmpty()) {
+            partRows.add(emptyTextPart(messageId, conversationId))
+        }
+        for (part in partRows) {
+            syncDao.insertSyncPart(part)
+        }
+        return conversationId
+    }
+
+    /**
+     * 旧 MmsUtils.createMmsMessagePart(MmsUtils.java:1538-1556)+ DatabaseMessages.MmsPart
+     * 的类型判定(:741-752):文本类(text/plain、text/html、application/vnd.wap.xhtml+xml)
+     * → text part(content_type 恒 text/plain,MessagePartData.createTextMessagePart
+     * MessagePartData.java:127-130;文本按 chset 解码 + 2000 字上限,
+     * BugleGservicesKeys.MMS_TEXT_LIMIT_DEFAULT);媒体类(image/video/audio/vCard 前缀/
+     * 精确判定)→ media part(contentType/uri 原样,宽高未指定 -1);其余 → 跳过
+     * (返回空表的组成部份)。
+     */
+    private fun mmsPartRows(
+        messageId: Long,
+        conversationId: Long,
+        parts: List<TelephonySmsGateway.MmsPartRecord>,
+    ): ArrayList<PartEntity> {
+        val rows = ArrayList<PartEntity>()
+        for (part in parts) {
+            val contentType = part.contentType ?: continue
+            when {
+                isMmsTextPartType(contentType) -> {
+                    // 嵌入文本按 chset 解码(DatabaseMessages.MmsPart.loadText :612-652);
+                    // 2000 字截断(MmsUtils.java:1541-1548)。
+                    var text = part.text?.let { SyncMmsText.decodeSubject(it, part.charset) } ?: ""
+                    if (text.length > MMS_TEXT_LIMIT) {
+                        text = text.substring(0, MMS_TEXT_LIMIT)
+                    }
+                    rows.add(
+                        PartEntity(
+                            messageId = messageId,
+                            text = text,
+                            contentType = "text/plain",
+                            uri = null,
+                            width = UNSPECIFIED_SIZE,
+                            height = UNSPECIFIED_SIZE,
+                            conversationId = conversationId,
+                        ),
+                    )
+                }
+
+                isMmsMediaPartType(contentType) -> {
+                    rows.add(
+                        PartEntity(
+                            messageId = messageId,
+                            text = null,
+                            contentType = contentType,
+                            uri = part.dataUri,
+                            width = UNSPECIFIED_SIZE,
+                            height = UNSPECIFIED_SIZE,
+                            conversationId = conversationId,
+                        ),
+                    )
+                }
+            }
+        }
+        return rows
+    }
+
+    /** 旧 MessagePartData.createEmptyMessagePart(MessagePartData.java:199-201):空文本 part。 */
+    private fun emptyTextPart(messageId: Long, conversationId: Long): PartEntity =
+        PartEntity(
+            messageId = messageId,
+            text = "",
+            contentType = "text/plain",
+            uri = null,
+            width = UNSPECIFIED_SIZE,
+            height = UNSPECIFIED_SIZE,
+            conversationId = conversationId,
+        )
+
+    /** 旧 insertNewMessagePartInTransaction 的 text part 形态(SMS 一条 text/plain 部件)。 */
+    private suspend fun insertTextPart(messageId: Long, conversationId: Long, text: String) {
+        syncDao.insertSyncPart(
+            PartEntity(
+                messageId = messageId,
+                text = text,
+                contentType = "text/plain",
+                uri = null,
+                width = UNSPECIFIED_SIZE,
+                height = UNSPECIFIED_SIZE,
+                conversationId = conversationId,
+            ),
         )
     }
+
+    /**
+     * 旧 MmsMessage.getSize()(DatabaseMessages.java:388-414 processParts):m_size 有值
+     * 直用;否则 = 主题字节数(解码后,平台默认字符集)+ 部件尺寸和。部件尺寸:嵌入文本
+     * 部件 = 原始列值按 chset 编码的字节长(loadText :648-651);媒体部件在同步路径不加载
+     * (loadMedia=false,mSize 留 0,Action.java:546-550 注释同源);文件型文本部件旧码开流
+     * 读文件——新栈不做(0,差异登记 C2 报告)。
+     */
+    private fun mmsMessageSize(
+        record: TelephonySmsGateway.MmsRecord,
+        parts: List<TelephonySmsGateway.MmsPartRecord>,
+        decodedSubject: String?,
+    ): Long {
+        if (record.messageSize > 0) return record.messageSize
+        var size = decodedSubject?.toByteArray()?.size?.toLong() ?: 0L
+        for (part in parts) {
+            val contentType = part.contentType
+            val rawText = part.text
+            if (contentType != null && isMmsEmbeddedTextType(contentType) && rawText != null) {
+                size += SyncMmsText.bytes(rawText, part.charset).size
+            }
+        }
+        return size
+    }
+
+    // ---------------------------------------------------------------------------
+    // bugle 状态映射(SyncMessageBatch.bugleStatusForSms + MmsUtils.bugleStatusForMms)
+    // ---------------------------------------------------------------------------
+
+    /**
+     * 旧 SyncMessageBatch.bugleStatusForSms(Batch.java:194-218):出向 FAILED/OUTBOX/
+     * QUEUED/(SENT 且 status >= 64)→ OUTGOING_FAILED;status == 0 → OUTGOING_DELIVERED;
+     * 其余出向 → OUTGOING_COMPLETE;入向恒 INCOMING_COMPLETE。
+     */
+    private fun bugleStatusForSms(isOutgoing: Boolean, type: Int, status: Int): Int {
+        if (isOutgoing) {
+            return if (type == MESSAGE_TYPE_FAILED ||
+                type == MESSAGE_TYPE_OUTBOX ||
+                type == MESSAGE_TYPE_QUEUED ||
+                (type == MESSAGE_TYPE_SENT && status >= STATUS_FAILED)
+            ) {
+                MessageState.OUTGOING_FAILED.toLegacyValue()
+            } else if (status == STATUS_COMPLETE) {
+                MessageState.OUTGOING_DELIVERED.toLegacyValue()
+            } else {
+                MessageState.OUTGOING_COMPLETE.toLegacyValue()
+            }
+        }
+        return MessageState.INCOMING_COMPLETE.toLegacyValue()
+    }
+
+    /**
+     * 旧 MmsUtils.bugleStatusForMms(MmsUtils.java:1486-1506):出向 OUTBOX/FAILED →
+     * OUTGOING_FAILED,否则 OUTGOING_COMPLETE;入向通知 → INCOMING_YET_TO_MANUAL_DOWNLOAD;
+     * 其余入向 → INCOMING_COMPLETE。
+     */
+    private fun bugleStatusForMms(isOutgoing: Boolean, isNotification: Boolean, messageBox: Int): Int {
+        if (isOutgoing) {
+            return if (messageBox == TelephonySmsGateway.MESSAGE_BOX_OUTBOX ||
+                messageBox == TelephonySmsGateway.MESSAGE_BOX_FAILED
+            ) {
+                MessageState.OUTGOING_FAILED.toLegacyValue()
+            } else {
+                MessageState.OUTGOING_COMPLETE.toLegacyValue()
+            }
+        }
+        return if (isNotification) {
+            MessageState.INCOMING_YET_TO_MANUAL_DOWNLOAD.toLegacyValue()
+        } else {
+            MessageState.INCOMING_COMPLETE.toLegacyValue()
+        }
+    }
+
+    // ---------------------------------------------------------------------------
+    // MMS 部件类型判定(DatabaseMessages.MmsPart :724-752 + ContentType 前缀/精确判定)
+    // ---------------------------------------------------------------------------
+
+    /** 旧 MmsPart.isText(:741-745)= ContentType.isTextType 三值(ContentType.java:92-96)。 */
+    private fun isMmsTextPartType(contentType: String): Boolean =
+        contentType == "text/plain" ||
+            contentType == "text/html" ||
+            contentType == "application/vnd.wap.xhtml+xml"
+
+    /** 旧 MmsPart.isEmbeddedTextType(:724-728):文本列即真实文本的类型集。 */
+    private fun isMmsEmbeddedTextType(contentType: String): Boolean =
+        contentType == "text/plain" ||
+            contentType == "application/smil" ||
+            contentType == "text/html"
+
+    /**
+     * 旧 MmsPart.isMedia(:747-752)= image/video/audio 前缀 + vCard 精确
+     * (ContentType.java:105-121)。
+     */
+    private fun isMmsMediaPartType(contentType: String): Boolean =
+        contentType.startsWith("image/") ||
+            contentType.startsWith("video/") ||
+            contentType.startsWith("audio/") ||
+            contentType.equals("text/vCard", ignoreCase = true)
 
     /**
      * 失败终局专用:关闭批次窗口(正常路径由 [isBatchDirty] 消费即复位,无需此调用;
@@ -537,13 +1023,15 @@ class RoomSyncService(
 
     /**
      * 计数比对(SyncCursorPair.isSynchronized,SyncCursorPair.java:642-706):本地
-     * `sms_message_uri NOTNULL` + 窗口计数 vs 远端(类型过滤 + 窗口)计数,相等 = 已同步。
-     * 容错照旧(:690-694):任一侧查询失败视为已同步,防无限重试;仅额外放行协程取消
-     * (旧无协程,cancellation 语义为新栈必需)。
+     * `sms_message_uri NOTNULL` + 窗口计数 vs 远端 **SMS+MMS 计数之和**(:660-678,
+     * remoteCount = smsCount + mmsCount——C2 勘记 1 的另一半:计数侧也要含 MMS),
+     * 相等 = 已同步。容错照旧(:690-694):任一侧查询失败视为已同步,防无限重试;
+     * 仅额外放行协程取消(旧无协程,cancellation 语义为新栈必需)。
      */
     private suspend fun isWindowSynchronized(fromMillis: Long, toMillis: Long): Boolean = try {
         val localCount = syncDao.countSyncRows(toDaoWindow(fromMillis), toDaoWindow(toMillis))
-        val remoteCount = gateway.countSmsInWindow(fromMillis, toMillis)
+        val remoteCount = gateway.countSmsInWindow(fromMillis, toMillis) +
+            gateway.countMmsInWindow(fromMillis, toMillis)
         localCount == remoteCount
     } catch (e: CancellationException) {
         throw e
@@ -602,5 +1090,11 @@ class RoomSyncService(
         const val MESSAGE_TYPE_QUEUED: Int = 6
         const val STATUS_COMPLETE: Int = 0
         const val STATUS_FAILED: Int = 64
+
+        /** parts 宽/高未指定哨兵(MessagingContentProvider.UNSPECIFIED_SIZE = -1)。 */
+        const val UNSPECIFIED_SIZE: Int = -1
+
+        /** MMS 文本部件上限(BugleGservicesKeys.MMS_TEXT_LIMIT_DEFAULT,BugleGservicesKeys.java:104)。 */
+        const val MMS_TEXT_LIMIT: Int = 2000
     }
 }

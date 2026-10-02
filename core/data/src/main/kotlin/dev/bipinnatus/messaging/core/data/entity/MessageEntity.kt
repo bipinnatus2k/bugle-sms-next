@@ -81,16 +81,21 @@ data class MessageEntity(
     val smsMessageUri: String? = null,
     @ColumnInfo(name = "sms_priority", defaultValue = "0")
     val smsPriority: Int? = null,
+    /** C2 起为 Long(旧 MessageData.mSmsMessageSize 为 long、bindLong 全值落库;
+     *  INTEGER 亲和/schema 不变)。 */
     @ColumnInfo(name = "sms_message_size", defaultValue = "0")
-    val smsMessageSize: Int? = null,
+    val smsMessageSize: Long? = null,
     @ColumnInfo(name = "mms_subject")
     val mmsSubject: String? = null,
     @ColumnInfo(name = "mms_transaction_id")
     val mmsTransactionId: String? = null,
     @ColumnInfo(name = "mms_content_location")
     val mmsContentLocation: String? = null,
+    /** 旧 mMmsExpiry = telephony exp(秒)× 1000(DatabaseMessages.java:358)——毫秒值
+     *  超出 Int 位宽(exp ≳ 24.8 天即溢出),C2 起以 Long 承载(旧 bindLong 同型;
+     *  INTEGER 亲和/schema 不变)。 */
     @ColumnInfo(name = "mms_expiry", defaultValue = "0")
-    val mmsExpiry: Int? = null,
+    val mmsExpiry: Long? = null,
     /** RESPONSE_STATUS/RETRIEVE_STATUS 原始码。旧列 `raw_status`。 */
     @ColumnInfo(name = "raw_status", defaultValue = "0")
     val rawTelephonyStatus: Int? = null,

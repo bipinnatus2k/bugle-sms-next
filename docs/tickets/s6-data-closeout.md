@@ -79,3 +79,41 @@ UI 广播省略(现代 UI 走 Room Flow 自动刷新)。
 FakeTelephonyProvider 建表曾踩坑,网关实现注意。
 **5. 测试策略**:C1 的 SyncLoop 场景在 :core:data 用 RoomSyncService.sync() 复刻
 (DataStore 水位 + 行级断言);FakeTelephonyProvider 复制一份到 :core:data 测试源集。
+
+## C2 完成回写(2026-10-03,实施完成)
+
+**落地清单**:domain 网关 MMS 读面 5 方法(queryMmsInWindow/countMmsInWindow/queryMmsParts/
+queryMmsSenderAddress/getRecipientsByThread,TelephonySmsGateway.kt + Impl);
+`sync/SyncConversationOrchestrator.kt`(ThreadInfoCache 等价物 + 参与者/会话 get-or-create +
+删空会话 + maybeRefresh 元数据 + auto-switch,行号锚点齐);`sync/SyncMmsText.kt`
+(CharacterSets 表 + getDecodedString/getStringBytes 移植);RoomSyncService 扫描改 SMS+MMS
+按 date DESC 归并(RemoteCursorsIterator 的 `>=` 同刻 SMS 优先)、isWindowSynchronized 远端
+计数 = SMS+MMS、applyBatch 全编排(SyncMessageBatch 顺序:①SMS ②MMS ③删会话记账 ④分批
+128 删 ⑤updateConversations);SyncResult 增 mmsAdded;MessageEntity 的 mms_expiry/
+sms_message_size 改 Long(旧 bindLong 全值,INTEGER 亲和 schema 不变);DataModule 补
+SyncService @Provides(orchestratorFactory 注入 SubscriptionManager SIM 国别源)。
+
+**登记差异(旧行号 → 新位置 → 原因)**:
+1. 参与者创建的内联联系人刷新(BugleDatabaseOperations.java:1599-1602)→ 不做 → C5 刷新
+   机制接管(票面勘记 3 拍板)。
+2. auto-switch 后 UI 广播(:553-554)→ 不做 → 现代 UI 走 Room Flow(勘记 3)。
+3. 会话名更新后 Widget 广播(:803-804)→ 不做 → S4 已由 Glance 接管。
+4. ThreadInfoCache 的 customization(库升级恢复归档,SyncMessageBatch.java:147-148)→ 恒无
+   → 现代栈无该恢复面;归档恢复经 keepArchived=isArchived(cache) 保留等价路径。
+5. telephony sub_id 的负值→默认订阅映射(getEffectiveIncomingSubIdFromSystem,
+   PhoneUtils.java:252-263;SmsMessage.load:160/MmsMessage.load:365 应用)→ 原始透传
+   (与 X4 已锁定的 SMS 读面一致;单卡/默认场景等价,真机差异随订阅面票处理)。
+6. MMS 文本部件从文件取文(DatabaseMessages.MmsPart.loadText :619-647 开流读 data)与
+   消息尺寸的文件部件计入 → 不做(text 列嵌入值;部件 text 列为空的文本部件按空处理,
+   差异对 text/plain 主流路径无影响)。
+7. rethrowSQLiteConstraintExceptionWithDetails(SyncMessageBatch.java:281-317,b/18375758
+   诊断)→ 不移植(诊断性增强,FK 约束由 Room 侧真正启用,x1-report)。
+8. getOrCreateParticipant 的 run 级缓存替代旧进程级 sNormalizedPhoneNumberToParticipantIdCache
+   (只读语义下行为等价)。
+9. MMS 落库 rawStatus 按 MmsUtils.java:1514-1515 的旧实现原样(出向取 retr_st/入向取
+   resp_st,与其 KDoc 相反)——1:1 复刻,是否"修正"归后续收口票。
+
+**测试**:core:data 新增 RoomSyncServiceLoopTest(C1 六场景 + MMS 全编排/列断言、MMS 本地行
+不误删回归、无部件补 empty part、群发 addr 发件人解析);FakeTelephonyProvider 副本至
+:core:data 测试源集(只增 part/addr 两表与路由,不改 C1 原件)。全仓绿:core 386 +
+app 62(含 C1 SyncLoopCharacterizationTest 6/6),src/** 零改动。
