@@ -37,3 +37,9 @@
 - **回归锁**:MessagingNotifierImplTest ×4(:app,独立 Room 库直跑真资源格式化 +
   NotificationManager 断言——此类"资源格式参数不匹配"只有真跑才能暴露)。
 - 顺带加固:聚焦读取与快捷回复动作在 Factory 未就绪环境(独立测试)降级跳过。
+
+## 真机反馈二:进入应用弹出 128 天前的旧失败通知(2026-10-02,已修)
+- **与上次崩溃同根**:telephony 历史里一条陈年失败短信被首启 Sync 同步为 status=8;上次崩溃 = "弹这条通知"时格式化缺参;修复后通知弹出,暴露下一条问题。
+- **根因(重写丢失 legacy 守卫)**:旧失败通知对**可观察会话**跳过(MessageNotificationState.java:1123 `isNewMessageObservable` = 列表停在最新 OR 会话聚焦——列表页/会话页内已有红色失败标注,不重复系统通知)。重写漏掉 → 进应用即弹陈年通知。
+- **修复**:updateErrors 过滤可观察会话(dataModelOrNull 降级);顺带补齐旧单会话失败通知的 parity——正文 = 失败消息摘要,点击直达(:1148-1151 的 destinationIntent 语义;目标暂为列表入口,直达会话页待 UIIntents 现代化)。
+- 用户的处置:该陈年失败消息可长按删除/重发;删除后失败通知自动清空(空集 cancel)。

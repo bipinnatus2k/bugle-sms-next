@@ -67,12 +67,8 @@ class MessagingNotifierImpl @Inject constructor(
             ensureChannel()
             val rows = dao.unreadMessages()
                 .filter { conversationId == null || it.conversationId.toString() == conversationId }
-            // 聚焦抑制(旧 DataModel 聚焦检查);无 Factory 环境(独立测试)视为无聚焦。
-            fun isFocused(convId: Long): Boolean = try {
-                DataModel.get().isFocusedConversation(convId.toString())
-            } catch (_: Exception) {
-                false
-            }
+            fun isFocused(convId: Long): Boolean = dataModelOrNull()
+                ?.isFocusedConversation(convId.toString()) ?: false
             val names = dao.conversationNames(rows.map { it.conversationId }.distinct())
                 .associate { it.id to it.name }
 
@@ -100,7 +96,15 @@ class MessagingNotifierImpl @Inject constructor(
 
     override suspend fun updateErrors(silent: Boolean) = withContext(Dispatchers.Default) {
         ensureChannel()
-        val rows = dao.failedMessages()
+        var rows = dao.failedMessages()
+        // 旧守卫(MessageNotificationState.java:1123):可观察会话(列表停在最新或
+        // 会话聚焦)不发失败系统通知——列表/会话内已有红色失败标注。
+        val dataModel = dataModelOrNull()
+        if (dataModel != null) {
+            rows = rows.filterNot {
+                dataModel.isNewMessageObservable(it.conversationId.toString())
+            }
+        }
         if (rows.isEmpty()) {
             NotificationManagerCompat.from(context).cancel(ERROR_TAG, ERROR_ID)
             return@withContext
@@ -136,6 +140,29 @@ class MessagingNotifierImpl @Inject constructor(
                 context.getString(R.string.notification_send_failures_line1_plural),
             )
         }
+        val conversations = rows.map { it.conversationId }.distinct()
+        if (conversations.size == 1) {
+            // 旧单会话失败:line2 = 失败消息摘要;点击直达该会话(:1148-1151)。
+            val convId = conversations.single()
+            rows.lastOrNull()?.textParts?.let { text ->
+                builder.setContentText(
+                    dev.bipinnatus.messaging.core.data.mapping.concatenatedPartsToText(text)
+                        .orEmpty(),
+                )
+            }
+            builder.setContentIntent(
+                PendingIntent.getActivity(
+                    context,
+                    (convId % (Int.MAX_VALUE - 1)).toInt(),
+                    Intent(
+                        context,
+                        com.android.messaging.ui.conversationlist.ConversationListActivity::
+                        class.java,
+                    ).setFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+                ),
+            )
+        }
         if (!silent) {
             builder.setSound(UriUtil.getUriForResourceId(context, R.raw.message_failure))
         }
@@ -152,6 +179,13 @@ class MessagingNotifierImpl @Inject constructor(
     }
 
     // ---- 内部 ----
+
+    /** Factory 未就绪环境(独立测试)返回 null,守卫按"无抑制"降级。 */
+    private fun dataModelOrNull(): DataModel? = try {
+        DataModel.get()
+    } catch (_: Exception) {
+        null
+    }
 
     private fun convIdFor(conversationId: String): Int =
         conversationId.toIntOrNull() ?: 0
