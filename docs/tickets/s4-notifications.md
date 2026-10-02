@@ -27,3 +27,13 @@
 - `notificationQueries_matchLegacyWhereSemantics`(:core:data,未读/已见排除/手动下载位/失败分类四重断言)。
 - 全仓 `gradlew test` 全绿(9m10s,零既有断言改动);APK 33.1MB。
 - 真机验收点:收 SMS/MMS 弹通知(聚焦会话不弹)、通知快捷回复、打开会话自动清除、发送失败红叉通知、多会话汇总。
+
+## 真机崩溃修复(2026-10-02,失败通知格式化)
+- **崩溃**:updateErrors 的 `getQuantityString(notification_send_failures, n, n)` 抛
+  MissingFormatArgumentException——旧复数格式带**两个** `%d`(消息数, 会话数;
+  MessageNotificationState.java:1183-1185 同序双参),单参传入即崩。
+- **修复**:按旧序传双参(失败数, 涉及会话 distinct 数);摘要复数
+  notification_new_messages 为单 `%d` 安全。
+- **回归锁**:MessagingNotifierImplTest ×4(:app,独立 Room 库直跑真资源格式化 +
+  NotificationManager 断言——此类"资源格式参数不匹配"只有真跑才能暴露)。
+- 顺带加固:聚焦读取与快捷回复动作在 Factory 未就绪环境(独立测试)降级跳过。

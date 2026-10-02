@@ -67,7 +67,12 @@ class MessagingNotifierImpl @Inject constructor(
             ensureChannel()
             val rows = dao.unreadMessages()
                 .filter { conversationId == null || it.conversationId.toString() == conversationId }
-            val focused = DataModel.get()
+            // 聚焦抑制(旧 DataModel 聚焦检查);无 Factory 环境(独立测试)视为无聚焦。
+            fun isFocused(convId: Long): Boolean = try {
+                DataModel.get().isFocusedConversation(convId.toString())
+            } catch (_: Exception) {
+                false
+            }
             val names = dao.conversationNames(rows.map { it.conversationId }.distinct())
                 .associate { it.id to it.name }
 
@@ -81,7 +86,7 @@ class MessagingNotifierImpl @Inject constructor(
 
             val byConversation = rows.groupBy { it.conversationId }
             byConversation.forEach { (convId, messages) ->
-                val suppressed = focused.isFocusedConversation(convId.toString())
+                val suppressed = isFocused(convId)
                 postConversationNotification(
                     convId, messages, names[convId], silent = silent || suppressed,
                 )
@@ -108,16 +113,22 @@ class MessagingNotifierImpl @Inject constructor(
             .setSmallIcon(R.drawable.ic_failed_light)
             .setAutoCancel(true)
             .setWhen(rows.maxOf { it.receivedTimestamp })
+        // 旧复数格式 = "%d 条信息 in %d 个对话"(消息数, 会话数两个参数;
+        // MessageNotificationState.java:1183-1185 同序传参),只传一个会
+        // MissingFormatArgumentException 崩溃(真机反馈)。
+        val failedConversationCount = rows.map { it.conversationId }.distinct().size
         if (sendFailures > 0 && downloadFailures == 0) {
             builder.setContentTitle(
                 context.resources.getQuantityString(
-                    R.plurals.notification_send_failures, sendFailures, sendFailures,
+                    R.plurals.notification_send_failures,
+                    sendFailures, sendFailures, failedConversationCount,
                 ),
             )
         } else if (downloadFailures > 0 && sendFailures == 0) {
             builder.setContentTitle(
                 context.resources.getQuantityString(
-                    R.plurals.notification_download_failures, downloadFailures, downloadFailures,
+                    R.plurals.notification_download_failures,
+                    downloadFailures, downloadFailures, failedConversationCount,
                 ),
             )
         } else {
@@ -193,25 +204,29 @@ class MessagingNotifierImpl @Inject constructor(
             builder.setDefaults(Notification.DEFAULT_ALL)
         }
         // 快捷回复(旧 UIIntents.getPendingIntentForSendingMessageToConversation,
-        // RemoteInputEntrypointActivity 零漂移)。
-        val replyLabel = context.getString(
-            if (latest.isManualDownloadNeeded) R.string.notification_reply_via_mms
-            else R.string.notification_reply_via_sms,
-        )
-        val remoteInput = RemoteInput.Builder(Intent.EXTRA_TEXT)
-            .setLabel(context.getString(R.string.notification_reply_prompt))
-            .build()
-        val replyPendingIntent = UIIntents.get()
-            .getPendingIntentForSendingMessageToConversation(
-                context, convId.toString(), null /* selfId extra 可空,服务端解析 */,
-                false /* requiresMms:发送时按内容定 */,
-                (convId % (Int.MAX_VALUE - 1)).toInt(),
+        // RemoteInputEntrypointActivity 零漂移)。Factory 未就绪环境(独立测试)跳过。
+        try {
+            val replyLabel = context.getString(
+                if (latest.isManualDownloadNeeded) R.string.notification_reply_via_mms
+                else R.string.notification_reply_via_sms,
             )
-        builder.addAction(
-            NotificationCompat.Action.Builder(
-                R.drawable.ic_wear_reply, replyLabel, replyPendingIntent,
-            ).addRemoteInput(remoteInput).build(),
-        )
+            val remoteInput = RemoteInput.Builder(Intent.EXTRA_TEXT)
+                .setLabel(context.getString(R.string.notification_reply_prompt))
+                .build()
+            val replyPendingIntent = UIIntents.get()
+                .getPendingIntentForSendingMessageToConversation(
+                    context, convId.toString(), null /* selfId extra 可空,服务端解析 */,
+                    false /* requiresMms:发送时按内容定 */,
+                    (convId % (Int.MAX_VALUE - 1)).toInt(),
+                )
+            builder.addAction(
+                NotificationCompat.Action.Builder(
+                    R.drawable.ic_wear_reply, replyLabel, replyPendingIntent,
+                ).addRemoteInput(remoteInput).build(),
+            )
+        } catch (_: Exception) {
+            // 通知本体已可发,无回复动作降级。
+        }
         NotificationManagerCompat.from(context)
             .notify(MESSAGES_TAG, convId.toInt(), builder.build())
     }
