@@ -1,0 +1,29 @@
+# S4 票面:通知栈 Kotlin 收口重写(2026-10-02)
+
+## 架构:收口点(choke point)而非逐点替换
+新 Kotlin 实现 `MessagingNotifierImpl` 成为**唯一**通知来源;legacy `BugleNotifications.update(silent, conversationId, coverage)` 开头挂静态转发钩子(`setModernNotifier`,BugleApplication 引导线程经 `NotifierAccess` EntryPoint 注册)。**所有**现有调用方零改动自动切换:
+- 现代 Kotlin 侧:SMS 接收(LegacySmsReceiveModule:118)、MMS 接收/下载/失败(LegacyMmsOperationsImpl ×3)、引擎发送失败(LegacySendFailureNotifier);
+- legacy Java 侧(仍活跃):MarkAsReadAction / MarkAsSeenAction / ConversationData.setFocus / NoConfirmationSmsSendService(快捷回复后) / DeleteConversationAction / RedownloadMmsAction / UpdateMessageNotificationAction / BootAndPackageReplacedReceiver。
+未注入钩子(测试)时走 legacy 原路径,行为不变。
+
+## 新面
+- 域:`MessagingNotifier`(updateMessages/updateErrors/refreshAfterMarkRead/refreshAfterMarkAllSeen;锚点 KDoc)。
+- DAO:`NotificationDao`(:core:data)——未读 = status∈{100,101} AND seen=0 新→旧(getNotificationQuerySql WHERE,ConversationMessageData.java:629-639);失败 = status∈{8,106} 旧序(NotificationState.java:50-58);文本聚合沿用消息流的引号编码(group_concat,URI 不聚合故安全)。
+- 实现(:app):渠道沿旧 id `messaging_channel`(HIGH);单会话 MessagingStyle(最近 8 条,旧 MAX 同量级)+ 多会话汇总(group summary);快捷回复 = 旧 `UIIntents.getPendingIntentForSendingMessageToConversation`(RemoteInputEntrypointActivity,extras 零漂移);聚焦会话抑制(旧 `DataModel.isFocusedConversation`);手动下载消息显示"点按下载";失败通知旧 tag `:error:` + 旧声音 R.raw.message_failure + 发送/下载分开计数的旧文案复数。
+- Java 桥:`LegacyNotifierBridge`(GlobalScope fire-and-forget,legacy post 本就异步)+ `NotifierAccess` 引导。
+
+## src/ 豁免申报
+- `BugleNotifications.java`:update(3参) 加钩子(legacy 体内核保留休眠,未注入可回退);
+- `BugleApplication.java`:引导线程注册 notifier(紧邻 setWriteListener,同款纪律);
+- `MessageStreamMapper.kt`(core/data):`concatenatedPartsToText` private→公开(:app 复用)。
+
+## 刻意差异(工单申报)
+- Wear 分束页不迁移(范围剪裁,grill 锁定);
+- 渠道参数 HIGH + 声音/振动交系统渠道管理(旧 per-pref 铃声细粒度未迁移;send_sound 出站提示音不受影响);
+- 汇总通知 id/tag 为新常量(旧经 prefs 跟踪 group children;全量重建时 cancelAll 重发,语义等价);
+- 摘要正文用 notification_new_messages 复数;错误删除动作(deleteIntent)未接。
+
+## 测试
+- `notificationQueries_matchLegacyWhereSemantics`(:core:data,未读/已见排除/手动下载位/失败分类四重断言)。
+- 全仓 `gradlew test` 全绿(9m10s,零既有断言改动);APK 33.1MB。
+- 真机验收点:收 SMS/MMS 弹通知(聚焦会话不弹)、通知快捷回复、打开会话自动清除、发送失败红叉通知、多会话汇总。

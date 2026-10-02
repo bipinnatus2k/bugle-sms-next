@@ -248,6 +248,29 @@ class ConversationDaoTest {
     }
 
     @Test
+    fun notificationQueries_matchLegacyWhereSemantics() = runBlocking {
+        insertConversation(70, 1000L, 0, latestMessageId = 71)
+        insertConversation(80, 2000L, 0, latestMessageId = 81)
+        // 71 未读入站(seen=0, status=100);72 已见(不进);73 手动下载待取(101);81 发送失败(8)。
+        insertMessage(71, 70, 100, 100L, read = 0)
+        insertMessage(72, 70, 100, 200L, read = 0)
+        insertMessage(73, 70, 101, 300L, read = 0)
+        insertMessage(81, 80, 8, 400L)
+        db.openHelper.writableDatabase.execSQL("UPDATE messages SET seen = 1 WHERE _id = 72")
+        db.openHelper.writableDatabase.execSQL(
+            "UPDATE messages SET seen = 0 WHERE _id IN (71, 73)")
+        insertTextPart(700, 71, 70, "hello")
+        val dao = db.notificationDao()
+        val unread = dao.unreadMessages()
+        assertEquals(listOf(73L, 71L), unread.map { it.messageId })   // 新→旧,排除已见
+        assertEquals(true, unread.first { it.messageId == 73L }.isManualDownloadNeeded)
+        val failed = dao.failedMessages()
+        assertEquals(listOf(81L), failed.map { it.messageId })
+        assertEquals(true, failed.single().isSendFailure)
+        assertEquals(mapOf(70L to null, 80L to null).keys, dao.conversationNames(listOf(70L, 80L)).map { it.id }.toSet())
+    }
+
+    @Test
     fun selfSubscriptions_globalSelfRows_filteredByActiveSet() = runBlocking {
         // B1:数据源是全局 self 参与者(不按会话过滤),活动性由 ActiveSubscriptionsSource 过滤。
         execSql("INSERT INTO participants(sub_id, subscription_name) VALUES(1, '卡一')")

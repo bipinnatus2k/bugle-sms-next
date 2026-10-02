@@ -1,0 +1,290 @@
+/*
+ * Copyright (C) 2026 The Android Open Source Project
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *      http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package com.android.messaging.datamodel
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
+import androidx.core.app.RemoteInput
+import com.android.messaging.R
+import com.android.messaging.ui.UIIntents
+import com.android.messaging.ui.conversation.ConversationActivity
+import com.android.messaging.util.UriUtil
+import dagger.Module
+import dagger.Binds
+import dagger.hilt.InstallIn
+import dagger.hilt.android.qualifiers.ApplicationContext
+import dagger.hilt.components.SingletonComponent
+import dev.bipinnatus.messaging.core.data.dao.NotificationDao
+import dev.bipinnatus.messaging.core.data.mapping.concatenatedPartsToText
+import dev.bipinnatus.messaging.core.domain.MessagingNotifier
+import javax.inject.Inject
+import javax.inject.Singleton
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+/**
+ * [MessagingNotifier] 实现(S4):消息/失败通知的唯一现代来源(锚点见域契约 KDoc)。
+ * 渠道沿用旧 id;聚合 = 单会话 MessagingStyle / 多会话 + 汇总;快捷回复复用旧
+ * PendingIntent 助手;聚焦会话抑制;失败通知用旧 tag/声音/WHERE。Wear 分束不迁移。
+ */
+@Module
+@InstallIn(SingletonComponent::class)
+abstract class MessagingNotifierModule {
+
+    @Binds
+    @Singleton
+    abstract fun messagingNotifier(impl: MessagingNotifierImpl): MessagingNotifier
+}
+
+@Singleton
+class MessagingNotifierImpl @Inject constructor(
+    @ApplicationContext private val context: Context,
+    private val dao: NotificationDao,
+) : MessagingNotifier {
+
+    override suspend fun updateMessages(silent: Boolean, conversationId: String?) =
+        withContext(Dispatchers.Default) {
+            ensureChannel()
+            val rows = dao.unreadMessages()
+                .filter { conversationId == null || it.conversationId.toString() == conversationId }
+            val focused = DataModel.get()
+            val names = dao.conversationNames(rows.map { it.conversationId }.distinct())
+                .associate { it.id to it.name }
+
+            if (conversationId == null) {
+                // 全量重建:先清掉全部消息通知(汇总/残留),再按当前未读重发。
+                cancelAllMessageNotifications()
+            } else {
+                NotificationManagerCompat.from(context)
+                    .cancel(MESSAGES_TAG, convIdFor(conversationId))
+            }
+
+            val byConversation = rows.groupBy { it.conversationId }
+            byConversation.forEach { (convId, messages) ->
+                val suppressed = focused.isFocusedConversation(convId.toString())
+                postConversationNotification(
+                    convId, messages, names[convId], silent = silent || suppressed,
+                )
+            }
+            if (byConversation.size > 1) {
+                postSummaryNotification(rows.size)
+            } else {
+                NotificationManagerCompat.from(context).cancel(MESSAGES_TAG, SUMMARY_ID)
+            }
+        }
+
+    override suspend fun updateErrors(silent: Boolean) = withContext(Dispatchers.Default) {
+        ensureChannel()
+        val rows = dao.failedMessages()
+        if (rows.isEmpty()) {
+            NotificationManagerCompat.from(context).cancel(ERROR_TAG, ERROR_ID)
+            return@withContext
+        }
+        // 旧失败通知文案:发送失败/下载失败分开计数(FailedMessageNotificationState 语义)。
+        val sendFailures = rows.count { it.isSendFailure }
+        val downloadFailures = rows.size - sendFailures
+        val builder = NotificationCompat.Builder(context, MESSAGES_CHANNEL_ID)
+            .setCategory(NotificationCompat.CATEGORY_ERROR)
+            .setSmallIcon(R.drawable.ic_failed_light)
+            .setAutoCancel(true)
+            .setWhen(rows.maxOf { it.receivedTimestamp })
+        if (sendFailures > 0 && downloadFailures == 0) {
+            builder.setContentTitle(
+                context.resources.getQuantityString(
+                    R.plurals.notification_send_failures, sendFailures, sendFailures,
+                ),
+            )
+        } else if (downloadFailures > 0 && sendFailures == 0) {
+            builder.setContentTitle(
+                context.resources.getQuantityString(
+                    R.plurals.notification_download_failures, downloadFailures, downloadFailures,
+                ),
+            )
+        } else {
+            builder.setContentTitle(
+                context.getString(R.string.notification_send_failures_line1_plural),
+            )
+        }
+        if (!silent) {
+            builder.setSound(UriUtil.getUriForResourceId(context, R.raw.message_failure))
+        }
+        NotificationManagerCompat.from(context).notify(ERROR_TAG, ERROR_ID, builder.build())
+    }
+
+    override suspend fun refreshAfterMarkRead(conversationId: String) {
+        NotificationManagerCompat.from(context).cancel(MESSAGES_TAG, convIdFor(conversationId))
+        updateMessages(silent = true)
+    }
+
+    override suspend fun refreshAfterMarkAllSeen() {
+        cancelAllMessageNotifications()
+    }
+
+    // ---- 内部 ----
+
+    private fun convIdFor(conversationId: String): Int =
+        conversationId.toIntOrNull() ?: 0
+
+    private fun cancelAllMessageNotifications() {
+        val manager = NotificationManagerCompat.from(context)
+        manager.cancel(MESSAGES_TAG, SUMMARY_ID)
+        manager.activeNotifications
+            .filter { it.tag == MESSAGES_TAG }
+            .forEach { manager.cancel(it.tag, it.id) }
+    }
+
+    private fun postConversationNotification(
+        convId: Long,
+        messages: List<dev.bipinnatus.messaging.core.data.dao.UnreadNotificationRow>,
+        conversationName: String?,
+        silent: Boolean,
+    ) {
+        val name = conversationName ?: convId.toString()
+        // rows 新→旧;MessagingStyle 按时间正序展示。
+        val ordered = messages.asReversed().take(MAX_MESSAGES)
+        val latest = messages.first()
+        val style = NotificationCompat.MessagingStyle(name)
+        ordered.forEach { row ->
+            style.addMessage(
+                NotificationCompat.MessagingStyle.Message(
+                    displayText(row),
+                    row.receivedTimestamp,
+                    row.senderFirstName ?: row.senderFullName ?: name,
+                ),
+            )
+        }
+        val contentIntent = PendingIntent.getActivity(
+            context,
+            (convId % (Int.MAX_VALUE - 1)).toInt(),
+            Intent(context, ConversationActivity::class.java)
+                .putExtra(UIIntents.UI_INTENT_EXTRA_CONVERSATION_ID, convId.toString())
+                .setFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        val builder = NotificationCompat.Builder(context, MESSAGES_CHANNEL_ID)
+            .setCategory(NotificationCompat.CATEGORY_MESSAGE)
+            .setContentTitle(name)
+            .setSmallIcon(R.drawable.ic_sms_light)
+            .setStyle(style)
+            .setContentIntent(contentIntent)
+            .setAutoCancel(true)
+            .setOnlyAlertOnce(true)
+        if (!silent) {
+            builder.setDefaults(Notification.DEFAULT_ALL)
+        }
+        // 快捷回复(旧 UIIntents.getPendingIntentForSendingMessageToConversation,
+        // RemoteInputEntrypointActivity 零漂移)。
+        val replyLabel = context.getString(
+            if (latest.isManualDownloadNeeded) R.string.notification_reply_via_mms
+            else R.string.notification_reply_via_sms,
+        )
+        val remoteInput = RemoteInput.Builder(Intent.EXTRA_TEXT)
+            .setLabel(context.getString(R.string.notification_reply_prompt))
+            .build()
+        val replyPendingIntent = UIIntents.get()
+            .getPendingIntentForSendingMessageToConversation(
+                context, convId.toString(), null /* selfId extra 可空,服务端解析 */,
+                false /* requiresMms:发送时按内容定 */,
+                (convId % (Int.MAX_VALUE - 1)).toInt(),
+            )
+        builder.addAction(
+            NotificationCompat.Action.Builder(
+                R.drawable.ic_wear_reply, replyLabel, replyPendingIntent,
+            ).addRemoteInput(remoteInput).build(),
+        )
+        NotificationManagerCompat.from(context)
+            .notify(MESSAGES_TAG, convId.toInt(), builder.build())
+    }
+
+    private fun displayText(
+        row: dev.bipinnatus.messaging.core.data.dao.UnreadNotificationRow,
+    ): String {
+        if (row.isManualDownloadNeeded) {
+            return context.getString(R.string.message_status_download)
+        }
+        return row.textParts?.let { concatenatedPartsToText(it) }
+            ?: context.getString(R.string.multimedia_message)
+    }
+
+    private fun postSummaryNotification(total: Int) {
+        val builder = NotificationCompat.Builder(context, MESSAGES_CHANNEL_ID)
+            .setCategory(NotificationCompat.CATEGORY_MESSAGE)
+            .setContentTitle(context.getString(R.string.app_name))
+            .setContentText(
+                context.resources.getQuantityString(
+                    R.plurals.notification_new_messages, total, total,
+                ),
+            )
+            .setSmallIcon(R.drawable.ic_sms_multi_light)
+            .setAutoCancel(true)
+            .setGroup(MESSAGES_GROUP)
+            .setGroupSummary(true)
+        NotificationManagerCompat.from(context).notify(MESSAGES_TAG, SUMMARY_ID, builder.build())
+    }
+
+    private fun ensureChannel() {
+        val manager = context.getSystemService(Context.NOTIFICATION_SERVICE)
+            as NotificationManager
+        manager.createNotificationChannel(
+            NotificationChannel(
+                MESSAGES_CHANNEL_ID,
+                context.getString(R.string.app_name),
+                NotificationManager.IMPORTANCE_HIGH,
+            ),
+        )
+    }
+
+    companion object {
+        const val MESSAGES_CHANNEL_ID = "messaging_channel" // 旧 NotificationsUtil.DEFAULT_CHANNEL_ID
+        const val MESSAGES_TAG = ":sms:" // 旧 tag(BugleNotifications)
+        const val ERROR_TAG = ":error:" // 旧 tag
+        const val ERROR_ID = 1
+        const val SUMMARY_ID = 2
+        const val MESSAGES_GROUP = "sms"
+        const val MAX_MESSAGES = 8
+    }
+}
+
+/** BugleNotifications 收口转发的 Java 入口(S4;fire-and-forget,旧 post 本就异步)。 */
+object LegacyNotifierBridge {
+    @JvmStatic
+    fun updateMessages(
+        notifier: dev.bipinnatus.messaging.core.domain.MessagingNotifier,
+        silent: Boolean,
+        conversationId: String?,
+    ) {
+        kotlinx.coroutines.GlobalScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            notifier.updateMessages(silent, conversationId)
+        }
+    }
+
+    @JvmStatic
+    fun updateErrors(
+        notifier: dev.bipinnatus.messaging.core.domain.MessagingNotifier,
+        silent: Boolean,
+    ) {
+        kotlinx.coroutines.GlobalScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            notifier.updateErrors(silent)
+        }
+    }
+}

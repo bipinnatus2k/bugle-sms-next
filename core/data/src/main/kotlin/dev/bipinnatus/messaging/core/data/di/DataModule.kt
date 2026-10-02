@@ -173,6 +173,13 @@ object DataModule {
         activeSubscriptions: dev.bipinnatus.messaging.core.data.subscription.ActiveSubscriptionsSource,
     ): ConversationRepository = RoomConversationRepository(database, legacy, activeSubscriptions)
 
+    /** S4:通知查询 DAO(消息/失败通知数据面)。 */
+    @Provides
+    @Singleton
+    fun notificationDao(
+        database: BugleDatabase,
+    ): dev.bipinnatus.messaging.core.data.dao.NotificationDao = database.notificationDao()
+
     /** S2/U3:联系人选人仓库(ContactsContract 直查,公共 API 非 legacy 耦合)。 */
     @Provides
     @Singleton

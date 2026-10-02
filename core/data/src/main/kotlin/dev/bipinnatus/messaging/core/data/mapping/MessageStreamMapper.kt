@@ -43,7 +43,7 @@ fun MessageRowWithTextParts.toMessage(): Message? =
  * 全空聚合(所有文本部件均为空串,或本就无文本部件)返回 null——对应旧
  * getMessageText 的空串语义与 hasText() 判定(MessageData.java:662-673、:803)。
  */
-private fun concatenatedPartsToText(concatenated: String): String? =
+fun concatenatedPartsToText(concatenated: String): String? =
     splitQuotedParts(concatenated)
         .filter { it.isNotEmpty() }
         .joinToString(System.lineSeparator())

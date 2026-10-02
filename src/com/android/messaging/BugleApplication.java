@@ -121,6 +121,11 @@ public class BugleApplication extends Application implements UncaughtExceptionHa
                 // 都驱动新栈 Flow 重放(已读/自发消息的可见性依赖此链)。
                 com.android.messaging.datamodel.DatabaseWrapper.setWriteListener(() ->
                         QueueEngineAccess.refreshInvalidations(context));
+
+                // S4(收口):注册现代通知实现——legacy BugleNotifications.update 从此
+                // 转发到 MessagingNotifierImpl(防双通知的唯一来源切换)。
+                com.android.messaging.datamodel.NotifierAccess
+                        .wireModernNotifierAtStartup(context);
             },
             "RoomDatabaseBootstrap");
         roomBootstrap.start();

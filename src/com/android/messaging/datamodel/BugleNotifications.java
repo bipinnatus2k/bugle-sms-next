@@ -166,6 +166,18 @@ public class BugleNotifications {
                 + " coverage = " + coverage);
     Assert.isNotMainThread();
         checkInitialized();
+        // S4 choke point (ticket s4-notifications): the notification surface is owned by the
+        // modern MessagingNotifier (:app Kotlin); legacy build/post internals below stay
+        // dormant until :legacy deletion. Coverage maps 1:1.
+        if (sModernNotifier != null) {
+            if ((coverage & UPDATE_MESSAGES) != 0) {
+                LegacyNotifierBridge.updateMessages(sModernNotifier, silent, conversationId);
+            }
+            if ((coverage & UPDATE_ERRORS) != 0) {
+                LegacyNotifierBridge.updateErrors(sModernNotifier, silent);
+            }
+            return;
+        }
         if ((coverage & UPDATE_MESSAGES) != 0) {
             createMessageNotification(silent, conversationId);
         }
@@ -174,6 +186,15 @@ public class BugleNotifications {
             MessageNotificationState.checkFailedMessages();
         }
     }
+
+    /** S4:现代通知实现注入点(:app bootstrap 注册;测试/未注入时走 legacy 路径)。 */
+    public static void setModernNotifier(final dev.bipinnatus.messaging.core.domain
+            .MessagingNotifier notifier) {
+        sModernNotifier = notifier;
+    }
+
+    private static volatile dev.bipinnatus.messaging.core.domain.MessagingNotifier
+            sModernNotifier;
 
     /**
      * Play a sound to notify arrival of a class 0 message
