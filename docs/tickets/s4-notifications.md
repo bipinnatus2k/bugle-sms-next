@@ -43,3 +43,10 @@
 - **根因(重写丢失 legacy 守卫)**:旧失败通知对**可观察会话**跳过(MessageNotificationState.java:1123 `isNewMessageObservable` = 列表停在最新 OR 会话聚焦——列表页/会话页内已有红色失败标注,不重复系统通知)。重写漏掉 → 进应用即弹陈年通知。
 - **修复**:updateErrors 过滤可观察会话(dataModelOrNull 降级);顺带补齐旧单会话失败通知的 parity——正文 = 失败消息摘要,点击直达(:1148-1151 的 destinationIntent 语义;目标暂为列表入口,直达会话页待 UIIntents 现代化)。
 - 用户的处置:该陈年失败消息可长按删除/重发;删除后失败通知自动清空(空集 cancel)。
+
+## 真机反馈三:失败通知点击目标与信息量(2026-10-02,已升级)
+- 用户诉求:点击直达对应会话 + 更详细信息(此前:正文只有摘要、点击去列表)。
+- 单会话失败:标题 = 类型(信息未发送/未下载,line1_singular);正文 = `[会话名] 失败摘要`;
+  点击 → ConversationActivity 直达该会话(旧 destinationIntent 语义补全)。
+- 多会话失败:InboxStyle 逐会话行 `[会话名 ×条数] 摘要`(最多 5 行);点击回列表。
+- 测试:multi-failure InboxStyle 构建用例;单失败标题/正文格式化随现有用例覆盖。

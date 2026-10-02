@@ -141,19 +141,57 @@ class MessagingNotifierImpl @Inject constructor(
             )
         }
         val conversations = rows.map { it.conversationId }.distinct()
+        val names = dao.conversationNames(conversations).associate { it.id to it.name }
         if (conversations.size == 1) {
-            // 旧单会话失败:line2 = 失败消息摘要;点击直达该会话(:1148-1151)。
+            // 单会话失败(真机反馈升级):标题带类型,正文 = 会话名 + 失败摘要,
+            // 点击直达该会话(旧 :1148-1151 的 destinationIntent 语义)。
             val convId = conversations.single()
-            rows.lastOrNull()?.textParts?.let { text ->
-                builder.setContentText(
-                    dev.bipinnatus.messaging.core.data.mapping.concatenatedPartsToText(text)
-                        .orEmpty(),
-                )
-            }
+            val name = names[convId] ?: convId.toString()
+            val snippet = rows.lastOrNull()?.textParts
+                ?.let { dev.bipinnatus.messaging.core.data.mapping.concatenatedPartsToText(it) }
+                .orEmpty()
+            val isSend = sendFailures > 0
+            builder.setContentTitle(
+                context.getString(
+                    if (isSend) R.string.notification_send_failures_line1_singular
+                    else R.string.notification_download_failures_line1_singular,
+                ),
+            )
+            builder.setContentText("[$name] $snippet")
             builder.setContentIntent(
                 PendingIntent.getActivity(
                     context,
                     (convId % (Int.MAX_VALUE - 1)).toInt(),
+                    Intent(
+                        context,
+                        com.android.messaging.ui.conversation.ConversationActivity::class.java,
+                    )
+                        .putExtra(
+                            UIIntents.UI_INTENT_EXTRA_CONVERSATION_ID,
+                            convId.toString(),
+                        )
+                        .setFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+                ),
+            )
+        } else {
+            // 多会话失败:逐会话行(名 ×条数 + 首条摘要),点击回列表。
+            val style = NotificationCompat.InboxStyle()
+            rows.groupBy { it.conversationId }.entries.take(5).forEach { (convId, failed) ->
+                val name = names[convId] ?: convId.toString()
+                val snippet = failed.lastOrNull()?.textParts
+                    ?.let {
+                        dev.bipinnatus.messaging.core.data.mapping.concatenatedPartsToText(it)
+                    }
+                    .orEmpty()
+                    .take(20)
+                style.addLine("[$name ×${failed.size}] $snippet")
+            }
+            builder.setStyle(style)
+            builder.setContentIntent(
+                PendingIntent.getActivity(
+                    context,
+                    ERROR_LIST_REQUEST,
                     Intent(
                         context,
                         com.android.messaging.ui.conversationlist.ConversationListActivity::
@@ -310,6 +348,7 @@ class MessagingNotifierImpl @Inject constructor(
         const val ERROR_ID = 1
         const val SUMMARY_ID = 2
         const val MESSAGES_GROUP = "sms"
+        const val ERROR_LIST_REQUEST = 4
         const val MAX_MESSAGES = 8
     }
 }

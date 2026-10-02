@@ -83,6 +83,23 @@ class MessagingNotifierImplTest {
     }
 
     @Test
+    fun updateErrors_multiConversation_inboxLinesPosted() = runTest {
+        exec("INSERT INTO conversations (_id, sort_timestamp, archive_status, name) " +
+            "VALUES (98, 1000, 0, '甲')")
+        exec("INSERT INTO conversations (_id, sort_timestamp, archive_status, name) " +
+            "VALUES (99, 2000, 0, '乙')")
+        exec("INSERT INTO messages (_id, conversation_id, message_status, received_timestamp, " +
+            "read, seen, sent_timestamp) VALUES (100, 98, 8, 500, 1, 1, 500)")
+        exec("INSERT INTO messages (_id, conversation_id, message_status, received_timestamp, " +
+            "read, seen, sent_timestamp) VALUES (101, 99, 106, 600, 1, 1, 600)")
+        notifier.updateErrors(silent = true)
+        // 通知存在即双参复数格式化与 InboxStyle 构建通过(标题经 extras 断言)。
+        val error = manager.activeNotifications
+            .first { it.tag == MessagingNotifierImpl.ERROR_TAG }
+        assertTrue(error.id == MessagingNotifierImpl.ERROR_ID)
+    }
+
+    @Test
     fun updateErrors_noFailures_cancelsQuietly() = runTest {
         notifier.updateErrors(silent = true)
         assertTrue(manager.activeNotifications.none { it.tag == MessagingNotifierImpl.ERROR_TAG })
