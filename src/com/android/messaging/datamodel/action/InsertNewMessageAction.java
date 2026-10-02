@@ -31,7 +31,7 @@ import com.android.messaging.datamodel.BugleDatabaseOperations;
 import com.android.messaging.datamodel.DataModel;
 import com.android.messaging.datamodel.DatabaseWrapper;
 import com.android.messaging.datamodel.MessagingContentProvider;
-import com.android.messaging.datamodel.SyncManager;
+import dev.bipinnatus.messaging.core.data.di.SyncAccess;
 import com.android.messaging.datamodel.data.ConversationListItemData;
 import com.android.messaging.datamodel.data.MessageData;
 import com.android.messaging.datamodel.data.MessagePartData;
@@ -296,8 +296,8 @@ public class InsertNewMessageAction extends Action implements Parcelable {
         final DatabaseWrapper db = DataModel.get().getDatabase();
 
         // Inform sync that message is being added at timestamp
-        final SyncManager syncManager = DataModel.get().getSyncManager();
-        syncManager.onNewMessageInserted(laterTimestamp);
+        // S6/C3: dirty-marker moved to the Room sync service (was SyncManager).
+        SyncAccess.onNewMessageInserted(context, laterTimestamp);
 
         final long threadId = BugleDatabaseOperations.getThreadId(db, conversationId);
         final String address = TextUtils.join(" ", recipients);
@@ -352,8 +352,8 @@ public class InsertNewMessageAction extends Action implements Parcelable {
         final Context context = Factory.get().getApplicationContext();
 
         // Inform sync that message is being added at timestamp
-        final SyncManager syncManager = DataModel.get().getSyncManager();
-        syncManager.onNewMessageInserted(timestamp);
+        // S6/C3: dirty-marker moved to the Room sync service (was SyncManager).
+        SyncAccess.onNewMessageInserted(context, timestamp);
 
         final DatabaseWrapper db = DataModel.get().getDatabase();
 

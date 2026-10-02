@@ -17,6 +17,9 @@
 
 package com.android.messaging.datamodel.data;
 
+import com.android.messaging.Factory;
+import dev.bipinnatus.messaging.core.data.di.SyncAccess;
+
 import android.content.Context;
 import android.database.Cursor;
 import android.os.Bundle;
@@ -30,7 +33,6 @@ import com.android.messaging.datamodel.BugleNotifications;
 import com.android.messaging.datamodel.DataModel;
 import com.android.messaging.datamodel.DatabaseHelper.ParticipantColumns;
 import com.android.messaging.datamodel.MessagingContentProvider;
-import com.android.messaging.datamodel.SyncManager;
 import com.android.messaging.datamodel.binding.BindableData;
 import com.android.messaging.datamodel.binding.BindingBase;
 import com.android.messaging.datamodel.data.ConversationListItemData.ConversationListViewColumns;
@@ -197,8 +199,8 @@ public class ConversationListData extends BindableData
     }
 
     public boolean getHasFirstSyncCompleted() {
-        final SyncManager syncManager = DataModel.get().getSyncManager();
-        return syncManager.getHasFirstSyncCompleted();
+        // S6/C3: first-sync flag moved to the Room sync service (was SyncManager).
+        return SyncAccess.hasFirstSyncCompleted(Factory.get().getApplicationContext());
     }
 
     public void setScrolledToNewestConversation(boolean scrolledToNewestConversation) {

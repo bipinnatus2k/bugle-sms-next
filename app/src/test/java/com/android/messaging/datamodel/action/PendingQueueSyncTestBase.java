@@ -26,7 +26,6 @@ import com.android.messaging.datamodel.DatabaseHelper;
 import com.android.messaging.datamodel.DatabaseHelper.MessageColumns;
 import com.android.messaging.datamodel.DatabaseHelper.ParticipantColumns;
 import com.android.messaging.datamodel.DatabaseWrapper;
-import com.android.messaging.datamodel.SyncManager;
 import com.android.messaging.datamodel.data.ParticipantData;
 
 import org.junit.Before;
@@ -199,10 +198,9 @@ public class PendingQueueSyncTestBase {
 
     // ------------------------------------------------------------------- misc
 
-    /** The real per-test SyncManager owned by the real DataModelImpl (DataModelImpl.java:78). */
-    protected SyncManager syncManager() {
-        return rule.getFactory().getDataModel().getSyncManager();
-    }
+    // S6/C3: the syncManager() accessor was removed with SyncManager — the sync loop and its
+    // state machine are characterized against RoomSyncService in :core:data
+    // (RoomSyncServiceLoopTest / RoomSyncServiceStateTest).
 
     /**
      * Builds a ProcessPendingMessagesAction carrying {@code subId} through its public Parcelable

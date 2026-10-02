@@ -147,6 +147,4 @@ public abstract class DataModel {
     }
 
     public abstract void onApplicationCreated();
-
-    public abstract SyncManager getSyncManager();
 }

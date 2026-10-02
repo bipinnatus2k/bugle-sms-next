@@ -22,6 +22,7 @@ import android.database.sqlite.SQLiteOpenHelper;
 import com.android.messaging.datamodel.BugleDatabaseOperations;
 import com.android.messaging.datamodel.DatabaseHelper;
 import com.android.messaging.datamodel.DatabaseWrapper;
+import com.android.messaging.datamodel.action.SyncAccessTestDouble;
 import com.android.messaging.datamodel.data.ParticipantData;
 
 import org.junit.rules.TestRule;
@@ -93,6 +94,9 @@ public class CharacterizationTestRule implements TestRule {
 
     private void setUp() throws Exception {
         mAppContext = RuntimeEnvironment.getApplication();
+        // S6/C3: install the SyncAccess double FIRST — the Room-create callback can reach
+        // onCreateTables (sync watermark reset) before the factory/DB exist.
+        SyncAccessTestDouble.INSTANCE.install();
         resetDatabaseHelperSingleton();
         resetStaticParticipantIdCaches();
         // Defensive: a stale handle from a previous test in this sandbox would wrap a closed
@@ -128,6 +132,7 @@ public class CharacterizationTestRule implements TestRule {
     }
 
     private void tearDown() throws Exception {
+        SyncAccessTestDouble.INSTANCE.clear();
         if (mExecutor != null) {
             mExecutor.shutdownNow();
             mExecutor = null;

@@ -117,3 +117,27 @@ SyncService @Provides(orchestratorFactory 注入 SubscriptionManager SIM 国别�
 不误删回归、无部件补 empty part、群发 addr 发件人解析);FakeTelephonyProvider 副本至
 :core:data 测试源集(只增 part/addr 两表与路由,不改 C1 原件)。全仓绿:core 386 +
 app 62(含 C1 SyncLoopCharacterizationTest 6/6),src/** 零改动。
+
+## C3 完成回写(2026-10-03)
+
+- **SyncAccess 落地**(core/data/di/SyncAccess.kt,模式照 QueueEngineAccess):sync(5s 退避)/
+  immediateSync/onNewMessageInserted/updateSyncObserver(观察者注册语义整体移植至
+  TelephonySyncObserver:非默认短信或副用户才监听;default 包名判定换
+  `Telephony.Sms.getDefaultSmsPackage`,副用户判定换 `UserManager.isSystemUser`)/
+  hasFirstSyncCompleted(bootstrap 预热 + 触发后回填缓存,休眠 legacy UI 面免 DataStore
+  主线程读)/resetLastSyncTimestamps;`wireSyncAtStartup` 挂入 wireQueueInfrastructureAtStartup
+  第 5 步(缓存预热)。
+- **改道 5 个 Java 调用点 + 3 个 Kotlin 委托缝**:DataModelImpl(:193/:199/:221 + 删
+  字段/构造/getter)、DataModel 接口(删 getSyncManager)、InsertNewMessageAction
+  (:299/:355 水位喂点)、ConversationListData(:200 first-sync 标志)、
+  LegacySmsReceiveModule(:64)、LegacyMmsOperationsImpl(:114/:237)。
+- **删除**:SyncManager.java、SyncMessagesAction.java、SyncCursorPair.java、
+  SyncMessageBatch.java;测试退役 SyncLoopCharacterizationTest/SyncManagerCharacterizationTest
+  (语义已由 :core:data RoomSyncServiceLoopTest/RoomSyncServiceStateTest 镜像接棒),
+  PendingQueueSyncTestBase 的 syncManager() helper 移除。
+- **bugleStatusForSms 上收 core/domain**(SmsStatusMapping.kt,@file:JvmName 供 Java 静态
+  调用):ProcessDeliveryReportAction(过渡期)与 RoomSyncService 共用单一事实源。
+- **测试设施**:CharacterizationTestRule 全量安装 RecordingSyncService 替身
+  (SyncAccessTestDouble;无 Hilt 图,与 QueueEngineAccess.testOverride 同纪律;安装点在
+  setUp 最前——Room create 回调可先于工厂注册触达 onCreateTables 水位复位)。
+- 全仓 :app + :core:data + :core:domain 测试绿。

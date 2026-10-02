@@ -76,8 +76,11 @@ public class ProcessDeliveryReportAction extends Action implements Parcelable {
         db.beginTransaction();
         try {
             final ContentValues values = new ContentValues();
-            final int bugleStatus = SyncMessageBatch.bugleStatusForSms(true /*outgoing*/,
-                    Telephony.Sms.MESSAGE_TYPE_SENT /* type */, status);
+            // S6/C3: mapping moved to the shared domain source of truth
+            // (was SyncMessageBatch.bugleStatusForSms).
+            final int bugleStatus = dev.bipinnatus.messaging.core.domain.SmsStatusMapping
+                    .bugleStatusForSms(true /*outgoing*/,
+                            Telephony.Sms.MESSAGE_TYPE_SENT /* type */, status);
             values.put(DatabaseHelper.MessageColumns.STATUS, bugleStatus);
             values.put(DatabaseHelper.MessageColumns.SENT_TIMESTAMP,
                     TimeUnit.MILLISECONDS.toMicros(timeSentInMillis));

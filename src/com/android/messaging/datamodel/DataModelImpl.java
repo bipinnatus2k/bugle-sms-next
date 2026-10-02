@@ -55,6 +55,8 @@ import com.android.messaging.util.ConnectivityUtil;
 import com.android.messaging.util.LogUtil;
 import com.android.messaging.util.PhoneUtils;
 
+import dev.bipinnatus.messaging.core.data.di.SyncAccess;
+
 import java.util.concurrent.ConcurrentHashMap;
 
 public class DataModelImpl extends DataModel {
@@ -62,7 +64,6 @@ public class DataModelImpl extends DataModel {
     private final ActionService mActionService;
     private final BackgroundWorker mDataModelWorker;
     private final DatabaseHelper mDatabaseHelper;
-    private final SyncManager mSyncManager;
 
     // Cached ConnectivityUtil subId->instance for N and beyond
     private static final ConcurrentHashMap<Integer, ConnectivityUtil>
@@ -74,7 +75,6 @@ public class DataModelImpl extends DataModel {
         mActionService = new ActionService();
         mDataModelWorker = new BackgroundWorker();
         mDatabaseHelper = DatabaseHelper.getInstance(context);
-        mSyncManager = new SyncManager();
     }
 
     @Override
@@ -182,21 +182,19 @@ public class DataModelImpl extends DataModel {
     }
 
     @Override
-    public SyncManager getSyncManager() {
-        return mSyncManager;
-    }
-
-    @Override
     void onCreateTables(final SQLiteDatabase db) {
         LogUtil.w(LogUtil.BUGLE_TAG, "Rebuilt databases: reseting related state");
         // Clear other things that implicitly reference the DB
-        SyncManager.resetLastSyncTimestamps();
+        // S6/C3: watermark reset moved to the Room sync service (was SyncManager).
+        SyncAccess.resetLastSyncTimestamps(mContext);
     }
 
     @Override
     public void onActivityResume() {
         // Perform an incremental sync and register for changes if necessary
-        mSyncManager.updateSyncObserver(mContext);
+        // S6/C3: observer registration + catch-up sync moved to the Room sync service
+        // (was SyncManager.updateSyncObserver).
+        SyncAccess.updateSyncObserver(mContext);
 
         // Trigger a participant refresh if needed, we should only need to refresh if there is
         // contact change while the activity was paused.
@@ -218,7 +216,9 @@ public class DataModelImpl extends DataModel {
         // FixupMessageStatusOnStartupAction itself is retained (body unchanged); nothing
         // schedules it at startup anymore.
         ProcessPendingMessagesAction.processFirstPendingMessage();
-        SyncManager.immediateSync();
+        // S6/C3: startup catch-up sync moved to the Room sync service
+        // (was SyncManager.immediateSync).
+        SyncAccess.immediateSync(mContext);
 
         // Start listening for subscription change events for refreshing any data associated
         // with subscriptions.

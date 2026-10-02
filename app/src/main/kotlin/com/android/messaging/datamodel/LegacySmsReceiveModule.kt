@@ -17,6 +17,7 @@ package com.android.messaging.datamodel
 
 import android.net.Uri
 import com.android.messaging.Factory
+import dev.bipinnatus.messaging.core.data.di.SyncAccess
 import com.android.messaging.datamodel.action.BugleActionToasts
 import com.android.messaging.datamodel.data.MessageData
 import com.android.messaging.datamodel.data.ParticipantData
@@ -61,7 +62,8 @@ class LegacySmsReceiveOperationsImpl @Inject constructor() : LegacySmsReceiveOpe
         val context = Factory.get().applicationContext
         val rawSender = ParticipantData.getFromRawPhoneBySimLocale(address, subId)
         // Inform sync that message has been added at local received timestamp
-        DataModel.get().syncManager.onNewMessageInserted(receivedTimestampMillis)
+        // S6/C3: moved to the Room sync service (was SyncManager).
+        SyncAccess.onNewMessageInserted(context, receivedTimestampMillis)
         // Make sure we've got a thread id
         val threadId = MmsSmsUtils.Threads.getOrCreateThreadId(context, address)
         val db = DataModel.get().database

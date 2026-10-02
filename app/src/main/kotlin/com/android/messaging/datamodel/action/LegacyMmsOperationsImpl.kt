@@ -8,6 +8,7 @@ import android.provider.Telephony.Mms
 import android.support.v7.mms.pdu.ContentType
 import android.text.TextUtils
 import com.android.messaging.Factory
+import dev.bipinnatus.messaging.core.data.di.SyncAccess
 import com.android.messaging.datamodel.BugleDatabaseOperations
 import com.android.messaging.datamodel.BugleNotifications
 import com.android.messaging.datamodel.DataModel
@@ -111,7 +112,8 @@ class LegacyMmsOperationsImpl @Inject constructor(
     }
 
     override fun onNewMessageInserted(timestampMillis: Long) {
-        DataModel.get().getSyncManager().onNewMessageInserted(timestampMillis) // 旧 :75-76
+        // S6/C3: moved to the Room sync service (was SyncManager).
+        SyncAccess.onNewMessageInserted(context, timestampMillis) // 旧 :75-76
     }
 
     /** 旧 ReceiveMmsMessageAction.executeAction :82-148 的原样搬移(占位行事务)。 */
@@ -234,7 +236,7 @@ class LegacyMmsOperationsImpl @Inject constructor(
                 MessageData.BUGLE_STATUS_INCOMING_COMPLETE,
             )
             message!!.updateSizesForImageParts() // :482
-            DataModel.get().getSyncManager().onNewMessageInserted(message.getReceivedTimeStamp()) // :484-485
+            SyncAccess.onNewMessageInserted(context, message.getReceivedTimeStamp()) // :484-485
             val current = BugleDatabaseOperations.readMessageData(db, params.messageId) // :486
             if (current == null) {
                 BugleDatabaseOperations.insertNewMessageInTransaction(db, message) // :487-489

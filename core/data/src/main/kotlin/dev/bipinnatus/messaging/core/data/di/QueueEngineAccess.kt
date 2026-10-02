@@ -115,6 +115,9 @@ object QueueEngineAccess {
         //    download orphaned by the previous process).
         engine.pokePendingSubIds()
         engine.pokePendingDownloadSubIds()
+        // 5) S6/C3: sync 数据预热(hasFirstSyncCompleted 缓存);启动 catch-up 同步由
+        //    DataModelImpl.onApplicationCreated 的 SyncAccess.immediateSync 触发,时序照旧。
+        SyncAccess.wireSyncAtStartup(context)
     }
 }
 
@@ -156,4 +159,7 @@ interface MessagingCoreEntryPoint {
      * (文件 `mms_transport`,键登记见 TransportModeStore)。
      */
     fun mmsTransportModeStore(): dev.bipinnatus.messaging.core.mmsprotocol.selector.TransportModeStore
+
+    /** 图内唯一同步服务单例(S6/C3 接缝供给点,消费方 = [SyncAccess])。 */
+    fun syncService(): dev.bipinnatus.messaging.core.domain.SyncService
 }
