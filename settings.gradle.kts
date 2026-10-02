@@ -39,3 +39,5 @@ include(":feature:settings")
 include(":feature:contactpicker")
 // Full-screen photo viewer (S3a): Coil + pinch zoom, replaces vendor photoviewer surface.
 include(":feature:photoviewer")
+// Glance widgets (S5): conversation-list + single-conversation app widgets.
+include(":feature:widgets")

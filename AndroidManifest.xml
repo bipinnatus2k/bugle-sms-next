@@ -272,6 +272,31 @@
             android:theme="@style/Invisible">
         </activity>
 
+        <!-- S5 Glance widgets(现代替换面;legacy RemoteViews 提供者保留至 S7) -->
+        <receiver
+            android:name="dev.bipinnatus.messaging.feature.widgets.GlanceConversationListWidgetReceiver"
+            android:exported="false"
+            android:label="@string/widget_conversation_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_glance_conversation_list" />
+        </receiver>
+
+        <receiver
+            android:name="dev.bipinnatus.messaging.feature.widgets.GlanceConversationWidgetReceiver"
+            android:exported="false"
+            android:label="@string/widget_conversation_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_glance_conversation" />
+        </receiver>
+
         <!-- D1 调试系统(仅 debug 构建入口可见;无 launcher) -->
         <activity
             android:name=".debug.DebugActivity"
