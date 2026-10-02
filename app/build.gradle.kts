@@ -57,6 +57,8 @@ android {
     // ComposeView.setContent 找不到对应成员(真机 NoSuchMethodError,已实证)。
     buildFeatures {
         compose = true
+        // D1:调试工具入口的 debug 门(BuildConfig.DEBUG)。
+        buildConfig = true
     }
 
     // W1a: Robolectric characterization tests (src/test only, src/** untouched).

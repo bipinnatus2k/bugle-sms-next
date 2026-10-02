@@ -1,0 +1,114 @@
+/*
+ * Copyright (C) 2026 The Android Open Source Project
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *      http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package com.android.messaging.debug
+
+import android.content.ContentValues
+import android.provider.Telephony.Sms
+import androidx.activity.ComponentActivity
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.ViewCompositionStrategy
+import com.android.messaging.datamodel.MessagingNotifierImpl
+import dagger.hilt.EntryPoint
+import dagger.hilt.android.EntryPointAccessors
+import dagger.hilt.InstallIn
+import dagger.hilt.components.SingletonComponent
+import dev.bipinnatus.messaging.core.data.dao.DebugDao
+import dev.bipinnatus.messaging.core.data.dao.NotificationDao
+import dev.bipinnatus.messaging.core.data.receive.ReceiveSmsUseCase
+import dev.bipinnatus.messaging.core.data.subscription.ActiveSubscriptionsSource
+import dev.bipinnatus.messaging.core.mmsprotocol.config.MmsConfigStore
+import dev.bipinnatus.messaging.core.mmsprotocol.selector.TransportModeStore
+
+/**
+ * D1 调试系统(:app;入口 = 设置菜单,仅 debug 构建显示)。
+ * 目标:真机上的**内部状态可见**(队列/通知面/数据库/环境)与**场景可控**
+ * (不发真短信走完整接收链、强制消息状态触发重试/自愈)。
+ *
+ * 注入走 [ReceiveSmsUseCase.receive]——与 SmsDeliverReceiver 解析 PDU 后的调用
+ * 完全同链(telephony 落库 + bugle 事务 + auto-switch + 通知),零旁路。
+ */
+class DebugActivity : ComponentActivity() {
+
+    override fun onCreate(savedInstanceState: android.os.Bundle?) {
+        super.onCreate(savedInstanceState)
+        val entryPoint = EntryPointAccessors.fromApplication(
+            applicationContext, DebugEntryPoint::class.java)
+        val composeView = ComposeView(this)
+        composeView.setViewCompositionStrategy(
+            ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed,
+        )
+        composeView.setContent {
+            dev.bipinnatus.messaging.core.designsystem.BugleTheme {
+                DebugScreen(
+                    debugDao = entryPoint.debugDao(),
+                    notificationDao = entryPoint.notificationDao(),
+                    receiveSms = { sender, body, subId ->
+                        // 键集 = 旧 parseReceivedSmsMessage 产物中 receive() 消费的最小面
+                        // (sub_id/address/body/date;ReceiveSmsUseCase.kt:73-88)。
+                        val values = ContentValues().apply {
+                            put(Sms.ADDRESS, sender)
+                            put(Sms.BODY, body)
+                            put(Sms.SUBSCRIPTION_ID, subId)
+                            put(Sms.DATE, System.currentTimeMillis())
+                        }
+                        entryPoint.receiveSmsUseCase().receive(values)
+                    },
+                    transportMode = {
+                        entryPoint.transportModeStore().mode().name
+                    },
+                    envInfo = {
+                        val mmsConfig = entryPoint.mmsConfigStore()
+                        val subs = entryPoint.activeSubscriptions().activeSubIds()
+                        buildString {
+                            appendLine("活动订阅: ${subs.sorted().joinToString(", ")}")
+                            appendLine("彩信传输模式: ${entryPoint.transportModeStore().mode()}")
+                            appendLine("recipientLimit(-1): ${mmsConfig.recipientLimit(-1)}")
+                            appendLine("maxMessageSize(-1): ${mmsConfig.maxMessageSize(-1)}")
+                            appendLine("聚焦抑制: 由 DataModel 判断(会话页打开中)")
+                        }
+                    },
+                    activeNotifications = {
+                        val nm = getSystemService(NOTIFICATION_SERVICE)
+                            as android.app.NotificationManager
+                        nm.activeNotifications.joinToString("\n") {
+                            "${it.tag ?: "-"} : ${it.id}"
+                        }
+                    },
+                    onBack = { finish() },
+                )
+            }
+        }
+        setContentView(composeView)
+    }
+
+    /** 供屏幕读取的 EntryPoint(DAO/用例/配置;Room 类型不出 :core:data)。 */
+    @EntryPoint
+    @InstallIn(SingletonComponent::class)
+    interface DebugEntryPoint {
+        fun debugDao(): DebugDao
+        fun notificationDao(): NotificationDao
+        fun receiveSmsUseCase(): ReceiveSmsUseCase
+        fun mmsConfigStore(): MmsConfigStore
+        fun activeSubscriptions(): ActiveSubscriptionsSource
+        fun transportModeStore(): TransportModeStore
+    }
+
+    companion object {
+        @JvmStatic
+        fun intent(context: android.content.Context) =
+            android.content.Intent(context, DebugActivity::class.java)
+    }
+}

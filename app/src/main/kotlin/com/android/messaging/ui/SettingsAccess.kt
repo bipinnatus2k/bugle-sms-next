@@ -127,6 +127,12 @@ fun ComposeView.bindGeneralSettingsScreen(activity: ComponentActivity, topLevel:
                 onOpenLicense = {
                     activity.startActivity(Intent(activity, LicenseActivity::class.java))
                 },
+                showDebugTools = com.android.messaging.BuildConfig.DEBUG,
+                onOpenDebugTools = {
+                    activity.startActivity(
+                        com.android.messaging.debug.DebugActivity.intent(activity),
+                    )
+                },
                 onBack = { activity.finish() },
             )
         }

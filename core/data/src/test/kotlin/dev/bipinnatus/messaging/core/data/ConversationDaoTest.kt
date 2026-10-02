@@ -248,6 +248,19 @@ class ConversationDaoTest {
     }
 
     @Test
+    fun debugDao_readsTables_andForcesStatus() = runBlocking {
+        insertConversation(99, 1000L, 0, snippetText = "dbg")
+        insertMessage(100, 99, 4, 100L) // YET_TO_SEND → 在途队列
+        val dao = db.debugDao()
+        assertEquals(1, dao.pendingMessages().size)
+        assertEquals(1, dao.conversations().count { it.id == 99L && it.snippetText == "dbg" })
+        assertEquals(1, dao.recentMessages().count { it.id == 100L && it.status == 4 })
+        dao.forceMessageStatus(100, 8) // FAILED
+        assertEquals(0, dao.pendingMessages().size)
+        assertEquals(8, dao.recentMessages().first { it.id == 100L }.status)
+    }
+
+    @Test
     fun notificationQueries_matchLegacyWhereSemantics() = runBlocking {
         insertConversation(70, 1000L, 0, latestMessageId = 71)
         insertConversation(80, 2000L, 0, latestMessageId = 81)

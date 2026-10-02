@@ -207,6 +207,8 @@ fun GeneralSettingsScreen(
     onOpenAdvanced: () -> Unit,
     onOpenLicense: () -> Unit,
     onBack: () -> Unit,
+    showDebugTools: Boolean = false,
+    onOpenDebugTools: () -> Unit = {},
 ) {
     androidx.lifecycle.compose.LifecycleEventEffect(
         androidx.lifecycle.Lifecycle.Event.ON_RESUME,
@@ -226,6 +228,12 @@ fun GeneralSettingsScreen(
                     text = { Text(stringResource(R.string.license_action)) },
                     onClick = { menuOpen = false; onOpenLicense() },
                 )
+                if (showDebugTools) {
+                    DropdownMenuItem(
+                        text = { Text("调试工具") },
+                        onClick = { menuOpen = false; onOpenDebugTools() },
+                    )
+                }
             }
         },
     ) { modifier ->

@@ -84,6 +84,9 @@ abstract class BugleDatabase : RoomDatabase() {
     /** S4:通知查询(消息/失败通知的数据面)。 */
     abstract fun notificationDao(): dev.bipinnatus.messaging.core.data.dao.NotificationDao
 
+    /** D1:调试检查器。 */
+    abstract fun debugDao(): dev.bipinnatus.messaging.core.data.dao.DebugDao
+
     companion object {
         /** 与 legacy `DatabaseHelper.DATABASE_NAME` 同名(X2 接管同一文件)。 */
         const val DATABASE_NAME: String = "bugle_db"

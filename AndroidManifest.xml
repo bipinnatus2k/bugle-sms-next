@@ -272,6 +272,12 @@
             android:theme="@style/Invisible">
         </activity>
 
+        <!-- D1 调试系统(仅 debug 构建入口可见;无 launcher) -->
+        <activity
+            android:name=".debug.DebugActivity"
+            android:exported="false"
+            android:screenOrientation="user" />
+
         <!-- VCard details -->
         <activity
             android:name=".ui.VCardDetailActivity"

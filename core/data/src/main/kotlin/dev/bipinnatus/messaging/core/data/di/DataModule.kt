@@ -173,6 +173,13 @@ object DataModule {
         activeSubscriptions: dev.bipinnatus.messaging.core.data.subscription.ActiveSubscriptionsSource,
     ): ConversationRepository = RoomConversationRepository(database, legacy, activeSubscriptions)
 
+    /** D1:调试检查器 DAO(仅调试工具消费)。 */
+    @Provides
+    @Singleton
+    fun debugDao(
+        database: BugleDatabase,
+    ): dev.bipinnatus.messaging.core.data.dao.DebugDao = database.debugDao()
+
     /** S4:通知查询 DAO(消息/失败通知数据面)。 */
     @Provides
     @Singleton
