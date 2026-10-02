@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
@@ -140,6 +141,13 @@ private fun ChipsRow(chips: List<RecipientChip>, onRemove: (String) -> Unit) {
                 selected = false,
                 onClick = { onRemove(chip.destination) },
                 label = { Text(chip.displayName) },
+                leadingIcon = {
+                    dev.bipinnatus.messaging.core.designsystem.ContactAvatar(
+                        name = chip.displayName,
+                        photoUri = chip.photoUri,
+                        modifier = Modifier.size(18.dp),
+                    )
+                },
             )
         }
         if (chips.size > 3) {
@@ -187,15 +195,23 @@ private fun SectionHeader(title: String) {
 
 @Composable
 private fun ContactRow(entry: ContactEntry, onPick: (ContactEntry) -> Unit) {
-    Column(
+    Row(
         modifier = Modifier.fillMaxWidth().clickable { onPick(entry) }
             .padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
+        dev.bipinnatus.messaging.core.designsystem.ContactAvatar(
+            name = entry.displayName,
+            photoUri = entry.photoUri,
+            modifier = Modifier.size(40.dp),
+        )
+        Column(modifier = Modifier.padding(start = 12.dp)) {
         Text(text = entry.displayName, style = MaterialTheme.typography.bodyLarge)
         Text(
             text = entry.destination,
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+        }
     }
 }

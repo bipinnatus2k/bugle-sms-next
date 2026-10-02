@@ -68,7 +68,7 @@ lifecycle = "2.10.0"    # androidx.lifecycle (runtime/viewmodel/compose)
 
 # ---- future utility layers (Phase 1+; verified 2026-09-30) ----------------
 coroutines = "1.11.0"   # kotlinx-coroutines (core + test share the line)
-coil3 = "3.6.3"         # Coil 3 (io.coil-kt.coil3:coil + coil-compose)
+coil3 = "3.1.0"         # Coil 3;3.2+ 拉入 Kotlin 2.4 stdlib,超出本仓 Gradle 8.13/Kotlin 2.1.21 天花板(host 环境约束),故锁 3.1.0(Kotlin 2.1 编译)
 okhttp = "5.5.0"        # OkHttp 5 stable line
 # androidx.navigation3 (runtime + ui). CEILING (justified downgrade within the
 # stable line, ticket U1): 1.2.x AARs carry minCompileSdk=37 (aar-metadata

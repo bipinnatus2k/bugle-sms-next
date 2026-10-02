@@ -237,7 +237,11 @@ private fun ConversationListCard(
                 .padding(12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Avatar(name = item.name)
+            dev.bipinnatus.messaging.core.designsystem.ContactAvatar(
+                name = item.name,
+                photoUri = item.icon,
+                modifier = Modifier.size(44.dp),
+            )
             Spacer(modifier = Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
@@ -298,22 +302,6 @@ private fun ConversationListCard(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-    }
-}
-
-@Composable
-private fun Avatar(name: String?) {
-    Box(
-        modifier = Modifier
-            .size(44.dp)
-            .background(MaterialTheme.colorScheme.secondaryContainer, CircleShape),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            text = name?.trim()?.take(1)?.uppercase().orEmpty(),
-            style = MaterialTheme.typography.titleMedium,
-            color = MaterialTheme.colorScheme.onSecondaryContainer,
-        )
     }
 }
 

@@ -26,3 +26,9 @@
 ## 遗留
 - chips 头像/联系人照片未渲染(文本 chip;头像管线归 UI 打磨票)。
 - People & Options 的"添加更多参与者"流(旧 PICK_MORE/MAX 模式)未迁移——归 S3+ 的 PeopleAndOptions 翻转。
+
+## S2.1 补齐:联系人头像(2026-10-02,真机反馈"联系人不显示头像")
+- `:core:designsystem` 新增 `ContactAvatar(name, photoUri)`:Coil 3(SubcomposeAsyncImage)圆形加载本地 content:// 缩略图;无图/加载中/失败一律回退首字母圆底(旧 AvatarView 兜底语义)。
+- 接线三处:选人列表行(40dp)、选人 chips leadingIcon(18dp,RecipientChip 增 photoUri 透传)、**会话列表行**(44dp,数据用的就是模型里早已有但从未渲染的 `ConversationListItem.icon`,旧 mIcon bind :80)。
+- 依赖:coil3 3.1.0 锁版(3.2+ 拉入 Kotlin 2.4 stdlib,超出本仓 Gradle 8.13/Kotlin 2.1.21 天花板);conversationlist 补 :core:designsystem 依赖。
+- 验证:全仓 test 全绿;APK 38.1MB(debug 未混淆,Coil +3.4MB,R8 后回落)。

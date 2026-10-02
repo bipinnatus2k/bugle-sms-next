@@ -18,6 +18,8 @@ import kotlinx.coroutines.launch
 data class RecipientChip(
     val displayName: String,
     val destination: String,
+    /** 联系人照片(chip 头像;原始号码 chip 无)。 */
+    val photoUri: String? = null,
 )
 
 /** 一次性事件(Toast 语义,同旧 UiUtils.showToast)。 */
@@ -86,7 +88,7 @@ class ContactPickerViewModel(
 
     /** 点选联系人行(重复目的地幂等忽略;满员拒绝并提示,同旧 isTooManyParticipants)。 */
     fun addContact(entry: ContactEntry) {
-        addChip(RecipientChip(entry.displayName, entry.destination))
+        addChip(RecipientChip(entry.displayName, entry.destination, entry.photoUri))
     }
 
     /** 输入框确认(IME Done):可能的目的地(号码/邮件)直接成 chip,否则提示无效。 */
