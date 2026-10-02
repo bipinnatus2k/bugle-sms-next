@@ -58,9 +58,24 @@ class RoomConversationRepository(
     override fun observeMessages(conversationId: String): Flow<List<Message>> {
         // 领域 id 由旧行 id 派生(String 化的整型);不可解析的 id 无对应行,发空列表。
         val rowId = conversationId.toLongOrNull() ?: return flowOf(emptyList())
-        return dao
-            .observeMessageRows(rowId)
-            .map { rows -> rows.mapNotNull { it.toMessage() } }
+        // S3a:消息行 + 非文本部件行双流合并,附件在仓库层按 message_id 归组进
+        // [Message.attachments](任一流变化都会重放,Room 失效驱动两表同一会话)。
+        return kotlinx.coroutines.flow.combine(
+            dao.observeMessageRows(rowId),
+            dao.observeAttachmentPartRows(rowId),
+        ) { rows, attachmentRows ->
+            val byMessage = attachmentRows.groupBy { it.messageId }
+            rows.mapNotNull { row ->
+                row.toMessage()?.copy(
+                    attachments = (byMessage[row.message.id] ?: emptyList()).map {
+                        dev.bipinnatus.messaging.core.domain.MessageAttachment(
+                            uri = it.contentUri,
+                            contentType = it.contentType,
+                        )
+                    },
+                )
+            }
+        }
     }
 
     override fun observeDraft(conversationId: String): Flow<Draft?> {

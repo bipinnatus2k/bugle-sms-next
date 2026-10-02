@@ -226,6 +226,28 @@ class ConversationDaoTest {
     // ------------------------------------------------------------------
 
     @Test
+    fun messageStream_aggregatesNonTextParts_asAttachments_andExcludesDrafts() = runBlocking {
+        insertConversation(60, 1000L, 0)
+        insertMessage(61, 60, 1, 100L)  // 普通消息
+        insertMessage(62, 60, 3, 200L)  // 草稿(status=3):附件不进流
+        insertTextPart(600, 61, 60, "look")
+        insertAttachmentPart(601, 61, 60, "image/jpeg", "content://mms/part/601")
+        insertAttachmentPart(602, 62, 60, "image/png", "content://mms/part/602")
+        val messages = repository.observeMessages("60").first()
+        assertEquals(1, messages.size)
+        val message = messages.single()
+        assertEquals("look", message.text)
+        assertEquals(
+            listOf(
+                dev.bipinnatus.messaging.core.domain.MessageAttachment(
+                    "content://mms/part/601", "image/jpeg",
+                ),
+            ),
+            message.attachments,
+        )
+    }
+
+    @Test
     fun selfSubscriptions_globalSelfRows_filteredByActiveSet() = runBlocking {
         // B1:数据源是全局 self 参与者(不按会话过滤),活动性由 ActiveSubscriptionsSource 过滤。
         execSql("INSERT INTO participants(sub_id, subscription_name) VALUES(1, '卡一')")

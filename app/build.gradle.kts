@@ -139,6 +139,7 @@ dependencies {
     implementation(project(":feature:conversation"))
     implementation(project(":feature:settings"))
     implementation(project(":feature:contactpicker"))
+    implementation(project(":feature:photoviewer"))
     // :app 桥文件(AppNavHost/ConversationAccess)自身的 Compose 面:BOM + ui/runtime。
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.compose.ui)

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="photo_viewer_back">Back</string>
+    <string name="photo_viewer_content_description">Photo</string>
+    <string name="photo_load_failed">Couldn\'t load this photo</string>
+</resources>

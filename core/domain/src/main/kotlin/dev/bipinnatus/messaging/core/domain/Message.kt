@@ -46,4 +46,12 @@ data class Message(
     val read: Boolean = false,
     val smsMessageUri: String? = null,
     val retryStartTimestamp: Long? = null,
+    /** 媒体附件(S3a:parts 表的非文本部件;图片/视频/音频/其他 uri+类型)。 */
+    val attachments: List<MessageAttachment> = emptyList(),
+)
+
+/** 消息媒体部件(parts 表非文本行的投影;uri 指向 MediaScratchFileProvider 或 MmsFileProvider)。 */
+data class MessageAttachment(
+    val uri: String,
+    val contentType: String,
 )

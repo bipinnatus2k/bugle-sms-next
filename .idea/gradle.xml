@@ -34,6 +34,7 @@
             <option value="$PROJECT_DIR$/feature/contactpicker" />
             <option value="$PROJECT_DIR$/feature/conversation" />
             <option value="$PROJECT_DIR$/feature/conversationlist" />
+            <option value="$PROJECT_DIR$/feature/photoviewer" />
             <option value="$PROJECT_DIR$/feature/settings" />
             <option value="$PROJECT_DIR$/vendor" />
             <option value="$PROJECT_DIR$/vendor/chips" />

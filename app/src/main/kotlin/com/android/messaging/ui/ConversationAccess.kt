@@ -62,7 +62,13 @@ fun ComposeView.bindConversationScreen(activity: ComponentActivity, conversation
     val viewModel = factory.create(ConversationViewModel::class.java)
     setContent {
         BugleTheme {
-            ConversationScreen(viewModel = viewModel, onBack = { activity.finish() })
+            ConversationScreen(
+                viewModel = viewModel,
+                onBack = { activity.finish() },
+                onOpenAttachment = { uri, contentType ->
+                    openAttachment(activity, uri, contentType)
+                },
+            )
         }
     }
 }
@@ -95,6 +101,9 @@ fun ComposeView.bindNewConversationScreen(activity: ComponentActivity) {
                             ConversationScreen(
                                 viewModel = conversationViewModel,
                                 onBack = { activity.finish() },
+                                onOpenAttachment = { uri, contentType ->
+                                    openAttachment(activity, uri, contentType)
+                                },
                             )
                         }
                     }

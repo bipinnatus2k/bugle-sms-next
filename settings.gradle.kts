@@ -37,3 +37,5 @@ include(":feature:conversation")
 include(":feature:settings")
 // Contact picker (S2/U3): new-conversation recipient chips + contact lists.
 include(":feature:contactpicker")
+// Full-screen photo viewer (S3a): Coil + pinch zoom, replaces vendor photoviewer surface.
+include(":feature:photoviewer")

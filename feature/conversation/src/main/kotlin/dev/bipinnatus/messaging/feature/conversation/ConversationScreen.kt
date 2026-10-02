@@ -10,6 +10,9 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.sizeIn
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -60,6 +63,7 @@ fun ConversationScreen(
     viewModel: ConversationViewModel,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
+    onOpenAttachment: (uri: String, contentType: String) -> Unit = { _, _ -> },
     onOpenSettings: () -> Unit = {},
     onOpenArchived: () -> Unit = {},
     onOpenBlocked: () -> Unit = {},
@@ -137,7 +141,7 @@ fun ConversationScreen(
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 items(messages, key = { it.id }) { message ->
-                    MessageBubble(message)
+                    MessageBubble(message, onOpenAttachment)
                 }
             }
             if (attachments.isNotEmpty()) {
@@ -198,7 +202,10 @@ private fun SimSelectorRow(
 }
 
 @Composable
-private fun MessageBubble(message: Message) {    val outgoing = message.state.isOutgoing
+private fun MessageBubble(
+    message: Message,
+    onOpenAttachment: (uri: String, contentType: String) -> Unit,
+) {    val outgoing = message.state.isOutgoing
     Box(modifier = Modifier.fillMaxWidth()) {
         Surface(
             color = if (outgoing) MaterialTheme.colorScheme.primaryContainer
@@ -207,6 +214,38 @@ private fun MessageBubble(message: Message) {    val outgoing = message.state.is
             modifier = Modifier.align(if (outgoing) Alignment.CenterEnd else Alignment.CenterStart),
         ) {
             Column(modifier = Modifier.padding(8.dp)) {
+                message.attachments
+                    .filter { it.contentType.startsWith("image/") }
+                    .forEach { attachment ->
+                        coil3.compose.AsyncImage(
+                            model = attachment.uri,
+                            contentDescription = "图片附件",
+                            contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                            modifier = Modifier
+                                .padding(bottom = 4.dp)
+                                .sizeIn(maxWidth = 200.dp, maxHeight = 240.dp)
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable {
+                                    onOpenAttachment(attachment.uri, attachment.contentType)
+                                },
+                        )
+                    }
+                message.attachments
+                    .filter { !it.contentType.startsWith("image/") }
+                    .forEach { attachment ->
+                        Text(
+                            text = "附件:" + attachment.contentType,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier
+                                .padding(bottom = 2.dp)
+                                .clip(RoundedCornerShape(6.dp))
+                                .clickable {
+                                    onOpenAttachment(attachment.uri, attachment.contentType)
+                                }
+                                .padding(4.dp),
+                        )
+                    }
                 Text(text = message.text ?: "", style = MaterialTheme.typography.bodyMedium)
                 if (message.state.isFailed) {
                     Text(

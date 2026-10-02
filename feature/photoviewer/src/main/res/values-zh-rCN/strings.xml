@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="photo_viewer_back">返回</string>
+    <string name="photo_viewer_content_description">照片</string>
+    <string name="photo_load_failed">无法加载此照片</string>
+</resources>

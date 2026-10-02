@@ -41,6 +41,9 @@ dependencies {
     implementation(libs.androidx.lifecycle.viewmodel.compose)
     implementation(libs.androidx.compose.material.icons.extended)
     implementation(libs.kotlinx.coroutines)
+    // S3a:气泡内图片附件缩略图。
+    implementation(libs.coil3)
+    implementation(libs.coil3.compose)
 
     testImplementation(libs.junit4)
     testImplementation(libs.robolectric)

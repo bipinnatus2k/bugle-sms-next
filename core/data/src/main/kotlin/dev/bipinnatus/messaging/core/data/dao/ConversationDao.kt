@@ -76,6 +76,21 @@ interface ConversationDao {
     fun observeDraftPartRows(conversationId: Long): Flow<List<DraftPartsView>>
 
     /**
+     * 会话消息的非文本部件行(S3a:气泡媒体展示)。剔除草稿(status=3,同消息流过滤
+     * ConversationMessageData.java:770-772);逐行返回(不做聚合,uri 含 "|" 等字符,
+     * group_concat 转义不安全),仓库层按 message_id 归组。
+     */
+    @Query(
+        "SELECT parts.message_id AS messageId, parts.uri AS contentUri, " +
+        "parts.content_type AS contentType FROM parts " +
+        "INNER JOIN messages ON messages._id = parts.message_id " +
+        "WHERE parts.conversation_id = :conversationId " +
+        "AND parts.uri IS NOT NULL AND parts.content_type IS NOT NULL " +
+        "AND messages.message_status <> 3"
+    )
+    fun observeAttachmentPartRows(conversationId: Long): Flow<List<AttachmentPartRow>>
+
+    /**
      * 观察一个会话参与者的规范化目的地(U2 发送请求的收件人来源;与旧 UI 构造
      * recipients 串同源——conversation_participants JOIN participants,插入顺序即
      * 参与者建立顺序,与旧 BugleDatabaseOperations 的读取一致)。
@@ -115,6 +130,15 @@ interface ConversationDao {
     )
     fun observeSelfParticipantRows(): Flow<List<SelfParticipantRow>>
 }
+
+/**
+ * [ConversationDao.observeAttachmentPartRows] 的行载体。
+ */
+data class AttachmentPartRow(
+    val messageId: Long,
+    val contentUri: String,
+    val contentType: String,
+)
 
 /**
  * [ConversationDao.observeSelfParticipantRows] 的行载体(subscription_name 来自
