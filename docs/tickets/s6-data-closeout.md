@@ -472,3 +472,30 @@ sub=2(卡2号),其后为正常 sub=-2 历史联系人;注入后"没有新参与�
 唯一可能是该行 received_timestamp 小于历史行(排序键错)。已把 D1 消息区加 ts 显示
 (排序键可见化),待用户对照注入行与历史行的 ts 定位。participants 面板 ROUND-4 的
 "新行在前"同理按 _id(创建序)而非时间。
+
+## 真机 ROUND-6(2026-10-04):批内落库序差异分析(用户假说核对)
+
+用户假说:旧世界 sync 批内 MMS 按 telephony _id 升序落库(到达序,旧→新),新世界按归并
+时间位落库(新→旧),导致 full sync 后 _id 时序方向不一致,新插入条目与历史 _id 顺序相反。
+
+**事实核对(用户引用属实)**:
+- 旧:SyncMessagesAction.java:239-243(LongSparseArray 按 telephony _id 升序装包)+
+  SyncMessageBatch.java:84-91(先 SMS 块后 MMS 块);SyncCursorPair.saveMessageToAdd
+  append 键 = mms.getId()(:613-628)。
+- 新:RoomSyncService.kt:613-620(单归并列表按 scan 顺序落库)。
+
+**关键校正**:旧世界的 _id 同样**不是**时序保证——
+1. SMS 块按 scan 序落库 = **时间新→旧**(两世界相同!);
+2. 批次窗口自新向旧推进(upperBound 递减),后批(更老窗口)拿更大 _id——两世界相同;
+3. 旧世界 _id 全序 = [SMS 块:新→旧][MMS 块:旧→新] 交错于各批次,新→旧仅对 MMS 块成立。
+
+**影响判定(功能性 _id 消费方排查)**:
+- 聊天流:received_timestamp DESC(ConversationDao.kt:70 / ConversationMessageData.java:791);
+- 会话列表:sort_timestamp DESC;
+- 队列 FIFO:旧 ProcessPendingMessagesAction.java:355 `ORDER BY received_timestamp ASC` =
+  新 QueueDao.kt:118 `ORDER BY received_timestamp ASC, _id ASC`(后者 _id 仅同刻并列的
+  确定性决胜,两世界 FIFO 语义一致);下载车道 :239 同款;
+- 去重:uri 比对;latest_message_id:received_timestamp DESC LIMIT 1;
+- **ORDER BY _id 的唯一消费方 = D1 调试面板(装饰性)**。
+结论:批内落库序差异**无功能影响**,不恢复旧 MMS 块序(合并扫描的语义优势保留);
+用户观察到的现象须以 D1 ts 数据定位(ROUND-5 已给排序键可见化)。
