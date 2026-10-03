@@ -88,17 +88,24 @@ class ParticipantRefresher(
         var updated = participant
         // 1) 号码段(ParticipantData.java:387-400)。
         val phoneNumber = canonicalForSelf(participant.subId)
-        if (phoneNumber != updated.normalizedDestination) {
-            updated = updated.copy(
-                sendDestination = phoneNumber,
-                normalizedDestination = phoneNumber,
-                // isEmailAddress 恒 false(self 壳;ParticipantData.java:394-396)。
-                displayDestination = codec.formatForDisplay(phoneNumber),
-            )
+        // 防御腿(S6 真机反馈):订阅信息暂不可得时 canonicalForSelf 为空串——不得把既有
+        // 非空号码刷成空(旧码因 PhoneUtils.get 的订阅归一化不会走到此面;登记为行为增强)。
+        if (phoneNumber.isNotEmpty() || updated.normalizedDestination.isNullOrEmpty()) {
+            if (phoneNumber != updated.normalizedDestination) {
+                updated = updated.copy(
+                    sendDestination = phoneNumber,
+                    normalizedDestination = phoneNumber,
+                    // isEmailAddress 恒 false(self 壳;ParticipantData.java:394-396)。
+                    displayDestination = codec.formatForDisplay(phoneNumber),
+                )
+            }
         }
 
-        // 2) 订阅信息段(ParticipantData.java:402-426)。
-        val subscriptionInfo = subscriptionInfoForSub(updated.subId)
+        // 2) 订阅信息段(ParticipantData.java:402-426)。订阅查询按有效订阅归一——
+        // 旧码经 PhoneUtils.get(subId)(-1 解析为系统默认 SMS 订阅,PhoneUtils.java:193-198),
+        // 原样传 -1 会让 getActiveSubscriptionInfo(-1)=null → canonicalForSelf 返回空串,
+        // self 行号码被清空(S6 真机反馈的参与者丢号根因)。
+        val subscriptionInfo = subscriptionInfoForSub(codec.effectiveSubId(updated.subId))
         if (subscriptionInfo == null) {
             // The subscription is inactive. Check if the participant is still active.(:405-412)
             if (updated.isActiveSubscription()) {
@@ -267,7 +274,7 @@ class ParticipantRefresher(
                 LEGACY_PER_SUB_PREFS_PREFIX + subId, Context.MODE_PRIVATE,
             ).getString(LEGACY_SELF_NUMBER_PREF_KEY, null)
                 ?.takeIf { it.isNotEmpty() }
-                ?: subscriptionInfoForSub(subId)?.number
+                ?: subscriptionInfoForSub(codec.effectiveSubId(subId))?.number
                 // 无订阅:旧 getSelfRawNumber 抛 IllegalStateException → getCanonicalForSelf
                 // 吞掉返回 ""(PhoneUtils.java:531-535)。
                 ?: ""

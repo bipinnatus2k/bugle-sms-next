@@ -272,11 +272,13 @@ object DataModule {
         )
     }
 
-    /** SIM 国别源(编排器号码规范化用;缺权限/无订阅 → null → 系统 locale 回退)。 */
+    /** SIM 国别源(编排器号码规范化用;缺权限/无订阅 → null → 系统 locale 回退)。
+     *  订阅查询按有效订阅归一(默认订阅 -1 → 系统 SMS 默认;legacy PhoneUtils.get 语义)。 */
     private fun simCountryForSub(context: Context): (Int) -> String? = { subId ->
         try {
+            val effective = if (subId == -1) SmsManager.getDefaultSmsSubscriptionId() else subId
             context.getSystemService(SubscriptionManager::class.java)
-                ?.getActiveSubscriptionInfo(subId)
+                ?.getActiveSubscriptionInfo(effective)
                 ?.countryIso
                 ?.uppercase()
                 ?.takeIf { it.isNotEmpty() }

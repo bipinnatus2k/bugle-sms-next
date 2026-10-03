@@ -230,7 +230,7 @@ fun DebugScreen(
             item { DebugCard(title = "参与者(${participants.size})") {
                 participants.take(40).forEach {
                     Mono(
-                        "#${it.id} sub=${it.subId} ${it.fullName ?: it.display ?: it.normalized ?: "?"} blocked=${it.blocked}",
+                        "#${it.id} sub=${it.subId} ${it.fullName ?: it.display ?: it.normalized ?: it.send ?: "?"} blocked=${it.blocked}",
                     )
                 }
             } }

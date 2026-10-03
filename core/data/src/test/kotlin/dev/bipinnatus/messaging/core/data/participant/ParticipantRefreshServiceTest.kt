@@ -85,6 +85,46 @@ class ParticipantRefreshServiceTest {
         )
     }
 
+
+    /**
+     * S6 真机回归:默认订阅(-1)的 self 行在订阅信息暂不可得的环境下刷新,既有号码
+     * 不得被空串覆盖(修复前:subscriptionInfoForSub(-1) 原样查询恒 null →
+     * canonicalForSelf 返回 "" → self 行号码被清空,调试页参与者无号码信息)。
+     */
+    @Test
+    fun selfRefreshKeepsExistingNumberWhenSubscriptionInfoMissing() = kotlinx.coroutines.runBlocking {
+        grantPermissions()
+        // subId 取非默认值(42):schema 自带 sub_id=-1 默认行,避免断言撞行。
+        // 预置 self(-1) 行:号码由(修复前的)旧路径写入,participant_contact_id 未解析。
+        val values = android.content.ContentValues().apply {
+            put("sub_id", 42)
+            put("sim_slot_id", -1)
+            put("send_destination", "+8613800138000")
+            put("normalized_destination", "+8613800138000")
+            put("display_destination", "+86 138 0013 8000")
+            put("contact_id", -1L)
+            put("blocked", 0)
+            put("subscription_color", 0)
+        }
+        db.openHelper.writableDatabase.insert(
+            "participants", android.database.sqlite.SQLiteDatabase.CONFLICT_NONE, values)
+
+        service.refreshParticipants(ParticipantRefresher.RefreshMode.SELF_ONLY)
+
+        db.openHelper.writableDatabase
+            .query("SELECT normalized_destination, send_destination, display_destination " +
+                "FROM participants WHERE sub_id = 42")
+            .use { cursor ->
+            org.junit.Assert.assertTrue(cursor.moveToFirst())
+            org.junit.Assert.assertEquals(
+                "+8613800138000",
+                cursor.getString(0),
+            )
+            org.junit.Assert.assertEquals("+8613800138000", cursor.getString(1))
+        }
+        Unit
+    }
+
     private fun grantPermissions() {
         Shadows.shadowOf(context as android.app.Application).grantPermissions(
             Manifest.permission.READ_CONTACTS,

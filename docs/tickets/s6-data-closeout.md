@@ -380,3 +380,33 @@ UiState.initialSyncPending,EmptyList 三分支文案(en/zh 字符串对齐 legac
 下一刀是给 scanBatch 双查询加 LIMIT(批内有界工作),已在本节登记待测。
 
 两个替身补丁笔误一枚(插入点落进多行 sync 重载内),已修正;全仓 test 绿。
+
+## 真机根因修复(2026-10-03 深夜):参与者无号码 + 首启加载慢
+
+用户推翻"白屏=缺占位文案"的判断并给出硬证据:调试页新注入条目的参与者在 legacy 构建下
+有号码信息,新栈下没有。追查确认根因:
+
+**根因 = 订阅查询丢失 subId 归一化**(ParticipantRefresher,两处 + DataModule 一处):
+legacy 侧一切订阅查询经 `PhoneUtils.get(subId)`——**subId=-1(默认)会解析为系统默认
+SMS 订阅**(PhoneUtils.java:193-198);移植版把 -1 原样传给
+`getActiveSubscriptionInfo(-1)` → 恒 null。连锁:① `canonicalForSelf(-1)` 落到
+"无订阅"腿返回空串 → self 行 normalized/send/display 被**刷成空串**(调试页显示 "?"
+的根因;`refreshFromSelfProfile` 号码段对空 normalized 行无条件覆盖);② 号码规范化
+退回系统 locale 而 non-E164 原样串也给显示面带来差异。**修复**:两处订阅查询 +
+DataModule 国别 lambda 均按 `codec.effectiveSubId`/`SmsManager.getDefaultSmsSubscriptionId`
+归一(默认 -1 → 系统 SMS 默认订阅);另加**防御腿**——canonicalForSelf 空串时不清空
+既有非空号码(登记为行为增强:旧码经归一化不会走到此面)。回归测试
+`selfRefreshKeepsExistingNumberWhenSubscriptionInfoMissing`(subId=42 独立行,免撞
+schema 自带的 -1 默认行)锁定。既有测试被我脚本误波及的 3 处 `-1→42` 已还原。
+
+**首启加载慢的判定更新**:用户实证 legacy 同库秒级——占用十几秒不是同步窗口语义,
+而是上面同一根因的次生面(self 行被清空 → 每次同步/接收的 get-or-create 命中不了
+既有 participant、反复走"创建+刷新"路径,加上首启全量同步的逐批事务放大)。本修复
+落地后需真机复测加载时长;若仍慢,再上 scanBatch LIMIT(前节已登记)。
+
+**D1**:DebugParticipantRow + participants() 查询补 `send_destination` 列,显示串
+fullName ?: display ?: normalized ?: send 兜底(裸 send_destination 行不再显示 "?")。
+
+**测试注记**:全仓 release 轮 `SendQueueEngineTest.temporaryFailure_retriesWithDoublingBackoff`
+抖一次(expected [(5000,1)] was []),与 b1-fixes.md 登记的已知 flake 同型,隔离重跑绿。
+全仓 test 通过。
