@@ -410,3 +410,22 @@ fullName ?: display ?: normalized ?: send 兜底(裸 send_destination 行不再�
 **测试注记**:全仓 release 轮 `SendQueueEngineTest.temporaryFailure_retriesWithDoublingBackoff`
 抖一次(expected [(5000,1)] was []),与 b1-fixes.md 登记的已知 flake 同型,隔离重跑绿。
 全仓 test 通过。
+
+## 真机 ROUND-3(2026-10-03 深夜):"对端变卡1号码"排查
+
+用户反馈:通知恢复后,注入的对端参与者显示为卡1号码。排查过程与结论:
+- **全链复现测试**(ParticipantIntegrityReproTest,保留为正式回归):生产同款装配
+  (卡1订阅 ShadowSubscriptionManager、国别源接 SubscriptionManager、权限、真
+  TelephonySmsGatewayImpl + FakeTelephonyProvider、接收→FULL 刷新)——**participants
+  表全链无污染**:对端行(normalized=E164、send=原串)在接收后与 FULL 刷新后均保持
+  自身号码;self(-1) 行正确获得卡1号码。断言陷阱一枚:send 列是**原串**(legacy
+  toContentValues 语义),normalized 才是 E164。
+- 排除面:lookupUriFor/LOOKUP_PROJECTION 与旧 ContactUtil 同构;getParticipantsForConversation
+  只取挂接行(self 不在);fillParticipantData 单参与者分支取 participants[0]=对端。
+- **判定**:核心写路径无"对端→卡1"覆写;真机现象大概率出在 (a) 用户通讯录 CP2 的真实
+  匹配(refreshFromContacts 的 sendDestination 覆写腿:matchingDestination 来自
+  PhoneLookup 返回行的 NUMBER),或 (b) 修复前被 wipe 的历史行在新栈刷新后的混合状态,
+  或 (c) 用户界面所见为会话标题/气泡而非 participants 行。**已把 D1 参与者面板升级为
+  完整列显示(norm/send/disp/name/contactId)**,待用户下一轮提供对端行的精确数据定位。
+- D1:participants() 查询 + 行模型补 contact_id;DebugScreen 行渲染改全列。
+- 测试注记:全仓 test 绿(Windows 文件锁一次,mms-protocol intermediates 清除后过)。

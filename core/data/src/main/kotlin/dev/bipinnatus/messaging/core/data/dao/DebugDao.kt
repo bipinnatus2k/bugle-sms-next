@@ -28,7 +28,7 @@ interface DebugDao {
     @Query(
         "SELECT _id AS id, sub_id AS subId, normalized_destination AS normalized, " +
         "display_destination AS display, full_name AS fullName, " +
-        "send_destination AS send, blocked " +
+        "send_destination AS send, contact_id AS contactId, blocked " +
         "FROM participants ORDER BY _id"
     )
     suspend fun participants(): List<DebugParticipantRow>
@@ -74,6 +74,7 @@ data class DebugParticipantRow(
     val display: String?,
     val fullName: String?,
     val send: String?,
+    val contactId: Long?,
     val blocked: Int?,
 )
 

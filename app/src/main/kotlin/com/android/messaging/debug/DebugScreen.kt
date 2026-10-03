@@ -229,8 +229,12 @@ fun DebugScreen(
             // ---- 检查:参与者 ----
             item { DebugCard(title = "参与者(${participants.size})") {
                 participants.take(40).forEach {
+                    // 完整列(诊断参与者数据问题所需:号码三列 + 姓名 + contactId)。
                     Mono(
-                        "#${it.id} sub=${it.subId} ${it.fullName ?: it.display ?: it.normalized ?: it.send ?: "?"} blocked=${it.blocked}",
+                        "#${it.id} sub=${it.subId} blocked=${it.blocked} " +
+                            "norm=${it.normalized ?: "∅"} send=${it.send ?: "∅"} " +
+                            "disp=${it.display ?: "∅"} name=${it.fullName ?: "∅"} " +
+                            "contactId=${it.contactId ?: "∅"}",
                     )
                 }
             } }
