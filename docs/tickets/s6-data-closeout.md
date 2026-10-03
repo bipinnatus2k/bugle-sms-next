@@ -358,3 +358,25 @@ PARTICIPATION_/SUBSCRIPTION_ 前缀不一致(C7 顺手)。
 **Spec 轴**:C1 测试退役超出票面原文授权但语义已由 Room 侧镜像接棒(已在 C3 回写登记);
 C5 多翻 2 个 UI 触发点、C6 FAILED 走 SendFailureNotifier 均为登记过的行为增强;
 CDMA 归一化"平台回填即 TP-Status"假设与 runBlocking 事务线程模型 → 记入真机清单关注项。
+
+## 真机反馈修复(2026-10-03 晚):首启白屏 + 注入无通知
+
+**症状 2(注入无通知)根因 = 列表"停在最新"标志无复位**:S4-fix3 的 Compose 接线只有
+置位腿(`derivedStateOf { firstVisibleItemIndex == 0 }` 一进列表即 true),legacy
+`ConversationListFragment.onPause`(:262-266)的复位腿在翻转时丢失——标志滞留 true 后,
+通知守卫 `isNewMessageObservable` 恒真,D1 注入(乃至任何离开列表后的真消息)都被判
+"可观察"而吞掉通知、seen 置 1。**修复**:ConversationListScreen 顶层
+`DisposableEffect + LifecycleEventObserver`,宿主 ON_PAUSE → onScrolledToNewestChanged(false)
+(与旧 onPause 复位同时机;ON_PAUSE 而非 ON_STOP,对齐对话框主题半遮时旧码也复位)。
+
+**症状 1(首启白屏十几秒)根因 = 首同步占位文案缺失**:legacy `updateEmptyListUi`
+(:351-368)三分支的第一分支——空态且 `!getHasFirstSyncCompleted()` →
+`conversation_list_first_sync_text`("正在加载对话…")——在 U1 翻转时被票面登记为
+"首同步文案不可表达,略"。首启大历史量下,全量同步持续期间空态被误读为白屏。
+**修复**:SyncService 新增 `observeInitialSyncPending(): Flow<Boolean>`(last_sync_time
+哨兵的 DataStore 活流;RoomSyncService 实现 + 两测试替身补齐),VM 合流进
+UiState.initialSyncPending,EmptyList 三分支文案(en/zh 字符串对齐 legacy)。
+同步本身的耗时(大历史量首启十几秒量级)与 legacy 相当;若真机复测仍觉过慢,
+下一刀是给 scanBatch 双查询加 LIMIT(批内有界工作),已在本节登记待测。
+
+两个替身补丁笔误一枚(插入点落进多行 sync 重载内),已修正;全仓 test 绿。

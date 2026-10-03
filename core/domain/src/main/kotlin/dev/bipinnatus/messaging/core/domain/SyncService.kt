@@ -120,6 +120,14 @@ interface SyncService {
      * 旧码为 static——清空应用全部同步水位,新实现同语义作用于 DataStore 两键)。
      */
     suspend fun resetLastSyncTimestamps()
+
+    /**
+     * 首次同步是否仍未完成的**实时观察**(S6 真机修复:旧 getHasFirstSyncCompleted 的
+     * 活流形态,值 = last_sync_time 键是否仍为默认 -1)。消费方 = 会话列表空态的
+     * "正在加载对话…"占位(legacy ConversationListFragment.updateEmptyListUi:351-368 的
+     * 首同步分支——S6 前翻转时被"略"掉,首启大历史量下表现为无提示白屏,真机反馈补齐)。
+     */
+    fun observeInitialSyncPending(): kotlinx.coroutines.flow.Flow<Boolean>
 }
 
 /**

@@ -22,6 +22,7 @@ import dev.bipinnatus.messaging.core.domain.ArchiveMode
 import dev.bipinnatus.messaging.core.domain.ConversationDeletion
 import dev.bipinnatus.messaging.core.domain.ConversationListItem
 import dev.bipinnatus.messaging.core.domain.ConversationRepository
+import dev.bipinnatus.messaging.core.domain.SyncService
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -38,11 +39,16 @@ import javax.inject.Inject
  *                       防止"库还在打开"被误画成"没有会话"。
  * @property items       列表行(数据库流,sort_timestamp DESC)。
  * @property selectedIds 多选选中集(空 = 非多选态)。
+ * @property initialSyncPending 首次同步仍未完成(last_sync_time 仍为哨兵)——空态显示
+ *                       "正在加载对话…"占位而非"没有会话"(S6 真机修复:legacy
+ *                       ConversationListFragment.updateEmptyListUi:351-368 的首同步分支,
+ *                       首启大历史量下其缺席表现为无提示白屏)。
  */
 data class ConversationListUiState(
     val isLoading: Boolean = false,
     val items: List<ConversationListItem> = emptyList(),
     val selectedIds: Set<String> = emptySet(),
+    val initialSyncPending: Boolean = false,
 ) {
     /** 是否处于多选态(选中集非空;旧 isInConversationListSelectMode 的领域化)。 */
     val selectionMode: Boolean get() = selectedIds.isNotEmpty()
@@ -65,6 +71,7 @@ data class ConversationListUiState(
 @HiltViewModel
 class ConversationListViewModel @Inject constructor(
     private val repository: ConversationRepository,
+    private val syncService: SyncService,
 ) : ViewModel() {
 
     /** 归档过滤(entry 内容组合期经 [bind] 注入,一次成型)。 */
@@ -87,13 +94,18 @@ class ConversationListViewModel @Inject constructor(
      * [latestItems],不得依赖 UI 是否正在订阅([ConversationListUiState.isLoading] 的
      * 初始加载位仍按首帧语义工作)。
      */
+    /** 首次同步未完成的活流(SyncService.observeInitialSyncPending;空态占位的真值源)。 */
+    private val initialSyncPending = syncService.observeInitialSyncPending()
+        .stateIn(scope = viewModelScope, started = SharingStarted.Eagerly, initialValue = false)
+
     val uiState: StateFlow<ConversationListUiState> =
         combine(
             archiveMode.flatMapLatest { mode -> repository.observeConversationListItems(mode) },
             _selectedIds,
-        ) { items, selection ->
+            initialSyncPending,
+        ) { items, selection, syncPending ->
             latestItems = items
-            ConversationListUiState(items = items, selectedIds = selection)
+            ConversationListUiState(items = items, selectedIds = selection, initialSyncPending = syncPending)
         }.stateIn(
             scope = viewModelScope,
             started = SharingStarted.Eagerly,

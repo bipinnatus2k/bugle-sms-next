@@ -49,6 +49,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -57,6 +58,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import dev.bipinnatus.messaging.core.domain.ArchiveMode
 import dev.bipinnatus.messaging.core.domain.ConversationListItem
 
@@ -73,7 +77,8 @@ import dev.bipinnatus.messaging.core.domain.ConversationListItem
  *  - 长按进多选、多选态点击翻选、顶栏归档/取消归档/删除
  *    (AbstractConversationListActivity.java:229-252 + MultiSelectActionModeCallback);
  *  - FAB 仅未归档模式且非多选态(旧 ConversationListFragment.java:223-229);
- *  - 空态文案区分归档/普通(旧 updateEmptyListUi :351-368;首同步文案不可表达,略)。
+ *  - 空态文案三分支:首同步未完 → "正在加载对话…"(旧 updateEmptyListUi :351-368;
+ *    S6 真机修复——首启大历史量下缺席该占位表现为无提示白屏)/归档/普通。
  *  - 滑动删除/归档手势(旧 ConversationListSwipeHelper)**可后置**(票面明言),未实现。
  */
 @Composable
@@ -93,6 +98,19 @@ fun ConversationListScreen(
     onScrolledToNewestChanged: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
+    // S6 真机修复:离开列表(宿主 onPause,如进调试页/切走)必须复位"停在最新"标志——
+    // 旧 ConversationListFragment.onPause(:262-266)逐次复位;缺席时标志滞留 true,
+    // 通知守卫 isNewMessageObservable 恒真,后续消息的系统通知被吞。
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_PAUSE) {
+                onScrolledToNewestChanged(false)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
     Scaffold(
         modifier = modifier.testTag("conversation_list_root"),
         topBar = {
@@ -121,6 +139,7 @@ fun ConversationListScreen(
             state.isLoading -> Box(modifier = Modifier.padding(padding).fillMaxSize())
             state.items.isEmpty() -> EmptyList(
                 archiveMode = archiveMode,
+                initialSyncPending = state.initialSyncPending,
                 modifier = Modifier.padding(padding),
             )
             else -> {
@@ -324,7 +343,11 @@ private fun ConversationListCard(
 }
 
 @Composable
-private fun EmptyList(archiveMode: ArchiveMode, modifier: Modifier = Modifier) {
+private fun EmptyList(
+    archiveMode: ArchiveMode,
+    initialSyncPending: Boolean,
+    modifier: Modifier = Modifier,
+) {
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -334,10 +357,11 @@ private fun EmptyList(archiveMode: ArchiveMode, modifier: Modifier = Modifier) {
     ) {
         Text(
             text = stringResource(
-                if (archiveMode == ArchiveMode.ARCHIVED) {
-                    R.string.archived_conversation_list_empty_text
-                } else {
-                    R.string.conversation_list_empty_text
+                when {
+                    // 首同步占位优先(旧 updateEmptyListUi :353-355 的第一分支)。
+                    initialSyncPending -> R.string.conversation_list_first_sync_text
+                    archiveMode == ArchiveMode.ARCHIVED -> R.string.archived_conversation_list_empty_text
+                    else -> R.string.conversation_list_empty_text
                 },
             ),
             style = MaterialTheme.typography.bodyLarge,

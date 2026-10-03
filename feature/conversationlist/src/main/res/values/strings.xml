@@ -28,4 +28,6 @@
     <string name="conversation_list_selection_title">%1$d selected</string>
     <string name="conversation_list_unread_badge">Unread</string>
     <string name="conversation_list_error_badge">Message not sent</string>
+    <string name="conversation_list_first_sync_text">Loading conversations&#8230;</string>
 </resources>
+

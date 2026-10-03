@@ -70,4 +70,7 @@ class RecordingSyncService : SyncService {
     override suspend fun hasFirstSyncCompleted(): Boolean = false
 
     override suspend fun resetLastSyncTimestamps() = Unit
+
+    override fun observeInitialSyncPending(): kotlinx.coroutines.flow.Flow<Boolean> =
+        kotlinx.coroutines.flow.flowOf(false)
 }

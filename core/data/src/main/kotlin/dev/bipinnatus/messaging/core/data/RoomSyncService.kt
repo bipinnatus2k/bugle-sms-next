@@ -21,6 +21,8 @@ import dev.bipinnatus.messaging.core.domain.SyncService
 import dev.bipinnatus.messaging.core.domain.TelephonySmsGateway
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.withContext
 import java.time.Clock
@@ -181,6 +183,9 @@ class RoomSyncService(
         dataStore.setLastSyncTimestamp(LAST_SYNC_TIME_DEFAULT)
         dataStore.setLastFullSyncTimestamp(LAST_SYNC_TIME_DEFAULT)
     }
+
+    override fun observeInitialSyncPending(): Flow<Boolean> =
+        dataStore.lastSyncTimestamp.map { it == LAST_SYNC_TIME_DEFAULT }
 
     // ---------------------------------------------------------------------------
     // 引擎循环(SyncMessagesAction 控制流移植)

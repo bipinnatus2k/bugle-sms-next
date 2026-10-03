@@ -281,6 +281,8 @@ class ReceiveSmsUseCaseTest {
         override suspend fun delayUntilFullSync(startTimestamp: Long): Long = 0L
         override suspend fun hasFirstSyncCompleted(): Boolean = true
         override suspend fun resetLastSyncTimestamps() = Unit
+        override fun observeInitialSyncPending(): kotlinx.coroutines.flow.Flow<Boolean> =
+            kotlinx.coroutines.flow.flowOf(false)
         override suspend fun sync(full: Boolean, startTimestamp: Long) =
             dev.bipinnatus.messaging.core.domain.SyncResult(started = false)
     }

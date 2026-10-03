@@ -53,7 +53,25 @@ class ConversationListViewModelTest {
     fun setUp() {
         Dispatchers.setMain(UnconfinedTestDispatcher())
         repository = FakeConversationRepository()
-        viewModel = ConversationListViewModel(repository)
+        viewModel = ConversationListViewModel(
+            repository,
+            // 首同步标志替身:恒已完成(本类只测交互语义;占位文案归 ScreenTest 面)。
+            object : dev.bipinnatus.messaging.core.domain.SyncService {
+                override fun observeInitialSyncPending() = kotlinx.coroutines.flow.flowOf(false)
+                override suspend fun sync(full: Boolean, startTimestamp: Long) =
+                    dev.bipinnatus.messaging.core.domain.SyncResult(started = false)
+                override suspend fun shouldSync(full: Boolean, startTimestamp: Long) = false
+                override fun startSyncBatch(upperBoundTimestamp: Long) = Unit
+                override fun onNewMessageInserted(timestamp: Long) = Unit
+                override fun isBatchDirty(lowerBoundTimestamp: Long) = false
+                override fun complete() = Unit
+                override fun isSyncing() = false
+                override fun isSyncing(upperBoundTimestamp: Long) = false
+                override suspend fun delayUntilFullSync(startTimestamp: Long) = 0L
+                override suspend fun hasFirstSyncCompleted() = false
+                override suspend fun resetLastSyncTimestamps() = Unit
+            },
+        )
     }
 
     @After
