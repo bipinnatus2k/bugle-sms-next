@@ -128,7 +128,7 @@ class ConversationViewModel(
 
     /** 附加一个待发附件(系统选择器回调)。 */
     fun addAttachment(uri: String, contentType: String) {
-        _attachments.value = _attachments.value + OutgoingAttachment(uri, contentType)
+        _attachments.value += OutgoingAttachment(uri, contentType)
     }
 
     /** 移除一个待发附件(预览 chip 的 ×)。 */

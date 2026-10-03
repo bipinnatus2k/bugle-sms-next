@@ -23,6 +23,7 @@ import dev.bipinnatus.messaging.core.domain.ConversationDeletion
 import dev.bipinnatus.messaging.core.domain.ConversationListItem
 import dev.bipinnatus.messaging.core.domain.ConversationRepository
 import dev.bipinnatus.messaging.core.domain.SyncService
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -46,6 +47,7 @@ import javax.inject.Inject
  */
 data class ConversationListUiState(
     val isLoading: Boolean = false,
+    //TODO: 性能优化，应当使用paging懒加载
     val items: List<ConversationListItem> = emptyList(),
     val selectedIds: Set<String> = emptySet(),
     val initialSyncPending: Boolean = false,
@@ -71,7 +73,7 @@ data class ConversationListUiState(
 @HiltViewModel
 class ConversationListViewModel @Inject constructor(
     private val repository: ConversationRepository,
-    private val syncService: SyncService,
+    syncService: SyncService,
 ) : ViewModel() {
 
     /** 归档过滤(entry 内容组合期经 [bind] 注入,一次成型)。 */
@@ -98,6 +100,7 @@ class ConversationListViewModel @Inject constructor(
     private val initialSyncPending = syncService.observeInitialSyncPending()
         .stateIn(scope = viewModelScope, started = SharingStarted.Eagerly, initialValue = false)
 
+    @OptIn(ExperimentalCoroutinesApi::class)
     val uiState: StateFlow<ConversationListUiState> =
         combine(
             archiveMode.flatMapLatest { mode -> repository.observeConversationListItems(mode) },

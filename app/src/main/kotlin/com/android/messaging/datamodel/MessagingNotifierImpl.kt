@@ -27,6 +27,7 @@ import androidx.core.app.RemoteInput
 import com.android.messaging.R
 import com.android.messaging.ui.UIIntents
 import com.android.messaging.ui.conversation.ConversationActivity
+import com.android.messaging.ui.conversationlist.ConversationListActivity
 import com.android.messaging.util.UriUtil
 import dagger.Module
 import dagger.Binds
@@ -153,7 +154,7 @@ class MessagingNotifierImpl @Inject constructor(
             val convId = conversations.single()
             val name = names[convId] ?: convId.toString()
             val snippet = rows.lastOrNull()?.textParts
-                ?.let { dev.bipinnatus.messaging.core.data.mapping.concatenatedPartsToText(it) }
+                ?.let { concatenatedPartsToText(it) }
                 .orEmpty()
             val isSend = sendFailures > 0
             builder.setContentTitle(
@@ -169,7 +170,7 @@ class MessagingNotifierImpl @Inject constructor(
                     (convId % (Int.MAX_VALUE - 1)).toInt(),
                     Intent(
                         context,
-                        com.android.messaging.ui.conversation.ConversationActivity::class.java,
+                        ConversationActivity::class.java,
                     )
                         .putExtra(
                             UIIntents.UI_INTENT_EXTRA_CONVERSATION_ID,
@@ -186,7 +187,7 @@ class MessagingNotifierImpl @Inject constructor(
                 val name = names[convId] ?: convId.toString()
                 val snippet = failed.lastOrNull()?.textParts
                     ?.let {
-                        dev.bipinnatus.messaging.core.data.mapping.concatenatedPartsToText(it)
+                        concatenatedPartsToText(it)
                     }
                     .orEmpty()
                     .take(20)
@@ -199,7 +200,7 @@ class MessagingNotifierImpl @Inject constructor(
                     ERROR_LIST_REQUEST,
                     Intent(
                         context,
-                        com.android.messaging.ui.conversationlist.ConversationListActivity::
+                        ConversationListActivity::
                         class.java,
                     ).setFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
                     PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,

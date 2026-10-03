@@ -15,3 +15,22 @@
 | 9 | **ISSUE-001**:失败通知可观察守卫根因 | open-issues.md | 不排期:等真机复现 → D1 诊断定位树两腿排查;缓解已上线 |
 
 设备依赖项(ISSUE-001、widget 真机项)随真机反馈插队,不等票序。
+
+## 用户代码标注清单(2026-10-04 真机评审,TODO 直接标在源码;本票销账来源)
+
+| # | 项 | 标注位置 | 备注/依赖 |
+|---|---|---|---|
+| 10 | 会话消息流 Paging 懒加载 + FastScroll | ConversationScreen.kt(消息 LazyColumn) | 与 #3 Nav3 升级同窗做;数据面 ConversationDao 已 DESC,接 Paging 3 |
+| 11 | 会话列表 Paging 懒加载 | ConversationListViewModel UiState.items + ConversationListScreen | 同上 |
+| 12 | 联系人列表 Paging 懒加载 + FastScroll | ContactPickerViewModel UiState + ContactList;库:github.com/oikvpqya/fastscroller-compose-multiplatform | ContactRepository 查询需分页形态 |
+| 13 | 收件人输入换 ChipTextField | ContactPickerScreen(chips 区,现 ChipsRow 标注"弃用");库:github.com/dokar3/ChipTextField | 替换自写 chips 的 UI 层(数据模型 RecipientChip 不变) |
+| 14 | TooManyParticipants 不用 Toast | ContactPickerScreen events 分支 | 改行内错误/chips 上标红,事件语义保留 |
+| 15 | 消息多选功能(对照 legacy 菜单) | ConversationScreen 两处:res/menu/conversation_menu.xml(单条菜单)+ conversation_fragment_select_menu.xml(选择模式) | 对话框动作:复制/删除/查看详情/转发 |
+| 16 | 气泡补发送时间 + 卡号(SIM)标识 | MessageBubble 尾注 //TODO | 对照 legacy ConversationMessageView 元信息行;时间格式复用 legacy |
+| 17 | 居中时间分组(日期分隔行) | ConversationScreen items 前 //TODO | 按 received_timestamp 分组插分隔项 |
+| 18 | 会话列表多选菜单对照 | ConversationListScreen 顶栏:res/menu/conversation_list_fragment_select_menu.xml | 现有选择模式动作对照 legacy 补齐 |
+| 19 | ConversationListEntry 改 SwipeToDismissBox 重构 | ConversationListEntry //TODO | = #2 滑动删除的实现载体(归档/删除双向),合并销账 |
+
+**随标注同到的工作树改进(已原样提交,用户手笔)**:气泡 SelectionContainer 文本可选、
+FAB 加 Create 图标、isLoading 分支改首启占位 EmptyList、ConversationListCard→Entry 改名、
+ContactPickerViewModel catch 内 ensureActive()(取消不被吞)、MessagingNotifierImpl FQN import 清理。

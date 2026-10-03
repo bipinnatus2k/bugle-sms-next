@@ -36,6 +36,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Archive
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Create
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.Unarchive
@@ -46,6 +47,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SwipeToDismissBox
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
@@ -114,6 +116,7 @@ fun ConversationListScreen(
     Scaffold(
         modifier = modifier.testTag("conversation_list_root"),
         topBar = {
+            //TODO:参考 res/menu/conversation_list_fragment_select_menu.xml
             if (state.selectionMode) {
                 SelectionTopBar(
                     selectedCount = state.selectedIds.size,
@@ -130,13 +133,17 @@ fun ConversationListScreen(
                     onClick = onCreateConversation,
                     modifier = Modifier.testTag("conversation_list_fab"),
                     text = { Text(stringResource(R.string.conversation_list_new_conversation)) },
-                    icon = {},
+                    icon = { Icon(Icons.Filled.Create, stringResource(R.string.conversation_list_new_conversation)) },
                 )
             }
         },
     ) { padding ->
         when {
-            state.isLoading -> Box(modifier = Modifier.padding(padding).fillMaxSize())
+            state.isLoading -> EmptyList(
+                archiveMode = archiveMode,
+                initialSyncPending = true,
+                modifier = Modifier.padding(padding),
+            )
             state.items.isEmpty() -> EmptyList(
                 archiveMode = archiveMode,
                 initialSyncPending = state.initialSyncPending,
@@ -164,7 +171,7 @@ fun ConversationListScreen(
                         .testTag("conversation_list"),
                 ) {
                 items(state.items, key = { it.id }) { item ->
-                    ConversationListCard(
+                    ConversationListEntry(
                         item = item,
                         selected = item.id in state.selectedIds,
                         selectionMode = state.selectionMode,
@@ -244,13 +251,14 @@ private fun SelectionTopBar(
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun ConversationListCard(
+private fun ConversationListEntry(
     item: ConversationListItem,
     selected: Boolean,
     selectionMode: Boolean,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
 ) {
+    //TODO: 使用SwipeToDismissBox重构以支持相关功能
     Card(
         modifier = Modifier
             .fillMaxWidth()

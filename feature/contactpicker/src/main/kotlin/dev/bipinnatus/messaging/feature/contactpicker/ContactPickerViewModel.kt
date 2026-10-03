@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import dev.bipinnatus.messaging.core.domain.ContactEntry
 import dev.bipinnatus.messaging.core.domain.ContactRepository
 import dev.bipinnatus.messaging.core.domain.ConversationRepository
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -30,6 +31,8 @@ sealed interface ContactPickerEvent {
     data object CreateFailed : ContactPickerEvent
 }
 
+
+//TODO: 性能优化，应该用paging懒加载
 data class ContactPickerUiState(
     val query: String = "",
     val frequent: List<ContactEntry> = emptyList(),
@@ -131,6 +134,7 @@ class ContactPickerViewModel(
                     conversations.getOrCreateConversation(chips.map { it.destination })
                 _events.tryEmit(ContactPickerEvent.ConversationCreated(conversationId))
             } catch (_: Exception) {
+                ensureActive()
                 _state.update { it.copy(creating = false) }
                 _events.tryEmit(ContactPickerEvent.CreateFailed)
             }

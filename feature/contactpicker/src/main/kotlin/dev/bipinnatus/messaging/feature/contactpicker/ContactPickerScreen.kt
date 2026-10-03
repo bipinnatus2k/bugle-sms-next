@@ -58,6 +58,7 @@ fun ContactPickerScreen(
     LaunchedEffect(viewModel) {
         viewModel.events.collect { event ->
             when (event) {
+                //TODO: 这里不应该用toast
                 ContactPickerEvent.TooManyParticipants ->
                     android.widget.Toast.makeText(
                         context, context.getString(R.string.too_many_participants),
@@ -97,6 +98,7 @@ fun ContactPickerScreen(
         },
     ) { padding ->
         Column(modifier = Modifier.padding(padding).fillMaxSize()) {
+            //TODO: 这里用https://github.com/dokar3/ChipTextField
             if (state.chips.isNotEmpty()) {
                 ChipsRow(chips = state.chips, onRemove = viewModel::removeChip)
             }
@@ -137,6 +139,7 @@ fun ContactPickerScreen(
     }
 }
 
+//弃用
 @Composable
 private fun ChipsRow(chips: List<RecipientChip>, onRemove: (String) -> Unit) {
     Row(
@@ -163,6 +166,8 @@ private fun ChipsRow(chips: List<RecipientChip>, onRemove: (String) -> Unit) {
     }
 }
 
+
+//TODO: 性能优化：paging懒加载+FastScroll：https://github.com/oikvpqya/fastscroller-compose-multiplatform
 @Composable
 private fun ContactList(
     state: ContactPickerUiState,

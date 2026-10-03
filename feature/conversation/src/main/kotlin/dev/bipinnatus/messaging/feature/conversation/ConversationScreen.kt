@@ -38,14 +38,17 @@ import androidx.compose.material3.TopAppBar
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import coil3.compose.AsyncImage
 import dev.bipinnatus.messaging.core.domain.Message
 
 /**
@@ -69,6 +72,7 @@ fun ConversationScreen(
     onOpenBlocked: () -> Unit = {},
     onOpenPeopleAndOptions: () -> Unit = {},
 ) {
+    //TODO: 这里应该做paging懒加载+FastScroll
     val messages by viewModel.messages.collectAsStateWithLifecycle()
     val draftText by viewModel.draftText.collectAsStateWithLifecycle()
     val attachments by viewModel.attachments.collectAsStateWithLifecycle()
@@ -118,6 +122,7 @@ fun ConversationScreen(
                     IconButton(onClick = { menuOpen = true }) {
                         Icon(imageVector = Icons.Default.MoreVert, contentDescription = "更多选项")
                     }
+                    //TODO: 未选择message参考这里res/menu/conversation_menu.xml
                     DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                         DropdownMenuItem(text = { M3Text("设置") }, onClick = { menuOpen = false; onOpenSettings() })
                         DropdownMenuItem(text = { M3Text("已归档会话") }, onClick = { menuOpen = false; onOpenArchived() })
@@ -140,7 +145,9 @@ fun ConversationScreen(
             )
         },
     ) { padding ->
-        Column(modifier = Modifier.padding(padding).fillMaxSize()) {
+        Column(modifier = Modifier
+            .padding(padding)
+            .fillMaxSize()) {
             if (selfSubs.size >= 2) {
                 SimSelectorRow(
                     subscriptions = selfSubs,
@@ -148,12 +155,16 @@ fun ConversationScreen(
                     onSelect = viewModel::selectSubId,
                 )
             }
+            //TODO：缺少选中功能：res/menu/conversation_fragment_select_menu.xml
             LazyColumn(
-                modifier = Modifier.weight(1f).fillMaxWidth(),
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth(),
                 reverseLayout = true,
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(8.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
+                //TODO:居中时间分组
                 items(messages, key = { it.id }) { message ->
                     MessageBubble(message, onOpenAttachment)
                 }
@@ -164,6 +175,7 @@ fun ConversationScreen(
                     onRemove = viewModel::removeAttachment,
                 )
             }
+            //TODO:缺少audio(录一段音频)/vcard(选择联系人) picker
             ComposeBar(
                 text = draftText,
                 onTextChange = viewModel::onDraftTextChange,
@@ -197,7 +209,9 @@ private fun SimSelectorRow(
     onSelect: (Int?) -> Unit,
 ) {
     Row(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 2.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 8.dp, vertical = 2.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         FilterChip(
@@ -220,62 +234,67 @@ private fun MessageBubble(
     message: Message,
     onOpenAttachment: (uri: String, contentType: String) -> Unit,
 ) {    val outgoing = message.state.isOutgoing
-    Box(modifier = Modifier.fillMaxWidth()) {
-        Surface(
-            color = if (outgoing) MaterialTheme.colorScheme.primaryContainer
-            else MaterialTheme.colorScheme.surfaceVariant,
-            shape = RoundedCornerShape(12.dp),
-            modifier = Modifier.align(if (outgoing) Alignment.CenterEnd else Alignment.CenterStart),
-        ) {
-            Column(modifier = Modifier.padding(8.dp)) {
-                message.attachments
-                    .filter { it.contentType.startsWith("image/") }
-                    .forEach { attachment ->
-                        coil3.compose.AsyncImage(
-                            model = attachment.uri,
-                            contentDescription = "图片附件",
-                            contentScale = androidx.compose.ui.layout.ContentScale.Crop,
-                            modifier = Modifier
-                                .padding(bottom = 4.dp)
-                                .sizeIn(maxWidth = 200.dp, maxHeight = 240.dp)
-                                .clip(RoundedCornerShape(8.dp))
-                                .clickable {
-                                    onOpenAttachment(attachment.uri, attachment.contentType)
-                                },
-                        )
+    Column {
+        Box(modifier = Modifier.fillMaxWidth()) {
+            Surface(
+                color = if (outgoing) MaterialTheme.colorScheme.primaryContainer
+                else MaterialTheme.colorScheme.surfaceVariant,
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.align(if (outgoing) Alignment.CenterEnd else Alignment.CenterStart),
+            ) {
+                SelectionContainer {
+                    Column(modifier = Modifier.padding(8.dp)) {
+                        message.attachments
+                            .filter { it.contentType.startsWith("image/") }
+                            .forEach { attachment ->
+                                AsyncImage(
+                                    model = attachment.uri,
+                                    contentDescription = "图片附件",
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier
+                                        .padding(bottom = 4.dp)
+                                        .sizeIn(maxWidth = 200.dp, maxHeight = 240.dp)
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .clickable {
+                                            onOpenAttachment(attachment.uri, attachment.contentType)
+                                        },
+                                )
+                            }
+                        message.attachments
+                            .filter { !it.contentType.startsWith("image/") }
+                            .forEach { attachment ->
+                                Text(
+                                    text = "附件:" + attachment.contentType,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier
+                                        .padding(bottom = 2.dp)
+                                        .clip(RoundedCornerShape(6.dp))
+                                        .clickable {
+                                            onOpenAttachment(attachment.uri, attachment.contentType)
+                                        }
+                                        .padding(4.dp),
+                                )
+                            }
+                        Text(text = message.text ?: "", style = MaterialTheme.typography.bodyMedium)
+                        if (message.state.isFailed) {
+                            Text(
+                                text = "发送失败",
+                                color = MaterialTheme.colorScheme.error,
+                                style = MaterialTheme.typography.labelSmall,
+                            )
+                        } else if (message.state.isPending) {
+                            Text(
+                                text = "发送中…",
+                                style = MaterialTheme.typography.labelSmall,
+                                modifier = Modifier.align(Alignment.End),
+                            )
+                        }
                     }
-                message.attachments
-                    .filter { !it.contentType.startsWith("image/") }
-                    .forEach { attachment ->
-                        Text(
-                            text = "附件:" + attachment.contentType,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier
-                                .padding(bottom = 2.dp)
-                                .clip(RoundedCornerShape(6.dp))
-                                .clickable {
-                                    onOpenAttachment(attachment.uri, attachment.contentType)
-                                }
-                                .padding(4.dp),
-                        )
-                    }
-                Text(text = message.text ?: "", style = MaterialTheme.typography.bodyMedium)
-                if (message.state.isFailed) {
-                    Text(
-                        text = "发送失败",
-                        color = MaterialTheme.colorScheme.error,
-                        style = MaterialTheme.typography.labelSmall,
-                    )
-                } else if (message.state.isPending) {
-                    Text(
-                        text = "发送中…",
-                        style = MaterialTheme.typography.labelSmall,
-                        modifier = Modifier.align(Alignment.End),
-                    )
                 }
             }
         }
+        //TODO: 发送时间、卡号
     }
 }
 
@@ -285,7 +304,9 @@ private fun AttachmentChipsRow(
     onRemove: (String) -> Unit,
 ) {
     Row(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         attachments.forEach { attachment ->
@@ -313,7 +334,10 @@ private fun ComposeBar(
     onAttachFile: () -> Unit,
 ) {
     Row(
-        modifier = Modifier.fillMaxWidth().imePadding().padding(8.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .imePadding()
+            .padding(8.dp),
         verticalAlignment = Alignment.Bottom,
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
