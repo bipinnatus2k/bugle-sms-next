@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2015 The Android Open Source Project     
+ * Copyright (C) 2015 The Android Open Source Project
  * Copyright (C) 2024 The LineageOS Project
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
@@ -17,16 +17,14 @@
 
 package com.android.messaging.ui;
 
-import android.app.Activity;
 import android.content.Intent;
 import android.net.Uri;
 import android.os.Bundle;
 import android.os.SystemClock;
 import android.provider.Settings;
-import android.view.View;
-import android.widget.TextView;
 
 import androidx.annotation.NonNull;
+import androidx.compose.runtime.MutableState;
 
 import com.android.messaging.Factory;
 import com.android.messaging.R;
@@ -38,13 +36,17 @@ import com.android.messaging.util.UiUtils;
  * to grant permissions. However, the OS may not actually prompt the user if the user had
  * previously checked the "Never ask again" checkbox while denying the required permissions.
  */
-public class PermissionCheckActivity extends Activity {
+public class PermissionCheckActivity extends androidx.activity.ComponentActivity {
     private static final int REQUIRED_PERMISSIONS_REQUEST_CODE = 1;
     private static final long AUTOMATED_RESULT_THRESHOLD_MILLLIS = 250;
     private static final String PACKAGE_URI_PREFIX = "package:";
     private long mRequestTimeMillis;
-    private TextView mNextView;
-    private TextView mSettingsView;
+
+    // S7a P1 flip: the "system auto-denied" UI state (drives hide "next" / show "settings" +
+    // procedure text) lives in a Compose state created by the bridge; the guard logic below is
+    // untouched. Plain Activity -> ComponentActivity for the view-tree lifecycle ComposeView
+    // needs (same rewrite reason as ClassZeroActivity, ticket s3b).
+    private MutableState<Boolean> mAutoDenied;
 
     @Override
     protected void onCreate(final Bundle savedInstanceState) {
@@ -53,20 +55,24 @@ public class PermissionCheckActivity extends Activity {
             return;
         }
 
-        setContentView(R.layout.permission_check_activity);
+        mAutoDenied = PermissionCheckAccessKt.newAutoDeniedState();
         UiUtils.setStatusBarColor(this, getColor(R.color.permission_check_activity_background));
+        final androidx.compose.ui.platform.ComposeView composeView =
+                new androidx.compose.ui.platform.ComposeView(this);
+        setContentView(composeView);
+        PermissionCheckAccessKt.bindPermissionCheckScreen(composeView, this, mAutoDenied);
 
-        findViewById(R.id.exit).setOnClickListener(view -> finish());
-
-        mNextView = findViewById(R.id.next);
-        mNextView.setOnClickListener(view -> tryRequestPermission());
-
-        mSettingsView = findViewById(R.id.settings);
-        mSettingsView.setOnClickListener(view -> {
-            final Intent intent = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                    Uri.parse(PACKAGE_URI_PREFIX + getPackageName()));
-            startActivity(intent);
-        });
+        // S7a P1 flip: legacy layout wiring below is replaced by PermissionCheckScreen
+        // (res/layout/permission_check_activity stays on disk until :legacy deletion).
+        // findViewById(R.id.exit).setOnClickListener(view -> finish());
+        // mNextView = findViewById(R.id.next);
+        // mNextView.setOnClickListener(view -> tryRequestPermission());
+        // mSettingsView = findViewById(R.id.settings);
+        // mSettingsView.setOnClickListener(view -> {
+        //     final Intent intent = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+        //             Uri.parse(PACKAGE_URI_PREFIX + getPackageName()));
+        //     startActivity(intent);
+        // });
     }
 
     @Override
@@ -78,7 +84,8 @@ public class PermissionCheckActivity extends Activity {
         }
     }
 
-    private void tryRequestPermission() {
+    /** S7a P1 flip: made public for the Compose bridge's "next" callback (was private). */
+    public void tryRequestPermission() {
         final String[] missingPermissions = OsUtil.getMissingRequiredPermissions();
         if (missingPermissions.length == 0) {
             redirect();
@@ -102,10 +109,9 @@ public class PermissionCheckActivity extends Activity {
                 // automatically denied. This can happen if the user had previously denied it
                 // and checked the "Never ask again" check box.
                 if ((currentTimeMillis - mRequestTimeMillis) < AUTOMATED_RESULT_THRESHOLD_MILLLIS) {
-                    mNextView.setVisibility(View.GONE);
-
-                    mSettingsView.setVisibility(View.VISIBLE);
-                    findViewById(R.id.enable_permission_procedure).setVisibility(View.VISIBLE);
+                    // Legacy view-visibility swap (mNextView GONE / mSettingsView +
+                    // procedure text VISIBLE) is now a Compose state flip.
+                    mAutoDenied.setValue(true);
                 }
             }
         }

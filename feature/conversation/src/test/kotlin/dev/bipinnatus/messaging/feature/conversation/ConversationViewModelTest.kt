@@ -60,6 +60,18 @@ class ConversationViewModelTest {
         override fun observeConversations(archiveMode: ArchiveMode): kotlinx.coroutines.flow.Flow<List<Conversation>> = flowOf(emptyList())
         override fun observeMessages(conversationId: String): kotlinx.coroutines.flow.Flow<List<Message>> = messagesFlow
         override fun observeConversationListItems(archiveMode: ArchiveMode): kotlinx.coroutines.flow.Flow<List<ConversationListItem>> = flowOf(emptyList())
+        // S7a P3/P4 补接口新成员(不参与本测试)。
+        override fun observeConversationParticipants(conversationId: String):
+            kotlinx.coroutines.flow.Flow<List<dev.bipinnatus.messaging.core.domain.Participant>> = flowOf(emptyList())
+        override fun observeBlockedParticipants():
+            kotlinx.coroutines.flow.Flow<List<dev.bipinnatus.messaging.core.domain.Participant>> = flowOf(emptyList())
+        override fun observeConversationOptions(conversationId: String):
+            kotlinx.coroutines.flow.Flow<dev.bipinnatus.messaging.core.domain.ConversationOptions?> = flowOf(null)
+        override suspend fun setDestinationBlocked(
+            destination: String,
+            blocked: Boolean,
+            conversationId: String?,
+        ) = Unit
     }
 
     private class FakeMessageRepository : MessageRepository {

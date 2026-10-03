@@ -5,14 +5,17 @@ import dev.bipinnatus.messaging.core.data.mapping.toConversation
 import dev.bipinnatus.messaging.core.data.mapping.toConversationListItem
 import dev.bipinnatus.messaging.core.data.mapping.toDraft
 import dev.bipinnatus.messaging.core.data.mapping.toMessage
+import dev.bipinnatus.messaging.core.data.mapping.toParticipant
 import dev.bipinnatus.messaging.core.domain.ArchiveMode
 import dev.bipinnatus.messaging.core.domain.Conversation
 import dev.bipinnatus.messaging.core.domain.ConversationDeletion
 import dev.bipinnatus.messaging.core.domain.ConversationListItem
+import dev.bipinnatus.messaging.core.domain.ConversationOptions
 import dev.bipinnatus.messaging.core.domain.ConversationRepository
 import dev.bipinnatus.messaging.core.domain.Draft
 import dev.bipinnatus.messaging.core.domain.LegacyConversationOperations
 import dev.bipinnatus.messaging.core.domain.Message
+import dev.bipinnatus.messaging.core.domain.Participant
 import dev.bipinnatus.messaging.core.domain.SelfSubscription
 import dev.bipinnatus.messaging.core.data.subscription.ActiveSubscriptionsSource
 import kotlinx.coroutines.flow.Flow
@@ -136,4 +139,32 @@ class RoomConversationRepository(
     override suspend fun unsetConversationFocus() {
         legacy.unsetConversationFocus()
     }
+
+    override fun observeConversationParticipants(conversationId: String): Flow<List<Participant>> =
+        dao
+            .observeConversationParticipantRows(conversationId)
+            .map { rows -> rows.mapNotNull { it.toParticipant() } }
+
+    override fun observeBlockedParticipants(): Flow<List<Participant>> =
+        dao
+            .observeBlockedParticipantRows()
+            .map { rows -> rows.mapNotNull { it.toParticipant() } }
+
+    override fun observeConversationOptions(conversationId: String): Flow<ConversationOptions?> =
+        dao.observeConversationOptionsRow(conversationId).map { row ->
+            // 行 id 不可解析(理论上不可达:域 id 由行 id 派生)或行缺失 → null,
+            // 不猜值(X1 约定;UI 以"未装载"呈现)。
+            val rowId = row?.id ?: return@map null
+            ConversationOptions(
+                conversationId = rowId.toString(),
+                archived = row.archiveStatus == 1,
+                sortTimestamp = row.sortTimestamp ?: 0L,
+            )
+        }
+
+    override suspend fun setDestinationBlocked(
+        destination: String,
+        blocked: Boolean,
+        conversationId: String?,
+    ) = legacy.setDestinationBlocked(destination, blocked, conversationId)
 }

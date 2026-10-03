@@ -87,4 +87,16 @@ interface LegacyConversationOperations {
      * sanitize/threadId/幂等取旧全在 action 体内,零漂移。
      */
     suspend fun getOrCreateConversation(recipients: List<String>): String
+
+    /**
+     * 屏蔽/解除屏蔽一个目的地(S7a P3/P4)。委托旧
+     * `UpdateDestinationBlockedAction.updateDestinationBlocked(destination, blocked,
+     * conversationId, listener)`(UpdateDestinationBlockedAction.java:80-90):action 体 =
+     * `BugleDatabaseOperations.updateDestination`( participants 全行 blocked 置位,
+     * :112)→ 会话联动归档/取消归档(:117-121)→ participants 通知(:123)。
+     * [conversationId] 可空(拉黑列表行不携带会话,旧 BlockedParticipants Fragment 的
+     * unblock 即 null,ParticipantListItemData.java:90-94)——空时 action 体按目的地
+     * 反查会话(:120-123);toast 反馈走旧 BugleActionToasts 监听器(与旧 UI 同形)。
+     */
+    fun setDestinationBlocked(destination: String, blocked: Boolean, conversationId: String?)
 }

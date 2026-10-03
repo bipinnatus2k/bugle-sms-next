@@ -18,32 +18,47 @@
 package com.android.messaging.ui;
 
 import android.os.Bundle;
-import android.view.MenuItem;
-
-import androidx.annotation.NonNull;
 
 import com.android.messaging.R;
+
+import dagger.hilt.android.AndroidEntryPoint;
 
 /**
  * Show a list of currently blocked participants.
  */
+@AndroidEntryPoint
 public class BlockedParticipantsActivity extends BugleActionBarActivity {
 
     @Override
     protected void onCreate(final Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        setContentView(R.layout.blocked_participants_activity);
-
-        getSupportActionBar().setDisplayHomeAsUpEnabled(true);
-    }
-
-    @Override
-    public boolean onOptionsItemSelected(@NonNull final MenuItem item) {
-        if (item.getItemId() == android.R.id.home) {// Treat the home press as back press so that when we go back to
-            // ConversationActivity, it doesn't lose its original intent (conversation id etc.)
-            onBackPressed();
-            return true;
+        // S7a P1-P5 flip (S7a ticket; exemption filed like S1): the legacy fragment host below is
+        // replaced by a ComposeView bound to BlockedParticipantsScreen (feature/conversationlist).
+        // Empty-list auto-finish is carried by the bridge's onEmptyList callback (old
+        // BlockedParticipantsFragment.onBlockedParticipantsCursorUpdated semantics).
+        //
+        // setContentView(R.layout.blocked_participants_activity);
+        // getSupportActionBar().setDisplayHomeAsUpEnabled(true);
+        if (getSupportActionBar() != null) {
+            getSupportActionBar().hide();
         }
-        return super.onOptionsItemSelected(item);
+        final androidx.compose.ui.platform.ComposeView composeView =
+                new androidx.compose.ui.platform.ComposeView(this);
+        setContentView(composeView);
+        BlockedParticipantsAccessKt.bindBlockedParticipantsScreen(composeView, this);
     }
+
+    // S7a P3 flip: home-as-back handling removed with the ActionBar (Compose TopAppBar's
+    // back arrow calls activity.finish(), same single-activity stack semantics as the old
+    // onBackPressed delegation).
+    //
+    // @Override
+    // public boolean onOptionsItemSelected(@NonNull final MenuItem item) {
+    //     if (item.getItemId() == android.R.id.home) {// Treat the home press as back press so that when we go back to
+    //         // ConversationActivity, it doesn't lose its original intent (conversation id etc.)
+    //         onBackPressed();
+    //         return true;
+    //     }
+    //     return super.onOptionsItemSelected(item);
+    // }
 }

@@ -169,6 +169,10 @@ dependencies {
     testImplementation(libs.robolectric)
     testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(libs.turbine)
+    // S7a P1/P5: Compose smoke tests for the :app-side flipped screens
+    // (PermissionCheckScreen / License parse); same stack as :feature:*.
+    testImplementation(libs.androidx.compose.ui.test.junit4)
+    testImplementation(libs.androidx.compose.ui.test.manifest)
 
     // ---- :core:data (X2 ownership bridge): production dependency added by the handover;
     // it also covers the test source set (X1's separate testImplementation was redundant).

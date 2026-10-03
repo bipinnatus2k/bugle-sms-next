@@ -231,4 +231,17 @@ private class FakeConversationRepository : ConversationRepository {
     override suspend fun unsetConversationFocus() {
         focused.clear()
     }
+    // S7a P3/P4 补接口新成员(拉黑委托记录;不参与本测试断言)。
+    val blockedCalls = mutableListOf<Triple<String, Boolean, String?>>()
+    override fun observeConversationParticipants(conversationId: String):
+        Flow<List<dev.bipinnatus.messaging.core.domain.Participant>> = flowOf(emptyList())
+    override fun observeBlockedParticipants():
+        Flow<List<dev.bipinnatus.messaging.core.domain.Participant>> = flowOf(emptyList())
+    override fun observeConversationOptions(conversationId: String):
+        Flow<dev.bipinnatus.messaging.core.domain.ConversationOptions?> = flowOf(null)
+    override suspend fun setDestinationBlocked(
+        destination: String,
+        blocked: Boolean,
+        conversationId: String?,
+    ) { blockedCalls += Triple(destination, blocked, conversationId) }
 }

@@ -27,6 +27,11 @@ package dev.bipinnatus.messaging.core.domain
  *                                见迁移报告存疑点。
  * @property blocked              是否被屏蔽。旧 `mBlocked`(:123,mBlocked 判定 :511-513)/
  *                                列 `blocked`(0/1)。
+ * @property sendDestination      发送用地址(格式化号码)。旧 `mSendDestination`(:112)/
+ *                                列 `send_destination`(S7a P3/P4 参与者行补齐:行展示名/
+ *                                号码的取数锚 ParticipantListItemData.java:46-52)。
+ * @property profilePhotoUri      联系人照片 URI。旧 `mProfilePhotoUri`(:110)/
+ *                                列 `profile_photo_uri`(参与者行头像;S7a P4)。
  */
 data class Participant(
     val id: String,
@@ -36,4 +41,6 @@ data class Participant(
     val fullName: String? = null,
     val subscriptionId: Int,
     val blocked: Boolean = false,
+    val sendDestination: String? = null,
+    val profilePhotoUri: String? = null,
 )

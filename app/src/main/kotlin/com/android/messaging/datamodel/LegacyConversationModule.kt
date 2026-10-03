@@ -39,7 +39,12 @@ import javax.inject.Singleton
  * 它是新翻转面的一部分,不是被绞杀的旧代码(与 LegacySmsReceiveModule 同款纪律)。
  */
 @Singleton
-class LegacyConversationOperationsImpl @Inject constructor() : LegacyConversationOperations {
+class LegacyConversationOperationsImpl @Inject constructor(
+    // S7a P3/P4:setDestinationBlocked 的 toast 反馈监听器要 Context(旧 UI 直接传
+    // Activity;委托缝在单例图内,统一用 applicationContext——Toast 用应用上下文等价)。
+    @dagger.hilt.android.qualifiers.ApplicationContext
+    private val appContext: android.content.Context,
+) : LegacyConversationOperations {
 
     override fun archiveConversation(conversationId: String) {
         // 旧 UI 调用点:AbstractConversationListActivity.onActionBarArchive
@@ -122,6 +127,27 @@ class LegacyConversationOperationsImpl @Inject constructor() : LegacyConversatio
         // (MmsUtils.updateSmsReadStatus,MarkAsReadAction.java:64-67)+ 本地 READ/SEEN
         // 置 1 的 UPDATE(:70-88)+ BugleNotifications.update 刷通知(:89-91)。
         MarkAsReadAction.markAsRead(conversationId)
+    }
+
+    override fun setDestinationBlocked(
+        destination: String,
+        blocked: Boolean,
+        conversationId: String?,
+    ) {
+        // 旧调用点(People & Options 拉黑):PeopleAndOptionsData.setDestinationBlocked
+        // (PeopleAndOptionsData.java:175-185,传会话 id + BugleActionToasts 监听器);
+        // (拉黑列表解拉黑):ParticipantListItemData.unblock(ParticipantListItemData
+        // .java:90-94,会话 id 传 null)。Action 体 = updateDestination 全行置位 +
+        // 会话联动归档/取消归档 + participants 通知(UpdateDestinationBlockedAction
+        // .java:112-124);toast 反馈 = 旧 BugleActionToasts 监听器(零漂移)。
+        com.android.messaging.datamodel.action.UpdateDestinationBlockedAction
+            .updateDestinationBlocked(
+                destination,
+                blocked,
+                conversationId,
+                com.android.messaging.datamodel.action.BugleActionToasts
+                    .makeUpdateDestinationBlockedActionListener(appContext),
+            )
     }
 }
 

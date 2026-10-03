@@ -24,4 +24,11 @@ class FailingLegacyConversationOperations : LegacyConversationOperations {
 
     override fun markConversationRead(conversationId: String) =
         error("unexpected markConversationRead($conversationId) in read-path test")
+
+    // S7a P3/P4:拉黑委托缝补接口新成员(哨兵语义同上)。
+    override fun setDestinationBlocked(
+        destination: String,
+        blocked: Boolean,
+        conversationId: String?,
+    ) = error("unexpected setDestinationBlocked($destination, $blocked) in read-path test")
 }

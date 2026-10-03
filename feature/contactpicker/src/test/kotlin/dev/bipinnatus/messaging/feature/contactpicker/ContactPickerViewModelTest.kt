@@ -81,6 +81,21 @@ class ContactPickerViewModelTest {
         override suspend fun markConversationRead(conversationId: String) = Unit
         override suspend fun setConversationFocus(conversationId: String) = Unit
         override suspend fun unsetConversationFocus() = Unit
+        // S7a P3/P4 补接口新成员(不参与本测试)。
+        override fun observeConversationParticipants(conversationId: String):
+            kotlinx.coroutines.flow.Flow<List<dev.bipinnatus.messaging.core.domain.Participant>> =
+            kotlinx.coroutines.flow.flowOf(emptyList())
+        override fun observeBlockedParticipants():
+            kotlinx.coroutines.flow.Flow<List<dev.bipinnatus.messaging.core.domain.Participant>> =
+            kotlinx.coroutines.flow.flowOf(emptyList())
+        override fun observeConversationOptions(conversationId: String):
+            kotlinx.coroutines.flow.Flow<dev.bipinnatus.messaging.core.domain.ConversationOptions?> =
+            kotlinx.coroutines.flow.flowOf(null)
+        override suspend fun setDestinationBlocked(
+            destination: String,
+            blocked: Boolean,
+            conversationId: String?,
+        ) = Unit
     }
 
     private val contacts = FakeContacts()

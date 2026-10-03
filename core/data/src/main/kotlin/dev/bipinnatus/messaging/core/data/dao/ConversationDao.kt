@@ -4,6 +4,7 @@ import androidx.room.Dao
 import androidx.room.Embedded
 import androidx.room.Query
 import dev.bipinnatus.messaging.core.data.entity.MessageEntity
+import dev.bipinnatus.messaging.core.data.entity.ParticipantEntity
 import dev.bipinnatus.messaging.core.data.view.ConversationListView
 import dev.bipinnatus.messaging.core.data.view.DraftPartsView
 import kotlinx.coroutines.flow.Flow
@@ -129,6 +130,41 @@ interface ConversationDao {
         "FROM participants WHERE sub_id >= 0 ORDER BY sub_id ASC"
     )
     fun observeSelfParticipantRows(): Flow<List<SelfParticipantRow>>
+
+    /**
+     * 一个会话的非自身参与者全列(S7a P4 People & Options 面数据源;行模型 = participants
+     * 表全列,头像/号码/拉黑态在列内)。语义锚:旧 PeopleAndOptionsData 的
+     * PARTICIPANT_LOADER(PeopleAndOptionsData.java:83-89,
+     * buildConversationParticipantsUri → participants JOIN conversation_participants)+
+     * ConversationParticipantsData.getParticipantListExcludingSelf(:60-70,排除 self,
+     * sub_id >= 0 为自身行,同 [observeTitleParticipants] 的判定)。无排序(旧投影无
+     * ORDER BY,插入序即 JOIN 自然序)。
+     */
+    @Query(
+        "SELECT participants.* FROM conversation_participants " +
+        "INNER JOIN participants ON participants._id = conversation_participants.participant_id " +
+        "WHERE conversation_participants.conversation_id = :conversationId " +
+        "AND participants.sub_id < 0"
+    )
+    fun observeConversationParticipantRows(conversationId: String): Flow<List<ParticipantEntity>>
+
+    /**
+     * 拉黑参与者全列(S7a P3 BlockedParticipants 面数据源)。语义锚:旧
+     * BlockedParticipantsData 的 BLOCKED_PARTICIPANTS_LOADER——PARTICIPANTS_URI +
+     * `blocked = 1`,**无 ORDER BY**(BlockedParticipantsData.java:63-66)。
+     */
+    @Query("SELECT * FROM participants WHERE blocked = 1")
+    fun observeBlockedParticipantRows(): Flow<List<ParticipantEntity>>
+
+    /**
+     * 单会话的 conversation_list_view 行(S7a P4 People & Options 的归档/删除入口锚点)。
+     * 语义锚:旧 PeopleAndOptionsData 的 CONVERSATION_OPTIONS_LOADER 读
+     * buildConversationMetadataUri(conversationId) = CONVERSATIONS_URI/<id> = 同一视图行
+     * (MessagingContentProvider.java:193-197);ConversationData.deleteConversation 的
+     * cutoff 也取该行的 mTimestamp(ConversationData.java:624-632)。无行时发 null。
+     */
+    @Query("SELECT * FROM conversation_list_view WHERE _id = :conversationId")
+    fun observeConversationOptionsRow(conversationId: String): Flow<ConversationListView?>
 }
 
 /**

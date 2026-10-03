@@ -28,6 +28,9 @@ fun ParticipantEntity.toParticipant(): Participant? {
         // W2 存疑点 8:原始 Int 透传(哨兵语义留给 Self 票)。
         subscriptionId = subId,
         blocked = blocked == 1,
+        // S7a P3/P4:参与者行(头像/名/号码)补齐的列,读侧原样透传。
+        sendDestination = sendDestination,
+        profilePhotoUri = profilePhotoUri,
     )
 }
 
@@ -46,5 +49,8 @@ fun Participant.toParticipantEntity(): ParticipantEntity? {
         // W2 存疑点 8:原始 Int 透传(哨兵语义留给 Self 票)。
         subId = subscriptionId,
         blocked = if (blocked) 1 else 0,
+        // S7a P3/P4:参与者行补齐列,写侧原样透传。
+        sendDestination = sendDestination,
+        profilePhotoUri = profilePhotoUri,
     )
 }

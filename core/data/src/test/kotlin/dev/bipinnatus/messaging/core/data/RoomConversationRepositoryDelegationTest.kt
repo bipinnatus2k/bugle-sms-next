@@ -87,6 +87,19 @@ class RoomConversationRepositoryDelegationTest {
     }
 
     @Test
+    fun setDestinationBlockedPassesArgumentsThrough() = runTest {
+        // S7a P3/P4:拉黑/解拉黑逐参透传(目的地 + 拉黑态 + 会话 id;会话 id 可空 =
+        // 旧拉黑列表行的 unblock 形态,ParticipantListItemData.java:90-94)。
+        repository.setDestinationBlocked("+8610001", true, "7")
+        repository.setDestinationBlocked("+8610002", false, null)
+
+        assertEquals(
+            listOf(Triple("+8610001", true, "7"), Triple("+8610002", false, null)),
+            legacy.blockedCalls,
+        )
+    }
+
+    @Test
     fun listItemReadPathSharesListRowsAndDropsNonDomainable() = runTest {
         // 与 observeConversations 同一 DAO 查询(同过滤同排序);本测试只锁定两件事:
         // 行流走通 + 不可入域行(_id NULL 理论行)剔除不炸。数据形状由
@@ -132,5 +145,15 @@ private class RecordingLegacyOperations : LegacyConversationOperations {
 
     override fun unsetConversationFocus() {
         focused.clear()
+    }
+
+    // S7a P3/P4:拉黑委托记录(断言参数,不触任何真栈)。
+    val blockedCalls = mutableListOf<Triple<String, Boolean, String?>>()
+    override fun setDestinationBlocked(
+        destination: String,
+        blocked: Boolean,
+        conversationId: String?,
+    ) {
+        blockedCalls += Triple(destination, blocked, conversationId)
     }
 }

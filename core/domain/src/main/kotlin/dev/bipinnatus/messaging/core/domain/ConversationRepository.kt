@@ -104,6 +104,37 @@ interface ConversationRepository {
      * (旧行为,幂等)。失败抛异常(旧返回 null 的分支)。
      */
     suspend fun getOrCreateConversation(recipients: List<String>): String
+
+    /**
+     * 观察一个会话的**非自身**参与者(S7a P4 People & Options 面数据源;旧
+     * PeopleAndOptionsData 的 PARTICIPANT_LOADER → ConversationParticipantsData
+     * .getParticipantListExcludingSelf,PeopleAndOptionsData.java:83-89/113-117——
+     * 排除 self 与旧语义一致)。行含拉黑态与头像列(S7a P3/P4 的行渲染锚点)。
+     */
+    fun observeConversationParticipants(conversationId: String): Flow<List<Participant>>
+
+    /**
+     * 观察拉黑参与者列表(S7a P3 BlockedParticipants 面数据源;旧 BlockedParticipantsData
+     * 的 BLOCKED_PARTICIPANTS_LOADER:`participants WHERE blocked = 1`,无排序,
+     * BlockedParticipantsData.java:63-66)。
+     */
+    fun observeBlockedParticipants(): Flow<List<Participant>>
+
+    /**
+     * 观察单会话元数据行(S7a P4 People & Options 的归档/删除入口锚点;旧
+     * CONVERSATION_OPTIONS_LOADER 读会话元数据 URI = conversation_list_view 行,
+     * PeopleAndOptionsData.java:76-80)。无该会话时发 null。
+     */
+    fun observeConversationOptions(conversationId: String): Flow<ConversationOptions?>
+
+    /**
+     * 屏蔽/解除屏蔽一个目的地(S7a P3/P4;委托缝,见 [LegacyConversationOperations]
+     * .setDestinationBlocked——旧 UpdateDestinationBlockedAction 体含"拉黑同时归档/
+     * 解拉黑同时取消归档"的联动语义,零漂移保留在 legacy)。
+     * [conversationId] 可空:空时旧 action 体自行按目的地反查会话
+     * (UpdateDestinationBlockedAction.java:120-123,拉黑列表行就是这个形态)。
+     */
+    suspend fun setDestinationBlocked(destination: String, blocked: Boolean, conversationId: String?)
 }
 
 /**
@@ -141,3 +172,21 @@ enum class ArchiveMode {
     /** 已归档(`archive_status = 1`,旧 WHERE_ARCHIVED)。 */
     ARCHIVED,
 }
+
+/**
+ * 单会话元数据快照(S7a P4 People & Options 的操作入口锚点;
+ * conversation_list_view 行投影子集,取数语义 ConversationData.java:624-632)。
+ *
+ * @property conversationId  会话标识。
+ * @property archived        归档态(`archive_status = 1`)——归档/取消归档行的初始态。
+ * @property sortTimestamp   当前 sort_timestamp(该会话最新消息时刻)——**删除入口的
+ *                           cutoff**:旧 ConversationData.deleteConversation 传元数据行
+ *                           的 mTimestamp(= sort_timestamp,ConversationListItemData
+ *                           .java:258-260),按"用户可见的最后消息"删;行缺失时旧码回退
+ *                           System.currentTimeMillis()(ConversationData.java:627-629)。
+ */
+data class ConversationOptions(
+    val conversationId: String,
+    val archived: Boolean,
+    val sortTimestamp: Long,
+)

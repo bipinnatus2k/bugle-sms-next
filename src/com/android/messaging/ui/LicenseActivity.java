@@ -17,20 +17,26 @@
 
 package com.android.messaging.ui;
 
-import android.app.Activity;
 import android.os.Bundle;
-import android.webkit.WebView;
 
-import com.android.messaging.R;
-
-public class LicenseActivity extends Activity {
-    private final String LICENSE_URL = "file:///android_asset/licenses.html";
+/**
+ * License notice (S7a P5 flip): content = assets/licenses.html rendered as plain-text
+ * sections (LicenseAccess.bindLicenseScreen) instead of a WebView; the manifest entry
+ * (exported, Theme.Holo.Light.Dialog) is untouched — plain Activity is promoted to
+ * ComponentActivity for the view-tree lifecycle ComposeView needs (same rewrite reason
+ * as ClassZeroActivity, ticket s3b).
+ */
+public class LicenseActivity extends androidx.activity.ComponentActivity {
 
     @Override
     public void onCreate(final Bundle bundle) {
         super.onCreate(bundle);
-        setContentView(R.layout.license_activity);
-        final WebView webView = findViewById(R.id.content);
-        webView.loadUrl(LICENSE_URL);
+        // setContentView(R.layout.license_activity);
+        // final WebView webView = findViewById(R.id.content);
+        // webView.loadUrl(LICENSE_URL);
+        final androidx.compose.ui.platform.ComposeView composeView =
+                new androidx.compose.ui.platform.ComposeView(this);
+        setContentView(composeView);
+        LicenseAccessKt.bindLicenseScreen(composeView, this);
     }
 }
