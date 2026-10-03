@@ -30,7 +30,8 @@ import org.robolectric.annotation.Config
 /**
  * 冒烟:拉黑列表屏在 Robolectric + Compose 下可渲染(S7a P3):行 = 名字 + UNBLOCK 提示
  * (旧 blocked_participant_list_item_view 结构),点行即解拉黑(旧
- * BlockedParticipantListItemView.java:39),空态(已装载)触发 onEmptyList(旧 finish 语义)。
+ * BlockedParticipantListItemView.java:39);空态(已装载)= 显式空页
+ * (S7a 真机反馈修正:旧 finish 语义被感知为"无法跳转")。
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
@@ -58,7 +59,6 @@ class BlockedParticipantsScreenSmokeTest {
                     items = listOf(participant("1", "Alice"), participant("2", "Bob")),
                 ),
                 onUnblock = { unblocked += it.id },
-                onEmptyList = {},
                 onBack = {},
             )
         }
@@ -71,17 +71,14 @@ class BlockedParticipantsScreenSmokeTest {
     }
 
     @Test
-    fun loadedEmptyStateTriggersEmptyCallback() {
-        var emptyFired = false
+    fun loadedEmptyStateRendersExplicitEmptyPage() {
         composeRule.setContent {
             BlockedParticipantsScreen(
                 state = BlockedParticipantsUiState(loaded = true, items = emptyList()),
                 onUnblock = {},
-                onEmptyList = { emptyFired = true },
                 onBack = {},
             )
         }
-        composeRule.waitForIdle()
-        assertEquals(true, emptyFired)
+        composeRule.onNodeWithTag("blocked_participants_empty").assertExists()
     }
 }

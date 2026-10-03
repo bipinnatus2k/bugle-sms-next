@@ -220,3 +220,16 @@ S7b 消亡(通知时间戳/重试计数/媒体选择器索引/版本号/self 号
 3. SHARED_PREFERENCES_VERSION 升级链(legacy)保留原样——其管理的 legacy 键随读者消亡;
 4. 迁移在主线程同步执行(首启 <50ms,换确定性);后续若实测可见,可挪 initializeAsync
    + 就绪门,票据挂起。
+
+## 真机反馈修正(2026-10-04):拉黑列表"无法跳转" = 旧空态 finish 语义
+
+用户报告屏蔽联系人页无法进入。静态链核查全通(菜单 id→onActionBarBlockedParticipants→
+launch→@AndroidEntryPoint 壳→hiltViewModel→Room Flow),最吻合的机制是旧语义"空列表即
+finish"(BlockedParticipantsFragment:98-103 被 P3 原样保留)——无拉黑行时点进去秒退,
+被感知为"跳转失败"。
+
+**修正**:弃用空态自动关屏,改显式空页(标题 + "暂无屏蔽的联系人" + 返回);
+`onEmptyList` 出参删除(屏/桥/冒烟测试同步);en/zh 空文案新增。
+**登记差异**:与旧 finish 语义偏离(刻意,可诊断性优先)。
+**自诊断指引**:改后仍见空页 = 当前确无拉黑行;若确定拉黑过人仍见空页 = 数据路径 bug
+(对照 D1 participants 面板的 blocked 列),另报。

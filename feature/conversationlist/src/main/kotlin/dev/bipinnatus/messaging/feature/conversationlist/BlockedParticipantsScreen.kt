@@ -19,6 +19,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -52,24 +53,19 @@ import dev.bipinnatus.messaging.core.domain.Participant
  * blocked_participant_list_item_view.xml):头像(首字/照片回退,ContactAvatar 承接
  * 旧 ContactIconView 的兜底语义)+ 名字(bidi 包装的显示名)+ 右侧 "UNBLOCK" 提示;
  * **点击整行即解拉黑**(无确认对话框,旧 :39 setOnClickListener → mData.unblock)。
- * 空态自动关屏经 [onEmptyList] 出参(旧 Fragment 的 finish 语义,见 VM 类注释)。
+ * 空态 = 显式空页(S7a 真机反馈修正,原旧版 finish 语义被感知为"无法跳转")。
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun BlockedParticipantsScreen(
     state: BlockedParticipantsUiState,
     onUnblock: (Participant) -> Unit,
-    onEmptyList: () -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    androidx.compose.runtime.LaunchedEffect(state.loaded, state.items.isEmpty()) {
-        // 旧 onBlockedParticipantsCursorUpdated(:98-103):列表空 → finish。
-        // loaded 门:首帧未回不算空(与旧 loader 时序一致,防闪退屏)。
-        if (state.loaded && state.items.isEmpty()) {
-            onEmptyList()
-        }
-    }
+    // S7a 真机反馈修正:旧"空态即 finish"被感知为"无法跳转"(点进去秒退)。
+    // 改为显式空态页(标题 + 空文案 + 返回),自诊断:见空页 = 当前无拉黑行
+    // (或数据缺,可对照 D1 participants 面板);有行仍不显 = 数据路径 bug,另报。
     Scaffold(
         modifier = modifier.testTag("blocked_participants_root"),
         topBar = {
@@ -86,17 +82,34 @@ fun BlockedParticipantsScreen(
             )
         },
     ) { padding ->
-        LazyColumn(
-            modifier = Modifier
-                .padding(padding)
-                .fillMaxSize()
-                .testTag("blocked_participants_list"),
-        ) {
-            items(state.items, key = { it.id }) { participant ->
-                BlockedParticipantRow(
-                    participant = participant,
-                    onUnblock = { onUnblock(participant) },
+        when {
+            // 首帧未回:与旧 loader 时序一致,防闪空。
+            !state.loaded -> Box(modifier = Modifier.padding(padding).fillMaxSize())
+            state.items.isEmpty() -> Box(
+                modifier = Modifier
+                    .padding(padding)
+                    .fillMaxSize()
+                    .testTag("blocked_participants_empty"),
+                contentAlignment = androidx.compose.ui.Alignment.Center,
+            ) {
+                Text(
+                    stringResource(R.string.blocked_participants_empty),
+                    style = androidx.compose.material3.MaterialTheme.typography.bodyMedium,
+                    color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+            }
+            else -> LazyColumn(
+                modifier = Modifier
+                    .padding(padding)
+                    .fillMaxSize()
+                    .testTag("blocked_participants_list"),
+            ) {
+                items(state.items, key = { it.id }) { participant ->
+                    BlockedParticipantRow(
+                        participant = participant,
+                        onUnblock = { onUnblock(participant) },
+                    )
+                }
             }
         }
     }

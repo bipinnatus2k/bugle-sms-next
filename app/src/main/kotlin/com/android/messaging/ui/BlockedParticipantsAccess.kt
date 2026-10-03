@@ -29,8 +29,7 @@ import dev.bipinnatus.messaging.feature.conversationlist.BlockedParticipantsView
  * [BlockedParticipantsActivity](@AndroidEntryPoint 壳,manifest 不动)的屏数据走
  * [BlockedParticipantsViewModel](@HiltViewModel,组合期 hiltViewModel 解析——Activity 壳
  * 带 @AndroidEntryPoint 即可,同 Nav3 entries 里 ConversationListViewModel 的解析形态)。
- * 空态自动关屏 = 旧 BlockedParticipantsFragment.onBlockedParticipantsCursorUpdated
- * (:98-103)的 finish 语义,经屏的 onEmptyList 出参承接(VM 不持宿主)。
+ * 空态 = 屏内显式空页(S7a 真机反馈修正:原旧版 finish 语义被感知为"无法跳转")。
  */
 
 /** Java 侧翻转桥(仅 [BlockedParticipantsActivity].onCreate 一处调用,src/ 豁免申报)。 */
@@ -44,7 +43,6 @@ fun ComposeView.bindBlockedParticipantsScreen(activity: ComponentActivity) {
             BlockedParticipantsScreen(
                 state = state,
                 onUnblock = viewModel::unblock,
-                onEmptyList = { activity.finish() },
                 onBack = { activity.finish() },
             )
         }

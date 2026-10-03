@@ -5,4 +5,5 @@
     <string name="archived_list_title">已归档的对话</string>
     <string name="blocked_participants_title">屏蔽的联系人</string>
     <string name="blocked_participants_unblock">取消屏蔽</string>
+    <string name="blocked_participants_empty">暂无屏蔽的联系人</string>
 </resources>

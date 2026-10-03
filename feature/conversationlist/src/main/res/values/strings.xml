@@ -33,5 +33,6 @@
     <string name="archived_list_title">Archived</string>
     <string name="blocked_participants_title">Blocked contacts</string>
     <string name="blocked_participants_unblock">UNBLOCK</string>
+    <string name="blocked_participants_empty">No blocked contacts</string>
 </resources>
 
