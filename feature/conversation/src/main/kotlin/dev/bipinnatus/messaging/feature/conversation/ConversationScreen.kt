@@ -67,10 +67,9 @@ fun ConversationScreen(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
     onOpenAttachment: (uri: String, contentType: String) -> Unit = { _, _ -> },
-    onOpenSettings: () -> Unit = {},
-    onOpenArchived: () -> Unit = {},
-    onOpenBlocked: () -> Unit = {},
     onOpenPeopleAndOptions: () -> Unit = {},
+    onDial: (destination: String) -> Unit = {},
+    onAddContact: (destination: String) -> Unit = {},
 ) {
     //TODO: 这里应该做paging懒加载+FastScroll
     val messages by viewModel.messages.collectAsStateWithLifecycle()
@@ -79,6 +78,8 @@ fun ConversationScreen(
     val title by viewModel.title.collectAsStateWithLifecycle()
     val selfSubs by viewModel.selfSubscriptions.collectAsStateWithLifecycle()
     val selectedSubId by viewModel.selectedSubId.collectAsStateWithLifecycle()
+    val options by viewModel.options.collectAsStateWithLifecycle()
+    val otherParticipant by viewModel.otherParticipant.collectAsStateWithLifecycle()
     val context = androidx.compose.ui.platform.LocalContext.current
 
     // U4-lite:图片/视频走系统 Photo Picker,其余类型走 OpenDocument。
@@ -119,14 +120,54 @@ fun ConversationScreen(
                 },
                 actions = {
                     var menuOpen by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+                    var showDeleteDialog by androidx.compose.runtime.remember {
+                        androidx.compose.runtime.mutableStateOf(false)
+                    }
                     IconButton(onClick = { menuOpen = true }) {
                         Icon(imageVector = Icons.Default.MoreVert, contentDescription = "更多选项")
                     }
-                    //TODO: 未选择message参考这里res/menu/conversation_menu.xml
+                    // S7a.5 P-A:顶栏菜单补全为 legacy 全集(res/menu/conversation_menu.xml;
+                    // 原先的 设置/已归档会话/屏蔽的联系人 是列表屏入口,回归 ConversationListScreen)。
                     DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                        DropdownMenuItem(text = { M3Text("设置") }, onClick = { menuOpen = false; onOpenSettings() })
-                        DropdownMenuItem(text = { M3Text("已归档会话") }, onClick = { menuOpen = false; onOpenArchived() })
-                        DropdownMenuItem(text = { M3Text("屏蔽的联系人") }, onClick = { menuOpen = false; onOpenBlocked() })
+                        // 打电话(旧 action_call,ConversationFragment.java:770-794):仅
+                        // 一对一且有可拨号码时显示(旧 isVoiceCapable + participantPhoneNumber)。
+                        // 票据裁决用 ACTION_DIAL(桥内组装),无紧急号拦截需求(不直接呼出)。
+                        val voiceCapable = context.packageManager.hasSystemFeature(
+                            android.content.pm.PackageManager.FEATURE_TELEPHONY,
+                        )
+                        val peerPhone = otherParticipant?.sendDestination?.takeUnless {
+                            it.isBlank()
+                        }
+                        if (voiceCapable && peerPhone != null) {
+                            DropdownMenuItem(
+                                text = {
+                                    M3Text(
+                                        androidx.compose.ui.res.stringResource(
+                                            R.string.conversation_action_call,
+                                        )
+                                    )
+                                },
+                                onClick = { menuOpen = false; onDial(peerPhone) },
+                            )
+                        }
+                        // 添加联系人(旧 action_add_contact:804-810):一对一且对方未关联
+                        // 联系人(旧 lookupKey 为空的 contactId == null 投影)时显示。
+                        val addContactTarget = otherParticipant?.takeIf { it.contactId == null }
+                        if (addContactTarget != null) {
+                            DropdownMenuItem(
+                                text = {
+                                    M3Text(
+                                        androidx.compose.ui.res.stringResource(
+                                            R.string.conversation_action_add_contact,
+                                        )
+                                    )
+                                },
+                                onClick = {
+                                    menuOpen = false
+                                    onAddContact(addContactTarget.normalizedDestination)
+                                },
+                            )
+                        }
                         // S7a P4:People & options 入口恢复(旧 ConversationFragment
                         // 菜单 action_people_and_options,ConversationFragment.java:766-769)。
                         DropdownMenuItem(
@@ -139,6 +180,76 @@ fun ConversationScreen(
                                 )
                             },
                             onClick = { menuOpen = false; onOpenPeopleAndOptions() },
+                        )
+                        // 归档/取消归档(旧 action_archive/unarchive:802-808,按当前态二选一;
+                        // 归档后关屏 = 旧 closeConversation 语义)。
+                        DropdownMenuItem(
+                            text = {
+                                M3Text(
+                                    androidx.compose.ui.res.stringResource(
+                                        if (options?.archived == true) R.string.people_options_unarchive
+                                        else R.string.people_options_archive,
+                                    )
+                                )
+                            },
+                            onClick = {
+                                menuOpen = false
+                                if (options?.archived == true) {
+                                    viewModel.unarchiveConversation()
+                                } else {
+                                    viewModel.archiveConversation()
+                                    onBack()
+                                }
+                            },
+                        )
+                        // 删除会话(旧 action_delete:816-826:确认框 → 入队 → 关屏)。
+                        DropdownMenuItem(
+                            text = {
+                                M3Text(
+                                    androidx.compose.ui.res.stringResource(
+                                        R.string.conversation_action_delete,
+                                    )
+                                )
+                            },
+                            onClick = { menuOpen = false; showDeleteDialog = true },
+                        )
+                    }
+                    if (showDeleteDialog) {
+                        androidx.compose.material3.AlertDialog(
+                            onDismissRequest = { showDeleteDialog = false },
+                            title = {
+                                Text(
+                                    androidx.compose.ui.res.stringResource(
+                                        R.string.people_options_delete_confirmation_title,
+                                    )
+                                )
+                            },
+                            confirmButton = {
+                                androidx.compose.material3.TextButton(
+                                    onClick = {
+                                        showDeleteDialog = false
+                                        viewModel.deleteConversation()
+                                        onBack()
+                                    },
+                                ) {
+                                    Text(
+                                        androidx.compose.ui.res.stringResource(
+                                            R.string.people_options_delete_confirm,
+                                        )
+                                    )
+                                }
+                            },
+                            dismissButton = {
+                                androidx.compose.material3.TextButton(
+                                    onClick = { showDeleteDialog = false },
+                                ) {
+                                    Text(
+                                        androidx.compose.ui.res.stringResource(
+                                            R.string.people_options_delete_cancel,
+                                        )
+                                    )
+                                }
+                            },
                         )
                     }
                 },

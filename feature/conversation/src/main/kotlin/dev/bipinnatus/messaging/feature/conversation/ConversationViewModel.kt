@@ -2,11 +2,14 @@ package dev.bipinnatus.messaging.feature.conversation
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import dev.bipinnatus.messaging.core.domain.ConversationDeletion
+import dev.bipinnatus.messaging.core.domain.ConversationOptions
 import dev.bipinnatus.messaging.core.domain.ConversationRepository
 import dev.bipinnatus.messaging.core.domain.Message
 import dev.bipinnatus.messaging.core.domain.MessageRepository
 import dev.bipinnatus.messaging.core.domain.OutgoingAttachment
 import dev.bipinnatus.messaging.core.domain.OutgoingMessage
+import dev.bipinnatus.messaging.core.domain.Participant
 import dev.bipinnatus.messaging.core.domain.SelfSubscription
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -55,6 +58,21 @@ class ConversationViewModel(
     /** 用户手动选择的发送订阅;null = 系统默认(旧 DEFAULT_SELF_SUB_ID 语义)。 */
     private val _selectedSubId = MutableStateFlow<Int?>(null)
     val selectedSubId: StateFlow<Int?> = _selectedSubId.asStateFlow()
+
+    /**
+     * 会话元数据(S7a.5 P-A 顶栏菜单数据面;与 PeopleAndOptionsViewModel 同源):归档态
+     * 决定归档/取消归档菜单二选一,sortTimestamp 是删除的 cutoff 锚。行缺失 = null。
+     */
+    val options: StateFlow<ConversationOptions?> =
+        conversationRepository.observeConversationOptions(conversationId)
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    /** 一对一对方(打电话/添加联系人的号码面;群聊 = null,两菜单项隐藏——旧
+     *  getOtherParticipant 判定,ConversationFragment.java:747-750/758-760)。 */
+    val otherParticipant: StateFlow<Participant?> =
+        conversationRepository.observeConversationParticipants(conversationId)
+            .map { participants -> participants.singleOrNull() }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     /** 点选/取消 SIM chip(null = 回到自动)。 */
     fun selectSubId(subId: Int?) {
@@ -134,6 +152,29 @@ class ConversationViewModel(
     /** 移除一个待发附件(预览 chip 的 ×)。 */
     fun removeAttachment(uri: String) {
         _attachments.value = _attachments.value.filterNot { it.uri == uri }
+    }
+
+    /** 归档会话(旧 ConversationFragment action_archive:802-805 的入队分支;关屏由屏幕负责)。 */
+    fun archiveConversation() {
+        viewModelScope.launch { conversationRepository.archiveConversation(conversationId) }
+    }
+
+    /** 取消归档会话(旧 action_unarchive:806-808,留守本屏)。 */
+    fun unarchiveConversation() {
+        viewModelScope.launch { conversationRepository.unarchiveConversation(conversationId) }
+    }
+
+    /**
+     * 删除会话(旧 action_delete 确认后的 deleteConversation:1130-1136):cutoff =
+     * 元数据行 sort_timestamp(ConversationData.java:624-632 同语义),行缺失回退当前时刻。
+     */
+    fun deleteConversation() {
+        viewModelScope.launch {
+            val cutoff = options.value?.sortTimestamp ?: System.currentTimeMillis()
+            conversationRepository.deleteConversations(
+                listOf(ConversationDeletion(conversationId, cutoff)),
+            )
+        }
     }
 
     /** 离开会话页时持久化草稿(空文本 = 清除草稿,旧 CLEAR 语义)。 */

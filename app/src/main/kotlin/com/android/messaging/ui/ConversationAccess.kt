@@ -73,6 +73,34 @@ fun ComposeView.bindConversationScreen(activity: ComponentActivity, conversation
                 onOpenPeopleAndOptions = {
                     UIIntents.get().launchPeopleAndOptionsActivity(activity, conversationId)
                 },
+                // S7a.5 P-A:打电话/添加联系人(旧 ConversationFragment.java:770-794/804-810
+                // 的意图分支)。打电话用 ACTION_DIAL(票据裁决;不直接呼出故无紧急号拦截),
+                // 加联系人 = ACTION_INSERT_OR_EDIT + Insert.PHONE/EMAIL(号码 =
+                // sendDestination,归一化目的地按邮件判定选键,UIIntentsImpl.java:189-196 同形)。
+                onDial = { destination ->
+                    activity.startActivity(
+                        android.content.Intent(
+                            android.content.Intent.ACTION_DIAL,
+                            android.net.Uri.parse("tel:" + destination),
+                        ),
+                    )
+                },
+                onAddContact = { destination ->
+                    val insertIntent = android.content.Intent(
+                        android.content.Intent.ACTION_INSERT_OR_EDIT,
+                    ).apply {
+                        type = android.provider.ContactsContract.Contacts.CONTENT_ITEM_TYPE
+                        putExtra(
+                            if (destination.contains('@')) {
+                                android.provider.ContactsContract.Intents.Insert.EMAIL
+                            } else {
+                                android.provider.ContactsContract.Intents.Insert.PHONE
+                            },
+                            destination,
+                        )
+                    }
+                    activity.startActivity(insertIntent)
+                },
             )
         }
     }
@@ -113,6 +141,34 @@ fun ComposeView.bindNewConversationScreen(activity: ComponentActivity) {
                                 onOpenPeopleAndOptions = {
                                     UIIntents.get().launchPeopleAndOptionsActivity(
                                         activity, conversationId)
+                                },
+                                // S7a.5 P-A:同 bindConversationScreen 的意图桥。
+                                onDial = { destination ->
+                                    activity.startActivity(
+                                        android.content.Intent(
+                                            android.content.Intent.ACTION_DIAL,
+                                            android.net.Uri.parse("tel:" + destination),
+                                        ),
+                                    )
+                                },
+                                onAddContact = { destination ->
+                                    val insertIntent = android.content.Intent(
+                                        android.content.Intent.ACTION_INSERT_OR_EDIT,
+                                    ).apply {
+                                        type = android.provider.ContactsContract.Contacts
+                                            .CONTENT_ITEM_TYPE
+                                        putExtra(
+                                            if (destination.contains('@')) {
+                                                android.provider.ContactsContract.Intents
+                                                    .Insert.EMAIL
+                                            } else {
+                                                android.provider.ContactsContract.Intents
+                                                    .Insert.PHONE
+                                            },
+                                            destination,
+                                        )
+                                    }
+                                    activity.startActivity(insertIntent)
                                 },
                             )
                         }

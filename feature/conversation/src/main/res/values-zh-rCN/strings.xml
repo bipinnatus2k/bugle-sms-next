@@ -17,4 +17,8 @@
     <string name="people_options_delete_confirm">删除</string>
     <string name="people_options_delete_cancel">取消</string>
     <string name="people_options_blocked_badge">已屏蔽</string>
+    <!-- S7a.5 P-A 会话页顶栏菜单(取词对齐旧 res/values-zh-rCN)。 -->
+    <string name="conversation_action_call">拨打电话</string>
+    <string name="conversation_action_add_contact">添加到通讯录</string>
+    <string name="conversation_action_delete">删除</string>
 </resources>

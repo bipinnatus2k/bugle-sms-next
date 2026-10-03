@@ -17,6 +17,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
@@ -61,12 +62,17 @@ class ConversationViewModelTest {
         override fun observeMessages(conversationId: String): kotlinx.coroutines.flow.Flow<List<Message>> = messagesFlow
         override fun observeConversationListItems(archiveMode: ArchiveMode): kotlinx.coroutines.flow.Flow<List<ConversationListItem>> = flowOf(emptyList())
         // S7a P3/P4 补接口新成员(不参与本测试)。
+        val participantsFlow = kotlinx.coroutines.flow.MutableStateFlow<
+            List<dev.bipinnatus.messaging.core.domain.Participant>>(emptyList())
         override fun observeConversationParticipants(conversationId: String):
-            kotlinx.coroutines.flow.Flow<List<dev.bipinnatus.messaging.core.domain.Participant>> = flowOf(emptyList())
+            kotlinx.coroutines.flow.Flow<List<dev.bipinnatus.messaging.core.domain.Participant>> = participantsFlow
         override fun observeBlockedParticipants():
             kotlinx.coroutines.flow.Flow<List<dev.bipinnatus.messaging.core.domain.Participant>> = flowOf(emptyList())
+        // S7a.5 P-A:options 从常量改可变流(归档态/删除 cutoff 数据面)。
+        val optionsFlow = kotlinx.coroutines.flow.MutableStateFlow<
+            dev.bipinnatus.messaging.core.domain.ConversationOptions?>(null)
         override fun observeConversationOptions(conversationId: String):
-            kotlinx.coroutines.flow.Flow<dev.bipinnatus.messaging.core.domain.ConversationOptions?> = flowOf(null)
+            kotlinx.coroutines.flow.Flow<dev.bipinnatus.messaging.core.domain.ConversationOptions?> = optionsFlow
         override suspend fun setDestinationBlocked(
             destination: String,
             blocked: Boolean,
@@ -242,4 +248,78 @@ class ConversationViewModelTest {
         runCurrent()
         assertEquals(-1, msgRepo.sent.single().subId)
     }
+
+    // ------------------------------------------------------------------ S7a.5 P-A
+
+    @Test
+    fun options_followRepositoryFlow_forArchiveToggleAndCutoff() = runTest(dispatcher) {
+        val vm = viewModel()
+        vm.options.test {
+            assertEquals("初始未装载", null, awaitItem())
+            convRepo.optionsFlow.value = dev.bipinnatus.messaging.core.domain.ConversationOptions(
+                conversationId = "conv-1", archived = true, sortTimestamp = 1234L,
+            )
+            assertEquals(true, awaitItem()?.archived)
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun otherParticipant_singleOrNull_groupChatsExposeNull() = runTest(dispatcher) {
+        val vm = viewModel()
+        vm.otherParticipant.test {
+            assertEquals(null, awaitItem())
+            convRepo.participantsFlow.value = listOf(participant("1"))
+            assertEquals("1", awaitItem()?.id)
+            convRepo.participantsFlow.value = listOf(participant("1"), participant("2"))
+            assertEquals("群聊无一对一对方", null, awaitItem())
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun archive_unarchive_delegateToRepository() = runTest(dispatcher) {
+        val vm = viewModel()
+        vm.archiveConversation()
+        runCurrent()
+        assertEquals(listOf("conv-1" to true), convRepo.archived)
+        vm.unarchiveConversation()
+        runCurrent()
+        assertEquals(listOf("conv-1" to true, "conv-1" to false), convRepo.archived)
+    }
+
+    @Test
+    fun deleteConversation_usesOptionsSortTimestampAsCutoff() = runTest(dispatcher) {
+        val vm = viewModel()
+        // options 是 WhileSubscribed stateIn:先挂收集者(生产侧由屏幕 collect 承担)。
+        backgroundScope.launch { vm.options.collect {} }
+        runCurrent()
+        convRepo.optionsFlow.value = dev.bipinnatus.messaging.core.domain.ConversationOptions(
+            conversationId = "conv-1", archived = false, sortTimestamp = 42L,
+        )
+        runCurrent()
+        vm.deleteConversation()
+        runCurrent()
+        assertEquals(
+            listOf(dev.bipinnatus.messaging.core.domain.ConversationDeletion("conv-1", 42L)),
+            convRepo.deleted,
+        )
+    }
+
+    @Test
+    fun deleteConversation_withoutOptionsRow_fallsBackToCurrentTime() = runTest(dispatcher) {
+        val vm = viewModel()
+        val before = System.currentTimeMillis()
+        vm.deleteConversation()
+        runCurrent()
+        val deletion = convRepo.deleted.single()
+        assertEquals("conv-1", deletion.conversationId)
+        assertTrue("cutoff 应回退为当前时刻", deletion.cutoffTimestampMillis in before..System.currentTimeMillis())
+    }
+
+    private fun participant(id: String) = dev.bipinnatus.messaging.core.domain.Participant(
+        id = id,
+        normalizedDestination = "+1555000$id",
+        subscriptionId = -1,
+    )
 }
