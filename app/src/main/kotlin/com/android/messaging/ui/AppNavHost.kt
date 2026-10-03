@@ -17,14 +17,32 @@ package com.android.messaging.ui
 
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.platform.ComposeView
 import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.ui.NavDisplay
 import com.android.messaging.ui.conversationlist.ConversationListActivity
 import dev.bipinnatus.messaging.core.designsystem.BugleTheme
+import dev.bipinnatus.messaging.feature.conversationlist.ArchivedConversationListKey
 import dev.bipinnatus.messaging.feature.conversationlist.ConversationListKey
 import dev.bipinnatus.messaging.feature.conversationlist.conversationListEntries
+
+/**
+ * P2:legacy 菜单 → Nav3 归档目的地的入栈桥。归档入口自本票起不再开 Activity
+ * (ArchivedConversationListActivity 已删),而 ConversationListActivity 的 ActionBar
+ * 溢出菜单仍是活入口(其 onCreateOptionsMenu 照旧 inflate)——Java 侧够不到组合内的
+ * 返回栈,由组合期挂上来的回调承接(S3b 的 Java→Kotlin 桥同款纪律)。
+ */
+object AppNavDestination {
+    @Volatile
+    internal var pushArchived: (() -> Unit)? = null
+}
+
+/** Java 侧入栈桥(ConversationListActivity.onActionBarArchived 一处调用)。 */
+fun openArchivedDestination() {
+    AppNavDestination.pushArchived?.invoke()
+}
 
 /**
  * U1(phase-5)确立的 **:app Nav3 脚手架**(ADR-0004:Activity 内浏览流程归 Navigation 3
@@ -46,6 +64,34 @@ import dev.bipinnatus.messaging.feature.conversationlist.conversationListEntries
 fun AppNavHost(activity: ComponentActivity) {
     BugleTheme {
         val backStack = rememberNavBackStack(ConversationListKey)
+
+        // P2:归档目的地可见性 → 宿主 ActionBar 标题切换(旧 ArchivedConversationListActivity
+        // 的标题语义;不出栈即复位 app 名)。标题用 :feature:conversationlist 自持的
+        // archived_list_title(与旧 archived_activity_title 同值——S7b 删 :legacy res 后
+        // 由此串承接,S1 的"字符串归 feature 模块"纪律);Compose 顶栏不重复画
+        // ——列表屏在非多选态本就无 TopAppBar,标题仍由宿主 decor 承载。读 backStack 尾元素
+        // 是快照读,入栈/出栈都会重组复位。
+        val topIsArchived = backStack.lastOrNull() is ArchivedConversationListKey
+        (activity as? androidx.appcompat.app.AppCompatActivity)?.supportActionBar?.title =
+            activity.getString(
+                if (topIsArchived) {
+                    dev.bipinnatus.messaging.feature.conversationlist.R.string.archived_list_title
+                } else {
+                    com.android.messaging.R.string.app_name
+                },
+            )
+
+        // Java 菜单桥的组合期挂载(见 AppNavDestination 注释);重复入栈守卫避免
+        // 菜单连按压出同名目的地。
+        DisposableEffect(Unit) {
+            AppNavDestination.pushArchived = {
+                if (backStack.lastOrNull() !is ArchivedConversationListKey) {
+                    backStack.add(ArchivedConversationListKey)
+                }
+            }
+            onDispose { AppNavDestination.pushArchived = null }
+        }
+
         NavDisplay(
             backStack = backStack,
             onBack = { backStack.removeLastOrNull() },
@@ -64,8 +110,12 @@ fun AppNavHost(activity: ComponentActivity) {
                     onOpenSettings = {
                         UIIntents.get().launchSettingsActivity(activity)
                     },
+                    // P2:归档入口改 Nav3 入栈(旧 UIIntents.launchArchivedConversationsActivity
+                    // 已随 ArchivedConversationListActivity 删除)。
                     onOpenArchived = {
-                        UIIntents.get().launchArchivedConversationsActivity(activity)
+                        if (backStack.lastOrNull() !is ArchivedConversationListKey) {
+                            backStack.add(ArchivedConversationListKey)
+                        }
                     },
                     onOpenBlocked = {
                         UIIntents.get().launchBlockedParticipantsActivity(activity)

@@ -50,6 +50,9 @@ public class ConversationListData extends BindableData
     public static final String SORT_ORDER =
             ConversationListViewColumns.SORT_TIMESTAMP + " DESC";
 
+    // S7a P2: WHERE_ARCHIVED is dormant — the archived list now reads via the Room Flow
+    // (ConversationDao.observeConversationListRows); this loader path only survives inside
+    // the dormant ConversationListFragment (S7b deletes it). Marked, not deleted.
     private static final String WHERE_ARCHIVED =
             "(" + ConversationListViewColumns.ARCHIVE_STATUS + " = 1)";
     public static final String WHERE_NOT_ARCHIVED =

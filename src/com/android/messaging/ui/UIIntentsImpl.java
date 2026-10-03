@@ -54,7 +54,6 @@ import com.android.messaging.ui.appsettings.PerSubscriptionSettingsActivity;
 import com.android.messaging.ui.appsettings.SettingsActivity;
 import com.android.messaging.ui.conversation.ConversationActivity;
 import com.android.messaging.ui.conversation.LaunchConversationActivity;
-import com.android.messaging.ui.conversationlist.ArchivedConversationListActivity;
 import com.android.messaging.ui.conversationlist.ConversationListActivity;
 import com.android.messaging.ui.conversationlist.ForwardMessageActivity;
 import com.android.messaging.ui.conversationsettings.PeopleAndOptionsActivity;
@@ -202,11 +201,8 @@ public class UIIntentsImpl extends UIIntents {
         context.startActivity(intent);
     }
 
-    @Override
-    public void launchArchivedConversationsActivity(final Context context) {
-        final Intent intent = new Intent(context, ArchivedConversationListActivity.class);
-        context.startActivity(intent);
-    }
+    // S7a P2: launchArchivedConversationsActivity removed (archived list = Nav3 push; see
+    // AppNavHost / AppNavHostKt.openArchivedDestination for the entry bridge).
 
     @Override
     public void launchBlockedParticipantsActivity(final Context context) {

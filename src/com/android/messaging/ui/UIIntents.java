@@ -179,10 +179,9 @@ public abstract class UIIntents {
     public abstract void launchPhoneCallActivity(final Context context, final String phoneNumber,
                                                  final Point clickPosition);
 
-    /**
-     * Launch an activity to show archived conversations.
-     */
-    public abstract void launchArchivedConversationsActivity(final Context context);
+    // S7a P2: launchArchivedConversationsActivity removed — the archived list is now a Nav3
+    // destination pushed inside ConversationListActivity's AppNavHost (ADR-0004 in-app
+    // browsing flows; no external launch need, the old activity had no intent-filter).
 
     /**
      * Launch an activity to show blocked participants.

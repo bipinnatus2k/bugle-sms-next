@@ -29,5 +29,9 @@
     <string name="conversation_list_unread_badge">Unread</string>
     <string name="conversation_list_error_badge">Message not sent</string>
     <string name="conversation_list_first_sync_text">Loading conversations&#8230;</string>
+    <!-- S7a P2/P3: 归档目的地标题(旧 archived_activity_title 语义)+ 拉黑列表屏。 -->
+    <string name="archived_list_title">Archived</string>
+    <string name="blocked_participants_title">Blocked contacts</string>
+    <string name="blocked_participants_unblock">UNBLOCK</string>
 </resources>
 

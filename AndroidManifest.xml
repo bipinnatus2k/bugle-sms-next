@@ -138,14 +138,8 @@
             </intent-filter>
         </activity>
 
-        <!-- Displays a list of archived conversations -->
-        <activity
-            android:name=".ui.conversationlist.ArchivedConversationListActivity"
-            android:configChanges="orientation|screenSize|keyboardHidden"
-            android:label="@string/archived_activity_title"
-            android:parentActivityName="com.android.messaging.ui.conversationlist.ConversationListActivity"
-            android:screenOrientation="user"
-            android:theme="@style/BugleTheme.ArchivedConversationListActivity" />
+        <!-- S7a P2: ArchivedConversationListActivity removed — the archived list is a Nav3
+             destination pushed inside ConversationListActivity's AppNavHost (ADR-0004). -->
 
         <!-- Displays the contents of a single conversation -->
         <activity

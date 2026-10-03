@@ -99,6 +99,9 @@ public class ConversationListFragment extends Fragment implements ConversationLi
 
     final Binding<ConversationListData> mListBinding = BindingBase.createBinding(this);
 
+    // S7a P2: the archived factory is dormant — its only caller (ArchivedConversationListActivity)
+    // was deleted and the archived entry is a Nav3 destination (AppNavHost); method kept (file
+    // deletion slated for S7b) with no runtime path reaching it.
     public static ConversationListFragment createArchivedConversationListFragment() {
         return createConversationListFragment(BUNDLE_ARCHIVED_MODE);
     }

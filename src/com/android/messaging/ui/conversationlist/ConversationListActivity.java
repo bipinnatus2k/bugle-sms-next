@@ -135,7 +135,10 @@ public class ConversationListActivity extends AbstractConversationListActivity {
     }
 
     public void onActionBarArchived() {
-        UIIntents.get().launchArchivedConversationsActivity(this);
+        // S7a P2: archived entry becomes a Nav3 push inside this activity's AppNavHost
+        // (old ArchivedConversationListActivity deleted; UIIntents.launchArchivedConversationsActivity
+        // removed). The Java->Compose bridge pops the typed NavKey onto the back stack.
+        com.android.messaging.ui.AppNavHostKt.openArchivedDestination();
     }
 
     @Override

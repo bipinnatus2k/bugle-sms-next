@@ -1,4 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- S7a P2/P3 中文案(英文集全量,中文仅覆盖用户可见且经翻译确认的行)。 -->
 <resources>
     <string name="conversation_list_first_sync_text">正在加载对话…</string>
+    <string name="archived_list_title">已归档的对话</string>
+    <string name="blocked_participants_title">屏蔽的联系人</string>
+    <string name="blocked_participants_unblock">取消屏蔽</string>
 </resources>
