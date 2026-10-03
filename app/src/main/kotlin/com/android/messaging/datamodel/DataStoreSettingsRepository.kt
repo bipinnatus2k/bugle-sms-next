@@ -1,8 +1,21 @@
+/*
+ * Copyright (C) 2026 The Android Open Source Project
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *      http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 package com.android.messaging.datamodel
 
 import android.content.Context
-import android.content.Intent
-import android.provider.Settings
 import com.android.messaging.R
 import com.android.messaging.datamodel.data.ParticipantData
 import com.android.messaging.sms.MmsConfig
@@ -13,6 +26,8 @@ import dagger.Binds
 import dagger.hilt.InstallIn
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
+import dev.bipinnatus.messaging.core.data.datastore.MessagingDataStore
+import dev.bipinnatus.messaging.core.data.datastore.SubscriptionDataStore
 import dev.bipinnatus.messaging.core.domain.GeneralSettings
 import dev.bipinnatus.messaging.core.domain.MmsTransportPreference
 import dev.bipinnatus.messaging.core.domain.SettingsRepository
@@ -29,24 +44,30 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.withContext
 
 /**
- * S1/U5 设置域的 :app 侧真绑定(委托缝纪律:偏好读写全部落在旧 `BuglePrefs`/旧键,
- * 发送与下载链路读同一份存储 → 零漂移;行号锚点见各方法注释)。
+ * S7a/P6 设置域真相源迁移后的绑定:存储 = [MessagingDataStore]/[SubscriptionDataStore]
+ * (经 [PrefsMigrator] 一次性迁入);实现仍在 :app —— 键名以 :app 资源为单一来源
+ * (R.string.*_pref_key/constants.xml),且**写路径镜像回 legacy SharedPreferences**:
+ * MmsUtils.groupMmsEnabled / allowMmsAutoRetrieve / isDeliveryReportRequired(sms/MmsUtils.java
+ * :617-631/:1077-1090/:2110-2121)与 EnterSelfPhoneNumberDialog 等在岗 legacy 读点在 S7b
+ * 删除前必须读到正确值(S1 的零漂移纪律反向保留:DataStore 为真相,legacy 为镜像)。
+ *
+ * 通知铃声维持渠道制(S1 既定差异,不恢复 per-pref 铃声键)。
  */
 @Module
 @InstallIn(SingletonComponent::class)
-abstract class LegacySettingsModule {
+abstract class DataStoreSettingsModule {
 
     @Binds
     @Singleton
-    abstract fun settingsRepository(impl: LegacySettingsRepositoryImpl): SettingsRepository
+    abstract fun settingsRepository(impl: DataStoreSettingsRepositoryImpl): SettingsRepository
 }
 
-class LegacySettingsRepositoryImpl @Inject constructor(
+class DataStoreSettingsRepositoryImpl @Inject constructor(
     @ApplicationContext private val context: Context,
 ) : SettingsRepository {
 
     override suspend fun getGeneralSettings(): GeneralSettings = withContext(Dispatchers.IO) {
-        val prefs = BuglePrefs.getApplicationPrefs()
+        val store = MessagingDataStore.create(context)
         val res = context.resources
         val isDefault = PhoneUtils.getDefault().isDefaultSmsApp()
         // 旧 updateSmsEnabledPreferences:摘要 = "当前默认应用名";空则回退本应用名。
@@ -55,30 +76,31 @@ class LegacySettingsRepositoryImpl @Inject constructor(
         GeneralSettings(
             isDefaultSmsApp = isDefault,
             defaultSmsAppLabel = label,
-            sendSound = prefs.getBoolean(
-                res.getString(R.string.send_sound_pref_key),
+            sendSound = store.getSendSound(
                 res.getBoolean(R.bool.send_sound_pref_default),
             ),
-            swipeToDelete = prefs.getBoolean(
-                res.getString(R.string.swipe_right_deletes_conversation_key),
-                false, /* 旧 XML defaultValue=false */
-            ),
+            swipeToDelete = store.getSwipeToDelete(false /* 旧 XML defaultValue=false */),
         )
     }
 
     override suspend fun setSendSound(enabled: Boolean) {
-        BuglePrefs.getApplicationPrefs().putBoolean(
-            context.getString(R.string.send_sound_pref_key), enabled)
+        MessagingDataStore.create(context).setSendSound(enabled)
+        mirrorAppPrefs(context.getString(R.string.send_sound_pref_key), enabled)
     }
 
     override suspend fun setSwipeToDelete(enabled: Boolean) {
-        BuglePrefs.getApplicationPrefs().putBoolean(
-            context.getString(R.string.swipe_right_deletes_conversation_key), enabled)
+        MessagingDataStore.create(context).setSwipeToDelete(enabled)
+        mirrorAppPrefs(context.getString(R.string.swipe_right_deletes_conversation_key), enabled)
+    }
+
+    /** legacy 应用级镜像(S7a/P6;S7b 删最后一个 legacy 读点时随删)。 */
+    private suspend fun mirrorAppPrefs(key: String, value: Boolean) = withContext(Dispatchers.IO) {
+        BuglePrefs.getApplicationPrefs().putBoolean(key, value)
     }
 
     /**
-     * hub 行(旧 SettingsData.getSettingsItems,SettingsData.java:197-225):
-     * 活动非默认卡 >1 → 每卡一行 "SIM 卡 “名”";==1 → 单行"高级设置";无 → subId=-1 的"高级设置"。
+     * hub 行(旧 SettingsData.getSettingsItems,SettingsData.java:197-225;照 S1 零漂移
+     * 实现原样保留——participants 查询 + 系统活动订阅判定,非偏好存储)。
      */
     override fun observeSelfRows(): Flow<List<SettingsSelfRow>> = flow {
         emit(withContext(Dispatchers.IO) { querySelfRows() })
@@ -139,12 +161,11 @@ class LegacySettingsRepositoryImpl @Inject constructor(
 
     override suspend fun getSubscriptionSettings(subId: Int): SubscriptionSettings =
         withContext(Dispatchers.IO) {
-            val subPrefs = BuglePrefs.getSubscriptionPrefs(subId)
+            val subStore = SubscriptionDataStore.create(context, subId)
             val res = context.resources
             val phoneUtils = PhoneUtils.get(subId)
             // 号码展示(旧 PhoneNumberPreference.getSummary):偏好值优先,canonical 兜底,格式化。
-            val stored = subPrefs.getString(
-                res.getString(R.string.mms_phone_number_pref_key), "").orEmpty()
+            val stored = subStore.getPhoneNumber().orEmpty()
             val fallback = phoneUtils.getCanonicalForSelf(false /* allowOverride */)
             val display = when {
                 stored.isNotEmpty() -> phoneUtils.formatForDisplay(stored)
@@ -155,21 +176,17 @@ class LegacySettingsRepositoryImpl @Inject constructor(
                 subId = subId,
                 groupMmsAllowed = MmsConfig.get(subId).getGroupMmsEnabled(),
                 deliveryReportsAllowed = MmsConfig.get(subId).getSMSDeliveryReportsEnabled(),
-                groupMmsEnabled = subPrefs.getBoolean(
-                    res.getString(R.string.group_mms_pref_key),
+                groupMmsEnabled = subStore.getGroupMms(
                     res.getBoolean(R.bool.group_mms_pref_default),
                 ),
                 displayPhoneNumber = display,
-                autoRetrieveMms = subPrefs.getBoolean(
-                    res.getString(R.string.auto_retrieve_mms_pref_key),
+                autoRetrieveMms = subStore.getAutoRetrieveMms(
                     res.getBoolean(R.bool.auto_retrieve_mms_pref_default),
                 ),
-                autoRetrieveMmsWhenRoaming = subPrefs.getBoolean(
-                    res.getString(R.string.auto_retrieve_mms_when_roaming_pref_key),
+                autoRetrieveMmsWhenRoaming = subStore.getAutoRetrieveMmsWhenRoaming(
                     res.getBoolean(R.bool.auto_retrieve_mms_when_roaming_pref_default),
                 ),
-                deliveryReports = subPrefs.getBoolean(
-                    res.getString(R.string.delivery_reports_pref_key),
+                deliveryReports = subStore.getDeliveryReports(
                     res.getBoolean(R.bool.delivery_reports_pref_default),
                 ),
                 editable = PhoneUtils.getDefault().isDefaultSmsApp(),
@@ -178,44 +195,49 @@ class LegacySettingsRepositoryImpl @Inject constructor(
 
     override suspend fun setGroupMms(subId: Int, enabled: Boolean) {
         // 旧 GroupMmsSettingDialog.changeGroupMmsSettings 的落点,同一偏好同一键。
-        BuglePrefs.getSubscriptionPrefs(subId).putBoolean(
-            context.getString(R.string.group_mms_pref_key), enabled)
+        SubscriptionDataStore.create(context, subId).setGroupMms(enabled)
+        mirrorSubPrefs(subId, context.getString(R.string.group_mms_pref_key), enabled)
     }
 
-    override suspend fun setPhoneNumber(subId: Int, rawInput: String) {
-        withContext(Dispatchers.IO) {
-            val subPrefs = BuglePrefs.getSubscriptionPrefs(subId)
-            val key = context.getString(R.string.mms_phone_number_pref_key)
-            val phoneUtils = PhoneUtils.get(subId)
-            val canonicalDefault = phoneUtils.getCanonicalBySystemLocale(
-                phoneUtils.getCanonicalForSelf(false /* allowOverride */))
-            val canonicalInput = phoneUtils.getCanonicalBySystemLocale(rawInput)
-            // 旧 PhoneNumberPreference.setText:与默认号码 canonical 等值 → 清除偏好;
-            // 否则落值(PerSubscriptionSettingsFragment.onSharedPreferenceChanged 的空值分支)。
-            if (rawInput.isEmpty() || canonicalInput == canonicalDefault) {
-                subPrefs.remove(key)
-            } else {
-                subPrefs.putString(key, rawInput)
-            }
-            // 旧 onSharedPreferenceChanged:号码变化后刷新 self 参与者(UI 各处同步)。
-            ParticipantRefresh.refreshSelfParticipants()
-        }
+    override suspend fun setPhoneNumber(subId: Int, rawInput: String) = withContext(Dispatchers.IO) {
+        val subStore = SubscriptionDataStore.create(context, subId)
+        val key = context.getString(R.string.mms_phone_number_pref_key)
+        val phoneUtils = PhoneUtils.get(subId)
+        val canonicalDefault = phoneUtils.getCanonicalBySystemLocale(
+            phoneUtils.getCanonicalForSelf(false /* allowOverride */))
+        val canonicalInput = phoneUtils.getCanonicalBySystemLocale(rawInput)
+        // 旧 PhoneNumberPreference.setText:与默认号码 canonical 等值 → 清除偏好;
+        // 否则落值(PerSubscriptionSettingsFragment.onSharedPreferenceChanged 的空值分支)。
+        val cleared = rawInput.isEmpty() || canonicalInput == canonicalDefault
+        subStore.setPhoneNumber(if (cleared) null else rawInput)
+        // legacy 镜像(EnterSelfPhoneNumberDialog 等在岗读点)。
+        val legacyPrefs = BuglePrefs.getSubscriptionPrefs(subId)
+        if (cleared) legacyPrefs.remove(key) else legacyPrefs.putString(key, rawInput)
+        // 旧 onSharedPreferenceChanged:号码变化后刷新 self 参与者(UI 各处同步)。
+        ParticipantRefresh.refreshSelfParticipants()
     }
 
     override suspend fun setAutoRetrieveMms(subId: Int, enabled: Boolean) {
-        BuglePrefs.getSubscriptionPrefs(subId).putBoolean(
-            context.getString(R.string.auto_retrieve_mms_pref_key), enabled)
+        SubscriptionDataStore.create(context, subId).setAutoRetrieveMms(enabled)
+        mirrorSubPrefs(subId, context.getString(R.string.auto_retrieve_mms_pref_key), enabled)
     }
 
     override suspend fun setAutoRetrieveMmsWhenRoaming(subId: Int, enabled: Boolean) {
-        BuglePrefs.getSubscriptionPrefs(subId).putBoolean(
-            context.getString(R.string.auto_retrieve_mms_when_roaming_pref_key), enabled)
+        SubscriptionDataStore.create(context, subId).setAutoRetrieveMmsWhenRoaming(enabled)
+        mirrorSubPrefs(
+            subId, context.getString(R.string.auto_retrieve_mms_when_roaming_pref_key), enabled)
     }
 
     override suspend fun setDeliveryReports(subId: Int, enabled: Boolean) {
-        BuglePrefs.getSubscriptionPrefs(subId).putBoolean(
-            context.getString(R.string.delivery_reports_pref_key), enabled)
+        SubscriptionDataStore.create(context, subId).setDeliveryReports(enabled)
+        mirrorSubPrefs(subId, context.getString(R.string.delivery_reports_pref_key), enabled)
     }
+
+    /** legacy 每卡镜像(S7a/P6;MmsUtils 三个在岗读点,见类 KDoc)。 */
+    private suspend fun mirrorSubPrefs(subId: Int, key: String, value: Boolean) =
+        withContext(Dispatchers.IO) {
+            BuglePrefs.getSubscriptionPrefs(subId).putBoolean(key, value)
+        }
 
     override suspend fun getMmsTransportMode(): MmsTransportPreference =
         TransportModeStore.create(context).mode().toDomain()

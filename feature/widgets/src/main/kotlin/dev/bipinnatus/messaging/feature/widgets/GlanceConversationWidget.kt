@@ -30,16 +30,17 @@ import kotlinx.coroutines.flow.collectLatest
 /**
  * 单会话小部件(S5,Glance;legacy WidgetConversationProvider 的现代替换面)。
  * 绑定会话 = 配置页(S3b 已翻转的 WidgetPickConversationActivity)写入的
- * legacy widget prefs(文件 "bugle_widgets",键 "conversation_id" + appWidgetId,
- * 旧 BugleWidgetPrefs/WidgetPickConversationActivity 语义,零漂移直读)。
+ * DataStore 绑定(S7a/P6 起真相源;键 "widget_conversation_id_<appWidgetId>",
+ * 由 PrefsMigrator 从 legacy "bugle_widgets" 一次性迁入)。
  */
 class GlanceConversationWidget : GlanceAppWidget() {
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val appWidgetId = (id as? androidx.glance.appwidget.AppWidgetId)?.appWidgetId
             ?: android.appwidget.AppWidgetManager.INVALID_APPWIDGET_ID
-        val prefs = context.getSharedPreferences("bugle_widgets", Context.MODE_PRIVATE)
-        val conversationId = prefs.getString("conversation_id$appWidgetId", null)
+        // S7a/P6: 绑定真相源迁 DataStore(PrefsMigrator 迁入;WidgetPick 写点同步双写,
+        // legacy "bugle_widgets" 文件仍由镜像保持至 S7b 删 WidgetConversationProvider)。
+        val conversationId = messagingDataStore(context).getWidgetConversationId(appWidgetId)
         val repository = conversationRepository(context)
         if (conversationId == null) {
             provideContent { UnboundContent() }

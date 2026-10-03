@@ -116,6 +116,12 @@ fun ComposeView.bindWidgetPickPicker(activity: WidgetPickConversationActivity, a
                 allowNewConversation = false, // 旧 HIDE_NEW_CONVERSATION_BUTTON_KEY
                 onPick = { conversationId ->
                     WidgetPickConversationActivity.saveConversationidPref(appWidgetId, conversationId)
+                    // S7a/P6: DataStore 真相写入(Glance 读点);先于 rebuildWidget,保证
+                    // onUpdate 读到新绑定。runBlocking = 一次性微小写,保序要求明确。
+                    kotlinx.coroutines.runBlocking {
+                        dev.bipinnatus.messaging.core.data.datastore.MessagingDataStore
+                            .create(activity).setWidgetConversationId(appWidgetId, conversationId)
+                    }
                     com.android.messaging.widget.WidgetConversationProvider.rebuildWidget(
                         activity, appWidgetId)
                     activity.setResult(

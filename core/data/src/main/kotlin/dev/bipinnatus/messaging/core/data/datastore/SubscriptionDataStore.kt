@@ -3,8 +3,10 @@ package dev.bipinnatus.messaging.core.data.datastore
 import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStoreFile
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
@@ -58,6 +60,56 @@ class SubscriptionDataStore private constructor(
         dataStore.edit { prefs -> prefs[KEY_MMS_RETRY_COUNT] = value }
     }
 
+
+    // ---------------------------------------------------------------------------
+    // 用户可见每卡设置(S7a/P6:真相源自 legacy "buglesub_<subId>" SharedPreferences 迁入;
+    // 键名 = 旧键值原样,res/values/constants.xml:32-40,均自带 buglesub_ 前缀)
+    // ---------------------------------------------------------------------------
+
+    /** 群发彩信(旧 buglesub_group_messaging;默认值由调用方经资源提供)。 */
+    suspend fun getGroupMms(default: Boolean): Boolean =
+        dataStore.data.first()[KEY_GROUP_MMS] ?: default
+
+    suspend fun setGroupMms(value: Boolean) {
+        dataStore.edit { prefs -> prefs[KEY_GROUP_MMS] = value }
+    }
+
+    /** 自动下载彩信(旧 buglesub_auto_retrieve_mms)。 */
+    suspend fun getAutoRetrieveMms(default: Boolean): Boolean =
+        dataStore.data.first()[KEY_AUTO_RETRIEVE_MMS] ?: default
+
+    suspend fun setAutoRetrieveMms(value: Boolean) {
+        dataStore.edit { prefs -> prefs[KEY_AUTO_RETRIEVE_MMS] = value }
+    }
+
+    /** 漫游时自动下载彩信(旧 buglesub_auto_retrieve_mms_when_roaming)。 */
+    suspend fun getAutoRetrieveMmsWhenRoaming(default: Boolean): Boolean =
+        dataStore.data.first()[KEY_AUTO_RETRIEVE_MMS_WHEN_ROAMING] ?: default
+
+    suspend fun setAutoRetrieveMmsWhenRoaming(value: Boolean) {
+        dataStore.edit { prefs -> prefs[KEY_AUTO_RETRIEVE_MMS_WHEN_ROAMING] = value }
+    }
+
+    /** 短信送达报告(旧 buglesub_delivery_reports;C6 引擎 per-sub 偏好源的同库真相)。 */
+    suspend fun getDeliveryReports(default: Boolean): Boolean =
+        dataStore.data.first()[KEY_DELIVERY_REPORTS] ?: default
+
+    suspend fun setDeliveryReports(value: Boolean) {
+        dataStore.edit { prefs -> prefs[KEY_DELIVERY_REPORTS] = value }
+    }
+
+    /**
+     * 本卡号码偏好(旧 buglesub_mms_phone_number;null = 未设置——旧语义:与默认号码
+     * canonical 等值时清除偏好)。
+     */
+    suspend fun getPhoneNumber(): String? = dataStore.data.first()[KEY_PHONE_NUMBER]
+
+    suspend fun setPhoneNumber(value: String?) {
+        dataStore.edit { prefs ->
+            if (value == null) prefs.remove(KEY_PHONE_NUMBER) else prefs[KEY_PHONE_NUMBER] = value
+        }
+    }
+
     companion object {
         /**
          * 文件名前缀:与 legacy SHARED_PREFERENCES_PER_SUBSCRIPTION_PREFIX =
@@ -80,6 +132,26 @@ class SubscriptionDataStore private constructor(
          */
         val KEY_MMS_RETRY_COUNT: Preferences.Key<Int> =
             intPreferencesKey("buglesub_mms_retry")
+
+        /** 群发彩信键(S7a/P6;值 = 旧键原样 "buglesub_group_messaging",constants.xml:38)。 */
+        val KEY_GROUP_MMS: Preferences.Key<Boolean> =
+            booleanPreferencesKey("buglesub_group_messaging")
+
+        /** 自动下载彩信键(S7a/P6;"buglesub_auto_retrieve_mms",constants.xml:34)。 */
+        val KEY_AUTO_RETRIEVE_MMS: Preferences.Key<Boolean> =
+            booleanPreferencesKey("buglesub_auto_retrieve_mms")
+
+        /** 漫游自动下载键(S7a/P6;"buglesub_auto_retrieve_mms_when_roaming",constants.xml:36)。 */
+        val KEY_AUTO_RETRIEVE_MMS_WHEN_ROAMING: Preferences.Key<Boolean> =
+            booleanPreferencesKey("buglesub_auto_retrieve_mms_when_roaming")
+
+        /** 送达报告键(S7a/P6;"buglesub_delivery_reports",constants.xml:32)。 */
+        val KEY_DELIVERY_REPORTS: Preferences.Key<Boolean> =
+            booleanPreferencesKey("buglesub_delivery_reports")
+
+        /** 本卡号码键(S7a/P6;"buglesub_mms_phone_number",constants.xml:40)。 */
+        val KEY_PHONE_NUMBER: Preferences.Key<String> =
+            stringPreferencesKey("buglesub_mms_phone_number")
 
         /** 重试计数默认 0(旧 getNextRetry 的首尝试基线)。 */
         const val RETRY_COUNT_DEFAULT: Int = 0

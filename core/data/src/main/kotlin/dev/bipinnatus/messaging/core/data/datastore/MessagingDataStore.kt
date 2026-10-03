@@ -5,7 +5,9 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStoreFile
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -65,6 +67,52 @@ class MessagingDataStore private constructor(
         dataStore.edit { prefs -> prefs[KEY_PARTICIPANT_REFRESH_NEEDED] = value }
     }
 
+    // ---------------------------------------------------------------------------
+    // 应用级设置键(S7a/P6:真相源自 legacy SharedPreferences 迁入;键名 = 旧键值原样,
+    // res/values/constants.xml:26 与 lineage_constants.xml:20)
+    // ---------------------------------------------------------------------------
+
+    /** 发送音效(S7a/P6;旧 send_sound,BugleNotifications legacy 读点经镜像保持)。 */
+    suspend fun getSendSound(default: Boolean): Boolean =
+        dataStore.data.first()[KEY_SEND_SOUND] ?: default
+
+    suspend fun setSendSound(value: Boolean) {
+        dataStore.edit { prefs -> prefs[KEY_SEND_SOUND] = value }
+    }
+
+    /** 列表滑动删除(S7a/P6;旧 swipe_right_deletes_conversation;默认 false,S1 旧 XML)。 */
+    suspend fun getSwipeToDelete(default: Boolean): Boolean =
+        dataStore.data.first()[KEY_SWIPE_DELETE] ?: default
+
+    suspend fun setSwipeToDelete(value: Boolean) {
+        dataStore.edit { prefs -> prefs[KEY_SWIPE_DELETE] = value }
+    }
+
+    /** 偏好迁移版本(S7a/P6;0/缺 = 未迁移,1 = 已迁)。 */
+    suspend fun getPrefsMigrationVersion(): Int =
+        dataStore.data.first()[KEY_PREFS_MIGRATION_VERSION] ?: 0
+
+    suspend fun setPrefsMigrationVersion(value: Int) {
+        dataStore.edit { prefs -> prefs[KEY_PREFS_MIGRATION_VERSION] = value }
+    }
+
+    // ---------------------------------------------------------------------------
+    // 桌面小部件绑定(S7a/P6;旧文件 "bugle_widgets"、键 "conversation_id<appWidgetId>",
+    // WidgetPickConversationActivity.java:73-85;真相源迁入本库,legacy 文件由写点镜像保持
+    // 至 S7b 删除 WidgetConversationProvider——其在岗 5 处读点,WidgetPickConversationActivity
+    // 同文件 getConversationIdPref)
+    // ---------------------------------------------------------------------------
+
+    suspend fun getWidgetConversationId(appWidgetId: Int): String? =
+        dataStore.data.first()[widgetConversationKey(appWidgetId)]
+
+    suspend fun setWidgetConversationId(appWidgetId: Int, conversationId: String?) {
+        dataStore.edit { prefs ->
+            val key = widgetConversationKey(appWidgetId)
+            if (conversationId == null) prefs.remove(key) else prefs[key] = conversationId
+        }
+    }
+
     companion object {
         /** 文件名 "bugle":与 legacy SHARED_PREFERENCES_NAME 同名(BuglePrefs.java:28)。 */
         const val STORE_NAME: String = "bugle"
@@ -79,6 +127,21 @@ class MessagingDataStore private constructor(
         /** 联系人变更标记键(S6/C5 新键,legacy 无对应持久化键,见 [isParticipantRefreshNeeded])。 */
         val KEY_PARTICIPANT_REFRESH_NEEDED: Preferences.Key<Boolean> =
             booleanPreferencesKey("participant_refresh_needed")
+
+        /** 发送音效键(S7a/P6;值 = 旧键原样 "send_sound",constants.xml:26)。 */
+        val KEY_SEND_SOUND: Preferences.Key<Boolean> = booleanPreferencesKey("send_sound")
+
+        /** 滑动删除键(S7a/P6;值 = 旧键原样,lineage_constants.xml:20)。 */
+        val KEY_SWIPE_DELETE: Preferences.Key<Boolean> =
+            booleanPreferencesKey("swipe_right_deletes_conversation")
+
+        /** 偏好迁移版本键(S7a/P6 新键)。 */
+        val KEY_PREFS_MIGRATION_VERSION: Preferences.Key<Int> =
+            intPreferencesKey("prefs_migration_version")
+
+        /** 小部件绑定键前缀(S7a/P6;完整键 = 前缀 + appWidgetId,对应旧 "conversation_id<id>")。 */
+        fun widgetConversationKey(appWidgetId: Int): Preferences.Key<String> =
+            stringPreferencesKey("widget_conversation_id_$appWidgetId")
 
         /** 旧 LAST_SYNC_TIME_DEFAULT / LAST_FULL_SYNC_TIME_DEFAULT = -1(BuglePrefsKeys.java:41/49)。 */
         const val LAST_SYNC_TIME_DEFAULT: Long = -1L
@@ -96,6 +159,18 @@ class MessagingDataStore private constructor(
             val file = context.applicationContext.preferencesDataStoreFile(STORE_NAME)
             return instances.computeIfAbsent(file.absolutePath) {
                 MessagingDataStore(newStore(context, STORE_NAME))
+            }
+        }
+
+        /**
+         * 具名文件工厂(S7a/P6 测试设施;生产代码一律用 [create]):独立文件名绕开
+         * 生产单例与 androidx 的 per-file 单实例锁,调用方保证名字唯一。
+         */
+        @JvmStatic
+        fun createNamed(context: Context, name: String): MessagingDataStore {
+            val file = context.applicationContext.preferencesDataStoreFile(name)
+            return instances.computeIfAbsent(file.absolutePath) {
+                MessagingDataStore(newStore(context, name))
             }
         }
 

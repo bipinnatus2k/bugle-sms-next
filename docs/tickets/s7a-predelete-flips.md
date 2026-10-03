@@ -161,3 +161,62 @@
   people_and_options_activity、license_activity)。
 - UpdateDestinationBlockedAction 转正观察:P3/P4 唯一调用方已收口到委托缝,S7b 删 Action
   时仅动 LegacyConversationOperationsImpl 一处。
+
+## P6 完成回写(2026-10-04,主代理直做——子代理配额耗尽,2026-10-01 先例)
+
+### 消费方清点结论(实施前全量 grep)
+**在岗 legacy 读写点(迁移后保留,读路径靠镜像保活)**:
+- `MmsUtils.groupMmsEnabled / allowMmsAutoRetrieve(+roaming) / isDeliveryReportRequired`
+  (sms/MmsUtils.java:617-631/:1077-1090/:2110-2121,每卡 4 键;MMS 收发决策仍在岗);
+- `WidgetConversationProvider` 5 处 `getConversationIdPref`(小部件绑定,legacy provider
+  共存至 S7b);
+- `BugleNotifications` LATEST_NOTIFICATION_MESSAGE_TIMESTAMP/Wear 分组键(通知时间戳,
+  BootAndPackageReplacedReceiver 也在读);
+- `ProcessPendingMessagesAction` getNextRetry/setRetry(legacy 重试账本;引擎侧已有
+  SubscriptionDataStore 新账本);
+- `BugleApplication.maybeHandleSharedPrefsUpgrade`(SHARED_PREFERENCES_VERSION);
+- `PhoneUtils:671` self 号码缓存、`MediaPickerData`(休眠面)、`ComposeMessageView`(休眠)。
+**处置**:有现代读者的 8 键迁 DataStore(见对照表);legacy 独占键**不迁**,随其读者
+S7b 消亡(通知时间戳/重试计数/媒体选择器索引/版本号/self 号码缓存/Wear 分组)。
+
+### 键位对照表(S7a/P6)
+| # | 键(旧值原样) | 旧位置 | 新位置 | 处置 |
+|---|---|---|---|---|
+| 1 | send_sound | bugle.xml | MessagingDataStore KEY_SEND_SOUND | 迁移 + DataStore 真相 + legacy 镜像 |
+| 2 | swipe_right_deletes_conversation | bugle.xml | KEY_SWIPE_DELETE | 同上 |
+| 3 | buglesub_group_messaging | buglesub_<id>.xml | SubscriptionDataStore KEY_GROUP_MMS | 同上(每卡) |
+| 4 | buglesub_auto_retrieve_mms | 同上 | KEY_AUTO_RETRIEVE_MMS | 同上 |
+| 5 | buglesub_auto_retrieve_mms_when_roaming | 同上 | KEY_AUTO_RETRIEVE_MMS_WHEN_ROAMING | 同上 |
+| 6 | buglesub_delivery_reports | 同上 | KEY_DELIVERY_REPORTS | 同上(C6 引擎源同库真相) |
+| 7 | buglesub_mms_phone_number | 同上 | KEY_PHONE_NUMBER(null=清除语义保留) | 同上 |
+| 8 | conversation_id<appWidgetId> | bugle_widgets.xml | widget_conversation_id_<id> | 迁移 + 双写(WidgetPick 写点;Glance 切 DataStore,legacy provider 镜像保活) |
+
+### 实现
+- `PrefsMigrator`(app):版本键守门(prefs_migration_version=1),runBlocking 于
+  initializeSync 顶部(一次性微小 IO;确定性优先);每卡按 shared_prefs 目录枚举
+  buglesub_*.xml;`migrate(context, store)` 重载供测试注入一次性具名库;
+- `DataStoreSettingsRepositoryImpl`(app,接替 LegacySettingsRepository):DataStore 真相
+  + **写路径镜像回 legacy**(在岗读点保活,反向零漂移);self-rows/transport/号码清除
+  语义逐行保留;`LegacySettingsRepository.kt` 删除,绑定换 DataStoreSettingsModule;
+- **小部件双写**:WidgetPick 的 Kotlin 桥(onPick)在 saveConversationidPref 之后
+  runBlocking 写 DataStore(先于 rebuildWidget,保 onUpdate 可见);Glance 读点切
+  MessagingDataStore(WidgetsEntryPoint +messagingDataStore accessor,feature:widgets
+  +:core:data 依赖);**登记**:legacy provider 的删绑定点(deleteConversationIdPref 调用
+  方)不镜像——小部件被删时 DataStore 残留无消费者,无害;
+- feature:widgets +implementation(:core:data)(MessagingDataStore 类型进编译面)。
+
+### 测试
+- `PrefsMigratorTest`(3):三段迁移 + 资源缺省落库 + 幂等(同库重跑版本门拦截)+
+  无文件安全;**测试隔离坑**:MessagingDataStore/SubscriptionDataStore companion 实例
+  缓存与 androidx per-file 单实例锁都跨测试存活 → 迁移器加 store 注入重载,测试用
+  `createNamed`(唯一文件名)+ 唯一 subId/widgetId;
+- `DataStoreSettingsRepositoryPrefsTest`(6,接替 LegacySettingsRepositoryPrefsTest,
+  语义 1:1 反转):DataStore 真相 + legacy 镜像双侧断言、号码清除语义、transport 往返;
+- 全仓 `gradlew test` 绿(文件锁 --stop 清理后)。
+
+### 差异登记
+1. 通知铃声维持渠道制(既定,未恢复 per-pref 键读取);
+2. legacy 删绑定点不镜像(上文);
+3. SHARED_PREFERENCES_VERSION 升级链(legacy)保留原样——其管理的 legacy 键随读者消亡;
+4. 迁移在主线程同步执行(首启 <50ms,换确定性);后续若实测可见,可挪 initializeAsync
+   + 就绪门,票据挂起。

@@ -149,6 +149,11 @@ public class BugleApplication extends Application implements UncaughtExceptionHa
         final CarrierConfigValuesLoader carrierConfigValuesLoader =
                 factory.getCarrierConfigValuesLoader();
 
+        // S7a/P6: one-time legacy-prefs -> DataStore migration (idempotent, version-marked in
+        // DataStore). Must precede any settings/widget DataStore read; synchronous by design so
+        // no reader can race the migration (first launch = a few tiny xml reads + ~12 writes).
+        com.android.messaging.datamodel.PrefsMigrator.migrate(this);
+
         BugleApplication.updateAppConfig(context);
 
         // Initialize MMS lib

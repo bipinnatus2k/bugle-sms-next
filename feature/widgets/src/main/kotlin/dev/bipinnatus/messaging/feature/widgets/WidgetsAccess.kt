@@ -15,9 +15,19 @@ import dev.bipinnatus.messaging.core.domain.ConversationRepository
 @InstallIn(SingletonComponent::class)
 interface WidgetsEntryPoint {
     fun conversationRepository(): ConversationRepository
+
+    /** S7a/P6: 小部件绑定真相源(GlanceConversationWidget 读点从 legacy xml 切到本库)。 */
+    fun messagingDataStore(): dev.bipinnatus.messaging.core.data.datastore.MessagingDataStore
 }
 
 internal fun conversationRepository(context: Context): ConversationRepository =
     EntryPointAccessors.fromApplication(
         context.applicationContext, WidgetsEntryPoint::class.java,
     ).conversationRepository()
+
+internal fun messagingDataStore(
+    context: Context,
+): dev.bipinnatus.messaging.core.data.datastore.MessagingDataStore =
+    EntryPointAccessors.fromApplication(
+        context.applicationContext, WidgetsEntryPoint::class.java,
+    ).messagingDataStore()
