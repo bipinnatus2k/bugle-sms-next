@@ -35,4 +35,16 @@ class RoomMessageRepository(
     override suspend fun saveDraft(conversationId: String, text: String) {
         legacy.saveDraft(conversationId, text)
     }
+
+    override suspend fun deleteMessage(messageId: String) {
+        legacy.deleteMessage(messageId)
+    }
+
+    override suspend fun resendMessage(messageId: String) {
+        legacy.resendMessage(messageId)
+    }
+
+    override suspend fun redownloadMms(messageId: String) {
+        legacy.redownloadMms(messageId)
+    }
 }

@@ -21,4 +21,36 @@
     <string name="conversation_action_call">拨打电话</string>
     <string name="conversation_action_add_contact">添加到通讯录</string>
     <string name="conversation_action_delete">删除</string>
+    <!-- S7a.5 P-B 消息长按菜单与详情对话框(取词对齐旧 res/values-zh-rCN)。 -->
+    <string name="message_action_share">分享</string>
+    <string name="message_action_forward">转发</string>
+    <string name="message_action_save_attachment">保存</string>
+    <string name="message_action_copy_text">复制文字</string>
+    <string name="message_action_view_details">查看详情</string>
+    <string name="message_action_resend">发送</string>
+    <string name="message_action_download">下载</string>
+    <string name="message_action_delete_message">删除</string>
+    <string name="message_details_title">信息详情</string>
+    <string name="message_details_type_label">类型： </string>
+    <string name="message_details_text_message">文字信息</string>
+    <string name="message_details_multimedia_message">多媒体信息</string>
+    <string name="message_details_from_label">发件人： </string>
+    <string name="message_details_to_label">收件人： </string>
+    <string name="message_details_sent_label">发送时间： </string>
+    <string name="message_details_received_label">接收时间： </string>
+    <string name="message_details_hidden_sender">隐藏的发件人地址</string>
+    <string name="message_delete_confirmation_title">要删除此信息吗？</string>
+    <string name="message_delete_confirmation_text">该操作无法撤消。</string>
+    <plurals name="attachment_saved_to_album">
+        <item quantity="other">%1$d 个附件已保存至“%2$s”相册</item>
+        <item quantity="one">%1$d 个附件已保存至“%2$s”相册</item>
+    </plurals>
+    <plurals name="attachment_saved_to_downloads">
+        <item quantity="other">%1$d 个附件已保存至“下载内容”</item>
+        <item quantity="one">%1$d 个附件已保存至“下载内容”</item>
+    </plurals>
+    <plurals name="attachment_save_error">
+        <item quantity="other">无法保存 %1$d 个附件</item>
+        <item quantity="one">无法保存 %1$d 个附件</item>
+    </plurals>
 </resources>

@@ -5,6 +5,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performSemanticsAction
 import dev.bipinnatus.messaging.core.domain.ArchiveMode
 import dev.bipinnatus.messaging.core.domain.Conversation
 import dev.bipinnatus.messaging.core.domain.ConversationDeletion
@@ -35,8 +36,9 @@ class ConversationScreenSmokeTest {
         override fun observeConversations(archiveMode: ArchiveMode): Flow<List<Conversation>> =
             flowOf(emptyList())
 
-        override fun observeMessages(conversationId: String): Flow<List<Message>> =
-            flowOf(emptyList())
+        // S7a.5 P-B:消息流从常量改可变流(长按菜单测试用)。
+        val messagesFlow = kotlinx.coroutines.flow.MutableStateFlow<List<Message>>(emptyList())
+        override fun observeMessages(conversationId: String): Flow<List<Message>> = messagesFlow
 
         override fun observeDraft(conversationId: String): Flow<Draft?> = flowOf(null)
         val titleFlow = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
@@ -86,6 +88,14 @@ class ConversationScreenSmokeTest {
         override suspend fun sendMessage(message: OutgoingMessage) = Unit
 
         override suspend fun saveDraft(conversationId: String, text: String) = Unit
+
+        // S7a.5 P-B 补接口新成员。
+        val deletedMessages = mutableListOf<String>()
+        val resentMessages = mutableListOf<String>()
+        val redownloadedMms = mutableListOf<String>()
+        override suspend fun deleteMessage(messageId: String) { deletedMessages += messageId }
+        override suspend fun resendMessage(messageId: String) { resentMessages += messageId }
+        override suspend fun redownloadMms(messageId: String) { redownloadedMms += messageId }
     }
 
     @Test
@@ -224,4 +234,142 @@ class ConversationScreenSmokeTest {
 
     private var dialed: String? = null
     private var addedContact: String? = null
+
+    /**
+     * 空涟漪:Robolectric 4.17 软渲染下,涟漪层重绘矢量会走到 DrawCache 的
+     * Bitmap.createBitmap 返回 null 而崩(设备真机无此问题);长按交互测试
+     * 关掉涟漪即可,不改变被测的手势/回调语义。
+     */
+    private val NoRipple = object : androidx.compose.foundation.IndicationNodeFactory {
+        override fun create(
+            interactionSource: androidx.compose.foundation.interaction.InteractionSource,
+        ): androidx.compose.ui.node.DelegatableNode = object : androidx.compose.ui.Modifier.Node() {}
+        override fun hashCode(): Int = javaClass.hashCode()
+        override fun equals(other: Any?): Boolean = other === this
+    }
+
+    // ------------------------------------------------------------ S7a.5 P-B 消息长按菜单
+
+    private fun message(
+        id: String,
+        state: dev.bipinnatus.messaging.core.domain.MessageState,
+        text: String? = "hello",
+    ) = Message(
+        id = id,
+        conversationId = "conv-smoke",
+        senderParticipantId = null,
+        selfId = null,
+        state = state,
+        protocol = dev.bipinnatus.messaging.core.domain.Protocol.SMS,
+        text = text,
+        sentTimestamp = 1_000,
+        receivedTimestamp = 1_000,
+    )
+
+
+    /**
+     * 挂屏助手。NoRipple:Robolectric 软渲染下涟漪层重绘矢量会在
+     * DrawCache 处 NPE(Bitmap.createBitmap 返回 null,Robolectric 4.17 +
+     * compose 1.9 图形栈局限),测试关涟漪不改交互语义。
+     */
+    private fun setContentScreen(repos: FakeRepos) {
+        composeRule.setContent {
+            androidx.compose.runtime.CompositionLocalProvider(
+                androidx.compose.foundation.LocalIndication provides NoRipple,
+            ) {
+                val viewModel = ConversationViewModel(
+                    conversationRepository = repos,
+                    messageRepository = repos,
+                    conversationId = "conv-smoke",
+                )
+                ConversationScreen(viewModel = viewModel, onBack = {}, onForwardMessage = {})
+            }
+        }
+    }
+
+    @Test
+    fun longPress_completeIncoming_showsLegacySet_andCopyWritesClipboard() {
+        val repos = FakeRepos()
+        repos.messagesFlow.value = listOf(message("1", dev.bipinnatus.messaging.core.domain.MessageState.INCOMING_COMPLETE))
+        setContentScreen(repos)
+        composeRule.onNodeWithText("hello").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnLongClick)
+        // 入向完成态:分享/转发/复制/详情/删除可见;无附件故无保存;非失败故无重发/下载。
+        composeRule.onNodeWithText("Share").assertExists()
+        composeRule.onNodeWithText("Forward").assertExists()
+        composeRule.onNodeWithText("Copy text").assertExists()
+        composeRule.onNodeWithText("View details").assertExists()
+        composeRule.onNodeWithText("Delete").assertExists()
+        composeRule.onNodeWithText("Save").assertDoesNotExist()
+        composeRule.onNodeWithText("Send").assertDoesNotExist()
+        composeRule.onNodeWithText("Download").assertDoesNotExist()
+        // 复制进剪贴板(旧 copy_text 分支语义)。
+        composeRule.onNodeWithText("Copy text").performClick()
+        val clipboard = org.robolectric.RuntimeEnvironment.getApplication()
+            .getSystemService(android.content.ClipboardManager::class.java)
+        val copied = clipboard.primaryClip
+        assertEquals("hello", copied?.getItemAt(0)?.text?.toString())
+    }
+
+    @Test
+    fun longPress_failedOutgoing_showsResend_downloadStateShowsDownload() {
+        val repos = FakeRepos()
+        repos.messagesFlow.value = listOf(
+            message("1", dev.bipinnatus.messaging.core.domain.MessageState.OUTGOING_FAILED),
+        )
+        setContentScreen(repos)
+        composeRule.onNodeWithText("hello").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnLongClick)
+        composeRule.onNodeWithText("Send").assertExists()
+        composeRule.onNodeWithText("Share").assertDoesNotExist()
+        composeRule.onNodeWithText("Forward").assertDoesNotExist()
+        composeRule.onNodeWithText("Send").performClick()
+        composeRule.runOnUiThread { assertEquals(listOf("1"), repos.resentMessages) }
+    }
+
+    @Test
+    fun longPress_manualDownloadMms_showsDownload_delegates() {
+        val repos = FakeRepos()
+        repos.messagesFlow.value = listOf(
+            message("9", dev.bipinnatus.messaging.core.domain.MessageState.INCOMING_YET_TO_MANUAL_DOWNLOAD),
+        )
+        setContentScreen(repos)
+        composeRule.onNodeWithText("hello").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnLongClick)
+        composeRule.onNodeWithText("Download").assertExists()
+        composeRule.onNodeWithText("Download").performClick()
+        composeRule.runOnUiThread { assertEquals(listOf("9"), repos.redownloadedMms) }
+    }
+
+    @Test
+    fun deleteMessage_confirmsThenDelegates() {
+        val repos = FakeRepos()
+        repos.messagesFlow.value = listOf(
+            message("5", dev.bipinnatus.messaging.core.domain.MessageState.INCOMING_COMPLETE),
+        )
+        setContentScreen(repos)
+        composeRule.onNodeWithText("hello").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnLongClick)
+        composeRule.onNodeWithText("Delete").performClick()
+        composeRule.onNodeWithText("Delete this message?").assertExists()
+        composeRule.onNodeWithText("Delete").performClick()
+        composeRule.runOnUiThread { assertEquals(listOf("5"), repos.deletedMessages) }
+    }
+
+    @Test
+    fun detailsDialog_showsLegacyFieldSet() {
+        val repos = FakeRepos()
+        repos.messagesFlow.value = listOf(
+            message("5", dev.bipinnatus.messaging.core.domain.MessageState.INCOMING_COMPLETE),
+        )
+        repos.participantsFlow.value = listOf(
+            dev.bipinnatus.messaging.core.domain.Participant(
+                id = "7",
+                normalizedDestination = "+15550001",
+                subscriptionId = -1,
+            ),
+        )
+        setContentScreen(repos)
+        composeRule.onNodeWithText("hello").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnLongClick)
+        composeRule.onNodeWithText("View details").performClick()
+        composeRule.onNodeWithText("Message details").assertExists()
+        composeRule.onNodeWithText("Text message", substring = true).assertExists()
+        composeRule.onNodeWithText("+15550001", substring = true).assertExists()
+    }
 }

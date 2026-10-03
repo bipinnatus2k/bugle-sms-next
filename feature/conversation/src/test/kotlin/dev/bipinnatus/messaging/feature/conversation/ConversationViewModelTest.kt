@@ -83,8 +83,16 @@ class ConversationViewModelTest {
     private class FakeMessageRepository : MessageRepository {
         val sent = mutableListOf<OutgoingMessage>()
         val savedDrafts = mutableListOf<Pair<String, String>>()
+        val deletedMessages = mutableListOf<String>()
+        val resentMessages = mutableListOf<String>()
+        val redownloadedMms = mutableListOf<String>()
         override suspend fun sendMessage(message: OutgoingMessage) { sent += message }
         override suspend fun saveDraft(conversationId: String, text: String) { savedDrafts += conversationId to text }
+
+        // S7a.5 P-B 补接口新成员。
+        override suspend fun deleteMessage(messageId: String) { deletedMessages += messageId }
+        override suspend fun resendMessage(messageId: String) { resentMessages += messageId }
+        override suspend fun redownloadMms(messageId: String) { redownloadedMms += messageId }
     }
 
     private val convRepo = FakeConversationRepository()
@@ -322,4 +330,18 @@ class ConversationViewModelTest {
         normalizedDestination = "+1555000$id",
         subscriptionId = -1,
     )
+
+    // ------------------------------------------------------------------ S7a.5 P-B
+
+    @Test
+    fun deleteMessage_resend_redownload_delegateWithMessageId() = runTest(dispatcher) {
+        val vm = viewModel()
+        vm.deleteMessage("42")
+        vm.resendMessage("43")
+        vm.redownloadMms("44")
+        runCurrent()
+        assertEquals(listOf("42"), msgRepo.deletedMessages)
+        assertEquals(listOf("43"), msgRepo.resentMessages)
+        assertEquals(listOf("44"), msgRepo.redownloadedMms)
+    }
 }

@@ -101,6 +101,31 @@ fun ComposeView.bindConversationScreen(activity: ComponentActivity, conversation
                     }
                     activity.startActivity(insertIntent)
                 },
+                // S7a.5 P-B:转发(旧 forward_message_menu 分支,ConversationFragment
+                // .java:352-359):屏幕回调带现代 Message,桥内按旧
+                // createForwardedMessage(ConversationData.java:668-695)组装草稿形态的
+                // MessageData(文本部件 + 附件转 PendingAttachmentData,取目标会话时
+                // 落 scratch;主题列本侧未建,"Fwd:" 前缀暂缺——票据偏差),再走
+                // launchForwardMessageActivity(ForwardMessageActivity 承载转发选人屏)。
+                onForwardMessage = { message ->
+                    val draft = com.android.messaging.datamodel.data.MessageData()
+                    message.text?.takeIf { it.isNotEmpty() }?.let { text ->
+                        draft.addPart(
+                            com.android.messaging.datamodel.data.MessagePartData
+                                .createTextMessagePart(text),
+                        )
+                    }
+                    message.attachments.forEach { attachment ->
+                        draft.addPart(
+                            com.android.messaging.datamodel.data.PendingAttachmentData
+                                .createPendingAttachmentData(
+                                    attachment.contentType,
+                                    android.net.Uri.parse(attachment.uri),
+                                ),
+                        )
+                    }
+                    UIIntents.get().launchForwardMessageActivity(activity, draft)
+                },
             )
         }
     }
@@ -169,6 +194,27 @@ fun ComposeView.bindNewConversationScreen(activity: ComponentActivity) {
                                         )
                                     }
                                     activity.startActivity(insertIntent)
+                                },
+                                // S7a.5 P-B:转发,同 bindConversationScreen 的桥。
+                                onForwardMessage = { message ->
+                                    val draft = com.android.messaging.datamodel.data.MessageData()
+                                    message.text?.takeIf { it.isNotEmpty() }?.let { text ->
+                                        draft.addPart(
+                                            com.android.messaging.datamodel.data.MessagePartData
+                                                .createTextMessagePart(text),
+                                        )
+                                    }
+                                    message.attachments.forEach { attachment ->
+                                        draft.addPart(
+                                            com.android.messaging.datamodel.data
+                                                .PendingAttachmentData
+                                                .createPendingAttachmentData(
+                                                    attachment.contentType,
+                                                    android.net.Uri.parse(attachment.uri),
+                                                ),
+                                        )
+                                    }
+                                    UIIntents.get().launchForwardMessageActivity(activity, draft)
                                 },
                             )
                         }

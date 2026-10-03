@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -46,10 +48,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
 import dev.bipinnatus.messaging.core.domain.Message
+import kotlinx.coroutines.launch
 
 /**
  * 会话页(U2,phase-5):消息流 + 发送栏,Compose 化的 ConversationActivity 内容。
@@ -70,6 +74,7 @@ fun ConversationScreen(
     onOpenPeopleAndOptions: () -> Unit = {},
     onDial: (destination: String) -> Unit = {},
     onAddContact: (destination: String) -> Unit = {},
+    onForwardMessage: (message: Message) -> Unit = {},
 ) {
     //TODO: 这里应该做paging懒加载+FastScroll
     val messages by viewModel.messages.collectAsStateWithLifecycle()
@@ -80,7 +85,20 @@ fun ConversationScreen(
     val selectedSubId by viewModel.selectedSubId.collectAsStateWithLifecycle()
     val options by viewModel.options.collectAsStateWithLifecycle()
     val otherParticipant by viewModel.otherParticipant.collectAsStateWithLifecycle()
+    val participants by viewModel.participants.collectAsStateWithLifecycle()
     val context = androidx.compose.ui.platform.LocalContext.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+
+    // S7a.5 P-B:长按选中的消息(动作条/详情框/删除确认三态共用一个选中项)。
+    var actionMessage by androidx.compose.runtime.remember {
+        androidx.compose.runtime.mutableStateOf<Message?>(null)
+    }
+    var detailsMessage by androidx.compose.runtime.remember {
+        androidx.compose.runtime.mutableStateOf<Message?>(null)
+    }
+    var deleteMessageCandidate by androidx.compose.runtime.remember {
+        androidx.compose.runtime.mutableStateOf<Message?>(null)
+    }
 
     // U4-lite:图片/视频走系统 Photo Picker,其余类型走 OpenDocument。
     val photoPicker = rememberLauncherForActivityResult(
@@ -277,7 +295,11 @@ fun ConversationScreen(
             ) {
                 //TODO:居中时间分组
                 items(messages, key = { it.id }) { message ->
-                    MessageBubble(message, onOpenAttachment)
+                    MessageBubble(
+                        message,
+                        onOpenAttachment,
+                        onLongPress = { actionMessage = message },
+                    )
                 }
             }
             if (attachments.isNotEmpty()) {
@@ -303,6 +325,76 @@ fun ConversationScreen(
                 },
             )
         }
+    }
+
+    // S7a.5 P-B:长按动作条(ModalBottomSheet 承载旧 select-menu 八项)+ 两个后续对话框。
+    actionMessage?.let { selected ->
+        MessageActionsSheet(
+            message = selected,
+            onDismiss = { actionMessage = null },
+            onShare = { shareMessage(context, it) },
+            onForward = onForwardMessage,
+            onSaveAttachments = { message ->
+                scope.launch {
+                    showAttachmentSaveToast(
+                        context,
+                        saveAttachmentsToStorage(context, message.attachments),
+                    )
+                }
+            },
+            onCopyText = { message ->
+                message.text?.let { copyMessageText(context, it) }
+            },
+            onViewDetails = { detailsMessage = it },
+            onResend = { viewModel.resendMessage(it.id) },
+            onDownload = { viewModel.redownloadMms(it.id) },
+            onDelete = { deleteMessageCandidate = it },
+        )
+    }
+    detailsMessage?.let { message ->
+        MessageDetailsDialog(
+            message = message,
+            participants = participants,
+            onDismiss = { detailsMessage = null },
+        )
+    }
+    deleteMessageCandidate?.let { message ->
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { deleteMessageCandidate = null },
+            title = {
+                Text(
+                    androidx.compose.ui.res.stringResource(
+                        R.string.message_delete_confirmation_title,
+                    )
+                )
+            },
+            text = {
+                Text(
+                    androidx.compose.ui.res.stringResource(
+                        R.string.message_delete_confirmation_text,
+                    )
+                )
+            },
+            confirmButton = {
+                androidx.compose.material3.TextButton(
+                    onClick = {
+                        deleteMessageCandidate = null
+                        viewModel.deleteMessage(message.id)
+                    },
+                ) {
+                    Text(
+                        androidx.compose.ui.res.stringResource(
+                            R.string.message_action_delete_message,
+                        )
+                    )
+                }
+            },
+            dismissButton = {
+                androidx.compose.material3.TextButton(
+                    onClick = { deleteMessageCandidate = null },
+                ) { Text(androidx.compose.ui.res.stringResource(android.R.string.cancel)) }
+            },
+        )
     }
 }
 
@@ -340,10 +432,12 @@ private fun SimSelectorRow(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun MessageBubble(
     message: Message,
     onOpenAttachment: (uri: String, contentType: String) -> Unit,
+    onLongPress: () -> Unit = {},
 ) {    val outgoing = message.state.isOutgoing
     Column {
         Box(modifier = Modifier.fillMaxWidth()) {
@@ -351,56 +445,65 @@ private fun MessageBubble(
                 color = if (outgoing) MaterialTheme.colorScheme.primaryContainer
                 else MaterialTheme.colorScheme.surfaceVariant,
                 shape = RoundedCornerShape(12.dp),
-                modifier = Modifier.align(if (outgoing) Alignment.CenterEnd else Alignment.CenterStart),
+                modifier = Modifier
+                    .align(if (outgoing) Alignment.CenterEnd else Alignment.CenterStart)
+                    .testTag("message_bubble"),
             ) {
-                SelectionContainer {
-                    Column(modifier = Modifier.padding(8.dp)) {
-                        message.attachments
-                            .filter { it.contentType.startsWith("image/") }
-                            .forEach { attachment ->
-                                AsyncImage(
-                                    model = attachment.uri,
-                                    contentDescription = "图片附件",
-                                    contentScale = ContentScale.Crop,
-                                    modifier = Modifier
-                                        .padding(bottom = 4.dp)
-                                        .sizeIn(maxWidth = 200.dp, maxHeight = 240.dp)
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .clickable {
-                                            onOpenAttachment(attachment.uri, attachment.contentType)
-                                        },
-                                )
-                            }
-                        message.attachments
-                            .filter { !it.contentType.startsWith("image/") }
-                            .forEach { attachment ->
-                                Text(
-                                    text = "附件:" + attachment.contentType,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier
-                                        .padding(bottom = 2.dp)
-                                        .clip(RoundedCornerShape(6.dp))
-                                        .clickable {
-                                            onOpenAttachment(attachment.uri, attachment.contentType)
-                                        }
-                                        .padding(4.dp),
-                                )
-                            }
-                        Text(text = message.text ?: "", style = MaterialTheme.typography.bodyMedium)
-                        if (message.state.isFailed) {
-                            Text(
-                                text = "发送失败",
-                                color = MaterialTheme.colorScheme.error,
-                                style = MaterialTheme.typography.labelSmall,
-                            )
-                        } else if (message.state.isPending) {
-                            Text(
-                                text = "发送中…",
-                                style = MaterialTheme.typography.labelSmall,
-                                modifier = Modifier.align(Alignment.End),
+                Column(
+                    modifier = Modifier
+                        .padding(8.dp)
+                        // S7a.5 P-B:长按弹消息动作条(旧单消息 ActionMode 的 M3 形态)。
+                        // 放在 SelectionContainer 外层:文本区的长按仍归文字选择(用户
+                        // 手选语义),附件行/状态行/内边距区的长按弹动作条,两手势不打架。
+                        .combinedClickable(onClick = {}, onLongClick = onLongPress),
+                ) {
+                    message.attachments
+                        .filter { it.contentType.startsWith("image/") }
+                        .forEach { attachment ->
+                            AsyncImage(
+                                model = attachment.uri,
+                                contentDescription = "图片附件",
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier
+                                    .padding(bottom = 4.dp)
+                                    .sizeIn(maxWidth = 200.dp, maxHeight = 240.dp)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .clickable {
+                                        onOpenAttachment(attachment.uri, attachment.contentType)
+                                    },
                             )
                         }
+                    message.attachments
+                        .filter { !it.contentType.startsWith("image/") }
+                        .forEach { attachment ->
+                            Text(
+                                text = "附件:" + attachment.contentType,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier
+                                    .padding(bottom = 2.dp)
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .clickable {
+                                        onOpenAttachment(attachment.uri, attachment.contentType)
+                                    }
+                                    .padding(4.dp),
+                            )
+                        }
+                    SelectionContainer {
+                        Text(text = message.text ?: "", style = MaterialTheme.typography.bodyMedium)
+                    }
+                    if (message.state.isFailed) {
+                        Text(
+                            text = "发送失败",
+                            color = MaterialTheme.colorScheme.error,
+                            style = MaterialTheme.typography.labelSmall,
+                        )
+                    } else if (message.state.isPending) {
+                        Text(
+                            text = "发送中…",
+                            style = MaterialTheme.typography.labelSmall,
+                            modifier = Modifier.align(Alignment.End),
+                        )
                     }
                 }
             }

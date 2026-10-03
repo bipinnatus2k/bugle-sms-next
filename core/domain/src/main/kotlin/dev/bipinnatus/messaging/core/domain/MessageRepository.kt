@@ -24,6 +24,15 @@ interface MessageRepository {
      * (updateDraftMessageData 的 CLEAR 分支,WriteDraftMessageAction.java:39-52)。
      */
     suspend fun saveDraft(conversationId: String, text: String)
+
+    /** 删除一条消息(S7a.5 P-B;委托缝见 [LegacyMessagingOperations.deleteMessage])。 */
+    suspend fun deleteMessage(messageId: String)
+
+    /** 重发一条失败消息(S7a.5 P-B;委托缝见 [LegacyMessagingOperations.resendMessage])。 */
+    suspend fun resendMessage(messageId: String)
+
+    /** 手动下载一条彩信(S7a.5 P-B;委托缝见 [LegacyMessagingOperations.redownloadMms])。 */
+    suspend fun redownloadMms(messageId: String)
 }
 
 /**
@@ -70,4 +79,29 @@ interface LegacyMessagingOperations {
      * 落库侧按旧 CLEAR 语义清除草稿。
      */
     fun saveDraft(conversationId: String, text: String)
+
+    /**
+     * 删除一条消息(S7a.5 P-B 消息长按菜单)。旧调用点:ConversationFragment.deleteMessage
+     * (ConversationFragment.java:1112-1128 确认框后)→ [DeleteMessageAction.deleteMessage]
+     * (DeleteMessageAction.java:42-45):action 体 = 本地删 messages 行 + 列表/消息通知 +
+     * telephony 侧按 sms_message_uri 删行(:85-100)。
+     */
+    fun deleteMessage(messageId: String)
+
+    /**
+     * 重发一条失败消息(S7a.5 P-B;仅 OUTGOING_FAILED 态,旧 canResendMessage,
+     * MessageData.java:622-625)。旧调用点:ConversationFragment.retrySend(:1102-1110)→
+     * [ResendMessageAction.resendMessage](ResendMessageAction.java:45-48):action 体 =
+     * 状态回 YET_TO_SEND + 队列扳机(:84-97),状态门槛在 action 内零漂移保留。
+     */
+    fun resendMessage(messageId: String)
+
+    /**
+     * 手动下载一条彩信(S7a.5 P-B;仅 INCOMING_YET_TO_MANUAL_DOWNLOAD /
+     * INCOMING_DOWNLOAD_FAILED 态,旧 canRedownloadMessage / getShowDownloadMessage,
+     * MessageData.java:576-586/599-609)。旧调用点:ConversationFragment.retryDownload
+     * (:1093-1100)→ [RedownloadMmsAction.redownloadMessage](RedownloadMmsAction.java:49-52):
+     * action 体 = 状态回 RETRYING_MANUAL_DOWNLOAD + 队列扳机 + 通知刷新(:86-109)。
+     */
+    fun redownloadMms(messageId: String)
 }

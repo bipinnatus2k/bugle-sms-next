@@ -74,6 +74,11 @@ class ConversationViewModel(
             .map { participants -> participants.singleOrNull() }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
+    /** 会话非自身参与者全列(消息详情对话框的 From/To 解析;S7a.5 P-B)。 */
+    val participants: StateFlow<List<Participant>> =
+        conversationRepository.observeConversationParticipants(conversationId)
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
     /** 点选/取消 SIM chip(null = 回到自动)。 */
     fun selectSubId(subId: Int?) {
         _selectedSubId.value = subId
@@ -180,6 +185,23 @@ class ConversationViewModel(
     /** 离开会话页时持久化草稿(空文本 = 清除草稿,旧 CLEAR 语义)。 */
     fun persistDraft() {
         viewModelScope.launch { messageRepository.saveDraft(conversationId, _draftText.value) }
+    }
+
+    // ------------------------------------------------------- S7a.5 P-B 消息操作
+
+    /** 删除一条消息(屏幕侧负责确认框;旧 ConversationFragment.java:1112-1128 分工)。 */
+    fun deleteMessage(messageId: String) {
+        viewModelScope.launch { messageRepository.deleteMessage(messageId) }
+    }
+
+    /** 重发失败消息(状态门槛在委托缝的 action 体内,零漂移)。 */
+    fun resendMessage(messageId: String) {
+        viewModelScope.launch { messageRepository.resendMessage(messageId) }
+    }
+
+    /** 手动下载彩信(同上,门槛在 action 体内)。 */
+    fun redownloadMms(messageId: String) {
+        viewModelScope.launch { messageRepository.redownloadMms(messageId) }
     }
 
     companion object {

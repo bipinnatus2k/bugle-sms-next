@@ -83,6 +83,28 @@ class LegacyMessagingOperationsImpl @Inject constructor() : LegacyMessagingOpera
         val message = MessageData.createDraftSmsMessage(conversationId, null, text)
         WriteDraftMessageAction.writeDraftMessage(conversationId, message)
     }
+
+    override fun deleteMessage(messageId: String) {
+        // 旧 UI 调用点:ConversationFragment.deleteMessage(确认框后,
+        // ConversationFragment.java:1112-1128)→ DeleteMessageAction.deleteMessage
+        // (DeleteMessageAction.java:42-45)。action 体 = 本地删行 + 通知 +
+        // telephony 删行(DeleteMessageAction.java:62-106),零漂移。
+        com.android.messaging.datamodel.action.DeleteMessageAction.deleteMessage(messageId)
+    }
+
+    override fun resendMessage(messageId: String) {
+        // 旧 UI 调用点:ConversationFragment.retrySend(:1102-1110)→
+        // ResendMessageAction.resendMessage(ResendMessageAction.java:45-48)。
+        // 仅 OUTGOING_FAILED 态生效,状态门槛在 action 体(:72)零漂移保留。
+        com.android.messaging.datamodel.action.ResendMessageAction.resendMessage(messageId)
+    }
+
+    override fun redownloadMms(messageId: String) {
+        // 旧 UI 调用点:ConversationFragment.retryDownload(:1093-1100)→
+        // RedownloadMmsAction.redownloadMessage(RedownloadMmsAction.java:49-52)。
+        // 仅手动下载/下载失败两态生效,门槛在 action 体(:86)零漂移保留。
+        com.android.messaging.datamodel.action.RedownloadMmsAction.redownloadMessage(messageId)
+    }
 }
 
 /**

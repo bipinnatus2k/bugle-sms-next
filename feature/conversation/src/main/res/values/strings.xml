@@ -39,4 +39,39 @@
     <string name="conversation_action_call">Make a call</string>
     <string name="conversation_action_add_contact">Add contact</string>
     <string name="conversation_action_delete">Delete</string>
+    <!-- S7a.5 P-B:消息长按菜单(取词对齐旧 res 的 action_share/message_context_menu_*
+         /save/action_send/action_download/action_delete_message)与消息详情对话框
+         (MessageDetailsDialog 的行标签,含尾随空格的原样拷贝)。 -->
+    <string name="message_action_share">Share</string>
+    <string name="message_action_forward">Forward</string>
+    <string name="message_action_save_attachment">Save</string>
+    <string name="message_action_copy_text">Copy text</string>
+    <string name="message_action_view_details">View details</string>
+    <string name="message_action_resend">Send</string>
+    <string name="message_action_download">Download</string>
+    <string name="message_action_delete_message">Delete</string>
+    <string name="message_details_title">Message details</string>
+    <string name="message_details_type_label">Type:\u0020</string>
+    <string name="message_details_text_message">Text message</string>
+    <string name="message_details_multimedia_message">Multimedia message</string>
+    <string name="message_details_from_label">From:\u0020</string>
+    <string name="message_details_to_label">To:\u0020</string>
+    <string name="message_details_sent_label">Sent:\u0020</string>
+    <string name="message_details_received_label">Received:\u0020</string>
+    <string name="message_details_hidden_sender">Hidden sender address</string>
+    <string name="message_delete_confirmation_title">Delete this message?</string>
+    <string name="message_delete_confirmation_text">This action cannot be undone.</string>
+    <!-- 保存附件结果(旧 SaveAttachmentTask 的 plurals;相册名/数量双参)。 -->
+    <plurals name="attachment_saved_to_album">
+        <item quantity="one">%1$d attachment saved to \"%2$s\" album</item>
+        <item quantity="other">%1$d attachments saved to \"%2$s\" album</item>
+    </plurals>
+    <plurals name="attachment_saved_to_downloads">
+        <item quantity="one">%1$d attachment saved to \"Downloads\"</item>
+        <item quantity="other">%1$d attachments saved to \"Downloads\"</item>
+    </plurals>
+    <plurals name="attachment_save_error">
+        <item quantity="one">Couldn\'t save %1$d attachment</item>
+        <item quantity="other">Couldn\'t save %1$d attachments</item>
+    </plurals>
 </resources>
