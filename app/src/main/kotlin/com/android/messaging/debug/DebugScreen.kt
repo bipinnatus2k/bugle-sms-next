@@ -219,10 +219,16 @@ fun DebugScreen(
             } }
 
             // ---- 检查:消息(最近 40) ----
-            item { DebugCard(title = "消息(最近 40)") {
+            item {
+                // 时间戳显示 = 排序键可见化(消息流按 received_timestamp DESC 排序;
+                // 若新消息排到历史之前,先看这里的 ts 是否小于历史行)。
+                DebugCard(title = "消息(最近 40,新→旧)") {
                 messages.take(40).forEach {
                     Mono(
-                        "#${it.id} conv=${it.conversationId} ${stateName(it.status)} " +
+                        "#${it.id} conv=${it.conversationId} " +
+                            "ts=${java.text.SimpleDateFormat("MM-dd HH:mm:ss", java.util.Locale.US)
+                                .format(java.util.Date(it.receivedTimestamp ?: 0L))} " +
+                            "${stateName(it.status)} " +
                             "seen=${it.seen} read=${it.read} uri=${it.smsUri ?: "-"}",
                     )
                 }

@@ -447,3 +447,28 @@ sub=2(卡2号),其后为正常 sub=-2 历史联系人;注入后"没有新参与�
    participantsCount();面板标题显示"共 N,显示最近 40,新行在前"。
 4. 遗留观察项:若用户在修复版上仍见"对端行显示卡1号码",用全列显示(norm/send/disp/
    name/contactId)读出对端行精确数据再定位(ROUND-3 的候选路径不变)。
+
+## 真机 ROUND-5(2026-10-04):"新行插到最早短信前面"两世界逻辑核对
+
+用户假说:新短信插入逻辑搞错,新行排在最老短信之前。逐链核对新旧两世界(结论:语义
+逐位一致,插入无位置概念,顺序完全由 ORDER BY 决定):
+
+**插入(时间戳写入)**:
+- 旧:ReceiveSmsMessageAction.java:117→MessageData.createReceivedSmsMessage(读
+  ContentValues 的 Sms.DATE;SmsReceiver.java:127 由 PDU 时间填);
+- 新:ReceiveSmsUseCase.kt:117(`getAsLong(Sms.DATE) ?: 0L`)→ MessageEntity
+  .receivedTimestamp(:180);D1 注入器 DebugActivity.java:65 `DATE = currentTimeMillis()`。
+
+**排序(读取/显示)**:
+- 旧:ConversationMessageData.java:791-794 `ORDER BY received_timestamp DESC` →
+  ConversationData.java:246 `new ReversedCursor(rawData)` 翻成 ASC → legacy RecyclerView
+  正常布局(最老顶/最新底);
+- 新:ConversationDao.kt:70 同款 DESC → RoomConversationRepository.kt:68 rows.mapNotNull
+  保序 → ConversationViewModel.kt:37-39 直喂(B1 修复后无翻转)→
+  ConversationScreen.kt:139 `reverseLayout = true`(index 0 停靠底部 = 最新在底)。
+  自 B1(8ef842f1)后该链未被任何切片触碰(git log 核对)。
+
+**判定**:两世界一致,正确时间戳的新消息必然落底。若真机仍见"新行在最老短信之前",
+唯一可能是该行 received_timestamp 小于历史行(排序键错)。已把 D1 消息区加 ts 显示
+(排序键可见化),待用户对照注入行与历史行的 ts 定位。participants 面板 ROUND-4 的
+"新行在前"同理按 _id(创建序)而非时间。
