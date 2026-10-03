@@ -1,5 +1,44 @@
 # S7a.5 票面:会话屏 parity 批次(S7b 删除前最后一批 parity,2026-10-04)
 
+> **完成回写(2026-10-04)**:P-A/P-B/P-C+D 三 commits(9c9f9112 / 5fdc1fdc /
+> 28b0a4b1),全仓单测绿。执行中的发现与偏差:
+>
+> 1. **票据前提修正 ×2**(读旧码后):legacy **没有日期分隔行**(无 Today/Yesterday
+>    资源、无分隔逻辑,分组只有一分钟聚簇)——P-D 按用户 TODO 为新增功能实现,派生
+>    `deriveConversationRows` 纯函数,格式按票面(今天/昨天/地区短日期),最旧一组也带
+>    头部分隔;时间行**入向出向都取 received_timestamp**(旧
+>    getFormattedReceivedTimeStamp 是唯一取数,票面"出向用 sent_timestamp"不成立,
+>    出向行的 received_timestamp 即本机发出时刻)。
+> 2. **P-A**:打电话按票面裁决走 ACTION_DIAL(旧为 ACTION_CALL + 紧急号拦截,DIAL 不
+>    直接呼出故无拦截需求);可拨门槛 = FEATURE_TELEPHONY + sendDestination 电话号
+>    形态(旧 isPhoneNumber 的字符集代理,评审补齐);加联系人直接起 INSERT_OR_EDIT
+>    意图(旧有 AddContactsConfirmationDialog 确认层,未迁);加联系人门槛 = contactId
+>    == null(旧 lookupKey 为空的投影等价);归档后/删除后关屏按旧 closeConversation
+>    语义;原顶栏的 设置/已归档会话/屏蔽的联系人 是列表屏入口,回归
+>    ConversationListScreen(该屏本就有)。
+> 3. **P-B**:八项动作条 = ModalBottomSheet(票面裁决),可见性对照
+>    ConversationFragment.java:278-290(除已申报的保存放宽);保存附件 = 消息级长按
+>    无部件粒度,放宽为"有附件即显示"(旧为长按命中的部件非空),保存全部附件,Q+
+>    MediaStore RELATIVE_PATH 复刻 SaveAttachmentTask,**pre-Q(minSdk 26-28)计失败
+>    toast**(现代清单不再申请 WRITE_EXTERNAL_STORAGE,偏差申报);转发走 :app 桥组装
+>    legacy MessageData 草稿形态(createForwardedMessage 同构),"Fwd: "主题前缀随
+>    mms 主题列缺失暂缺(偏差);详情对话框 = 类型/来自/收件人(入向含所用 self)/
+>    发送(入向原始)/发送-接收/SIM(多卡)行,旧对话框的彩信主题/优先级/大小三行随
+>    数据面未建暂缺(偏差);SIM 名缺失省行(旧按槽位号兜底,本侧无槽位列)。
+> 4. **P-C 聚簇**(评审补齐):时间行/卡号行沿用旧的分钟聚簇抑制
+>    (getCanClusterWithNextMessage,ConversationMessageData.java:142-165)——同发件人/
+>    同方向/同卡且相差 ≤1 分钟时只在簇的最新一条显示。
+> 5. **P-D 格式**:"M月d日"以 DateUtils 本地化短日期呈现(zh="10月4日"、en="Oct 4"),
+>    非手写 SimpleDateFormat(保其它 locale);今天/昨天走资源串。
+> 6. **测试工程注意**:Robolectric 手势级长按会踩两个原生图形坑(选择容器放大镜
+>    PlatformMagnifier.dismiss NPE;涟漪层重绘矢量 DrawCache→Bitmap.createBitmap
+>    null NPE,均以探针测试实证)——长按交互测试一律走
+>    `performSemanticsAction(SemanticsActions.OnLongClick)`(combinedClickable 自带
+>    该语义动作),测试侧另以空 Indication 关涟漪兜底。未测的平台粘合(申报):
+>    分享/转发/加联系人的意图实发、MediaStore 成功路径——设备评审材料。
+> 7. **用户并发手改(需求)**:ConversationRows.dayOf 的 SDK 分支防护
+>    (LocalDate.ofInstant 是 API 34+,minSdk 26),作者 = 用户,原样入库。
+
 来源 = 用户代码标注(S7a device-review 提交 a06b3c35 的 #14-#17)+ 用户裁决
 (TooManyParticipants → Snackbar,已在本票开工时落地并单独提交)。
 **顺序裁决**:本批次先于 S7b 删除执行(趁 parity 裁判测试与 legacy 参照在位)。

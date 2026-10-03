@@ -466,6 +466,26 @@ class ConversationScreenSmokeTest {
     }
 
     @Test
+    fun saveAttachments_unresolvableInsert_countsFailure_andToastsError() =
+        kotlinx.coroutines.test.runTest {
+            val context = org.robolectric.RuntimeEnvironment.getApplication()
+            // Robolectric 未注册 MediaStore provider:insert 返回 null → 走失败分支
+            // (SaveAttachmentTask onPostExecute 的 error plural 取词)。
+            val result = saveAttachmentsToStorage(
+                context,
+                listOf(dev.bipinnatus.messaging.core.domain.MessageAttachment(
+                    "content://media/1", "image/png",
+                )),
+            )
+            assertEquals(1, result.failed)
+            showAttachmentSaveToast(context, result)
+            assertEquals(
+                "Couldn't save 1 attachment",
+                org.robolectric.shadows.ShadowToast.getTextOfLatestToast(),
+            )
+        }
+
+    @Test
     fun detailsDialog_showsLegacyFieldSet() {
         val repos = FakeRepos()
         repos.messagesFlow.value = listOf(

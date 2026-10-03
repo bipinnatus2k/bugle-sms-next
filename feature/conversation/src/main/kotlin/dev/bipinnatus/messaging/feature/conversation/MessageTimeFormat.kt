@@ -35,15 +35,9 @@ import java.util.Locale
  * (:187-188/206-207/222-223/230-231),其余 locale 走 DateUtils 分支,与旧一致。
  */
 internal fun messageDetailsTimeString(context: Context, time: Long): String {
-    val flags = if (DateFormat.is24HourFormat(context)) {
-        DateUtils.FORMAT_24HOUR
-    } else {
-        DateUtils.FORMAT_12HOUR
-    }
-    val locale = context.resources.configuration.locales[0]
-    if (locale == Locale.US) {
-        val pattern = if ((flags and DateUtils.FORMAT_24HOUR) != 0) "M/d/yy, HH:mm" else "M/d/yy, h:mmaa"
-        return SimpleDateFormat(pattern, Locale.getDefault()).format(Date(time))
+    val flags = twelveHourFlags(context)
+    if (context.resources.configuration.locales[0] == Locale.US) {
+        return explicitFormat(time, "M/d/yy, HH:mm", "M/d/yy, h:mmaa", flags)
     }
     return DateUtils.formatDateTime(
         context,
@@ -68,7 +62,8 @@ internal fun numberOfDaysPassed(time: Long, now: Long): Int {
 private fun twelveHourFlags(context: Context): Int =
     if (DateFormat.is24HourFormat(context)) DateUtils.FORMAT_24HOUR else DateUtils.FORMAT_12HOUR
 
-private fun explicitFormat(time: Long, format24: String, format12: String, flags: Int): String {
+/** 美语显式格式串分支(旧 Dates.java:187-188/206-207/230-231 的 SimpleDateFormat 路径)。 */
+internal fun explicitFormat(time: Long, format24: String, format12: String, flags: Int): String {
     val pattern = if ((flags and DateUtils.FORMAT_24HOUR) != 0) format24 else format12
     return SimpleDateFormat(pattern, Locale.getDefault()).format(Date(time))
 }

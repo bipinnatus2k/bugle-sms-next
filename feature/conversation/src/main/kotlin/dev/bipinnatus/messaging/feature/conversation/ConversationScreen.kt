@@ -9,7 +9,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -150,14 +150,15 @@ fun ConversationScreen(
                     // 原先的 设置/已归档会话/屏蔽的联系人 是列表屏入口,回归 ConversationListScreen)。
                     DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                         // 打电话(旧 action_call,ConversationFragment.java:770-794):仅
-                        // 一对一且有可拨号码时显示(旧 isVoiceCapable + participantPhoneNumber)。
+                        // 一对一且有可拨号码时显示(旧 isVoiceCapable + participantPhoneNumber,
+                        // 号码面取 sendDestination 且要求是电话号形态——ConversationData
+                        // .java:654-663 的 isPhoneNumber 门,此处以字符集代理)。
                         // 票据裁决用 ACTION_DIAL(桥内组装),无紧急号拦截需求(不直接呼出)。
                         val voiceCapable = context.packageManager.hasSystemFeature(
                             android.content.pm.PackageManager.FEATURE_TELEPHONY,
                         )
-                        val peerPhone = otherParticipant?.sendDestination?.takeUnless {
-                            it.isBlank()
-                        }
+                        val peerPhone = otherParticipant?.sendDestination
+                            ?.takeUnless { it.isBlank() || !isDialableNumber(it) }
                         if (voiceCapable && peerPhone != null) {
                             DropdownMenuItem(
                                 text = {
@@ -298,7 +299,7 @@ fun ConversationScreen(
                 // S7a.5 P-D:跨日插居中日期分隔行(纯派生 ConversationRows;legacy 无
                 // 分隔行,用户 TODO 驱动的新增)。
                 val rows = deriveConversationRows(messages)
-                items(rows, key = { it.key }) { row ->
+                itemsIndexed(rows, key = { _, row -> row.key }) { index, row ->
                     when (row) {
                         is ConversationRow.MessageRow -> MessageBubble(
                             row.message,
@@ -308,6 +309,11 @@ fun ConversationScreen(
                                 multiSim = selfSubs.size >= 2,
                                 selfParticipants = selfParticipants,
                             ),
+                            // S7a.5 P-C:聚簇抑制(旧 getCanClusterWithNextMessage,
+                            // ConversationMessageData.java:142-165)——与展示序下一条
+                            // (更新一条,即 DESC 列表的前一位)同发件人/同方向/同卡且
+                            // 相差 ≤1 分钟时,时间行与卡号行都不显示(旧同)。
+                            showMeta = !clustersWithNext(rows, index),
                             onLongPress = { actionMessage = row.message },
                         )
                         is ConversationRow.DateSeparator -> DateSeparatorLabel(
@@ -452,9 +458,9 @@ private fun SimSelectorRow(
 /**
  * 气泡卡号名解析(S7a.5 P-C):多卡(活动 self ≥ 2)时按 message.selfId 取所用订阅名
  * (旧 ConversationMessageView.java:429-450 的 sim_name 行取数);未解析返回 null
- * (旧同:displayName 为空不显)。
+ * (旧同:displayName 为空不显)。详情对话框 SIM 行同源共用。
  */
-private fun simSubscriptionName(
+internal fun simSubscriptionName(
     message: Message,
     multiSim: Boolean,
     selfParticipants: List<dev.bipinnatus.messaging.core.domain.Participant>,
@@ -466,12 +472,41 @@ private fun simSubscriptionName(
         ?.takeUnless { it.isEmpty() }
 }
 
+/** 聚簇时间窗(旧 DateUtils.MINUTE_IN_MILLIS,ConversationMessageData.java:151 同值)。 */
+private const val CLUSTER_WINDOW_MILLIS = 60_000L
+
+/**
+ * 电话号形态代理(旧 MmsSmsUtils.isPhoneNumber 的轻量等价:至少含一个数字,且只含
+ * 电话号常见字符——排除邮箱等不可拨目的地,ConversationData.java:654-663 的门)。
+ */
+private fun isDialableNumber(destination: String): Boolean =
+    destination.any { it.isDigit() } &&
+        destination.all { it.isDigit() || it in "+()-. " }
+
+/**
+ * 聚簇判定(S7a.5 P-C;旧 ConversationMessageData.canClusterWithMessage:142-165 的
+ * 判定面):与展示序下一条消息(更新一条,DESC 列表前一位)同发件人、同方向、同
+ * selfId 且 received_timestamp 相差 ≤ 1 分钟则聚簇——聚簇时不显示时间行/卡号行
+ * (旧 ConversationMessageView.java:372/435-437 的抑制语义)。
+ */
+private fun clustersWithNext(rows: List<ConversationRow>, index: Int): Boolean {
+    val current = rows[index] as? ConversationRow.MessageRow ?: return false
+    val next = rows.getOrNull(index - 1) as? ConversationRow.MessageRow ?: return false
+    val a = current.message
+    val b = next.message
+    return a.senderParticipantId == b.senderParticipantId &&
+        a.state.isIncoming == b.state.isIncoming &&
+        a.selfId == b.selfId &&
+        kotlin.math.abs(a.receivedTimestamp - b.receivedTimestamp) <= CLUSTER_WINDOW_MILLIS
+}
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun MessageBubble(
     message: Message,
     onOpenAttachment: (uri: String, contentType: String) -> Unit,
     simName: String? = null,
+    showMeta: Boolean = true,
     onLongPress: () -> Unit = {},
 ) {    val outgoing = message.state.isOutgoing
     val context = androidx.compose.ui.platform.LocalContext.current
@@ -542,35 +577,35 @@ private fun MessageBubble(
                         )
                     }
                     // S7a.5 P-C:元信息行(时间 + 卡号;旧 ConversationMessageView 的
-                    // message_status/sim_name 行,双向都取 received_timestamp)。
-                    Row(
-                        modifier = Modifier.align(Alignment.End),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        if (simName != null) {
+                    // message_status/sim_name 行,双向都取 received_timestamp;聚簇时
+                    // 整行抑制,showMeta=false,与旧 :372/435-437 同)。
+                    if (showMeta) {
+                        Row(
+                            modifier = Modifier.align(Alignment.End),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            if (simName != null) {
+                                Text(
+                                    text = if (message.state.isIncoming) {
+                                        stringResource(R.string.conversation_incoming_sim_name, simName)
+                                    } else {
+                                        simName
+                                    },
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
                             Text(
-                                text = if (message.state.isIncoming) {
-                                    stringResource(R.string.conversation_incoming_sim_name, simName)
-                                } else {
-                                    simName
-                                },
+                                text = messageTimeString(
+                                    context,
+                                    message.receivedTimestamp,
+                                    System.currentTimeMillis(),
+                                ),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
-                            Text(
-                                text = "  ",
-                                style = MaterialTheme.typography.labelSmall,
-                            )
                         }
-                        Text(
-                            text = messageTimeString(
-                                context,
-                                message.receivedTimestamp,
-                                System.currentTimeMillis(),
-                            ),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
                     }
                 }
             }

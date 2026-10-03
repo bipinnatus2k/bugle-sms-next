@@ -242,12 +242,10 @@ internal fun MessageDetailsDialog(
             )
         }
         // SIM 行(旧 appendSimInfo :332-352):全局活动订阅 ≥ 2 才显示;取消息所用
-        // self 的订阅名,名缺失省行(旧码按槽位号兜底,本侧无槽位列)。
-        val simName = selfParticipants
-            .firstOrNull { it.id == message.selfId }
-            ?.subscriptionName
-            ?.takeUnless { it.isEmpty() }
-        if (activeSubCount >= 2 && simName != null) {
+        // self 的订阅名(与气泡卡号同源,见 ConversationScreen.simSubscriptionName),
+        // 名缺失省行(旧码按槽位号兜底,本侧无槽位列)。
+        val simName = simSubscriptionName(message, activeSubCount >= 2, selfParticipants)
+        if (simName != null) {
             add(stringResource(R.string.message_details_sim_label) to simName)
         }
     }

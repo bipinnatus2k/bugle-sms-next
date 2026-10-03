@@ -77,55 +77,11 @@ fun ComposeView.bindConversationScreen(activity: ComponentActivity, conversation
                 // 的意图分支)。打电话用 ACTION_DIAL(票据裁决;不直接呼出故无紧急号拦截),
                 // 加联系人 = ACTION_INSERT_OR_EDIT + Insert.PHONE/EMAIL(号码 =
                 // sendDestination,归一化目的地按邮件判定选键,UIIntentsImpl.java:189-196 同形)。
-                onDial = { destination ->
-                    activity.startActivity(
-                        android.content.Intent(
-                            android.content.Intent.ACTION_DIAL,
-                            android.net.Uri.parse("tel:" + destination),
-                        ),
-                    )
-                },
-                onAddContact = { destination ->
-                    val insertIntent = android.content.Intent(
-                        android.content.Intent.ACTION_INSERT_OR_EDIT,
-                    ).apply {
-                        type = android.provider.ContactsContract.Contacts.CONTENT_ITEM_TYPE
-                        putExtra(
-                            if (destination.contains('@')) {
-                                android.provider.ContactsContract.Intents.Insert.EMAIL
-                            } else {
-                                android.provider.ContactsContract.Intents.Insert.PHONE
-                            },
-                            destination,
-                        )
-                    }
-                    activity.startActivity(insertIntent)
-                },
-                // S7a.5 P-B:转发(旧 forward_message_menu 分支,ConversationFragment
-                // .java:352-359):屏幕回调带现代 Message,桥内按旧
-                // createForwardedMessage(ConversationData.java:668-695)组装草稿形态的
-                // MessageData(文本部件 + 附件转 PendingAttachmentData,取目标会话时
-                // 落 scratch;主题列本侧未建,"Fwd:" 前缀暂缺——票据偏差),再走
-                // launchForwardMessageActivity(ForwardMessageActivity 承载转发选人屏)。
-                onForwardMessage = { message ->
-                    val draft = com.android.messaging.datamodel.data.MessageData()
-                    message.text?.takeIf { it.isNotEmpty() }?.let { text ->
-                        draft.addPart(
-                            com.android.messaging.datamodel.data.MessagePartData
-                                .createTextMessagePart(text),
-                        )
-                    }
-                    message.attachments.forEach { attachment ->
-                        draft.addPart(
-                            com.android.messaging.datamodel.data.PendingAttachmentData
-                                .createPendingAttachmentData(
-                                    attachment.contentType,
-                                    android.net.Uri.parse(attachment.uri),
-                                ),
-                        )
-                    }
-                    UIIntents.get().launchForwardMessageActivity(activity, draft)
-                },
+                // S7a.5 P-A/P-B:打电话/添加联系人/转发的意图桥(实现见文件尾的
+                // 三个私有助手,两个绑定点共用)。
+                onDial = { destination -> startDial(activity, destination) },
+                onAddContact = { destination -> startAddContact(activity, destination) },
+                onForwardMessage = { message -> startForward(activity, message) },
             )
         }
     }
@@ -167,54 +123,13 @@ fun ComposeView.bindNewConversationScreen(activity: ComponentActivity) {
                                     UIIntents.get().launchPeopleAndOptionsActivity(
                                         activity, conversationId)
                                 },
-                                // S7a.5 P-A:同 bindConversationScreen 的意图桥。
-                                onDial = { destination ->
-                                    activity.startActivity(
-                                        android.content.Intent(
-                                            android.content.Intent.ACTION_DIAL,
-                                            android.net.Uri.parse("tel:" + destination),
-                                        ),
-                                    )
-                                },
+                                // S7a.5 P-A/P-B:同 bindConversationScreen 的意图桥。
+                                onDial = { destination -> startDial(activity, destination) },
                                 onAddContact = { destination ->
-                                    val insertIntent = android.content.Intent(
-                                        android.content.Intent.ACTION_INSERT_OR_EDIT,
-                                    ).apply {
-                                        type = android.provider.ContactsContract.Contacts
-                                            .CONTENT_ITEM_TYPE
-                                        putExtra(
-                                            if (destination.contains('@')) {
-                                                android.provider.ContactsContract.Intents
-                                                    .Insert.EMAIL
-                                            } else {
-                                                android.provider.ContactsContract.Intents
-                                                    .Insert.PHONE
-                                            },
-                                            destination,
-                                        )
-                                    }
-                                    activity.startActivity(insertIntent)
+                                    startAddContact(activity, destination)
                                 },
-                                // S7a.5 P-B:转发,同 bindConversationScreen 的桥。
                                 onForwardMessage = { message ->
-                                    val draft = com.android.messaging.datamodel.data.MessageData()
-                                    message.text?.takeIf { it.isNotEmpty() }?.let { text ->
-                                        draft.addPart(
-                                            com.android.messaging.datamodel.data.MessagePartData
-                                                .createTextMessagePart(text),
-                                        )
-                                    }
-                                    message.attachments.forEach { attachment ->
-                                        draft.addPart(
-                                            com.android.messaging.datamodel.data
-                                                .PendingAttachmentData
-                                                .createPendingAttachmentData(
-                                                    attachment.contentType,
-                                                    android.net.Uri.parse(attachment.uri),
-                                                ),
-                                        )
-                                    }
-                                    UIIntents.get().launchForwardMessageActivity(activity, draft)
+                                    startForward(activity, message)
                                 },
                             )
                         }
@@ -224,4 +139,66 @@ fun ComposeView.bindNewConversationScreen(activity: ComponentActivity) {
             )
         }
     }
+}
+
+/**
+ * S7a.5 P-A:打电话意图(旧 ConversationFragment.java:770-794 的意图分支;票据
+ * 裁决用 ACTION_DIAL,不直接呼出故无紧急号拦截)。
+ */
+private fun startDial(activity: ComponentActivity, destination: String) {
+    activity.startActivity(
+        android.content.Intent(
+            android.content.Intent.ACTION_DIAL,
+            android.net.Uri.parse("tel:" + destination),
+        ),
+    )
+}
+
+/**
+ * S7a.5 P-A:添加联系人意图(旧 action_add_contact :804-810 →
+ * UIIntentsImpl.launchAddContactActivity :189-196 同形):ACTION_INSERT_OR_EDIT +
+ * Contacts.CONTENT_ITEM_TYPE + Insert.PHONE/EMAIL(按邮件形态选键)。旧加联系人前的
+ * AddContactsConfirmationDialog 确认层未迁(票据偏差)。
+ */
+private fun startAddContact(activity: ComponentActivity, destination: String) {
+    val insertIntent = android.content.Intent(
+        android.content.Intent.ACTION_INSERT_OR_EDIT,
+    ).apply {
+        type = android.provider.ContactsContract.Contacts.CONTENT_ITEM_TYPE
+        putExtra(
+            if (destination.contains('@')) {
+                android.provider.ContactsContract.Intents.Insert.EMAIL
+            } else {
+                android.provider.ContactsContract.Intents.Insert.PHONE
+            },
+            destination,
+        )
+    }
+    activity.startActivity(insertIntent)
+}
+
+/**
+ * S7a.5 P-B:转发(旧 forward_message_menu 分支,ConversationFragment.java:352-359):
+ * 屏幕回调带现代 Message,桥内按旧 createForwardedMessage(ConversationData.java
+ * :668-695)组装草稿形态的 MessageData(文本部件 + 附件转 PendingAttachmentData,
+ * 取目标会话时落 scratch;主题列本侧未建,"Fwd:" 前缀暂缺——票据偏差),再走
+ * launchForwardMessageActivity(ForwardMessageActivity 承载转发选人屏)。
+ */
+private fun startForward(activity: ComponentActivity, message: dev.bipinnatus.messaging.core.domain.Message) {
+    val draft = com.android.messaging.datamodel.data.MessageData()
+    message.text?.takeIf { it.isNotEmpty() }?.let { text ->
+        draft.addPart(
+            com.android.messaging.datamodel.data.MessagePartData.createTextMessagePart(text),
+        )
+    }
+    message.attachments.forEach { attachment ->
+        draft.addPart(
+            com.android.messaging.datamodel.data.PendingAttachmentData
+                .createPendingAttachmentData(
+                    attachment.contentType,
+                    android.net.Uri.parse(attachment.uri),
+                ),
+        )
+    }
+    UIIntents.get().launchForwardMessageActivity(activity, draft)
 }
