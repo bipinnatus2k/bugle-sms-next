@@ -40,20 +40,30 @@ data class ContactPickerUiState(
 )
 
 /**
- * 新建会话选人 VM(S2/U3)。收件人 = chips(联系人行或原始号码);确认 = 取/建会话
- * (旧 GetOrCreateConversationAction 语义,经 [ConversationRepository] 委托)→
- * [ContactPickerEvent.ConversationCreated] 交宿主切到会话屏。
+ * 新建会话选人 VM(S2/U3;S7a P4 扩展为双模式)。收件人 = chips(联系人行或原始号码);
+ * 确认 = 取/建会话(旧 GetOrCreateConversationAction 语义,经 [ConversationRepository]
+ * 委托)→ [ContactPickerEvent.ConversationCreated] 交宿主切到会话屏。
  *
- * 与旧流的两处刻意差异(工单申报):① 旧码在**首个**收件人选中即后台建会话(hybrid
- * 态再加人),本屏改为确认时一次建完——终态等价,少一次中间建会话;② 旧码建完仍在
- * hybrid 态预输正文,本屏确认后直接进会话屏输入(正文预填不迁移)。
+ * **S7a P4 加参与者模式**:[initialChips] 非空 = People & Options 的"添加参与者"入口
+ * (旧 ContactPickerFragment 的 MODE_PICK_MORE_CONTACTS / MODE_PICK_MAX_PARTICIPANTS,
+ * ContactPickerFragment.java:94-97)——既有参与者先装进 chips(可移除,旧 chips 编辑语义),
+ * 确认仍走 getOrCreateConversation(既有 + 新选全量):合并集的 threadId 不同于原 1:1
+ * 线程 → 旧 `BugleDatabaseOperations.getOrCreateConversation` 建新群发会话并返回其 id
+ * (GetOrCreateConversationAction.java:95-121);未变更时幂等返回原 id。上限判定沿用
+ * chips 总数(含预载,旧 isTooManyParticipants 同一口径)。
+ *
+ * 与旧流的两处刻意差异(工单申报,S2 原样适用):① 旧码在**首个**收件人选中即后台建
+ * 会话(hybrid 态再加人),本屏改为确认时一次建完——终态等价,少一次中间建会话;
+ * ② 旧码建完仍在 hybrid 态预输正文,本屏确认后直接交宿主(正文预填不迁移)。
  */
 class ContactPickerViewModel(
     private val contacts: ContactRepository,
     private val conversations: ConversationRepository,
+    /** 加参与者模式的既有参与者 chips(空 = S2 新建会话模式)。 */
+    initialChips: List<RecipientChip> = emptyList(),
 ) : ViewModel() {
 
-    private val _state = MutableStateFlow(ContactPickerUiState())
+    private val _state = MutableStateFlow(ContactPickerUiState(chips = initialChips))
     val state: StateFlow<ContactPickerUiState> = _state.asStateFlow()
 
     private val _events = MutableSharedFlow<ContactPickerEvent>(extraBufferCapacity = 8)
@@ -138,16 +148,20 @@ class ContactPickerViewModel(
     }
 
     companion object {
-        fun factory(contacts: ContactRepository, conversations: ConversationRepository) =
-            ViewModelFactory(contacts, conversations)
+        fun factory(
+            contacts: ContactRepository,
+            conversations: ConversationRepository,
+            initialChips: List<RecipientChip> = emptyList(),
+        ) = ViewModelFactory(contacts, conversations, initialChips)
     }
 
     class ViewModelFactory(
         private val contacts: ContactRepository,
         private val conversations: ConversationRepository,
+        private val initialChips: List<RecipientChip> = emptyList(),
     ) : androidx.lifecycle.ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T =
-            ContactPickerViewModel(contacts, conversations) as T
+            ContactPickerViewModel(contacts, conversations, initialChips) as T
     }
 }

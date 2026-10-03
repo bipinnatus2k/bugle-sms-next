@@ -9,4 +9,6 @@
     <string name="too_many_participants">收件人数过多</string>
     <string name="invalid_destination">“%1$s”不是有效的手机号码或电子邮件地址</string>
     <string name="create_failed">无法开始会话</string>
+    <string name="add_participants_title">添加更多参与者</string>
+    <string name="confirm_participants">确认参与者</string>
 </resources>

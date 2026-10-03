@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- S7a P4 中文案(取词对齐旧 res/values-zh-rCN,零漂移)。 -->
+<resources>
+    <string name="people_and_options_title">参与者名单和选项</string>
+    <string name="people_options_section_general">常规</string>
+    <string name="people_options_section_participants">此对话的参与者</string>
+    <string name="people_options_notifications">通知</string>
+    <string name="people_options_block">屏蔽%1$s</string>
+    <string name="people_options_unblock">取消屏蔽%1$s</string>
+    <string name="people_options_block_confirmation_title">要屏蔽%1$s吗？</string>
+    <string name="people_options_block_confirmation_message">您将继续接收来自此号码的信息，但不会再收到相关通知。此对话将被归档。</string>
+    <string name="people_options_add_participants">添加更多参与者</string>
+    <string name="people_options_archive">归档</string>
+    <string name="people_options_unarchive">取消归档</string>
+    <string name="people_options_delete_conversation">删除对话</string>
+    <string name="people_options_delete_confirmation_title">要删除此对话吗？</string>
+    <string name="people_options_delete_confirm">删除</string>
+    <string name="people_options_delete_cancel">取消</string>
+    <string name="people_options_blocked_badge">已屏蔽</string>
+</resources>

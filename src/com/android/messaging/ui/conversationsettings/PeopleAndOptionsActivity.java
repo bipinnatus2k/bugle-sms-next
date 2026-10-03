@@ -18,10 +18,8 @@
 package com.android.messaging.ui.conversationsettings;
 
 import android.os.Bundle;
-import android.view.MenuItem;
 
 import androidx.annotation.NonNull;
-import androidx.fragment.app.Fragment;
 
 import com.android.messaging.R;
 import com.android.messaging.ui.BugleActionBarActivity;
@@ -36,31 +34,52 @@ public class PeopleAndOptionsActivity extends BugleActionBarActivity {
     @Override
     protected void onCreate(final Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        setContentView(R.layout.people_and_options_activity);
-
-        getSupportActionBar().setDisplayHomeAsUpEnabled(true);
+        // S7a P4 flip (S1 exemption pattern): the legacy fragment host is replaced by a
+        // ComposeView bound to PeopleAndOptionsScreen (feature/conversation); the add-participants
+        // flow swaps the ComposeView content in place (see PeopleAndOptionsAccess). The manifest
+        // entry (incl. parentActivityName=ConversationActivity) is untouched.
+        //
+        // setContentView(R.layout.people_and_options_activity);
+        // getSupportActionBar().setDisplayHomeAsUpEnabled(true);
+        if (getSupportActionBar() != null) {
+            getSupportActionBar().hide();
+        }
+        final String conversationId =
+                getIntent().getStringExtra(UIIntents.UI_INTENT_EXTRA_CONVERSATION_ID);
+        Assert.notNull(conversationId);
+        final androidx.compose.ui.platform.ComposeView composeView =
+                new androidx.compose.ui.platform.ComposeView(this);
+        setContentView(composeView);
+        com.android.messaging.ui.PeopleAndOptionsAccessKt.bindPeopleAndOptionsScreen(
+                composeView, this, conversationId);
     }
 
     @Override
-    public void onAttachFragment(@NonNull final Fragment fragment) {
-        if (fragment instanceof PeopleAndOptionsFragment) {
-            final String conversationId =
-                    getIntent().getStringExtra(UIIntents.UI_INTENT_EXTRA_CONVERSATION_ID);
-            Assert.notNull(conversationId);
-            final PeopleAndOptionsFragment peopleAndOptionsFragment =
-                    (PeopleAndOptionsFragment) fragment;
-            peopleAndOptionsFragment.setConversationId(conversationId);
-        }
+    public void onAttachFragment(@NonNull final androidx.fragment.app.Fragment fragment) {
+        // S7a P4 flip: fragment binding dormant until :legacy deletion (old fragment no longer
+        // attached; conversation id now read in onCreate and passed to the Compose bridge).
+        // if (fragment instanceof PeopleAndOptionsFragment) {
+        //     final String conversationId =
+        //             getIntent().getStringExtra(UIIntents.UI_INTENT_EXTRA_CONVERSATION_ID);
+        //     Assert.notNull(conversationId);
+        //     final PeopleAndOptionsFragment peopleAndOptionsFragment =
+        //             (PeopleAndOptionsFragment) fragment;
+        //     peopleAndOptionsFragment.setConversationId(conversationId);
+        // }
     }
 
-    @Override
-    public boolean onOptionsItemSelected(@NonNull final MenuItem item) {
-        if (item.getItemId() == android.R.id.home) {
-            // Treat the home press as back press so that when we go back to
-            // ConversationActivity, it doesn't lose its original intent (conversation id etc.)
-            onBackPressed();
-            return true;
-        }
-        return super.onOptionsItemSelected(item);
-    }
+    // S7a P4 flip: home-as-back handling removed with the ActionBar (Compose TopAppBar's
+    // back arrow calls activity.finish(); the old comment's task-stack concern is moot for
+    // this shell since nothing rebinds its intent).
+    //
+    // @Override
+    // public boolean onOptionsItemSelected(@NonNull final MenuItem item) {
+    //     if (item.getItemId() == android.R.id.home) {
+    //         // Treat the home press as back press so that when we go back to
+    //         // ConversationActivity, it doesn't lose its original intent (conversation id etc.)
+    //         onBackPressed();
+    //         return true;
+    //     }
+    //     return super.onOptionsItemSelected(item);
+    // }
 }

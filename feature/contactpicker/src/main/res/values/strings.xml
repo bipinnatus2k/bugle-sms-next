@@ -10,4 +10,7 @@
     <string name="too_many_participants">Too many recipients</string>
     <string name="invalid_destination">“%1$s” is not a valid phone number or email</string>
     <string name="create_failed">Couldn\'t start the conversation</string>
+    <!-- S7a P4 加参与者模式(旧 compose_menu 的 add_more/confirm_participants 语义)。 -->
+    <string name="add_participants_title">Add more participants</string>
+    <string name="confirm_participants">Confirm participants</string>
 </resources>

@@ -68,6 +68,11 @@ fun ComposeView.bindConversationScreen(activity: ComponentActivity, conversation
                 onOpenAttachment = { uri, contentType ->
                     openAttachment(activity, uri, contentType)
                 },
+                // S7a P4:People & options 入口(旧 ConversationFragment.java:766-769 的
+                // action_people_and_options → launchPeopleAndOptionsActivity 原样)。
+                onOpenPeopleAndOptions = {
+                    UIIntents.get().launchPeopleAndOptionsActivity(activity, conversationId)
+                },
             )
         }
     }
@@ -103,6 +108,11 @@ fun ComposeView.bindNewConversationScreen(activity: ComponentActivity) {
                                 onBack = { activity.finish() },
                                 onOpenAttachment = { uri, contentType ->
                                     openAttachment(activity, uri, contentType)
+                                },
+                                // S7a P4:同 bindConversationScreen(就地重设后入口不丢)。
+                                onOpenPeopleAndOptions = {
+                                    UIIntents.get().launchPeopleAndOptionsActivity(
+                                        activity, conversationId)
                                 },
                             )
                         }

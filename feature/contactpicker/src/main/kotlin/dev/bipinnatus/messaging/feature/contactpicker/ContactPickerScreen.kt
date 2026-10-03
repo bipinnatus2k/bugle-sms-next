@@ -36,9 +36,12 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.bipinnatus.messaging.core.domain.ContactEntry
 
 /**
- * 新建会话选人屏(S2/U3):chips + 搜索/原始号码输入 + 常联系人/全联系人列表。
- * 宿主为 legacy ConversationActivity(空 conversationId 分支);会话建好后经
- * [onConversationCreated] 回调在宿主内就地切换到会话屏(保持 document-task 语义)。
+ * 选人屏(S2/U3 新建会话;S7a P4 加参与者模式)。chips + 搜索/原始号码输入 +
+ * 常联系人/全联系人列表。
+ *
+ * S7a P4:可选 [title] / [confirmText] 供加参与者模式改写文案(旧
+ * compose_menu.xml 的 add_more_participants / confirm_participants 语义);默认值
+ * 保持 S2 的新建会话文案,既有调用点零改动。
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -46,6 +49,8 @@ fun ContactPickerScreen(
     viewModel: ContactPickerViewModel,
     onConversationCreated: (String) -> Unit,
     onBack: () -> Unit,
+    title: String? = null,
+    confirmText: String? = null,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -80,7 +85,9 @@ fun ContactPickerScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(stringResource(R.string.new_conversation_title)) },
+                title = {
+                    Text(title ?: stringResource(R.string.new_conversation_title))
+                },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
@@ -119,7 +126,7 @@ fun ContactPickerScreen(
             ) {
                 Icon(Icons.AutoMirrored.Filled.Send, contentDescription = null)
                 Text(
-                    text = stringResource(
+                    text = confirmText ?: stringResource(
                         if (state.creating) R.string.creating_conversation
                         else R.string.start_conversation,
                     ),

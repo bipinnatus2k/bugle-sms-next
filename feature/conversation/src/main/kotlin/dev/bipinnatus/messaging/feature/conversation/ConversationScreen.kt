@@ -67,6 +67,7 @@ fun ConversationScreen(
     onOpenSettings: () -> Unit = {},
     onOpenArchived: () -> Unit = {},
     onOpenBlocked: () -> Unit = {},
+    onOpenPeopleAndOptions: () -> Unit = {},
 ) {
     val messages by viewModel.messages.collectAsStateWithLifecycle()
     val draftText by viewModel.draftText.collectAsStateWithLifecycle()
@@ -121,6 +122,19 @@ fun ConversationScreen(
                         DropdownMenuItem(text = { M3Text("设置") }, onClick = { menuOpen = false; onOpenSettings() })
                         DropdownMenuItem(text = { M3Text("已归档会话") }, onClick = { menuOpen = false; onOpenArchived() })
                         DropdownMenuItem(text = { M3Text("屏蔽的联系人") }, onClick = { menuOpen = false; onOpenBlocked() })
+                        // S7a P4:People & options 入口恢复(旧 ConversationFragment
+                        // 菜单 action_people_and_options,ConversationFragment.java:766-769)。
+                        DropdownMenuItem(
+                            text = {
+                                M3Text(
+                                    androidx.compose.ui.res.stringResource(
+                                        dev.bipinnatus.messaging.feature.conversation
+                                            .R.string.people_and_options_title,
+                                    )
+                                )
+                            },
+                            onClick = { menuOpen = false; onOpenPeopleAndOptions() },
+                        )
                     }
                 },
             )
