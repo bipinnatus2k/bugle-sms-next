@@ -149,6 +149,21 @@ interface ConversationDao {
     fun observeConversationParticipantRows(conversationId: String): Flow<List<ParticipantEntity>>
 
     /**
+     * 一个会话的**自身参与者**全列(S7a.5 P-C 气泡卡号数据源):messages.self_id 是
+     * participants 行外键,按会话取 self 行(sub_id >= 0 判定,同
+     * [observeTitleParticipants] 的反向条件)后即可 selfId → subscription_name 解析
+     * 每条消息所用的卡(旧 ConversationMessageView 的 sim_name 取数语义,
+     * ConversationMessageView.java:429-450)。无排序(旧投影无 ORDER BY)。
+     */
+    @Query(
+        "SELECT participants.* FROM conversation_participants " +
+        "INNER JOIN participants ON participants._id = conversation_participants.participant_id " +
+        "WHERE conversation_participants.conversation_id = :conversationId " +
+        "AND participants.sub_id >= 0"
+    )
+    fun observeConversationSelfParticipantRows(conversationId: String): Flow<List<ParticipantEntity>>
+
+    /**
      * 拉黑参与者全列(S7a P3 BlockedParticipants 面数据源)。语义锚:旧
      * BlockedParticipantsData 的 BLOCKED_PARTICIPANTS_LOADER——PARTICIPANTS_URI +
      * `blocked = 1`,**无 ORDER BY**(BlockedParticipantsData.java:63-66)。

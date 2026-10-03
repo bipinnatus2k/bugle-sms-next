@@ -235,6 +235,8 @@ private class FakeConversationRepository : ConversationRepository {
     val blockedCalls = mutableListOf<Triple<String, Boolean, String?>>()
     override fun observeConversationParticipants(conversationId: String):
         Flow<List<dev.bipinnatus.messaging.core.domain.Participant>> = flowOf(emptyList())
+    override fun observeConversationSelfParticipants(conversationId: String):
+        Flow<List<dev.bipinnatus.messaging.core.domain.Participant>> = flowOf(emptyList())
     override fun observeBlockedParticipants():
         Flow<List<dev.bipinnatus.messaging.core.domain.Participant>> = flowOf(emptyList())
     override fun observeConversationOptions(conversationId: String):

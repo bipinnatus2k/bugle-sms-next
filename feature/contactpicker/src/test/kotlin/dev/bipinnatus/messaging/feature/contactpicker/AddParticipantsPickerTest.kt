@@ -83,6 +83,8 @@ class AddParticipantsPickerTest {
             flowOf(emptyList())
         override fun observeConversationParticipants(conversationId: String):
             Flow<List<Participant>> = flowOf(emptyList())
+        override fun observeConversationSelfParticipants(conversationId: String):
+            Flow<List<Participant>> = flowOf(emptyList())
         override fun observeBlockedParticipants(): Flow<List<Participant>> = flowOf(emptyList())
         override fun observeConversationOptions(conversationId: String):
             Flow<ConversationOptions?> = flowOf(null)

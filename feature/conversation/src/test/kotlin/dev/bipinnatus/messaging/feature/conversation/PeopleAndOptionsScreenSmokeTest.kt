@@ -67,6 +67,8 @@ class PeopleAndOptionsScreenSmokeTest {
         val blockedCalls = mutableListOf<Triple<String, Boolean, String?>>()
 
         override fun observeConversationParticipants(conversationId: String) = participants
+        override fun observeConversationSelfParticipants(conversationId: String) =
+            kotlinx.coroutines.flow.flowOf(emptyList<dev.bipinnatus.messaging.core.domain.Participant>())
         override fun observeConversationOptions(conversationId: String) = options
         override fun observeConversations(archiveMode: ArchiveMode): Flow<List<Conversation>> =
             flowOf(emptyList())

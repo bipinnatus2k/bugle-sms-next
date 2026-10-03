@@ -75,6 +75,8 @@ class BlockedParticipantsViewModelTest {
             flowOf(emptyList())
         override fun observeConversationParticipants(conversationId: String):
             Flow<List<Participant>> = flowOf(emptyList())
+        override fun observeConversationSelfParticipants(conversationId: String):
+            Flow<List<Participant>> = flowOf(emptyList())
         override fun observeConversationOptions(conversationId: String):
             Flow<ConversationOptions?> = flowOf(null)
         override suspend fun archiveConversation(conversationId: String) = Unit

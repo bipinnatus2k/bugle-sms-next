@@ -53,4 +53,14 @@
         <item quantity="other">无法保存 %1$d 个附件</item>
         <item quantity="one">无法保存 %1$d 个附件</item>
     </plurals>
+    <!-- S7a.5 P-C/P-D(取词对齐旧 res/values-zh-rCN)。 -->
+    <string name="message_time_now">刚刚</string>
+    <plurals name="message_time_minutes_ago">
+        <item quantity="other">%d 分钟</item>
+        <item quantity="one">%d 分钟</item>
+    </plurals>
+    <string name="conversation_incoming_sim_name">发至%s</string>
+    <string name="conversation_date_today">今天</string>
+    <string name="conversation_date_yesterday">昨天</string>
+    <string name="message_details_sim_label">SIM 卡： </string>
 </resources>

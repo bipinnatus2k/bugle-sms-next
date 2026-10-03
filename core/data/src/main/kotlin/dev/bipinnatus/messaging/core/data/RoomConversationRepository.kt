@@ -145,6 +145,11 @@ class RoomConversationRepository(
             .observeConversationParticipantRows(conversationId)
             .map { rows -> rows.mapNotNull { it.toParticipant() } }
 
+    override fun observeConversationSelfParticipants(conversationId: String): Flow<List<Participant>> =
+        dao
+            .observeConversationSelfParticipantRows(conversationId)
+            .map { rows -> rows.mapNotNull { it.toParticipant() } }
+
     override fun observeBlockedParticipants(): Flow<List<Participant>> =
         dao
             .observeBlockedParticipantRows()

@@ -81,13 +81,15 @@ class ParticipantOptionsQueriesTest {
         sendDestination: String? = null,
         displayDestination: String? = null,
         profilePhotoUri: String? = null,
+        subscriptionName: String? = null,
     ) {
         fun orNull(value: String?) = value?.let { "'${it.replace("'", "''")}'" } ?: "NULL"
         execSql(
             "INSERT INTO participants (_id, sub_id, normalized_destination, send_destination, " +
-                "display_destination, full_name, profile_photo_uri, blocked) " +
+                "display_destination, full_name, profile_photo_uri, blocked, subscription_name) " +
                 "VALUES ($id, $subId, '$normalizedDestination', ${orNull(sendDestination)}, " +
-                "${orNull(displayDestination)}, ${orNull(fullName)}, ${orNull(profilePhotoUri)}, $blocked)",
+                "${orNull(displayDestination)}, ${orNull(fullName)}, ${orNull(profilePhotoUri)}, " +
+                "$blocked, ${orNull(subscriptionName)})",
         )
     }
 
@@ -162,5 +164,26 @@ class ParticipantOptionsQueriesTest {
     @Test
     fun conversationOptions_missingRowEmitsNull() = runBlocking {
         assertNull(repository.observeConversationOptions("404").first())
+    }
+
+    @Test
+    fun conversationSelfParticipants_returnsSelfRowsWithSubscriptionName() = runBlocking {
+        // S7a.5 P-C:按会话取 self 行(sub_id >= 0),供 messages.self_id → 卡名解析;
+        // 非自身行不入结果。
+        insertParticipant(100, "+8610000", subId = 4, subscriptionName = "卡一")
+        insertParticipant(101, "+8610001", subId = 9)
+        insertParticipant(102, "+8613800138000")
+        insertConversation(id = 7, sortTimestamp = 0, archiveStatus = 0)
+        insertConversationParticipant(1, conversationId = 7, participantId = 100)
+        insertConversationParticipant(2, conversationId = 7, participantId = 102)
+        // 另一会话的 self 不串(会话过滤)。
+        insertConversation(id = 8, sortTimestamp = 0, archiveStatus = 0)
+        insertConversationParticipant(3, conversationId = 8, participantId = 101)
+
+        val selfs = repository.observeConversationSelfParticipants("7").first()
+
+        assertEquals(listOf("100"), selfs.map { it.id })
+        assertEquals("卡一", selfs.single().subscriptionName)
+        assertEquals(4, selfs.single().subscriptionId)
     }
 }

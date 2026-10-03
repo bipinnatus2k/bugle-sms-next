@@ -1,6 +1,9 @@
 package dev.bipinnatus.messaging.feature.conversation
 
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -72,6 +75,11 @@ class ConversationScreenSmokeTest {
             List<dev.bipinnatus.messaging.core.domain.Participant>>(emptyList())
         override fun observeConversationParticipants(conversationId: String):
             Flow<List<dev.bipinnatus.messaging.core.domain.Participant>> = participantsFlow
+        // S7a.5 P-C:会话内 self 参与者流(卡号解析)。
+        val selfParticipantsFlow = kotlinx.coroutines.flow.MutableStateFlow<
+            List<dev.bipinnatus.messaging.core.domain.Participant>>(emptyList())
+        override fun observeConversationSelfParticipants(conversationId: String):
+            Flow<List<dev.bipinnatus.messaging.core.domain.Participant>> = selfParticipantsFlow
         override fun observeBlockedParticipants():
             Flow<List<dev.bipinnatus.messaging.core.domain.Participant>> = flowOf(emptyList())
         // S7a.5 P-A:options 可变流。
@@ -350,6 +358,111 @@ class ConversationScreenSmokeTest {
         composeRule.onNodeWithText("Delete this message?").assertExists()
         composeRule.onNodeWithText("Delete").performClick()
         composeRule.runOnUiThread { assertEquals(listOf("5"), repos.deletedMessages) }
+    }
+
+    // ------------------------------------------------------------ S7a.5 P-C/P-D
+
+    private fun incomingAt(id: String, selfId: String?, received: Long) = Message(
+        id = id,
+        conversationId = "conv-smoke",
+        senderParticipantId = "7",
+        selfId = selfId,
+        state = dev.bipinnatus.messaging.core.domain.MessageState.INCOMING_COMPLETE,
+        protocol = dev.bipinnatus.messaging.core.domain.Protocol.SMS,
+        text = "hello",
+        sentTimestamp = received,
+        receivedTimestamp = received,
+    )
+
+    @Test
+    fun bubbleMeta_showsTimeRow_andSimNamePrefixedForIncomingOnMultiSim() {
+        val repos = FakeRepos()
+        repos.selfSubIds.value = listOf(
+            dev.bipinnatus.messaging.core.domain.SelfSubscription(2, "卡一"),
+            dev.bipinnatus.messaging.core.domain.SelfSubscription(5, "卡二"),
+        )
+        repos.selfParticipantsFlow.value = listOf(
+            dev.bipinnatus.messaging.core.domain.Participant(
+                id = "3",
+                normalizedDestination = "+1555self",
+                subscriptionId = 2,
+                subscriptionName = "卡一",
+            ),
+        )
+        repos.messagesFlow.value = listOf(incomingAt("1", selfId = "3", received = System.currentTimeMillis()))
+        setContentScreen(repos)
+        // 时间行(刚到 = Now;入向/出向都取 received_timestamp)。
+        composeRule.onNodeWithText("Now").assertExists()
+        // 入向卡号带 to 前缀(旧 incoming_sim_name_text)。
+        composeRule.onNodeWithText("to 卡一").assertExists()
+    }
+
+    @Test
+    fun bubbleMeta_hidesSimName_onSingleSim() {
+        val repos = FakeRepos()
+        repos.selfParticipantsFlow.value = listOf(
+            dev.bipinnatus.messaging.core.domain.Participant(
+                id = "3",
+                normalizedDestination = "+1555self",
+                subscriptionId = 2,
+                subscriptionName = "卡一",
+            ),
+        )
+        repos.messagesFlow.value = listOf(incomingAt("1", selfId = "3", received = System.currentTimeMillis()))
+        setContentScreen(repos)
+        composeRule.onNodeWithText("to 卡一").assertDoesNotExist()
+        composeRule.onNodeWithText("Now").assertExists()
+    }
+
+    @Test
+    fun dateSeparator_appearsBetweenDayGroups() {
+        val repos = FakeRepos()
+        val zone = java.time.ZoneId.systemDefault()
+        val today = java.time.LocalDate.now().atStartOfDay(zone).toInstant().toEpochMilli()
+        val yesterday = java.time.LocalDate.now().minusDays(1)
+            .atStartOfDay(zone).toInstant().toEpochMilli()
+        repos.messagesFlow.value = listOf(
+            incomingAt("2", selfId = null, received = today),
+            incomingAt("1", selfId = null, received = yesterday),
+        )
+        setContentScreen(repos)
+        composeRule.onAllNodesWithTag("conversation_date_separator").onFirst().assertExists()
+        composeRule.onNodeWithText("Today").assertExists()
+        composeRule.onNodeWithText("Yesterday").assertExists()
+    }
+
+    @Test
+    fun detailsDialog_simRowAppearsOnMultiSim_withSelfRecipientForIncoming() {
+        val repos = FakeRepos()
+        repos.selfSubIds.value = listOf(
+            dev.bipinnatus.messaging.core.domain.SelfSubscription(2, "卡一"),
+            dev.bipinnatus.messaging.core.domain.SelfSubscription(5, "卡二"),
+        )
+        repos.selfParticipantsFlow.value = listOf(
+            dev.bipinnatus.messaging.core.domain.Participant(
+                id = "3",
+                normalizedDestination = "+1555self",
+                subscriptionId = 2,
+                subscriptionName = "卡一",
+            ),
+        )
+        repos.participantsFlow.value = listOf(
+            dev.bipinnatus.messaging.core.domain.Participant(
+                id = "7",
+                normalizedDestination = "+15550001",
+                subscriptionId = -1,
+            ),
+        )
+        repos.messagesFlow.value = listOf(incomingAt("1", selfId = "3", received = System.currentTimeMillis()))
+        setContentScreen(repos)
+        composeRule.onNodeWithText("hello").performSemanticsAction(
+            androidx.compose.ui.semantics.SemanticsActions.OnLongClick,
+        )
+        composeRule.onNodeWithText("View details").performClick()
+        // SIM 行(多卡 + 订阅名,整行拼接匹配避免与 SIM 选择 chip/气泡卡号撞节点)。
+        composeRule.onNodeWithText("SIM: 卡一", substring = true).assertExists()
+        // 收件人含入向所用 self(旧 addSelf 语义),不含发件方。
+        composeRule.onNodeWithText("+1555self", substring = true).assertExists()
     }
 
     @Test

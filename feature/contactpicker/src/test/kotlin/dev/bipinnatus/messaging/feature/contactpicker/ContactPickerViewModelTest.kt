@@ -85,6 +85,9 @@ class ContactPickerViewModelTest {
         override fun observeConversationParticipants(conversationId: String):
             kotlinx.coroutines.flow.Flow<List<dev.bipinnatus.messaging.core.domain.Participant>> =
             kotlinx.coroutines.flow.flowOf(emptyList())
+        override fun observeConversationSelfParticipants(conversationId: String):
+            kotlinx.coroutines.flow.Flow<List<dev.bipinnatus.messaging.core.domain.Participant>> =
+            kotlinx.coroutines.flow.flowOf(emptyList())
         override fun observeBlockedParticipants():
             kotlinx.coroutines.flow.Flow<List<dev.bipinnatus.messaging.core.domain.Participant>> =
             kotlinx.coroutines.flow.flowOf(emptyList())

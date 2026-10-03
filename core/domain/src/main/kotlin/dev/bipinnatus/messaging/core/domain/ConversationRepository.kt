@@ -114,6 +114,14 @@ interface ConversationRepository {
     fun observeConversationParticipants(conversationId: String): Flow<List<Participant>>
 
     /**
+     * 观察一个会话的**自身**参与者(S7a.5 P-C 气泡卡号数据源;旧 ConversationMessageView
+     * 的 sim_name 行:messages.self_id → participants 行 → subscription_name,
+     * ConversationMessageView.java:429-450)。行携带 id(selfId 外键)与
+     * [Participant.subscriptionName]。
+     */
+    fun observeConversationSelfParticipants(conversationId: String): Flow<List<Participant>>
+
+    /**
      * 观察拉黑参与者列表(S7a P3 BlockedParticipants 面数据源;旧 BlockedParticipantsData
      * 的 BLOCKED_PARTICIPANTS_LOADER:`participants WHERE blocked = 1`,无排序,
      * BlockedParticipantsData.java:63-66)。

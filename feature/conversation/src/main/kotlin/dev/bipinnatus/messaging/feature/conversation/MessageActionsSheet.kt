@@ -41,7 +41,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import dev.bipinnatus.messaging.core.domain.Message
 import dev.bipinnatus.messaging.core.domain.MessageAttachment
@@ -163,19 +162,23 @@ private fun SheetRow(title: String, visible: Boolean, onClick: () -> Unit) {
 }
 
 /**
- * 消息详情对话框(S7a.5 P-B;Compose 重做旧 MessageDetailsDialog,内容 1:1 对照
+ * 消息详情对话框(S7a.5 P-B/P-C;Compose 重做旧 MessageDetailsDialog,内容 1:1 对照
  * MessageDetailsDialog.java:86-190 的行集):类型 / 来自(缺失时 MMS 显示"隐藏的
- * 发件人地址",SMS 省行)/ 收件人(排除发件方;发送行/接收行 / SIM 行(多卡,
- * P-C 接 self 数据面)。旧对话框的彩信主题/优先级/大小三行依赖 messages 表的
- * mms 专有列与部件尺寸——本侧数据面未建,暂缺(票据偏差申报)。
+ * 发件人地址",SMS 省行)/ 收件人(排除发件方;入向含消息所用 self——旧
+ * getRecipientParticipantString 的 addSelf 语义 :287-313)/ 入向原始发送时刻 /
+ * 发送-接收行 / SIM 行(多卡,取消息所用 self 的订阅名 :332-353)。旧对话框的彩信
+ * 主题/优先级/大小三行依赖 messages 表的 mms 专有列与部件尺寸——本侧数据面未建,
+ * 暂缺(票据偏差申报);SIM 名缺失时省行(旧码按槽位号兜底,本侧无槽位列)。
  *
- * 时间格式走 [rememberMessageDetailsTimeString](旧 getMessageDetailsTimeString,
+ * 时间格式走 [messageDetailsTimeString](旧 getMessageDetailsTimeString,
  * Dates.java:103-114)。
  */
 @Composable
 internal fun MessageDetailsDialog(
     message: Message,
     participants: List<Participant>,
+    selfParticipants: List<Participant>,
+    activeSubCount: Int,
     onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -206,10 +209,12 @@ internal fun MessageDetailsDialog(
                     ),
             )
         }
-        // 收件人(旧 getRecipientParticipantString :287-313:排除发件方,空值不显示行;
-        // self 参与者的行 P-C 随数据面并入)。
-        val recipients = participants
+        // 收件人(旧 getRecipientParticipantString :287-313:排除发件方;self 行仅在
+        // 入向且为消息所用订阅时保留(addSelf 语义);空值不显示行)。
+        val selfById = selfParticipants.associateBy { it.id }
+        val recipients = (participants + selfParticipants)
             .filter { it.id != message.senderParticipantId }
+            .filterNot { it.id in selfById && !(incoming && it.id == message.selfId) }
             .mapNotNull { it.normalizedDestination.takeIf { dest -> dest.isNotEmpty() } }
         if (recipients.isNotEmpty()) {
             add(
@@ -236,21 +241,29 @@ internal fun MessageDetailsDialog(
                     messageDetailsTimeString(context, message.receivedTimestamp),
             )
         }
+        // SIM 行(旧 appendSimInfo :332-352):全局活动订阅 ≥ 2 才显示;取消息所用
+        // self 的订阅名,名缺失省行(旧码按槽位号兜底,本侧无槽位列)。
+        val simName = selfParticipants
+            .firstOrNull { it.id == message.selfId }
+            ?.subscriptionName
+            ?.takeUnless { it.isEmpty() }
+        if (activeSubCount >= 2 && simName != null) {
+            add(stringResource(R.string.message_details_sim_label) to simName)
+        }
     }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.message_details_title)) },
         text = {
             Column {
+                // 行 = 标签+值单 Text 拼接(旧对话框就是换行拼接的整串,MessageDetailsDialog
+                // .java:88-127;拼接也保证测试可按整行匹配)。
                 details.forEach { (label, value) ->
-                    Row(modifier = Modifier.padding(vertical = 2.dp)) {
-                        Text(
-                            text = label,
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = FontWeight.Bold,
-                        )
-                        Text(text = value, style = MaterialTheme.typography.bodyMedium)
-                    }
+                    Text(
+                        text = label + value,
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.padding(vertical = 2.dp),
+                    )
                 }
             }
         },

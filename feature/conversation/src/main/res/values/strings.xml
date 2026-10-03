@@ -74,4 +74,16 @@
         <item quantity="one">Couldn\'t save %1$d attachment</item>
         <item quantity="other">Couldn\'t save %1$d attachments</item>
     </plurals>
+    <!-- S7a.5 P-C:气泡时间行(旧 Dates 链的 posted_now/num_minutes_ago 取词)与
+         多卡卡号(incoming_sim_name_text);P-D 居中日期分隔(legacy 无此行,票据
+         规格 今天/Yesterday/地区短日期)。 -->
+    <string name="message_time_now">Now</string>
+    <plurals name="message_time_minutes_ago">
+        <item quantity="one">%d min</item>
+        <item quantity="other">%d mins</item>
+    </plurals>
+    <string name="conversation_incoming_sim_name">to %s</string>
+    <string name="conversation_date_today">Today</string>
+    <string name="conversation_date_yesterday">Yesterday</string>
+    <string name="message_details_sim_label">SIM:\u0020</string>
 </resources>

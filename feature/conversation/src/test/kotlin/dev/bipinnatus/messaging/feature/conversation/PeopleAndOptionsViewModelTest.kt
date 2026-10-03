@@ -65,6 +65,8 @@ class PeopleAndOptionsViewModelTest {
         override fun observeConversationParticipants(conversationId: String):
             Flow<List<Participant>> = participantsFlow
         override fun observeBlockedParticipants(): Flow<List<Participant>> = flowOf(emptyList())
+        override fun observeConversationSelfParticipants(conversationId: String):
+            Flow<List<Participant>> = flowOf(emptyList())
         override fun observeConversationOptions(conversationId: String):
             Flow<ConversationOptions?> = optionsFlow
         override suspend fun setDestinationBlocked(

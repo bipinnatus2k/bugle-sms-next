@@ -49,6 +49,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
@@ -86,6 +87,7 @@ fun ConversationScreen(
     val options by viewModel.options.collectAsStateWithLifecycle()
     val otherParticipant by viewModel.otherParticipant.collectAsStateWithLifecycle()
     val participants by viewModel.participants.collectAsStateWithLifecycle()
+    val selfParticipants by viewModel.selfParticipants.collectAsStateWithLifecycle()
     val context = androidx.compose.ui.platform.LocalContext.current
     val scope = androidx.compose.runtime.rememberCoroutineScope()
 
@@ -293,13 +295,26 @@ fun ConversationScreen(
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(8.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                //TODO:居中时间分组
-                items(messages, key = { it.id }) { message ->
-                    MessageBubble(
-                        message,
-                        onOpenAttachment,
-                        onLongPress = { actionMessage = message },
-                    )
+                // S7a.5 P-D:跨日插居中日期分隔行(纯派生 ConversationRows;legacy 无
+                // 分隔行,用户 TODO 驱动的新增)。
+                val rows = deriveConversationRows(messages)
+                items(rows, key = { it.key }) { row ->
+                    when (row) {
+                        is ConversationRow.MessageRow -> MessageBubble(
+                            row.message,
+                            onOpenAttachment,
+                            simName = simSubscriptionName(
+                                message = row.message,
+                                multiSim = selfSubs.size >= 2,
+                                selfParticipants = selfParticipants,
+                            ),
+                            onLongPress = { actionMessage = row.message },
+                        )
+                        is ConversationRow.DateSeparator -> DateSeparatorLabel(
+                            row.dateTimestamp,
+                            now = System.currentTimeMillis(),
+                        )
+                    }
                 }
             }
             if (attachments.isNotEmpty()) {
@@ -355,6 +370,8 @@ fun ConversationScreen(
         MessageDetailsDialog(
             message = message,
             participants = participants,
+            selfParticipants = selfParticipants,
+            activeSubCount = selfSubs.size,
             onDismiss = { detailsMessage = null },
         )
     }
@@ -432,13 +449,32 @@ private fun SimSelectorRow(
     }
 }
 
+/**
+ * 气泡卡号名解析(S7a.5 P-C):多卡(活动 self ≥ 2)时按 message.selfId 取所用订阅名
+ * (旧 ConversationMessageView.java:429-450 的 sim_name 行取数);未解析返回 null
+ * (旧同:displayName 为空不显)。
+ */
+private fun simSubscriptionName(
+    message: Message,
+    multiSim: Boolean,
+    selfParticipants: List<dev.bipinnatus.messaging.core.domain.Participant>,
+): String? {
+    if (!multiSim) return null
+    return selfParticipants
+        .firstOrNull { it.id == message.selfId }
+        ?.subscriptionName
+        ?.takeUnless { it.isEmpty() }
+}
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun MessageBubble(
     message: Message,
     onOpenAttachment: (uri: String, contentType: String) -> Unit,
+    simName: String? = null,
     onLongPress: () -> Unit = {},
 ) {    val outgoing = message.state.isOutgoing
+    val context = androidx.compose.ui.platform.LocalContext.current
     Column {
         Box(modifier = Modifier.fillMaxWidth()) {
             Surface(
@@ -505,11 +541,57 @@ private fun MessageBubble(
                             modifier = Modifier.align(Alignment.End),
                         )
                     }
+                    // S7a.5 P-C:元信息行(时间 + 卡号;旧 ConversationMessageView 的
+                    // message_status/sim_name 行,双向都取 received_timestamp)。
+                    Row(
+                        modifier = Modifier.align(Alignment.End),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        if (simName != null) {
+                            Text(
+                                text = if (message.state.isIncoming) {
+                                    stringResource(R.string.conversation_incoming_sim_name, simName)
+                                } else {
+                                    simName
+                                },
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Text(
+                                text = "  ",
+                                style = MaterialTheme.typography.labelSmall,
+                            )
+                        }
+                        Text(
+                            text = messageTimeString(
+                                context,
+                                message.receivedTimestamp,
+                                System.currentTimeMillis(),
+                            ),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                 }
             }
         }
-        //TODO: 发送时间、卡号
     }
+}
+
+/** 居中日期分隔行(S7a.5 P-D;文案见 [dateSeparatorLabel])。 */
+@Composable
+private fun DateSeparatorLabel(dateTimestamp: Long, now: Long) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    Text(
+        text = dateSeparatorLabel(context, dateTimestamp, now),
+        style = MaterialTheme.typography.labelMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 6.dp)
+            .testTag("conversation_date_separator"),
+        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+    )
 }
 
 @Composable

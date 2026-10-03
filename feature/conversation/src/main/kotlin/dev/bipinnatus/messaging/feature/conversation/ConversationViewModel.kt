@@ -79,6 +79,11 @@ class ConversationViewModel(
         conversationRepository.observeConversationParticipants(conversationId)
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
+    /** 会话自身参与者全列(S7a.5 P-C:message.selfId → 卡名解析;详情 SIM 行同源)。 */
+    val selfParticipants: StateFlow<List<Participant>> =
+        conversationRepository.observeConversationSelfParticipants(conversationId)
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
     /** 点选/取消 SIM chip(null = 回到自动)。 */
     fun selectSubId(subId: Int?) {
         _selectedSubId.value = subId

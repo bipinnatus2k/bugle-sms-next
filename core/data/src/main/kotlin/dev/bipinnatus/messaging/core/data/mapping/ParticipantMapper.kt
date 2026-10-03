@@ -31,6 +31,8 @@ fun ParticipantEntity.toParticipant(): Participant? {
         // S7a P3/P4:参与者行(头像/名/号码)补齐的列,读侧原样透传。
         sendDestination = sendDestination,
         profilePhotoUri = profilePhotoUri,
+        // S7a.5 P-C:订阅显示名(self 行),读侧原样透传。
+        subscriptionName = subscriptionName,
     )
 }
 
@@ -52,5 +54,7 @@ fun Participant.toParticipantEntity(): ParticipantEntity? {
         // S7a P3/P4:参与者行补齐列,写侧原样透传。
         sendDestination = sendDestination,
         profilePhotoUri = profilePhotoUri,
+        // S7a.5 P-C:订阅显示名,写侧原样透传。
+        subscriptionName = subscriptionName,
     )
 }

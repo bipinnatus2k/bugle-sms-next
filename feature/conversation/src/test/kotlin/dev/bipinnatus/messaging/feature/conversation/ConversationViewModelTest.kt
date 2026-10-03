@@ -66,6 +66,11 @@ class ConversationViewModelTest {
             List<dev.bipinnatus.messaging.core.domain.Participant>>(emptyList())
         override fun observeConversationParticipants(conversationId: String):
             kotlinx.coroutines.flow.Flow<List<dev.bipinnatus.messaging.core.domain.Participant>> = participantsFlow
+        // S7a.5 P-C 补接口新成员。
+        val selfParticipantsFlow = kotlinx.coroutines.flow.MutableStateFlow<
+            List<dev.bipinnatus.messaging.core.domain.Participant>>(emptyList())
+        override fun observeConversationSelfParticipants(conversationId: String):
+            kotlinx.coroutines.flow.Flow<List<dev.bipinnatus.messaging.core.domain.Participant>> = selfParticipantsFlow
         override fun observeBlockedParticipants():
             kotlinx.coroutines.flow.Flow<List<dev.bipinnatus.messaging.core.domain.Participant>> = flowOf(emptyList())
         // S7a.5 P-A:options 从常量改可变流(归档态/删除 cutoff 数据面)。

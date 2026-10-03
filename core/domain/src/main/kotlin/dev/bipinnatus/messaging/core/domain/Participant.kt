@@ -32,6 +32,9 @@ package dev.bipinnatus.messaging.core.domain
  *                                号码的取数锚 ParticipantListItemData.java:46-52)。
  * @property profilePhotoUri      联系人照片 URI。旧 `mProfilePhotoUri`(:110)/
  *                                列 `profile_photo_uri`(参与者行头像;S7a P4)。
+ * @property subscriptionName     订阅显示名(self 行;ParticipantRefresh 从
+ *                                SubscriptionInfo.displayName 写入 participants
+ *                                .subscription_name;S7a.5 P-C 气泡卡号/详情 SIM 行)。
  */
 data class Participant(
     val id: String,
@@ -43,4 +46,5 @@ data class Participant(
     val blocked: Boolean = false,
     val sendDestination: String? = null,
     val profilePhotoUri: String? = null,
+    val subscriptionName: String? = null,
 )
