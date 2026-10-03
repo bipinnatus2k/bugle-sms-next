@@ -29,9 +29,13 @@ interface DebugDao {
         "SELECT _id AS id, sub_id AS subId, normalized_destination AS normalized, " +
         "display_destination AS display, full_name AS fullName, " +
         "send_destination AS send, contact_id AS contactId, blocked " +
-        "FROM participants ORDER BY _id"
+        "FROM participants ORDER BY _id DESC LIMIT 40"
     )
     suspend fun participants(): List<DebugParticipantRow>
+
+    /** 参与者总行数(面板标题用;显示列表按 _id DESC 截最近 40)。 */
+    @Query("SELECT COUNT(*) FROM participants")
+    suspend fun participantsCount(): Int
 
     /** 引擎在途队列(发送方向待处理态 4/5/6/7)。 */
     @Query(

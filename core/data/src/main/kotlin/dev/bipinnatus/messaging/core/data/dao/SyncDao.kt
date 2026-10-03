@@ -16,7 +16,7 @@ import dev.bipinnatus.messaging.core.data.entity.PartEntity
  *
  * 窗口过滤以可空参数表达旧 `getTimeConstrainedQuery` 的哨兵判定
  * (SyncCursorPair.java:579-594:`from > 0` 才加 `>=`、`to > 0` 才加 `<`;
- * **0 与负数同视为无界**——旧判定是严格 `>`,null 由调用方 [RoomSyncService] 按此映射)。
+ * **0 与负数同视为无界**——旧判定是严格 `>`,null 由调用方 [dev.bipinnatus.messaging.core.data.RoomSyncService] 按此映射)。
  */
 @Dao
 interface SyncDao {

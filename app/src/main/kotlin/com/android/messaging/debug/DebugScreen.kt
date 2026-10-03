@@ -62,6 +62,7 @@ fun DebugScreen(
     var conversations by remember { mutableStateOf<List<DebugConversationRow>>(emptyList()) }
     var messages by remember { mutableStateOf<List<DebugMessageRow>>(emptyList()) }
     var participants by remember { mutableStateOf<List<DebugParticipantRow>>(emptyList()) }
+    var participantCount by remember { mutableStateOf(0) }
     var env by remember { mutableStateOf("") }
     var sync by remember { mutableStateOf("") }
     var notifs by remember { mutableStateOf("") }
@@ -84,6 +85,7 @@ fun DebugScreen(
                 conversations = debugDao.conversations()
                 messages = debugDao.recentMessages()
                 participants = debugDao.participants()
+                participantCount = debugDao.participantsCount()
                 env = envInfo()
                 sync = syncStatus()
                 mode = transportMode()
@@ -227,8 +229,11 @@ fun DebugScreen(
             } }
 
             // ---- 检查:参与者 ----
-            item { DebugCard(title = "参与者(${participants.size})") {
-                participants.take(40).forEach {
+            item {
+                // 最近优先(_id DESC):历史同步后参与者可达数百行,升序 + 截断会把
+                // 新注入的行(最大 _id)永远藏在列表外(真机 ROUND-4 结论)。
+                DebugCard(title = "参与者(共 $participantCount,显示最近 ${participants.size},新行在前)") {
+                participants.forEach {
                     // 完整列(诊断参与者数据问题所需:号码三列 + 姓名 + contactId)。
                     Mono(
                         "#${it.id} sub=${it.subId} blocked=${it.blocked} " +

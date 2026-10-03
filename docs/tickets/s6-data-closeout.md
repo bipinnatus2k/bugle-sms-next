@@ -429,3 +429,21 @@ fullName ?: display ?: normalized ?: send 兜底(裸 send_destination 行不再�
   完整列显示(norm/send/disp/name/contactId)**,待用户下一轮提供对端行的精确数据定位。
 - D1:participants() 查询 + 行模型补 contact_id;DebugScreen 行渲染改全列。
 - 测试注记:全仓 test 绿(Windows 文件锁一次,mms-protocol intermediates 清除后过)。
+
+## 真机 ROUND-4(2026-10-04):"参与者三行污染 + 注入行缺失"判定为显示截断
+
+用户多轮卸载重装/清数据后的关键数据:参与者面板前三行 sub=-1(卡1号)/sub=4(卡1号)/
+sub=2(卡2号),其后为正常 sub=-2 历史联系人;注入后"没有新参与者行"。
+
+**判定:**
+1. **前三行不是污染,是正确的 self 行组**:sub=4/2 是 telephony 侧持久分配的真实订阅
+   id(清 app 数据不变);历史同步为每张用过的卡建 self 行(legacy storeSms 同语义),
+   ROUND-2 归一化修复后各自显示本卡号码 = 预期行为。sub=-1 默认行显示默认卡(卡1)号。
+2. **"注入行缺失" = D1 显示截断**:通知正常 ⇒ 消息行入库 ⇒ 参与者事务必然成功 ⇒ 对端
+   行已插入;而 DebugDao.participants() 是 `ORDER BY _id` 升序 + DebugScreen take(40) ——
+   历史同步后参与者超 40 行,**新注入行(最大 _id)永远在截断线外**,self 行(最小 _id)
+   永远在前。与复现测试(行确实插入)完全自洽。
+3. **修复**:participants() 改 `ORDER BY _id DESC LIMIT 40`(最近优先,新行在前)+
+   participantsCount();面板标题显示"共 N,显示最近 40,新行在前"。
+4. 遗留观察项:若用户在修复版上仍见"对端行显示卡1号码",用全列显示(norm/send/disp/
+   name/contactId)读出对端行精确数据再定位(ROUND-3 的候选路径不变)。
