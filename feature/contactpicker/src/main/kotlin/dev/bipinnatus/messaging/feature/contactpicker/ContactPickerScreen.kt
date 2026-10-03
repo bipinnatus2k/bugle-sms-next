@@ -55,15 +55,15 @@ fun ContactPickerScreen(
     val state by viewModel.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
 
+    // S7a.5 用户裁决:TooManyParticipants 不用 Toast → Snackbar(挂本 Scaffold 宿主)。
+    val snackbarHostState = androidx.compose.runtime.remember {
+        androidx.compose.material3.SnackbarHostState()
+    }
     LaunchedEffect(viewModel) {
         viewModel.events.collect { event ->
             when (event) {
-                //TODO: 这里不应该用toast
                 ContactPickerEvent.TooManyParticipants ->
-                    android.widget.Toast.makeText(
-                        context, context.getString(R.string.too_many_participants),
-                        android.widget.Toast.LENGTH_SHORT,
-                    ).show()
+                    snackbarHostState.showSnackbar(context.getString(R.string.too_many_participants))
 
                 is ContactPickerEvent.InvalidDestination ->
                     android.widget.Toast.makeText(
@@ -84,6 +84,7 @@ fun ContactPickerScreen(
     }
 
     Scaffold(
+        snackbarHost = { androidx.compose.material3.SnackbarHost(snackbarHostState) },
         topBar = {
             TopAppBar(
                 title = {
