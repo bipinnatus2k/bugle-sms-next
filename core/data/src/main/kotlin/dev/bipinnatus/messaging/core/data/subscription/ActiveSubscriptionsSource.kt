@@ -1,5 +1,6 @@
 package dev.bipinnatus.messaging.core.data.subscription
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.telephony.SubscriptionManager
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -24,6 +25,7 @@ interface ActiveSubscriptionsSource {
 class TelephonyActiveSubscriptionsSource @Inject constructor(
     @ApplicationContext private val context: Context,
 ) : ActiveSubscriptionsSource {
+    @SuppressLint("MissingPermission")
     override fun activeSubIds(): Set<Int> = try {
         SubscriptionManager.from(context).activeSubscriptionInfoList
             ?.map { it.subscriptionId }
