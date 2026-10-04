@@ -199,6 +199,11 @@ class ConversationViewModel(
         viewModelScope.launch { messageRepository.deleteMessage(messageId) }
     }
 
+    /** 批量删除选中消息(多选动作条;逐条入队,同会话列表多选删除的循环形态)。 */
+    fun deleteMessages(messageIds: Collection<String>) {
+        viewModelScope.launch { messageIds.forEach { messageRepository.deleteMessage(it) } }
+    }
+
     /** 重发失败消息(状态门槛在委托缝的 action 体内,零漂移)。 */
     fun resendMessage(messageId: String) {
         viewModelScope.launch { messageRepository.resendMessage(messageId) }

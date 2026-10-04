@@ -23,21 +23,13 @@ import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
 import android.widget.Toast
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -82,84 +74,6 @@ internal val Message.showResend: Boolean
 internal val Message.showDownload: Boolean
     get() = state == MessageState.INCOMING_YET_TO_MANUAL_DOWNLOAD ||
         state == MessageState.INCOMING_DOWNLOAD_FAILED
-
-/**
- * 消息长按动作条(S7a.5 P-B;M3 无旧 ActionMode 等价物,按票据裁决取
- * ModalBottomSheet 承载 res/menu/conversation_fragment_select_menu.xml 的八项,
- * 排列顺序与旧菜单 XML 一致:分享/转发/保存/复制/详情/重发/下载/删除)。
- * 可见性判定见各 [Message] 扩展(KDoc)。
- */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-internal fun MessageActionsSheet(
-    message: Message,
-    onDismiss: () -> Unit,
-    onShare: (Message) -> Unit,
-    onForward: (Message) -> Unit,
-    onSaveAttachments: (Message) -> Unit,
-    onCopyText: (Message) -> Unit,
-    onViewDetails: (Message) -> Unit,
-    onResend: (Message) -> Unit,
-    onDownload: (Message) -> Unit,
-    onDelete: (Message) -> Unit,
-) {
-    val sheetState = rememberModalBottomSheetState()
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
-        SheetRow(
-            title = stringResource(R.string.message_action_share),
-            visible = message.canForwardMessage,
-            onClick = { onDismiss(); onShare(message) },
-        )
-        SheetRow(
-            title = stringResource(R.string.message_action_forward),
-            visible = message.canForwardMessage,
-            onClick = { onDismiss(); onForward(message) },
-        )
-        SheetRow(
-            title = stringResource(R.string.message_action_save_attachment),
-            visible = message.attachments.isNotEmpty(),
-            onClick = { onDismiss(); onSaveAttachments(message) },
-        )
-        SheetRow(
-            title = stringResource(R.string.message_action_copy_text),
-            visible = message.canCopyToClipboard(),
-            onClick = { onDismiss(); onCopyText(message) },
-        )
-        SheetRow(
-            title = stringResource(R.string.message_action_view_details),
-            visible = true,
-            onClick = { onDismiss(); onViewDetails(message) },
-        )
-        SheetRow(
-            title = stringResource(R.string.message_action_resend),
-            visible = message.showResend,
-            onClick = { onDismiss(); onResend(message) },
-        )
-        SheetRow(
-            title = stringResource(R.string.message_action_download),
-            visible = message.showDownload,
-            onClick = { onDismiss(); onDownload(message) },
-        )
-        SheetRow(
-            title = stringResource(R.string.message_action_delete_message),
-            visible = true,
-            onClick = { onDismiss(); onDelete(message) },
-        )
-    }
-}
-
-@Composable
-private fun SheetRow(title: String, visible: Boolean, onClick: () -> Unit) {
-    if (!visible) return
-    Text(
-        text = title,
-        style = MaterialTheme.typography.bodyLarge,
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(horizontal = 24.dp, vertical = 14.dp),
-    )
-}
 
 /**
  * 消息详情对话框(S7a.5 P-B/P-C;Compose 重做旧 MessageDetailsDialog,内容 1:1 对照

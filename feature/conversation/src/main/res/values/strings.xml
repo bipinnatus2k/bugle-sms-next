@@ -86,4 +86,7 @@
     <string name="conversation_date_today">Today</string>
     <string name="conversation_date_yesterday">Yesterday</string>
     <string name="message_details_sim_label">SIM:\u0020</string>
+    <!-- S7a.5 P-B 选择模式顶栏(用户裁决:废 BottomSheet,取列表屏同款选择顶栏)。 -->
+    <string name="message_selection_title">%1$d selected</string>
+    <string name="message_selection_clear">Clear selection</string>
 </resources>

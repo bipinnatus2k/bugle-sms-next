@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -21,6 +22,9 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AttachFile
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -91,15 +95,30 @@ fun ConversationScreen(
     val context = androidx.compose.ui.platform.LocalContext.current
     val scope = androidx.compose.runtime.rememberCoroutineScope()
 
-    // S7a.5 P-B:长按选中的消息(动作条/详情框/删除确认三态共用一个选中项)。
-    var actionMessage by androidx.compose.runtime.remember {
-        androidx.compose.runtime.mutableStateOf<Message?>(null)
+    // S7a.5 P-B(用户裁决改版):长按消息进**选择模式**(旧单消息 ActionMode 的语义,
+    // ConversationFragment.java:270-362;M3 无 ActionMode,取会话列表屏同款的
+    // 选择模式顶栏承载)——顶栏换选中工具条,点击翻选,支持多选;单条动作仅对恰好
+    // 选中一条时可见,删除对任意选中集生效。
+    var selectedIds by androidx.compose.runtime.remember {
+        androidx.compose.runtime.mutableStateOf<Set<String>>(emptySet())
     }
+    val inSelectionMode = selectedIds.isNotEmpty()
+    val selectedMessages = messages.filter { it.id in selectedIds }
+    val singleSelected = selectedMessages.singleOrNull()
     var detailsMessage by androidx.compose.runtime.remember {
         androidx.compose.runtime.mutableStateOf<Message?>(null)
     }
-    var deleteMessageCandidate by androidx.compose.runtime.remember {
-        androidx.compose.runtime.mutableStateOf<Message?>(null)
+    var deleteCandidates by androidx.compose.runtime.remember {
+        androidx.compose.runtime.mutableStateOf<Set<String>?>(null)
+    }
+    var showDeleteConversationDialog by androidx.compose.runtime.remember {
+        androidx.compose.runtime.mutableStateOf(false)
+    }
+    fun toggleSelection(id: String) {
+        selectedIds = if (id in selectedIds) selectedIds - id else selectedIds + id
+    }
+    fun clearSelection() {
+        selectedIds = emptySet()
     }
 
     // U4-lite:图片/视频走系统 Photo Picker,其余类型走 OpenDocument。
@@ -131,150 +150,65 @@ fun ConversationScreen(
     Scaffold(
         modifier = modifier,
         topBar = {
-            TopAppBar(
-                title = { Text(text = title) },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(imageVector = Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
-                    }
-                },
-                actions = {
-                    var menuOpen by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
-                    var showDeleteDialog by androidx.compose.runtime.remember {
-                        androidx.compose.runtime.mutableStateOf(false)
-                    }
-                    IconButton(onClick = { menuOpen = true }) {
-                        Icon(imageVector = Icons.Default.MoreVert, contentDescription = "更多选项")
-                    }
-                    // S7a.5 P-A:顶栏菜单补全为 legacy 全集(res/menu/conversation_menu.xml;
-                    // 原先的 设置/已归档会话/屏蔽的联系人 是列表屏入口,回归 ConversationListScreen)。
-                    DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                        // 打电话(旧 action_call,ConversationFragment.java:770-794):仅
-                        // 一对一且有可拨号码时显示(旧 isVoiceCapable + participantPhoneNumber,
-                        // 号码面取 sendDestination 且要求是电话号形态——ConversationData
-                        // .java:654-663 的 isPhoneNumber 门,此处以字符集代理)。
-                        // 票据裁决用 ACTION_DIAL(桥内组装),无紧急号拦截需求(不直接呼出)。
-                        val voiceCapable = context.packageManager.hasSystemFeature(
-                            android.content.pm.PackageManager.FEATURE_TELEPHONY,
-                        )
-                        val peerPhone = otherParticipant?.sendDestination
-                            ?.takeUnless { it.isBlank() || !isDialableNumber(it) }
-                        if (voiceCapable && peerPhone != null) {
-                            DropdownMenuItem(
-                                text = {
-                                    M3Text(
-                                        androidx.compose.ui.res.stringResource(
-                                            R.string.conversation_action_call,
-                                        )
-                                    )
-                                },
-                                onClick = { menuOpen = false; onDial(peerPhone) },
+            if (inSelectionMode) {
+                MessageSelectionTopBar(
+                    selectedCount = selectedIds.size,
+                    single = singleSelected,
+                    selectionHasAttachments = selectedMessages.any { it.attachments.isNotEmpty() },
+                    onClear = { clearSelection() },
+                    onShare = {
+                        singleSelected?.let { shareMessage(context, it) }
+                        clearSelection()
+                    },
+                    onForward = {
+                        singleSelected?.let(onForwardMessage)
+                        clearSelection()
+                    },
+                    onSaveAttachments = {
+                        val toSave = selectedMessages.flatMap { it.attachments }
+                        scope.launch {
+                            showAttachmentSaveToast(
+                                context,
+                                saveAttachmentsToStorage(context, toSave),
                             )
                         }
-                        // 添加联系人(旧 action_add_contact:804-810):一对一且对方未关联
-                        // 联系人(旧 lookupKey 为空的 contactId == null 投影)时显示。
-                        val addContactTarget = otherParticipant?.takeIf { it.contactId == null }
-                        if (addContactTarget != null) {
-                            DropdownMenuItem(
-                                text = {
-                                    M3Text(
-                                        androidx.compose.ui.res.stringResource(
-                                            R.string.conversation_action_add_contact,
-                                        )
-                                    )
-                                },
-                                onClick = {
-                                    menuOpen = false
-                                    onAddContact(addContactTarget.normalizedDestination)
-                                },
-                            )
-                        }
-                        // S7a P4:People & options 入口恢复(旧 ConversationFragment
-                        // 菜单 action_people_and_options,ConversationFragment.java:766-769)。
-                        DropdownMenuItem(
-                            text = {
-                                M3Text(
-                                    androidx.compose.ui.res.stringResource(
-                                        dev.bipinnatus.messaging.feature.conversation
-                                            .R.string.people_and_options_title,
-                                    )
-                                )
-                            },
-                            onClick = { menuOpen = false; onOpenPeopleAndOptions() },
-                        )
-                        // 归档/取消归档(旧 action_archive/unarchive:802-808,按当前态二选一;
-                        // 归档后关屏 = 旧 closeConversation 语义)。
-                        DropdownMenuItem(
-                            text = {
-                                M3Text(
-                                    androidx.compose.ui.res.stringResource(
-                                        if (options?.archived == true) R.string.people_options_unarchive
-                                        else R.string.people_options_archive,
-                                    )
-                                )
-                            },
-                            onClick = {
-                                menuOpen = false
-                                if (options?.archived == true) {
-                                    viewModel.unarchiveConversation()
-                                } else {
-                                    viewModel.archiveConversation()
-                                    onBack()
-                                }
-                            },
-                        )
-                        // 删除会话(旧 action_delete:816-826:确认框 → 入队 → 关屏)。
-                        DropdownMenuItem(
-                            text = {
-                                M3Text(
-                                    androidx.compose.ui.res.stringResource(
-                                        R.string.conversation_action_delete,
-                                    )
-                                )
-                            },
-                            onClick = { menuOpen = false; showDeleteDialog = true },
-                        )
-                    }
-                    if (showDeleteDialog) {
-                        androidx.compose.material3.AlertDialog(
-                            onDismissRequest = { showDeleteDialog = false },
-                            title = {
-                                Text(
-                                    androidx.compose.ui.res.stringResource(
-                                        R.string.people_options_delete_confirmation_title,
-                                    )
-                                )
-                            },
-                            confirmButton = {
-                                androidx.compose.material3.TextButton(
-                                    onClick = {
-                                        showDeleteDialog = false
-                                        viewModel.deleteConversation()
-                                        onBack()
-                                    },
-                                ) {
-                                    Text(
-                                        androidx.compose.ui.res.stringResource(
-                                            R.string.people_options_delete_confirm,
-                                        )
-                                    )
-                                }
-                            },
-                            dismissButton = {
-                                androidx.compose.material3.TextButton(
-                                    onClick = { showDeleteDialog = false },
-                                ) {
-                                    Text(
-                                        androidx.compose.ui.res.stringResource(
-                                            R.string.people_options_delete_cancel,
-                                        )
-                                    )
-                                }
-                            },
-                        )
-                    }
-                },
-            )
+                        clearSelection()
+                    },
+                    onCopy = {
+                        singleSelected?.text?.let { copyMessageText(context, it) }
+                        clearSelection()
+                    },
+                    onViewDetails = {
+                        detailsMessage = singleSelected
+                        clearSelection()
+                    },
+                    onResend = {
+                        singleSelected?.let { viewModel.resendMessage(it.id) }
+                        clearSelection()
+                    },
+                    onDownload = {
+                        singleSelected?.let { viewModel.redownloadMms(it.id) }
+                        clearSelection()
+                    },
+                    onDelete = {
+                        deleteCandidates = selectedIds
+                        clearSelection()
+                    },
+                )
+            } else {
+                ConversationTopBar(
+                    title = title,
+                    onBack = onBack,
+                    viewModel = viewModel,
+                    options = options,
+                    otherParticipant = otherParticipant,
+                    context = context,
+                    onOpenPeopleAndOptions = onOpenPeopleAndOptions,
+                    onDial = onDial,
+                    onAddContact = onAddContact,
+                    onRequestDeleteConversation = { showDeleteConversationDialog = true },
+                )
+            }
         },
     ) { padding ->
         Column(modifier = Modifier
@@ -287,7 +221,6 @@ fun ConversationScreen(
                     onSelect = viewModel::selectSubId,
                 )
             }
-            //TODO：缺少选中功能：res/menu/conversation_fragment_select_menu.xml
             LazyColumn(
                 modifier = Modifier
                     .weight(1f)
@@ -314,7 +247,9 @@ fun ConversationScreen(
                             // (更新一条,即 DESC 列表的前一位)同发件人/同方向/同卡且
                             // 相差 ≤1 分钟时,时间行与卡号行都不显示(旧同)。
                             showMeta = !clustersWithNext(rows, index),
-                            onLongPress = { actionMessage = row.message },
+                            selected = row.message.id in selectedIds,
+                            selectionMode = inSelectionMode,
+                            onToggleSelection = { toggleSelection(row.message.id) },
                         )
                         is ConversationRow.DateSeparator -> DateSeparatorLabel(
                             row.dateTimestamp,
@@ -348,42 +283,11 @@ fun ConversationScreen(
         }
     }
 
-    // S7a.5 P-B:长按动作条(ModalBottomSheet 承载旧 select-menu 八项)+ 两个后续对话框。
-    actionMessage?.let { selected ->
-        MessageActionsSheet(
-            message = selected,
-            onDismiss = { actionMessage = null },
-            onShare = { shareMessage(context, it) },
-            onForward = onForwardMessage,
-            onSaveAttachments = { message ->
-                scope.launch {
-                    showAttachmentSaveToast(
-                        context,
-                        saveAttachmentsToStorage(context, message.attachments),
-                    )
-                }
-            },
-            onCopyText = { message ->
-                message.text?.let { copyMessageText(context, it) }
-            },
-            onViewDetails = { detailsMessage = it },
-            onResend = { viewModel.resendMessage(it.id) },
-            onDownload = { viewModel.redownloadMms(it.id) },
-            onDelete = { deleteMessageCandidate = it },
-        )
-    }
-    detailsMessage?.let { message ->
-        MessageDetailsDialog(
-            message = message,
-            participants = participants,
-            selfParticipants = selfParticipants,
-            activeSubCount = selfSubs.size,
-            onDismiss = { detailsMessage = null },
-        )
-    }
-    deleteMessageCandidate?.let { message ->
+    // S7a.5 P-B(选择模式版):删除选中消息确认框(旧 deleteMessage 确认,
+    // ConversationFragment.java:1112-1128)+ 删除会话确认框(P-A)。
+    deleteCandidates?.let { ids ->
         androidx.compose.material3.AlertDialog(
-            onDismissRequest = { deleteMessageCandidate = null },
+            onDismissRequest = { deleteCandidates = null },
             title = {
                 Text(
                     androidx.compose.ui.res.stringResource(
@@ -401,8 +305,8 @@ fun ConversationScreen(
             confirmButton = {
                 androidx.compose.material3.TextButton(
                     onClick = {
-                        deleteMessageCandidate = null
-                        viewModel.deleteMessage(message.id)
+                        deleteCandidates = null
+                        viewModel.deleteMessages(ids)
                     },
                 ) {
                     Text(
@@ -414,12 +318,284 @@ fun ConversationScreen(
             },
             dismissButton = {
                 androidx.compose.material3.TextButton(
-                    onClick = { deleteMessageCandidate = null },
+                    onClick = { deleteCandidates = null },
                 ) { Text(androidx.compose.ui.res.stringResource(android.R.string.cancel)) }
             },
         )
     }
+    detailsMessage?.let { message ->
+        MessageDetailsDialog(
+            message = message,
+            participants = participants,
+            selfParticipants = selfParticipants,
+            activeSubCount = selfSubs.size,
+            onDismiss = { detailsMessage = null },
+        )
+    }
+    if (showDeleteConversationDialog) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { showDeleteConversationDialog = false },
+            title = {
+                Text(
+                    androidx.compose.ui.res.stringResource(
+                        R.string.people_options_delete_confirmation_title,
+                    )
+                )
+            },
+            confirmButton = {
+                androidx.compose.material3.TextButton(
+                    onClick = {
+                        showDeleteConversationDialog = false
+                        viewModel.deleteConversation()
+                        onBack()
+                    },
+                ) {
+                    Text(
+                        androidx.compose.ui.res.stringResource(
+                            R.string.people_options_delete_confirm,
+                        )
+                    )
+                }
+            },
+            dismissButton = {
+                androidx.compose.material3.TextButton(
+                    onClick = { showDeleteConversationDialog = false },
+                ) {
+                    Text(
+                        androidx.compose.ui.res.stringResource(
+                            R.string.people_options_delete_cancel,
+                        )
+                    )
+                }
+            },
+        )
+    }
 }
+
+/**
+ * 会话页常规顶栏(P-A;从 ConversationScreen 原位抽出,内容不变——选择模式时整个
+ * 被下面的 [MessageSelectionTopBar] 替换,即旧 ActionMode 抢占工具条的语义)。
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ConversationTopBar(
+    title: String,
+    onBack: () -> Unit,
+    viewModel: ConversationViewModel,
+    options: dev.bipinnatus.messaging.core.domain.ConversationOptions?,
+    otherParticipant: dev.bipinnatus.messaging.core.domain.Participant?,
+    context: android.content.Context,
+    onOpenPeopleAndOptions: () -> Unit,
+    onDial: (destination: String) -> Unit,
+    onAddContact: (destination: String) -> Unit,
+    onRequestDeleteConversation: () -> Unit,
+) {
+    TopAppBar(
+        title = { Text(text = title) },
+        navigationIcon = {
+            IconButton(onClick = onBack) {
+                Icon(imageVector = Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
+            }
+        },
+        actions = {
+            var menuOpen by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+            IconButton(onClick = { menuOpen = true }) {
+                Icon(imageVector = Icons.Default.MoreVert, contentDescription = "更多选项")
+            }
+            // S7a.5 P-A:顶栏菜单补全为 legacy 全集(res/menu/conversation_menu.xml;
+            // 原先的 设置/已归档会话/屏蔽的联系人 是列表屏入口,回归 ConversationListScreen)。
+            DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                // 打电话(旧 action_call,ConversationFragment.java:770-794):仅
+                // 一对一且有可拨号码时显示(旧 isVoiceCapable + participantPhoneNumber,
+                // 号码面取 sendDestination 且要求是电话号形态——ConversationData
+                // .java:654-663 的 isPhoneNumber 门,此处以字符集代理)。
+                // 票据裁决用 ACTION_DIAL(桥内组装),无紧急号拦截需求(不直接呼出)。
+                val voiceCapable = context.packageManager.hasSystemFeature(
+                    android.content.pm.PackageManager.FEATURE_TELEPHONY,
+                )
+                val peerPhone = otherParticipant?.sendDestination
+                    ?.takeUnless { it.isBlank() || !isDialableNumber(it) }
+                if (voiceCapable && peerPhone != null) {
+                    DropdownMenuItem(
+                        text = {
+                            M3Text(
+                                androidx.compose.ui.res.stringResource(
+                                    R.string.conversation_action_call,
+                                )
+                            )
+                        },
+                        onClick = { menuOpen = false; onDial(peerPhone) },
+                    )
+                }
+                // 添加联系人(旧 action_add_contact:804-810):一对一且对方未关联
+                // 联系人(旧 lookupKey 为空的 contactId == null 投影)时显示。
+                val addContactTarget = otherParticipant?.takeIf { it.contactId == null }
+                if (addContactTarget != null) {
+                    DropdownMenuItem(
+                        text = {
+                            M3Text(
+                                androidx.compose.ui.res.stringResource(
+                                    R.string.conversation_action_add_contact,
+                                )
+                            )
+                        },
+                        onClick = {
+                            menuOpen = false
+                            onAddContact(addContactTarget.normalizedDestination)
+                        },
+                    )
+                }
+                // S7a P4:People & options 入口恢复(旧 ConversationFragment
+                // 菜单 action_people_and_options,ConversationFragment.java:766-769)。
+                DropdownMenuItem(
+                    text = {
+                        M3Text(
+                            androidx.compose.ui.res.stringResource(
+                                dev.bipinnatus.messaging.feature.conversation
+                                    .R.string.people_and_options_title,
+                            )
+                        )
+                    },
+                    onClick = { menuOpen = false; onOpenPeopleAndOptions() },
+                )
+                // 归档/取消归档(旧 action_archive/unarchive:802-808,按当前态二选一;
+                // 归档后关屏 = 旧 closeConversation 语义)。
+                DropdownMenuItem(
+                    text = {
+                        M3Text(
+                            androidx.compose.ui.res.stringResource(
+                                if (options?.archived == true) R.string.people_options_unarchive
+                                else R.string.people_options_archive,
+                            )
+                        )
+                    },
+                    onClick = {
+                        menuOpen = false
+                        if (options?.archived == true) {
+                            viewModel.unarchiveConversation()
+                        } else {
+                            viewModel.archiveConversation()
+                            onBack()
+                        }
+                    },
+                )
+                // 删除会话(旧 action_delete:816-826:确认框 → 入队 → 关屏)。
+                DropdownMenuItem(
+                    text = {
+                        M3Text(
+                            androidx.compose.ui.res.stringResource(
+                                R.string.conversation_action_delete,
+                            )
+                        )
+                    },
+                    onClick = { menuOpen = false; onRequestDeleteConversation() },
+                )
+            }
+        },
+    )
+}
+
+/**
+ * 消息选择模式顶栏(S7a.5 P-B 用户裁决版;替代此前的 ModalBottomSheet 方案——
+ * BottomSheet 长按菜单与系统长按复制冲突且无法支持多选;本顶栏即旧单消息
+ * ActionMode,res/menu/conversation_fragment_select_menu.xml 的会话列表屏同款
+ * 承载:Close 退出 + 计数标题 + 动作图标 + 溢出菜单)。动作可见性:
+ *  - 单条动作(分享/复制图标,转发/保存/详情/重发/下载溢出项)仅恰好选中一条且
+ *    满足旧可见性条件(见 [Message] 扩展)时显示;
+ *  - 删除对任意选中集生效(多选批量删除 = 逐条入队)。
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun MessageSelectionTopBar(
+    selectedCount: Int,
+    single: Message?,
+    selectionHasAttachments: Boolean,
+    onClear: () -> Unit,
+    onShare: () -> Unit,
+    onForward: () -> Unit,
+    onSaveAttachments: () -> Unit,
+    onCopy: () -> Unit,
+    onViewDetails: () -> Unit,
+    onResend: () -> Unit,
+    onDownload: () -> Unit,
+    onDelete: () -> Unit,
+) {
+    TopAppBar(
+        title = { Text(stringResource(R.string.message_selection_title, selectedCount)) },
+        navigationIcon = {
+            IconButton(onClick = onClear) {
+                Icon(
+                    Icons.Filled.Close,
+                    contentDescription = stringResource(R.string.message_selection_clear),
+                )
+            }
+        },
+        actions = {
+            if (single?.canForwardMessage == true) {
+                IconButton(onClick = onShare, modifier = Modifier.testTag("message_action_share")) {
+                    Icon(
+                        Icons.Filled.Share,
+                        contentDescription = stringResource(R.string.message_action_share),
+                    )
+                }
+            }
+            if (single?.canCopyToClipboard() == true) {
+                IconButton(onClick = onCopy, modifier = Modifier.testTag("message_action_copy")) {
+                    Icon(
+                        Icons.Filled.ContentCopy,
+                        contentDescription = stringResource(R.string.message_action_copy_text),
+                    )
+                }
+            }
+            var menuOpen by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+            IconButton(
+                onClick = { menuOpen = true },
+                modifier = Modifier.testTag("message_action_overflow"),
+            ) {
+                Icon(imageVector = Icons.Default.MoreVert, contentDescription = "更多动作")
+            }
+            DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                if (single?.canForwardMessage == true) {
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.message_action_forward)) },
+                        onClick = { menuOpen = false; onForward() },
+                    )
+                }
+                if (selectionHasAttachments) {
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.message_action_save_attachment)) },
+                        onClick = { menuOpen = false; onSaveAttachments() },
+                    )
+                }
+                if (single != null) {
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.message_action_view_details)) },
+                        onClick = { menuOpen = false; onViewDetails() },
+                    )
+                }
+                if (single?.showResend == true) {
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.message_action_resend)) },
+                        onClick = { menuOpen = false; onResend() },
+                    )
+                }
+                if (single?.showDownload == true) {
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.message_action_download)) },
+                        onClick = { menuOpen = false; onDownload() },
+                    )
+                }
+            }
+            IconButton(onClick = onDelete, modifier = Modifier.testTag("message_action_delete")) {
+                Icon(
+                    Icons.Filled.DeleteOutline,
+                    contentDescription = stringResource(R.string.message_action_delete_message),
+                )
+            }
+        },
+    )
+}
+
 
 /**
  * SIM 选择行(B0 接线、B1 修复数据源):数据 = 全局活动 self 订阅(旧选择器语义,
@@ -507,7 +683,9 @@ private fun MessageBubble(
     onOpenAttachment: (uri: String, contentType: String) -> Unit,
     simName: String? = null,
     showMeta: Boolean = true,
-    onLongPress: () -> Unit = {},
+    selected: Boolean = false,
+    selectionMode: Boolean = false,
+    onToggleSelection: () -> Unit = {},
 ) {    val outgoing = message.state.isOutgoing
     val context = androidx.compose.ui.platform.LocalContext.current
     Column {
@@ -518,15 +696,31 @@ private fun MessageBubble(
                 shape = RoundedCornerShape(12.dp),
                 modifier = Modifier
                     .align(if (outgoing) Alignment.CenterEnd else Alignment.CenterStart)
-                    .testTag("message_bubble"),
+                    .testTag("message_bubble")
+                    // S7a.5 P-B(选择模式版):选中描边(ConversationListEntry 同款)。
+                    .then(
+                        if (selectionMode && selected) {
+                            Modifier.border(
+                                width = 2.dp,
+                                color = MaterialTheme.colorScheme.primary,
+                                shape = RoundedCornerShape(12.dp),
+                            )
+                        } else {
+                            Modifier
+                        },
+                    ),
             ) {
                 Column(
                     modifier = Modifier
                         .padding(8.dp)
-                        // S7a.5 P-B:长按弹消息动作条(旧单消息 ActionMode 的 M3 形态)。
-                        // 放在 SelectionContainer 外层:文本区的长按仍归文字选择(用户
-                        // 手选语义),附件行/状态行/内边距区的长按弹动作条,两手势不打架。
-                        .combinedClickable(onClick = {}, onLongClick = onLongPress),
+                        // S7a.5 P-B:长按进选择模式/选择态点击翻选(旧 ActionMode 语义,
+                        // ConversationFragment.java:270-362)。放在 SelectionContainer
+                        // 外层:文本区的长按仍归文字选择,附件行/状态行/内边距区触发翻选,
+                        // 两手势不打架。
+                        .combinedClickable(
+                            onClick = { if (selectionMode) onToggleSelection() },
+                            onLongClick = onToggleSelection,
+                        ),
                 ) {
                     message.attachments
                         .filter { it.contentType.startsWith("image/") }
@@ -560,8 +754,14 @@ private fun MessageBubble(
                                     .padding(4.dp),
                             )
                         }
-                    SelectionContainer {
+                    // 选择模式下不套选择容器(该版本无 enabled 参数):点击/长按整块
+                    // 气泡都归翻选手势,否则点文本被容器吃掉,多选没法选文本气泡。
+                    if (selectionMode) {
                         Text(text = message.text ?: "", style = MaterialTheme.typography.bodyMedium)
+                    } else {
+                        SelectionContainer {
+                            Text(text = message.text ?: "", style = MaterialTheme.typography.bodyMedium)
+                        }
                     }
                     if (message.state.isFailed) {
                         Text(
