@@ -14,7 +14,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package com.android.messaging.datamodel.binding;
+package com.android.messaging.datamodel.binding
 
 /*
  * The binding class keeps track of a binding between a ui component and an item of BindableData
@@ -28,43 +28,53 @@ package com.android.messaging.datamodel.binding;
  *
  * Upon binding the data is informed of a unique binding key generated in this class and can use
  * that to ensure that it is still issuing callbacks to the right piece of ui.
+ *
+ * S7b L3.4: Java -> Kotlin 忠实搬移;getData/getBindingId 以属性形态承载(JVM getter 名
+ * getData()/getBindingId() 与 Java 零差),isBound/ensureBound 保持函数形态(isBound(T)
+ * 重载不可属性化)。
  */
-public abstract class BindingBase<T extends BindableData> {
+abstract class BindingBase<T : BindableData> {
     /**
-     * Creates a new exclusively owned binding for the owner object.
-     *
-     * S7b L3a 任务C:createBindingReference/createDetachableBinding 两工厂随
-     * ImmutableBindingRef/DetachableBinding 删除(全仓零调用方;活面仅剩
-     * createBinding——LaunchConversationActivity/AsyncImageView 消费)。
+     * Check if binding connects to the specified data instance
      */
-    public static <T extends BindableData> Binding<T> createBinding(final Object owner) {
-        return new Binding<>(owner);
-    }
-
-    public abstract T getData();
+    abstract val data: T
 
     /**
      * Check if binding connects to the specified data instance
      */
-    public abstract boolean isBound();
+    abstract fun isBound(): Boolean
 
     /**
      * Check if binding connects to the specified data instance
      */
-    public abstract boolean isBound(final T data);
+    abstract fun isBound(data: T): Boolean
 
     /**
      * Throw if binding connects to the specified data instance
      */
-    public abstract void ensureBound();
+    abstract fun ensureBound()
 
     /**
      * Throw if binding connects to the specified data instance
      */
-    public abstract void ensureBound(final T data);
+    abstract fun ensureBound(data: T)
 
     /**
      * Return the binding id for this binding (will be null if not bound)
      */
-    public abstract String getBindingId();
+    abstract val bindingId: String?
+
+    companion object {
+        /**
+         * Creates a new exclusively owned binding for the owner object.
+         *
+         * S7b L3a 任务C:createBindingReference/createDetachableBinding 两工厂随
+         * ImmutableBindingRef/DetachableBinding 删除(全仓零调用方;活面仅剩
+         * createBinding——LaunchConversationActivity/AsyncImageView 消费)。
+         */
+        @JvmStatic
+        fun <T : BindableData> createBinding(owner: Any?): Binding<T> {
+            return Binding(owner)
+        }
+    }
 }

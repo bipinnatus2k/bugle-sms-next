@@ -85,7 +85,7 @@ open class AsyncImageView @JvmOverloads constructor(
 
     private val mDisposeRunnable: Runnable = object : Runnable {
         override fun run() {
-            if (mImageRequestBinding.isBound) {
+            if (mImageRequestBinding.isBound()) {
                 mDetachedRequestDescriptor =
                     mImageRequestBinding.data.descriptor as ImageRequestDescriptor?
             }
@@ -109,7 +109,7 @@ open class AsyncImageView @JvmOverloads constructor(
      */
     fun setImageResourceId(descriptor: ImageRequestDescriptor?) {
         val requestKey = descriptor?.key
-        if (mImageRequestBinding.isBound) {
+        if (mImageRequestBinding.isBound()) {
             if (TextUtils.equals(mImageRequestBinding.data.key, requestKey)) {
                 // Don't re-request the bitmap if the new request is for the same resource.
                 return
@@ -141,7 +141,7 @@ open class AsyncImageView @JvmOverloads constructor(
      */
     fun resumeLoading() {
         Assert.notNull(mDelayLoader)
-        Assert.isTrue(mImageRequestBinding.isBound)
+        Assert.isTrue(mImageRequestBinding.isBound())
         MediaResourceManager.get().requestMediaResourceAsync(mImageRequestBinding.data)
     }
 
@@ -276,7 +276,7 @@ open class AsyncImageView @JvmOverloads constructor(
         // Check whether we are in a simple reuse scenario: detached from window, and reattached
         // later without rebinding. This may be done by containers such as the RecyclerView to
         // reuse the views. In this case, we would like to rebind the original image request.
-        if (!mImageRequestBinding.isBound && mDetachedRequestDescriptor != null) {
+        if (!mImageRequestBinding.isBound() && mDetachedRequestDescriptor != null) {
             setImageResourceId(mDetachedRequestDescriptor)
         }
         mDetachedRequestDescriptor = null
@@ -367,7 +367,7 @@ open class AsyncImageView @JvmOverloads constructor(
     }
 
     private fun unbindView() {
-        if (mImageRequestBinding.isBound) {
+        if (mImageRequestBinding.isBound()) {
             mImageRequestBinding.unbind()
             mDelayLoader?.unregisterView(this)
         }
