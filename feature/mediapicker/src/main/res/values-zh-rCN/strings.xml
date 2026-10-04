@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="mediapicker_camera_chooser_description">拍摄照片或视频</string>
+    <string name="mediapicker_gallery_chooser_description">从设备选择图片</string>
+    <string name="mediapicker_audio_chooser_description">录制音频</string>
+    <string name="mediapicker_document_chooser_description">从设备选择文档</string>
+    <string name="mediapicker_gallery_title">选择媒体</string>
+    <string name="mediapicker_missing_camera_permission">需要相机权限才能拍摄照片或视频</string>
+    <string name="mediapicker_grant_permission">允许</string>
+    <string name="mediapicker_missing_media_permission">需要媒体权限才能从设备选择图片</string>
+    <string name="mediapicker_system_camera">系统相机</string>
+    <string name="mediapicker_take_picture">拍照</string>
+    <string name="mediapicker_take_video">录视频</string>
+    <string name="audio_picker_hint_text">按住录音</string>
+    <string name="audio_recording_start_failed">无法录音,请重试。</string>
+    <string name="audio_recording_error">无法保存音频,请重试。</string>
+    <string name="audio_recording_replay_failed">无法播放音频,请重试。</string>
+    <string name="mediapicker_audio_preview">试听</string>
+    <string name="mediapicker_audio_play">播放</string>
+    <string name="mediapicker_audio_stop">停止</string>
+    <string name="mediapicker_audio_rerecord">重录</string>
+    <string name="mediapicker_audio_attach">附加</string>
+    <string name="mediapicker_audio_record_content_description">录音按钮</string>
+    <string name="mediapicker_too_many_attachments">最多 %1$d 个附件</string>
+    <string name="mediapicker_too_many_videos">最多只能附加一个视频</string>
+    <string name="mediapicker_confirm_selection">附加 %1$d 项</string>
+    <string name="mediapicker_done">完成</string>
+    <string name="mediapicker_document_hint">选择要附加的文档</string>
+    <string name="mediapicker_pick_documents">浏览文件</string>
+</resources>

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- U4:scratch 目录映射(MediaScratchFileProvider 等价;legacy FileProvider 根 =
+     context.cacheDir/mediascratchspace,MediaScratchFileProvider.java:112-114)。 -->
+<cache-path
+    name="mediascratchspace"
+    path="mediascratchspace" />

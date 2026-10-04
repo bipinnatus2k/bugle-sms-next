@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Copyright (C) 2026 The Android Open Source Project
+
+  Licensed under the Apache License, Version 2.0 (the "License");
+  you may not use this file except in compliance with the License.
+  You may obtain a copy of the License at
+
+       http://www.apache.org/licenses/LICENSE-2.0
+
+  Unless required by applicable law or agreed to in writing, software
+  distributed under the License is distributed on an "AS IS" BASIS,
+  WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+  See the License for the specific language governing permissions and
+  limitations under the License.
+-->
+<!-- U4: 附件选择器字符串(取词对齐旧 res:mediapicker_*ChooserDescription /
+     mediapicker_gallery_title / audio_picker_hint_text / audio_recording_* 零漂移)。 -->
+<resources>
+    <!-- 页签可访问性文案(旧 mediapicker_*ChooserDescription)。 -->
+    <string name="mediapicker_camera_chooser_description">Capture pictures or video</string>
+    <string name="mediapicker_gallery_chooser_description">Choose images from this device</string>
+    <string name="mediapicker_audio_chooser_description">Record audio</string>
+    <string name="mediapicker_document_chooser_description">Choose a document from this device</string>
+    <!-- 图库满屏标题(旧 mediapicker_gallery_title)。 -->
+    <string name="mediapicker_gallery_title">Choose media</string>
+    <!-- 相机页签缺权限态(legacy missing_permission_view 同位)。 -->
+    <string name="mediapicker_missing_camera_permission">Camera permission is needed to take pictures or video</string>
+    <string name="mediapicker_grant_permission">Allow</string>
+    <!-- 图库页签缺权限态。 -->
+    <string name="mediapicker_missing_media_permission">Media permission is needed to choose images from this device</string>
+    <!-- 相机扩展按钮:拉起系统相机页(用户拍板:OEM 夜景/HDR 管线仅系统相机生效)。 -->
+    <string name="mediapicker_system_camera">System camera</string>
+    <string name="mediapicker_take_picture">Take picture</string>
+    <string name="mediapicker_take_video">Take video</string>
+    <!-- 录音(旧 audio_picker_hint_text / audio_recording_* 零漂移)。 -->
+    <string name="audio_picker_hint_text">Tap &amp; hold</string>
+    <string name="audio_recording_start_failed">Can\'t record audio. Try again.</string>
+    <string name="audio_recording_error">Couldn\'t save audio. Try again.</string>
+    <string name="audio_recording_replay_failed">Can\'t play audio. Try again.</string>
+    <string name="mediapicker_audio_preview">Preview</string>
+    <string name="mediapicker_audio_play">Play</string>
+    <string name="mediapicker_audio_stop">Stop</string>
+    <string name="mediapicker_audio_rerecord">Record again</string>
+    <string name="mediapicker_audio_attach">Attach</string>
+    <string name="mediapicker_audio_record_content_description">Record audio button</string>
+    <!-- 多选上限提示(阈值语义 = 旧 MMS_ATTACHMENT_LIMIT_DEFAULT / MmsUtils
+         .MAX_VIDEO_ATTACHMENT_COUNT;文案自拟,旧为 toast)。 -->
+    <string name="mediapicker_too_many_attachments">Up to %1$d attachments</string>
+    <string name="mediapicker_too_many_videos">Only one video can be attached</string>
+    <!-- 确认条(legacy onConfirmItemSelection → resumeCompose 同语义)。 -->
+    <string name="mediapicker_confirm_selection">Attach %1$d item(s)</string>
+    <string name="mediapicker_done">Done</string>
+    <!-- 文档页签。 -->
+    <string name="mediapicker_document_hint">Choose documents to attach</string>
+    <string name="mediapicker_pick_documents">Browse files</string>
+</resources>

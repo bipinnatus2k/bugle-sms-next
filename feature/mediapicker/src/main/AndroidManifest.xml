@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  U4 (:feature:mediapicker): 附件选择器。
+  - uses-permission:图库 MediaStore 直读(API 33+ 细分媒体权限;legacy fork 图库走
+    系统 Photo Picker 无需权限,现代面为应用内网格故需自持;相机/录音权限同 legacy
+    CameraMediaChooser/AudioMediaChooser 的请求语义)。
+  - provider:MediaScratchFileProvider 等价物(androidx FileProvider,cache/mediascratchspace;
+    供系统相机契约输出与发送链读取,grantUriPermission=true 供 TakePicture/CaptureVideo
+    契约授写)。authority 硬编码 applicationId 前缀(legacy 同款做法)。
+-->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
+    <uses-permission android:name="android.permission.READ_MEDIA_VIDEO" />
+    <uses-permission
+        android:name="android.permission.READ_EXTERNAL_STORAGE"
+        android:maxSdkVersion="32" />
+
+    <application>
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="dev.bipinnatus.messaging.mediapicker.scratch"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/mediapicker_file_paths" />
+        </provider>
+    </application>
+</manifest>
