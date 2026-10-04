@@ -33,20 +33,18 @@ import androidx.compose.ui.unit.dp
 import com.android.messaging.R
 import dev.bipinnatus.messaging.core.designsystem.BugleTheme
 
-/** Java 侧构造展示状态(mutableStateOf 顶层函数在 Java 里不可静态直引)。 */
-@Suppress("UNCHECKED_CAST")
-fun newClassZeroDialogMessageState(): androidx.compose.runtime.MutableState<String> =
-    androidx.compose.runtime.mutableStateOf<String?>(null)
-        as androidx.compose.runtime.MutableState<String>
-
 /**
  * S3b:Class 0 消息的 Compose 对话面(取代旧 AlertDialog;队列/计时/保存逻辑在
  * [com.android.messaging.ui.ClassZeroActivity] 里原样保留)。消息为 null = 无可展示,
  * 宿主已自行推进队列。
+ *
+ * S7b L3a:宿主 Kotlin 化后 [newClassZeroDialogMessageState](Java 侧 mutableStateOf
+ * 不可静态直引的桥)失去唯一读者随删;dialogMessage 参数回归真实类型 MutableState<String?>
+ * (旧 Java 消费期的擦除伪装撤销;组合侧 null 守卫本就按可空处理)。
  */
 fun androidx.compose.ui.platform.ComposeView.bindClassZeroScreen(
     activity: ComponentActivity,
-    dialogMessage: androidx.compose.runtime.MutableState<String>,
+    dialogMessage: MutableState<String?>,
     onSave: Runnable,
     onCancel: Runnable,
 ) {

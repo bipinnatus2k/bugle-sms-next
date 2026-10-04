@@ -72,11 +72,17 @@ abstract class UIIntents {
 
     /**
      * Launch an activity to show conversation with conversation list in back stack.
+     *
+     * S7b L3a:[conversationId]/[smsBody] 标注为可空——旧 Java 形状本就两者皆可传 null
+     * (LaunchConversationActivity:无收件人分支传 null conversationId;sms_body/EXTRA_TEXT
+     * 提取链可为 null),Kotlin 实现的非空参数会在边界抛 NPE(实现体下游
+     * getConversationActivityIntent 本就接受 null conversationId;null smsBody =
+     * 无草稿 extra,与 "" 同分支,零行为差异)。
      */
     abstract fun launchConversationActivityWithParentStack(
         context: Context,
-        conversationId: String,
-        smsBody: String,
+        conversationId: String?,
+        smsBody: String?,
     )
 
     /**

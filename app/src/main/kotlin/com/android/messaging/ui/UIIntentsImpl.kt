@@ -159,8 +159,8 @@ class UIIntentsImpl : UIIntents() {
 
     override fun launchConversationActivityWithParentStack(
         context: Context,
-        conversationId: String,
-        smsBody: String,
+        conversationId: String?,
+        smsBody: String?,
     ) {
         val messageData = if (TextUtils.isEmpty(smsBody)) null
         else MessageData.createDraftSmsMessage(conversationId, null, smsBody)

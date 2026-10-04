@@ -1,0 +1,195 @@
+/*
+ * Copyright (C) 2015 The Android Open Source Project
+ * Copyright (C) 2024-2025 The LineageOS Project
+ * Copyright (C) 2026 The Android Open Source Project
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *      http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package com.android.messaging.ui
+
+import android.content.ContentValues
+import android.content.Intent
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.os.Message
+import android.os.SystemClock
+import android.provider.Telephony.Sms
+import androidx.appcompat.app.AppCompatActivity
+import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.platform.ComposeView
+import com.android.messaging.R
+import com.android.messaging.datamodel.BugleNotifications
+import com.android.messaging.datamodel.ReceiveOpsDirect
+import com.android.messaging.util.Assert
+import com.android.messaging.util.LogUtil
+
+/**
+ * Display a class-zero SMS message to the user. Wait for the user to dismiss
+ * it.
+ *
+ * S3b flip (ticket s3b-entry-flips): the AlertDialog is replaced by a
+ * ComposeView hosting ClassZeroScreen (app/src/main/kotlin); the queue/timer/
+ * save logic below is preserved verbatim.
+ */
+class ClassZeroActivity : AppCompatActivity() {
+    private var mMessageValues: ContentValues? = null
+
+    /** Is the message read. */
+    private var mRead = false
+
+    /** The timer to dismiss the dialog automatically. */
+    private var mTimerSet: Long = 0
+
+    private var mMessageQueue: ArrayList<ContentValues>? = null
+
+    /** 当前展示的消息正文(null = 无可展示;S3b 取代旧 mDialog 的显示状态)。 */
+    private val mDialogMessage: MutableState<String?> = mutableStateOf(null)
+
+    private val mHandler: Handler = object : Handler(Looper.getMainLooper()) {
+        override fun handleMessage(msg: Message) {
+            // Do not handle an invalid message.
+            if (msg.what == ON_AUTO_SAVE) {
+                mRead = false
+                mDialogMessage.value = null
+                saveMessage()
+                processNextMessage()
+            }
+        }
+    }
+
+    private fun queueMsgFromIntent(msgIntent: Intent): Boolean {
+        val messageValues: ContentValues? =
+            msgIntent.getParcelableExtra(UIIntents.UI_INTENT_EXTRA_MESSAGE_VALUES,
+                ContentValues::class.java)
+        val queue = mMessageQueue!!
+        // that takes the format argument is a hidden API right now.
+        val message = messageValues!!.getAsString(Sms.BODY)
+        if (message == null || message.isEmpty()) {
+            if (queue.size == 0) {
+                finish()
+            }
+            return false
+        }
+        queue.add(messageValues!!)
+        // Show a notification to let the user know a new message has arrived
+        BugleNotifications.playClassZeroNotification()
+        return true
+    }
+
+    private fun processNextMessage() {
+        val queue = mMessageQueue!!
+        if (queue.size > 0) {
+            queue.removeAt(0)
+        }
+        if (queue.size == 0) {
+            finish()
+        } else {
+            displayZeroMessage(queue[0])
+        }
+    }
+
+    private fun saveMessage() {
+        mMessageValues!!.put(Sms.Inbox.READ, if (mRead) 1 else 0)
+        // S7b L2.3d:ReceiveSmsMessageAction 删除,直连入口(体=ReceiveSmsUseCase + 引擎扳机)。
+        ReceiveOpsDirect.receiveSmsAsync(mMessageValues!!)
+    }
+
+    /** 取消(旧 mCancelListener):丢弃本条,展示下一条。 */
+    private fun onCancel() {
+        mDialogMessage.value = null
+        processNextMessage()
+    }
+
+    /** 保存(旧 mSaveListener):标记已读后入库,再展示下一条。 */
+    private fun onSave() {
+        mRead = true
+        saveMessage()
+        mDialogMessage.value = null
+        processNextMessage()
+    }
+
+    override fun onCreate(icicle: Bundle?) {
+        super.onCreate(icicle)
+
+        if (mMessageQueue == null) {
+            mMessageQueue = ArrayList()
+        }
+        val composeView = ComposeView(this)
+        composeView.bindClassZeroScreen(
+            this, mDialogMessage, this::onSave, this::onCancel
+        )
+        setContentView(composeView)
+
+        if (!queueMsgFromIntent(intent)) {
+            return
+        }
+        Assert.isTrue(mMessageQueue!!.size == 1)
+        if (mMessageQueue!!.size == 1) {
+            displayZeroMessage(mMessageQueue!![0])
+        }
+
+        if (icicle != null) {
+            mTimerSet = icicle.getLong(TIMER_FIRE, mTimerSet)
+        }
+    }
+
+    private fun displayZeroMessage(messageValues: ContentValues) {
+        /* This'll be used by the save action */
+        mMessageValues = messageValues
+        val message = messageValues.getAsString(Sms.BODY)
+        mDialogMessage.value = message
+        val now = SystemClock.uptimeMillis()
+        mTimerSet = now + DEFAULT_TIMER
+    }
+
+    override fun onNewIntent(msgIntent: Intent) {
+        super.onNewIntent(msgIntent)
+        // Running with another visible message, queue this one
+        queueMsgFromIntent(msgIntent)
+    }
+
+    override fun onStart() {
+        super.onStart()
+        val now = SystemClock.uptimeMillis()
+        if (mTimerSet <= now) {
+            // Save the message if the timer already expired.
+            mHandler.sendEmptyMessage(ON_AUTO_SAVE)
+        } else {
+            mHandler.sendEmptyMessageAtTime(ON_AUTO_SAVE, mTimerSet)
+        }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putLong(TIMER_FIRE, mTimerSet)
+    }
+
+    override fun onStop() {
+        super.onStop()
+        mHandler.removeMessages(ON_AUTO_SAVE)
+    }
+
+    companion object {
+        private const val VERBOSE = false
+        private const val TAG = "display_00"
+        private const val ON_AUTO_SAVE = 1
+
+        /** Default timer to dismiss the dialog. */
+        private const val DEFAULT_TIMER = (5 * 60 * 1000).toLong()
+
+        /** To remember the exact time when the timer should fire. */
+        private const val TIMER_FIRE = "timer_fire"
+    }
+}

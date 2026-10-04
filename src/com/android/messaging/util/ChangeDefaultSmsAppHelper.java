@@ -18,129 +18,33 @@
 package com.android.messaging.util;
 
 import android.app.Activity;
-import android.content.ActivityNotFoundException;
-import android.content.Intent;
-import android.view.View;
-
-import androidx.fragment.app.Fragment;
-
 import com.android.messaging.R;
-import com.android.messaging.ui.SnackBar;
-import com.android.messaging.ui.UIIntents;
 
+/**
+ * S7b L3a 死面删除:warnOfMissingActionConditions/promptToChangeDefaultSmsApp/
+ * ChangeSmsAppSettingRunnable 整体删除——全仓零调用方(旧 Compose 面的发送前
+ * "设为默认短信应用?"拦截链随 L1 死亡;其唯一 ImeUtil.hideSoftInput 消费点随之消失,
+ * ImeUtil 与 ImeDetectFrameLayout 同批清算)。保留面 = 改变默认短信应用结果回调
+ * (SettingsAccess/ApplicationSettingsFragment launcher 两消费方)与
+ * REQUEST_SET_DEFAULT_SMS_APP 常量。
+ */
 public class ChangeDefaultSmsAppHelper {
-    private Runnable mRunAfterMadeDefault;
-    private ChangeSmsAppSettingRunnable mChangeSmsAppSettingRunnable;
 
     public static final int REQUEST_SET_DEFAULT_SMS_APP = 1;
-
-    /**
-     * When there's some condition that prevents an operation, such as sending a message,
-     * call warnOfMissingActionConditions to put up a toast and allow the user to repair
-     * that condition.
-     * @param sending - true if we're called during a sending operation
-     * @param runAfterMadeDefault - a runnable to run after the user responds
-     *                  positively to the condition prompt and resolves the condition. It is
-     *                  preferable to specify the value in {@link #handleChangeDefaultSmsResult}
-     *                  as that handles the case where the process gets restarted.
-     *                  If null, the user will be shown a generic toast message.
-     * @param composeView - compose view that may have the keyboard opened and focused
-     * @param rootView - if non-null, use this to attach a snackBar
-     * @param activity - calling activity
-     * @param fragment - calling fragment, may be null if called directly from an activity
-     */
-    public void warnOfMissingActionConditions(final boolean sending,
-            final Runnable runAfterMadeDefault,
-            final View composeView, final View rootView,
-            final Activity activity, final Fragment fragment) {
-        final PhoneUtils phoneUtils = PhoneUtils.getDefault();
-        final boolean isSmsCapable = phoneUtils.isSmsCapable();
-        final boolean hasPreferredSmsSim = phoneUtils.getHasPreferredSmsSim();
-        final boolean isDefaultSmsApp = phoneUtils.isDefaultSmsApp();
-
-        // Supports SMS?
-        if (!isSmsCapable) {
-            UiUtils.showToast(R.string.sms_disabled);
-
-        // Has a preferred sim?
-        } else if (!hasPreferredSmsSim) {
-            UiUtils.showToast(R.string.no_preferred_sim_selected);
-
-        // Is the default sms app?
-        } else if (!isDefaultSmsApp) {
-            mChangeSmsAppSettingRunnable = new ChangeSmsAppSettingRunnable(activity);
-            promptToChangeDefaultSmsApp(sending, runAfterMadeDefault,
-                    composeView, rootView, activity);
-        }
-
-        LogUtil.w(LogUtil.BUGLE_TAG, "Unsatisfied action condition: "
-                + "isSmsCapable=" + isSmsCapable + ", "
-                + "hasPreferredSmsSim=" + hasPreferredSmsSim + ", "
-                + "isDefaultSmsApp=" + isDefaultSmsApp);
-    }
-
-    private void promptToChangeDefaultSmsApp(final boolean sending,
-            final Runnable runAfterMadeDefault,
-            final View composeView, final View rootView,
-            final Activity activity) {
-        if (composeView != null) {
-            // Avoid bug in system which puts soft keyboard over dialog after orientation change
-            ImeUtil.hideSoftInput(activity, composeView);
-        }
-        mRunAfterMadeDefault = runAfterMadeDefault;
-
-        if (rootView == null) {
-            // Immediately open the system "Change default SMS app?" dialog setting.
-            mChangeSmsAppSettingRunnable.run();
-        } else {
-            UiUtils.showSnackBarWithCustomAction(activity,
-                    rootView,
-                    activity.getString(sending ? R.string.requires_default_sms_app_to_send :
-                        R.string.requires_default_sms_app),
-                        SnackBar.Action.createCustomAction(mChangeSmsAppSettingRunnable,
-                                activity.getString(R.string.requires_default_sms_change_button)),
-                                null /* interactions */,
-                                SnackBar.Placement.above(composeView));
-        }
-    }
-
-    private record ChangeSmsAppSettingRunnable(Activity mActivity) implements Runnable {
-
-        @Override
-            public void run() {
-                try {
-                    final Intent intent = UIIntents.get().getChangeDefaultSmsAppIntent(mActivity);
-                    mActivity.startActivityForResult(intent, REQUEST_SET_DEFAULT_SMS_APP);
-                } catch (final ActivityNotFoundException ex) {
-                    // We shouldn't get here, but the monkey on JB MR0 can trigger it.
-                    LogUtil.w(LogUtil.BUGLE_TAG, "Couldn't find activity:", ex);
-                    UiUtils.showToastAtBottom(R.string.activity_not_found_message);
-                }
-            }
-        }
 
     public void handleChangeDefaultSmsResult(
             final int requestCode,
             final int resultCode,
             Runnable runAfterMadeDefault) {
-        Assert.isTrue(mRunAfterMadeDefault == null || runAfterMadeDefault == null);
-        if (runAfterMadeDefault == null) {
-            runAfterMadeDefault = mRunAfterMadeDefault;
-        }
+        Assert.isTrue(runAfterMadeDefault == null);
 
         if (requestCode == REQUEST_SET_DEFAULT_SMS_APP) {
             if (resultCode == Activity.RESULT_OK) {
-                // mRunAfterMadeDefault can be null if it was set only in
-                // promptToChangeDefaultSmsApp, and the process subsequently restarted when the
-                // user momentarily switched to another app. In that case, we'll simply show a
-                // generic toast since we do not know what the runnable was supposed to do.
-                if  (runAfterMadeDefault != null) {
-                    runAfterMadeDefault.run();
-                } else {
-                    UiUtils.showToast(R.string.toast_after_setting_default_sms_app);
-                }
+                // 旧 promptToChangeDefaultSmsApp 死面删除后 mRunAfterMadeDefault 恒为 null,
+                // 走通用 toast 分支(旧代码的 null 容忍路径原样保留)。
+                UiUtils.showToast(R.string.toast_after_setting_default_sms_app);
             }
-            mRunAfterMadeDefault = null;    // don't want to accidentally run it again
         }
     }
 }
+
