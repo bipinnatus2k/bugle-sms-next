@@ -20,16 +20,15 @@ package com.android.messaging.datamodel;
 import android.provider.BaseColumns;
 import android.support.v7.mms.pdu.ContentType;
 
-import com.android.ex.photo.provider.PhotoContract.PhotoViewColumns;
 import com.android.messaging.datamodel.DatabaseHelper.MessageColumns;
 import com.android.messaging.datamodel.DatabaseHelper.PartColumns;
 import com.android.messaging.datamodel.DatabaseHelper.ParticipantColumns;
 
 /**
- * View for the image parts for the conversation. It is used to provide the photoviewer with a
- * a data source for all the photos in a conversation, so that the photoviewer can support paging
- * through all the photos of the conversation. The columns of the view are a superset of
- * {@link com.android.ex.photo.provider.PhotoContract.PhotoViewColumns}.
+ * S7b L2.2:photoviewer 的 UI 查询消费面已死(provider + vendor builder 删除),本类仅余
+ * legacy schema 视图定义职责(唯一读者 DatabaseHelper create 列表 + SchemaParityTest 字节级
+ * parity;删除须与 :core:data 的 Room view 同步)。S7b L2.4:PhotoViewColumns 别名常量
+ * (vendor photoviewer)内联为字面量,字节级 SQL 不变。
  */
 public class ConversationImagePartsView {
     private static final String VIEW_NAME = "conversation_image_parts_view";
@@ -75,39 +74,16 @@ public class ConversationImagePartsView {
 
     static class Columns implements BaseColumns {
         static final String CONVERSATION_ID = MessageColumns.CONVERSATION_ID;
-        static final String URI = PhotoViewColumns.URI;
-        static final String SENDER_FULL_NAME = PhotoViewColumns.NAME;
-        static final String CONTENT_URI = PhotoViewColumns.CONTENT_URI;
-        static final String THUMBNAIL_URI = PhotoViewColumns.THUMBNAIL_URI;
-        static final String CONTENT_TYPE = PhotoViewColumns.CONTENT_TYPE;
+        // vendor PhotoContract.PhotoViewColumns 字面量内联(别名须与 Room view 逐字节一致)。
+        static final String URI = "uri";
+        static final String SENDER_FULL_NAME = "_display_name"; // OpenableColumns.DISPLAY_NAME
+        static final String CONTENT_URI = "contentUri";
+        static final String THUMBNAIL_URI = "thumbnailUri";
+        static final String CONTENT_TYPE = "contentType";
         // Columns in addition to those specified by PhotoContract
         static final String DISPLAY_DESTINATION = ParticipantColumns.DISPLAY_DESTINATION;
         static final String RECEIVED_TIMESTAMP = MessageColumns.RECEIVED_TIMESTAMP;
         static final String STATUS = MessageColumns.STATUS;
-    }
-
-    public interface PhotoViewQuery {
-        String[] PROJECTION = {
-            PhotoViewColumns.URI,
-            PhotoViewColumns.NAME,
-            PhotoViewColumns.CONTENT_URI,
-            PhotoViewColumns.THUMBNAIL_URI,
-            PhotoViewColumns.CONTENT_TYPE,
-            // Columns in addition to those specified by PhotoContract
-            Columns.DISPLAY_DESTINATION,
-            Columns.RECEIVED_TIMESTAMP,
-            Columns.STATUS,
-        };
-
-        int INDEX_URI = 0;
-        int INDEX_SENDER_FULL_NAME = 1;
-        int INDEX_CONTENT_URI = 2;
-        int INDEX_THUMBNAIL_URI = 3;
-        int INDEX_CONTENT_TYPE = 4;
-        // Columns in addition to those specified by PhotoContract
-        int INDEX_DISPLAY_DESTINATION = 5;
-        int INDEX_RECEIVED_TIMESTAMP = 6;
-        int INDEX_STATUS = 7;
     }
 
     static String getViewName() {

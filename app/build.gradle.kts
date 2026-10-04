@@ -124,9 +124,6 @@ dependencies {
     // S3b:VCard 附件详情解析(ez-vcard;vendor vcard 库的现代替换面)。
     implementation(libs.ezvcard)
     // hilt-android / hilt-android-compiler come from the messaging.hilt convention.
-    implementation(project(":vendor:vcard"))
-    implementation(project(":vendor:chips"))
-    implementation(project(":vendor:photoviewer"))
 
     // ---- X2: :core:data goes PRODUCTION (ownership handover, ticket-declared) ----
     // Room (BugleDatabase) becomes the sole opener/creator of bugle_db; BugleApplication

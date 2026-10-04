@@ -27,13 +27,11 @@ import android.provider.ContactsContract.CommonDataKinds.Phone;
 import android.provider.ContactsContract.CommonDataKinds.StructuredName;
 import android.provider.ContactsContract.Contacts;
 import android.provider.ContactsContract.Directory;
-import android.provider.ContactsContract.DisplayNameSources;
 import android.provider.ContactsContract.PhoneLookup;
 import android.provider.ContactsContract.Profile;
 import android.text.TextUtils;
 import android.view.View;
 
-import com.android.ex.chips.RecipientEntry;
 import com.android.messaging.datamodel.CursorQueryData;
 import com.android.messaging.datamodel.FrequentContactsCursorQueryData;
 import com.android.messaging.datamodel.data.ParticipantData;
@@ -443,54 +441,6 @@ public class ContactUtil {
             }
         }
         return firstName;
-    }
-
-    /**
-     * Creates a RecipientEntry from the provided data fields (from the contacts cursor).
-     * @param firstLevel whether this item is the first entry of this contact in the list.
-     */
-    public static RecipientEntry createRecipientEntry(final String displayName,
-            final int displayNameSource, final String destination, final int destinationType,
-            final String destinationLabel, final long contactId, final String lookupKey,
-            final long dataId, final String photoThumbnailUri, final boolean firstLevel) {
-        if (firstLevel) {
-            return RecipientEntry.constructTopLevelEntry(displayName, displayNameSource,
-                    destination, destinationType, destinationLabel, contactId, null, dataId,
-                    photoThumbnailUri, true, lookupKey);
-        } else {
-            return RecipientEntry.constructSecondLevelEntry(displayName, displayNameSource,
-                    destination, destinationType, destinationLabel, contactId, null, dataId,
-                    photoThumbnailUri, true, lookupKey);
-        }
-    }
-
-    /**
-     * Creates a RecipientEntry for PhoneQuery result. The result is then displayed in the
-     * contact search drop down or as replacement chips in the chips edit box.
-     */
-    public static RecipientEntry createRecipientEntryForPhoneQuery(final Cursor cursor,
-            final boolean isFirstLevel) {
-        final long contactId = cursor.getLong(ContactUtil.INDEX_CONTACT_ID);
-        final String displayName = cursor.getString(
-                ContactUtil.INDEX_DISPLAY_NAME);
-        final String photoThumbnailUri = cursor.getString(
-                ContactUtil.INDEX_PHOTO_URI);
-        final String destination = cursor.getString(
-                ContactUtil.INDEX_PHONE_EMAIL);
-        final int destinationType = cursor.getInt(
-                ContactUtil.INDEX_PHONE_EMAIL_TYPE);
-        final String destinationLabel = cursor.getString(
-                ContactUtil.INDEX_PHONE_EMAIL_LABEL);
-        final String lookupKey = cursor.getString(
-                ContactUtil.INDEX_LOOKUP_KEY);
-
-        // PhoneQuery uses the contact id as the data id ("_id").
-        final long dataId = contactId;
-
-        return createRecipientEntry(displayName,
-                DisplayNameSources.STRUCTURED_NAME, destination, destinationType,
-                destinationLabel, contactId, lookupKey, dataId, photoThumbnailUri,
-                isFirstLevel);
     }
 
     /**

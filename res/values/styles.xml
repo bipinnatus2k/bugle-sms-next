@@ -105,6 +105,16 @@
         <item name="android:background">?android:attr/selectableItemBackgroundBorderless</item>
     </style>
 
+    <!-- S7b L2.4:vendor photoviewer 的 PhotoViewTheme.Translucent 内联(vendor 库删除)。
+         半透明覆盖窗口语义原样;vendor 的 Holo.ActionBar 样式与 photo_status_bar_black 等色图
+         依赖不随迁(现代 Compose 宿主不消费系统 action bar 面)。 -->
+    <style name="PhotoViewTheme.Translucent" parent="android:Theme.Holo">
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowContentOverlay">@null</item>
+        <item name="android:windowActionBarOverlay">true</item>
+    </style>
+
     <style name="BuglePhotoViewTheme" parent="PhotoViewTheme.Translucent">
         <item name="actionModeShareDrawable">@drawable/ic_share_light</item>
     </style>

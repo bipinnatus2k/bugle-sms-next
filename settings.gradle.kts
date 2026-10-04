@@ -18,9 +18,6 @@ dependencyResolutionManagement {
 
 rootProject.name = "messaging"
 include(":app")
-include(":vendor:vcard")
-include(":vendor:chips")
-include(":vendor:photoviewer")
 // Pure-Kotlin JVM core modules (phase-0b V2a).
 include(":core:common")
 include(":core:domain")
