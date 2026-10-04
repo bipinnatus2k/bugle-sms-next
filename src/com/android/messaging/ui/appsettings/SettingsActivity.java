@@ -17,36 +17,15 @@
 
 package com.android.messaging.ui.appsettings;
 
-import android.content.Context;
 import android.os.Bundle;
-import android.text.TextUtils;
-import android.view.LayoutInflater;
 import android.view.MenuItem;
-import android.view.View;
-import android.view.ViewGroup;
-import android.widget.ArrayAdapter;
-import android.widget.ListView;
-import android.widget.TextView;
 
 import androidx.annotation.NonNull;
 import androidx.core.app.NavUtils;
-import androidx.fragment.app.Fragment;
-import androidx.loader.app.LoaderManager;
 
-import com.android.messaging.R;
-import com.android.messaging.datamodel.DataModel;
-import com.android.messaging.datamodel.binding.Binding;
-import com.android.messaging.datamodel.binding.BindingBase;
-import com.android.messaging.datamodel.data.SettingsData;
-import com.android.messaging.datamodel.data.SettingsData.SettingsDataListener;
-import com.android.messaging.datamodel.data.SettingsData.SettingsItem;
 import com.android.messaging.ui.BugleActionBarActivity;
 import com.android.messaging.ui.UIIntents;
-import com.android.messaging.util.Assert;
 import com.android.messaging.util.PhoneUtils;
-
-import java.util.ArrayList;
-import java.util.List;
 
 /**
  * Shows the "primary" settings activity that contains two parts, one for application-wide settings
@@ -54,6 +33,9 @@ import java.util.List;
  * settings" for single-SIM, and the actual SIM name for multi-SIM). Clicking on either item
  * (e.g. "General settings") will open the detail settings activity (ApplicationSettingsActivity
  * in this case).
+ *
+ * S7b L1: 休眠的 SettingsFragment 内部类(旧 SettingsData 绑定 + ListView hub)随其唯一
+ * 装载点(U5/S1 翻转时的注释块)一起删除;hub 面 = ComposeView 内的 SettingsHubScreen。
  */
 public class SettingsActivity extends BugleActionBarActivity {
     @Override
@@ -68,7 +50,7 @@ public class SettingsActivity extends BugleActionBarActivity {
         } else {
             // U5 flip (S1, exemption filed in ticket S1): the legacy hub fragment below is
             // replaced by a ComposeView (feature/settings SettingsHubScreen; rows via
-            // SettingsRepository.observeSelfRows, legacy SettingsData semantics).
+            // SettingsRepository.observeSelfRows).
             //
             // final SettingsFragment fragment = new SettingsFragment();
             // getSupportFragmentManager().beginTransaction()
@@ -88,99 +70,5 @@ public class SettingsActivity extends BugleActionBarActivity {
             return true;
         }
         return super.onOptionsItemSelected(item);
-    }
-
-    public static class SettingsFragment extends Fragment implements SettingsDataListener {
-        private ListView mListView;
-        private SettingsListAdapter mAdapter;
-        private final Binding<SettingsData> mBinding = BindingBase.createBinding(this);
-
-        @Override
-        public void onCreate(final Bundle savedInstanceState) {
-            super.onCreate(savedInstanceState);
-            mBinding.bind(DataModel.get().createSettingsData(getActivity(), this));
-            mBinding.getData().init(LoaderManager.getInstance(this), mBinding);
-        }
-
-        @Override
-        public View onCreateView(final LayoutInflater inflater, final ViewGroup container,
-                final Bundle savedInstanceState) {
-            final View view = inflater.inflate(R.layout.settings_fragment, container, false);
-            mListView = view.findViewById(android.R.id.list);
-            mAdapter = new SettingsListAdapter(getActivity());
-            mListView.setAdapter(mAdapter);
-            return view;
-        }
-
-        @Override
-        public void onDestroy() {
-            super.onDestroy();
-            mBinding.unbind();
-        }
-
-        @Override
-        public void onSelfParticipantDataLoaded(SettingsData data) {
-            mBinding.ensureBound(data);
-            mAdapter.setSettingsItems(data.getSettingsItems());
-        }
-
-        /**
-         * An adapter that displays a list of SettingsItem.
-         */
-        private class SettingsListAdapter extends ArrayAdapter<SettingsItem> {
-            public SettingsListAdapter(final Context context) {
-                super(context, R.layout.settings_item_view, new ArrayList<>());
-            }
-
-            public void setSettingsItems(final List<SettingsItem> newList) {
-                clear();
-                addAll(newList);
-                notifyDataSetChanged();
-            }
-
-            @NonNull
-            @Override
-            public View getView(final int position, final View convertView,
-                                @NonNull final ViewGroup parent) {
-                View itemView;
-                if (convertView != null) {
-                    itemView = convertView;
-                } else {
-                    final LayoutInflater inflater = (LayoutInflater) getContext()
-                            .getSystemService(Context.LAYOUT_INFLATER_SERVICE);
-                    itemView = inflater.inflate(
-                            R.layout.settings_item_view, parent, false);
-                }
-                final SettingsItem item = getItem(position);
-                final TextView titleTextView = itemView.findViewById(R.id.title);
-                final TextView subtitleTextView = itemView.findViewById(R.id.subtitle);
-                final String summaryText = item.getDisplayDetail();
-                titleTextView.setText(item.getDisplayName());
-                if (!TextUtils.isEmpty(summaryText)) {
-                    subtitleTextView.setText(summaryText);
-                    subtitleTextView.setVisibility(View.VISIBLE);
-                } else {
-                    subtitleTextView.setVisibility(View.GONE);
-                }
-                itemView.setOnClickListener(view -> {
-                    switch (item.getType()) {
-                        case SettingsItem.TYPE_GENERAL_SETTINGS:
-                            UIIntents.get().launchApplicationSettingsActivity(getActivity(),
-                                    false /* topLevel */);
-                            break;
-
-                        case SettingsItem.TYPE_PER_SUBSCRIPTION_SETTINGS:
-                            UIIntents.get().launchPerSubscriptionSettingsActivity(getActivity(),
-                                    item.getSubId(), item.getActivityTitle());
-                            break;
-
-                        default:
-                            Assert.fail("unrecognized setting type!");
-                            break;
-                    }
-                });
-                return itemView;
-            }
-        }
     }
 }
