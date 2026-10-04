@@ -15,7 +15,7 @@
  * limitations under the License.
  */
 
-package android.support.v7.mms;
+package android.support.v7.mms
 
 /**
  * The public interface of MMS library
@@ -29,10 +29,14 @@ package android.support.v7.mms;
  * 在岗实现见 :core:mms-protocol(LegacyMmsModule.computeOverridesLocked 移植 +
  * PlatformMmsTransport 的平台等价物),configOverrides 常量面在
  * CarrierConfigValuesLoader/UserAgentInfoLoader(仍在岗,见各自文件)。
+ *
+ * S7b L3.3: Java -> Kotlin 忠实搬移。
  */
-public class MmsManager {
-    /**
-     * Default subscription ID
-     */
-    public static final int DEFAULT_SUB_ID = -1;
+class MmsManager {
+    companion object {
+        /**
+         * Default subscription ID
+         */
+        const val DEFAULT_SUB_ID = -1
+    }
 }

@@ -15,27 +15,31 @@
  * limitations under the License.
  */
 
-package android.support.v7.mms;
+package android.support.v7.mms
 
 /**
  * Interface to load UserAgent and UA Prof URL
+ *
+ * S7b L3.3: Java -> Kotlin 忠实搬移。
  */
-public interface UserAgentInfoLoader {
-    // Carrier configuration keys for passing as config overrides into system MMS service
-    String CONFIG_USER_AGENT = "userAgent";
-    String CONFIG_UA_PROF_URL = "uaProfUrl";
-
+interface UserAgentInfoLoader {
     /**
      * Get UserAgent value
      *
      * @return the text of UserAgent
      */
-    String getUserAgent();
+    fun getUserAgent(): String?
 
     /**
      * Get UA Profile URL
      *
      * @return the URL of UA profile
      */
-    String getUAProfUrl();
+    fun getUAProfUrl(): String?
+
+    companion object {
+        // Carrier configuration keys for passing as config overrides into system MMS service
+        const val CONFIG_USER_AGENT = "userAgent"
+        const val CONFIG_UA_PROF_URL = "uaProfUrl"
+    }
 }

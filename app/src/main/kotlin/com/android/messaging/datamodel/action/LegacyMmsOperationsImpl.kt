@@ -120,7 +120,7 @@ class LegacyMmsOperationsImpl @Inject constructor(
     override fun selfNormalizedDestination(subId: Int): String? {
         val db = DataModel.get().getDatabase()
         val self = BugleDatabaseOperations.getOrCreateSelf(db, subId) // 旧 :71(getOrCreateSelf 副作用保留)
-        return self.getNormalizedDestination()
+        return self!!.getNormalizedDestination()
     }
 
     override fun onNewMessageInserted(timestampMillis: Long) {
@@ -162,7 +162,7 @@ class LegacyMmsOperationsImpl @Inject constructor(
         try {
             val participantId = BugleDatabaseOperations.getOrCreateParticipantInTransaction(db, rawSender) // :110-111
             val self = BugleDatabaseOperations.getOrCreateSelf(db, subId)
-            val selfId = BugleDatabaseOperations.getOrCreateParticipantInTransaction(db, self) // :112-113
+            val selfId = BugleDatabaseOperations.getOrCreateParticipantInTransaction(db, self!!) // :112-113
 
             message = MmsUtils.createMmsMessage( // :115-117
                 mms, conversationId, participantId, selfId,
@@ -193,7 +193,7 @@ class LegacyMmsOperationsImpl @Inject constructor(
         }
         return MmsPlaceholderRow(
             messageId = message!!.getMessageId()!!,
-            conversationId = conversationId,
+            conversationId = conversationId!!,
             autoDownload = autoDownload,
         )
     }
@@ -219,13 +219,13 @@ class LegacyMmsOperationsImpl @Inject constructor(
         val outcome = finalizer.finalizeDownloaded(
             params,
             FinalizedMmsRecord(
-                mmsId = mms.id, // getId()(部件 mid/addr 查询键)
-                uri = mms.uri, // getUri()(落 messages.sms_message_uri)
+                mmsId = mms.getId(), // getId()(部件 mid/addr 查询键)
+                uri = mms.getUri()!!, // getUri()(落 messages.sms_message_uri)
                 threadId = mms.mThreadId,
-                subId = mms.subId, // getSubId()(行内 sub_id 的有效值映射,self 订阅)
+                subId = mms.getSubId(), // getSubId()(行内 sub_id 的有效值映射,self 订阅)
                 pduMessageType = mms.mMmsMessageType,
                 subject = mms.mSubject,
-                size = mms.size, // getSize()(m_size 直用,否则主题字节 + 部件尺寸和)
+                size = mms.getSize(), // getSize()(m_size 直用,否则主题字节 + 部件尺寸和)
                 dateMillis = mms.mTimestampInMillis,
                 sentMillis = mms.mSentTimestampInMillis,
                 priority = mms.mPriority,
@@ -238,7 +238,7 @@ class LegacyMmsOperationsImpl @Inject constructor(
                     FinalizedMmsPart(
                         contentType = part.mContentType,
                         text = part.mText,
-                        dataUri = part.dataUri?.toString(),
+                        dataUri = part.getDataUri().toString(),
                     )
                 },
             ),

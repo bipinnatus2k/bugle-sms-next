@@ -130,7 +130,7 @@ object MessagingOpsDirect {
         message: MessageData,
         requestedSubId: Int,
     ): ParticipantData? {
-        val self: ParticipantData
+        val self: ParticipantData?
         // Check if we are asked to bind to a non-default subId. This is directly passed in from
         // the UI thread so that the sub id may be locked as soon as the user clicks on the Send
         // button.
@@ -156,7 +156,7 @@ object MessagingOpsDirect {
             // We do not use SubscriptionManager.DEFAULT_SUB_ID for sending a message, so we need
             // to bind the message to the system default subscription if it's unbound.
             val unboundSelf = BugleDatabaseOperations.getExistingParticipant(db, selfId)
-            self = if (unboundSelf.getSubId() == ParticipantData.DEFAULT_SELF_SUB_ID) {
+            self = if (unboundSelf!!.getSubId() == ParticipantData.DEFAULT_SELF_SUB_ID) {
                 val defaultSubId = PhoneUtils.getDefault().defaultSmsSubscriptionId
                 BugleDatabaseOperations.getOrCreateSelf(db, defaultSubId)
             } else {
@@ -205,9 +205,9 @@ object MessagingOpsDirect {
         val self = BugleDatabaseOperations.getOrCreateSelf(db, subId)
 
         return if (TextUtils.isEmpty(subjectText)) {
-            MessageData.createDraftSmsMessage(conversationId, self.getId(), messageText)
+            MessageData.createDraftSmsMessage(conversationId, self!!.getId(), messageText)
         } else {
-            MessageData.createDraftMmsMessage(conversationId, self.getId(), messageText, subjectText)
+            MessageData.createDraftMmsMessage(conversationId, self!!.getId(), messageText, subjectText)
         }
     }
 
@@ -285,7 +285,7 @@ object MessagingOpsDirect {
 
         // Send a single message
         val threadId: Long
-        val conversationId: String
+        val conversationId: String?
         if (sendingConversationId == null) {
             // For 1:1 message generated sending broadcast need to look up threadId+conversationId
             threadId = MmsUtils.getOrCreateSmsThreadId(context, recipient)
