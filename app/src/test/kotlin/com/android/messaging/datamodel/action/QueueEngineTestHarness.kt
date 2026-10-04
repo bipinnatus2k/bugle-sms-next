@@ -163,7 +163,7 @@ object QueueEngineTestHarness {
         if (message == null || !message.canSendMessage()) {
             return false
         }
-        QueueEngineAccess.engine(Factory.get().getApplicationContext())
+        QueueEngineAccess.engine(Factory.get().applicationContext)
             .enqueue(messageId.toLong())
         return true
     }

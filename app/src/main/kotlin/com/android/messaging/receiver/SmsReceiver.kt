@@ -157,7 +157,7 @@ final class SmsReceiver : BroadcastReceiver() {
             messageValues.put(Sms.SUBSCRIPTION_ID, subId)
 
             if (messages[0]?.messageClass == SmsMessage.MessageClass.CLASS_0) {
-                Factory.get().uiIntents.launchClassZeroActivity(context, messageValues)
+                Factory.get().getUIIntents().launchClassZeroActivity(context, messageValues)
             } else {
                 // S7b L2.3d:ReceiveSmsMessageAction 删除,直连入口(体=ReceiveSmsUseCase + 引擎扳机)。
                 ReceiveOpsDirect.receiveSmsAsync(messageValues)
@@ -166,7 +166,7 @@ final class SmsReceiver : BroadcastReceiver() {
 
         @JvmStatic
         fun postNewMessageSecondaryUserNotification() {
-            val context = Factory.get().getApplicationContext()
+            val context = Factory.get().applicationContext
             val resources = context.resources
             val pendingIntent = UIIntents.get()
                 .getPendingIntentForSecondaryUserNewMessageNotification(context)
@@ -185,7 +185,7 @@ final class SmsReceiver : BroadcastReceiver() {
             val notification = bigTextStyle.build()!!
 
             val notificationManager = NotificationManagerCompat.from(
-                Factory.get().getApplicationContext()
+                Factory.get().applicationContext
             )
 
             val defaults = Notification.DEFAULT_LIGHTS or Notification.DEFAULT_VIBRATE
@@ -199,7 +199,7 @@ final class SmsReceiver : BroadcastReceiver() {
         }
 
         private val notificationTag: String
-            get() = Factory.get().getApplicationContext().packageName + ":secondaryuser"
+            get() = Factory.get().applicationContext.packageName + ":secondaryuser"
 
         /**
          * Get the SMS messages from the specified SMS intent.

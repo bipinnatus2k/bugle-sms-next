@@ -117,7 +117,7 @@ object MessagingOpsDirect {
         // (默认短信应用门与旧 queueActions 同位;非默认时旧行为=挂退避闹钟的死基建,
         // 由启动排水兜底)。
         if (PhoneUtils.getDefault().isDefaultSmsApp()) {
-            QueueEngineAccess.pokeSendAndDownload(Factory.get().getApplicationContext(), subId)
+            QueueEngineAccess.pokeSendAndDownload(Factory.get().applicationContext, subId)
         }
 
         return message
@@ -191,7 +191,7 @@ object MessagingOpsDirect {
             return null
         }
 
-        val threadId = MmsUtils.getOrCreateThreadId(Factory.get().getApplicationContext(), recipients)
+        val threadId = MmsUtils.getOrCreateThreadId(Factory.get().applicationContext, recipients)
 
         if (threadId < 0) {
             Assert.fail("InsertNewMessage: Couldn't get threadId in SMS db for these recipients: "
@@ -220,7 +220,7 @@ object MessagingOpsDirect {
         recipients: ArrayList<String>,
     ) {
         LogUtil.v(TAG, "InsertNewMessageAction: Inserting broadcast SMS message " + message.messageId)
-        val context = Factory.get().getApplicationContext()
+        val context = Factory.get().applicationContext
         val db = DataModel.get().getDatabase()
 
         // Inform sync that message is being added at timestamp
@@ -275,7 +275,7 @@ object MessagingOpsDirect {
         timestamp: Long,
         sendingConversationId: String?,
     ): MessageData? {
-        val context = Factory.get().getApplicationContext()
+        val context = Factory.get().applicationContext
 
         // Inform sync that message is being added at timestamp
         // S6/C3: dirty-marker moved to the Room sync service (was SyncManager).
@@ -486,7 +486,7 @@ object MessagingOpsDirect {
             // S7b L2.3d:队列扳机翻转(pokeSendAndDownload,默认短信应用门同旧 queueActions)。
             if (PhoneUtils.getDefault().isDefaultSmsApp()) {
                 QueueEngineAccess.pokeSendAndDownload(
-                    Factory.get().getApplicationContext(),
+                    Factory.get().applicationContext,
                     BugleDatabaseOperations.getSelfSubscriptionId(db, message.selfId))
             }
             return message
@@ -525,7 +525,7 @@ object MessagingOpsDirect {
             // S7b L2.3d:队列扳机翻转(pokeSendAndDownload,默认短信应用门同旧 queueActions)。
             if (PhoneUtils.getDefault().isDefaultSmsApp()) {
                 QueueEngineAccess.pokeSendAndDownload(
-                    Factory.get().getApplicationContext(),
+                    Factory.get().applicationContext,
                     BugleDatabaseOperations.getSelfSubscriptionId(db, message.selfId))
             }
         } else {

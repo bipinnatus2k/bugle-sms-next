@@ -73,7 +73,7 @@ class SnackBarManager private constructor() {
         }
 
     private val mTranslationDurationMs: Int =
-        Factory.get().getApplicationContext().resources.getInteger(
+        Factory.get().applicationContext.resources.getInteger(
             R.integer.snackbar_translation_duration_ms
         )
     private val mHideHandler: Handler = Handler()

@@ -33,7 +33,6 @@ import android.text.TextUtils;
 import android.view.View;
 
 import com.android.messaging.datamodel.CursorQueryData;
-import com.android.messaging.datamodel.FrequentContactsCursorQueryData;
 import com.android.messaging.datamodel.data.ParticipantData;
 import com.android.messaging.sms.MmsSmsUtils;
 import com.android.messaging.ui.contact.AddContactsConfirmationDialog;
@@ -105,15 +104,6 @@ public class ContactUtil {
             // contact id. Also we never show the results directly in a list view so we are not
             // concerned about duplicated _id's (namely, the same contact has two same phone
             // numbers)
-        };
-    }
-
-    public static class FrequentContactQuery {
-        public static final String[] PROJECTION = new String[] {
-            Contacts._ID,                       // 0
-            Contacts.DISPLAY_NAME,              // 1
-            Contacts.PHOTO_URI,                 // 2
-            Phone.LOOKUP_KEY,                   // 3
         };
     }
 
@@ -325,19 +315,6 @@ public class ContactUtil {
                 .appendPath(phone).build();
 
         return new CursorQueryData(context, uri, PhoneLookupQuery.PROJECTION, null, null, null);
-    }
-
-    /**
-     * Get frequently contacted people. This queries for Contacts.CONTENT_STREQUENT_URI, which
-     * includes both starred or frequently contacted people.
-     */
-    public static CursorQueryData getFrequentContacts(final Context context) {
-        if (!ContactUtil.hasReadContactsPermission()) {
-            return CursorQueryData.getEmptyQueryData();
-        }
-
-        return new FrequentContactsCursorQueryData(context, FrequentContactQuery.PROJECTION,
-                null, null, null);
     }
 
     /**

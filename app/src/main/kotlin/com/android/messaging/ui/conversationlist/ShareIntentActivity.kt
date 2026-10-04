@@ -202,7 +202,7 @@ class ShareIntentActivity : BaseBugleActivity() {
             if (contentUri == null) {
                 return null
             }
-            val resolver = Factory.get().getApplicationContext().contentResolver
+            val resolver = Factory.get().applicationContext.contentResolver
             var reader: BufferedReader? = null
             try {
                 val `in` = resolver.openInputStream(contentUri)
@@ -239,7 +239,7 @@ class ShareIntentActivity : BaseBugleActivity() {
             // https://developer.android.com/training/secure-file-sharing/retrieve-info.html
             // Some implementations of MediaMetadataRetriever get things horribly
             // wrong for common formats such as jpeg (reports as video/ffmpeg)
-            val resolver = Factory.get().getApplicationContext().contentResolver
+            val resolver = Factory.get().applicationContext.contentResolver
             val typeFromExtension = resolver.getType(uri)
             if (typeFromExtension != null) {
                 return typeFromExtension

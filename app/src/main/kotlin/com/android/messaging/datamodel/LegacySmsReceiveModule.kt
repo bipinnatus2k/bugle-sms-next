@@ -92,7 +92,7 @@ class LegacyConversationUiReadsImpl @Inject constructor() : ConversationUiAccess
         DataModel.get().isNewMessageObservable(conversationId)
 
     override fun broadcastConversationSelfIdChange(conversationId: String, selfId: String?) {
-        Factory.get().uiIntents.broadcastConversationSelfIdChange(
+        Factory.get().getUIIntents().broadcastConversationSelfIdChange(
             Factory.get().applicationContext, conversationId, selfId,
         )
     }

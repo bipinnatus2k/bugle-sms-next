@@ -62,7 +62,7 @@ object ConversationOpsDirect {
         val recipientList =
             BugleDatabaseOperations.getRecipientsFromConversationParticipants(participants)
         val threadId = MmsUtils.getOrCreateThreadId(
-            Factory.get().getApplicationContext(), recipientList)
+            Factory.get().applicationContext, recipientList)
         if (threadId < 0) {
             LogUtil.w(LogUtil.BUGLE_TAG,
                 "Couldn't create a threadId in SMS db for numbers : " +

@@ -47,7 +47,7 @@ object ReceiveOpsDirect {
     @JvmStatic
     fun receiveSmsAsync(messageValues: ContentValues) {
         executor.execute {
-            val context = Factory.get().getApplicationContext()
+            val context = Factory.get().applicationContext
             val result = ReceiveSmsAccess.receiveSms(context, messageValues)
             if (result.inserted && PhoneUtils.getDefault().isDefaultSmsApp()) {
                 QueueEngineAccess.pokeSendAndDownload(context, result.subId)
@@ -63,7 +63,7 @@ object ReceiveOpsDirect {
     @JvmStatic
     fun receiveMmsAsync(subId: Int, pushData: ByteArray) {
         executor.execute {
-            val context = Factory.get().getApplicationContext()
+            val context = Factory.get().applicationContext
             ReceiveMmsAccess.receiveMms(context, subId, pushData)
             if (PhoneUtils.getDefault().isDefaultSmsApp()) {
                 QueueEngineAccess.pokeSendAndDownload(context, subId)

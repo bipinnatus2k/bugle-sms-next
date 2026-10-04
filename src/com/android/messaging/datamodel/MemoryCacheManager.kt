@@ -15,62 +15,60 @@
  * limitations under the License.
  */
 
-package com.android.messaging.datamodel;
+package com.android.messaging.datamodel
 
-import com.android.messaging.Factory;
+import com.android.messaging.Factory
 
-import java.util.HashSet;
+import java.util.HashSet
 
 /**
  * Utility abstraction which allows MemoryCaches in an application to register and then when there
  * is memory pressure provide a callback to reclaim the memory in the caches.
+ *
+ * S7b L3.3: Java -> Kotlin 忠实搬移。
  */
-public class MemoryCacheManager {
-    private final HashSet<MemoryCache> mMemoryCaches = new HashSet<>();
-    private final Object mMemoryCacheLock = new Object();
-
-    public static MemoryCacheManager get() {
-        return Factory.get().getMemoryCacheManager();
-    }
+class MemoryCacheManager {
+    private val mMemoryCaches = HashSet<MemoryCache>()
+    private val mMemoryCacheLock = Any()
 
     /**
      * Extend this interface to provide a reclaim method on a memory cache.
      */
-    public interface MemoryCache {
-        void reclaim();
+    interface MemoryCache {
+        fun reclaim()
     }
 
     /**
      * Register the memory cache with the application.
      */
-    public void registerMemoryCache(final MemoryCache cache) {
-        synchronized (mMemoryCacheLock) {
-            mMemoryCaches.add(cache);
-        }
+    fun registerMemoryCache(cache: MemoryCache) {
+        synchronized(mMemoryCacheLock) { mMemoryCaches.add(cache) }
     }
 
     /**
      * Unregister the memory cache with the application.
      */
-    public void unregisterMemoryCache(final MemoryCache cache) {
-        synchronized (mMemoryCacheLock) {
-            mMemoryCaches.remove(cache);
-        }
+    fun unregisterMemoryCache(cache: MemoryCache) {
+        synchronized(mMemoryCacheLock) { mMemoryCaches.remove(cache) }
     }
 
     /**
      * Reclaim memory in all the memory caches in the application.
      */
-    @SuppressWarnings("unchecked")
-    public void reclaimMemory() {
+    fun reclaimMemory() {
         // We're creating a cache copy in the lock to ensure we're not working on a concurrently
         // modified set, then reclaim outside of the lock to minimize the time within the lock.
-        final HashSet<MemoryCache> shallowCopy;
-        synchronized (mMemoryCacheLock) {
-            shallowCopy = (HashSet<MemoryCache>) mMemoryCaches.clone();
+        val shallowCopy: HashSet<MemoryCache>
+        synchronized(mMemoryCacheLock) {
+            shallowCopy = mMemoryCaches.clone() as HashSet<MemoryCache>
         }
-        for (final MemoryCache cache : shallowCopy) {
-            cache.reclaim();
+        for (cache in shallowCopy) {
+            cache.reclaim()
         }
+    }
+
+    companion object {
+        @JvmStatic
+        fun get(): MemoryCacheManager = Factory.get().memoryCacheManager
     }
 }

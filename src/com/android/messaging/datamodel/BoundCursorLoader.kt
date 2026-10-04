@@ -15,33 +15,33 @@
  * limitations under the License.
  */
 
-package com.android.messaging.datamodel;
+package com.android.messaging.datamodel
 
-import android.content.Context;
-import android.net.Uri;
+import android.content.Context
+import android.net.Uri
 
-import androidx.loader.content.CursorLoader;
+import androidx.loader.content.CursorLoader
 
 /**
  * Extension to basic cursor loader that has an attached binding id
+ *
+ * S7b L3.3: Java -> Kotlin 忠实搬移。
  */
-public class BoundCursorLoader extends CursorLoader {
-    private final String mBindingId;
-
-    /**
-     * Create cursor loader for associated binding id
-     */
-    public BoundCursorLoader(final String bindingId, final Context context, final Uri uri,
-            final String[] projection, final String selection, final String[] selectionArgs,
-            final String sortOrder) {
-        super(context, uri, projection, selection, selectionArgs, sortOrder);
-        mBindingId = bindingId;
-    }
+class BoundCursorLoader(
+    bindingId: String?,
+    context: Context,
+    uri: Uri,
+    projection: Array<String>?,
+    selection: String?,
+    selectionArgs: Array<String>?,
+    sortOrder: String?,
+) : CursorLoader(context, uri, projection, selection, selectionArgs, sortOrder) {
+    private val mBindingId: String? = bindingId
 
     /**
      * Binding id associated with this loader - consume can check to verify data still valid
      */
-    public String getBindingId() {
-        return mBindingId;
+    fun getBindingId(): String? {
+        return mBindingId
     }
 }

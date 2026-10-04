@@ -52,7 +52,7 @@ class SnackBar private constructor(builder: Builder) {
             @JvmStatic
             fun createUndoAction(undoRunnable: Runnable?): Action {
                 return createCustomAction(
-                    undoRunnable, Factory.get().getApplicationContext()
+                    undoRunnable, Factory.get().applicationContext
                         .getString(R.string.snack_bar_undo)
                 )
             }
@@ -60,7 +60,7 @@ class SnackBar private constructor(builder: Builder) {
             @JvmStatic
             fun createRetryAction(retryRunnable: Runnable?): Action {
                 return createCustomAction(
-                    retryRunnable, Factory.get().getApplicationContext()
+                    retryRunnable, Factory.get().applicationContext
                         .getString(R.string.snack_bar_retry)
                 )
             }
