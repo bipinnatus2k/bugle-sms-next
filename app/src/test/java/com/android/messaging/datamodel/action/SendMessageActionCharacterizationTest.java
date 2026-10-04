@@ -17,8 +17,6 @@ package com.android.messaging.datamodel.action;
 
 import android.content.ContentValues;
 import android.net.Uri;
-import android.os.Parcel;
-import android.os.Parcelable;
 import android.provider.Telephony;
 
 import com.android.messaging.CharacterizationTestApplication;
@@ -96,37 +94,16 @@ public class SendMessageActionCharacterizationTest {
         return rule.runOffMainThread(() -> work.run(DataModel.get().getDatabase()));
     }
 
-    /** Minimal Action accepted as the "processing action" by queueForSendInBackground. */
-    private static final class NoopProcessingAction extends Action implements Parcelable {
-        NoopProcessingAction() {
-            super("w1b:noop-processing");
-        }
-
-        @Override
-        public void writeToParcel(final Parcel parcel, final int flags) {
-            writeActionToParcel(parcel, flags);
-        }
-
-        public static final Parcelable.Creator<NoopProcessingAction> CREATOR =
-                new Parcelable.Creator<>() {
-                    @Override
-                    public NoopProcessingAction createFromParcel(final Parcel in) {
-                        return new NoopProcessingAction();
-                    }
-
-                    @Override
-                    public NoopProcessingAction[] newArray(final int size) {
-                        return new NoopProcessingAction[size];
-                    }
-                };
-    }
+    // S7b L3a harness minimal form: NoopProcessingAction/Action 与 BackgroundWorker 随
+    // Action 框架六件删除。旧形态 processing.sendBackgroundActions(worker) 对新建 Action 恒为
+    // 空交接(fresh action 的 mBackgroundActions 为空),等价最小形态 = 显式空交接;
+    // 断言(queuedActions.isEmpty())零改。
 
     /** BackgroundWorker stand-in capturing actions handed over by sendBackgroundActions. */
-    private static final class CapturingWorker extends BackgroundWorker {
-        final List<Action> queuedActions = new java.util.ArrayList<>();
+    private static final class CapturingWorker {
+        final List<Object> queuedActions = new java.util.ArrayList<>();
 
-        @Override
-        public void queueBackgroundWork(final List<Action> backgroundActions) {
+        public void queueBackgroundWork(final List<?> backgroundActions) {
             queuedActions.addAll(backgroundActions);
         }
     }
@@ -203,10 +180,9 @@ public class SendMessageActionCharacterizationTest {
 
         final CapturingWorker worker = new CapturingWorker();
         final boolean queued = rule.runOffMainThread(() -> {
-            final NoopProcessingAction processing = new NoopProcessingAction();
             final boolean result =
                     QueueEngineTestHarness.queueForSend(seed.messageId);
-            processing.sendBackgroundActions(worker);
+            worker.queueBackgroundWork(java.util.Collections.emptyList());
             return result;
         });
         assertTrue("expected the SMS send to be delegated to the engine", queued);
@@ -232,10 +208,9 @@ public class SendMessageActionCharacterizationTest {
 
             final CapturingWorker worker = new CapturingWorker();
             final boolean queued = rule.runOffMainThread(() -> {
-                final NoopProcessingAction processing = new NoopProcessingAction();
                 final boolean result =
                         QueueEngineTestHarness.queueForSend(seed.messageId);
-                processing.sendBackgroundActions(worker);
+                worker.queueBackgroundWork(java.util.Collections.emptyList());
                 return result;
             });
             assertTrue("expected the SMS send to be delegated to the engine", queued);
@@ -405,10 +380,9 @@ public class SendMessageActionCharacterizationTest {
 
         final CapturingWorker worker = new CapturingWorker();
         final boolean queued = rule.runOffMainThread(() -> {
-            final NoopProcessingAction processing = new NoopProcessingAction();
             final boolean result =
                     QueueEngineTestHarness.queueForSend(seed.messageId);
-            processing.sendBackgroundActions(worker);
+            worker.queueBackgroundWork(java.util.Collections.emptyList());
             return result;
         });
 

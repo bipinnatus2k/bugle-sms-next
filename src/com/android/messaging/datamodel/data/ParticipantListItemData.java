@@ -19,7 +19,6 @@ import android.content.Intent;
 import android.net.Uri;
 import android.text.TextUtils;
 
-import com.android.messaging.datamodel.action.BugleActionToasts;
 import com.android.messaging.util.AvatarUriUtil;
 
 /**

@@ -22,9 +22,6 @@ import android.database.sqlite.SQLiteDatabase;
 import android.text.TextUtils;
 
 import com.android.messaging.Factory;
-import com.android.messaging.datamodel.action.Action;
-import com.android.messaging.datamodel.action.ActionService;
-import com.android.messaging.datamodel.action.BackgroundWorker;
 import com.android.messaging.datamodel.data.LaunchConversationData;
 import com.android.messaging.datamodel.data.LaunchConversationData.LaunchConversationDataListener;
 import com.android.messaging.datamodel.data.ParticipantData;
@@ -40,13 +37,10 @@ public abstract class DataModel {
         return Factory.get().getDataModel();
     }
 
-    public static void startActionService(final Action action) {
-        get().getActionService().startAction(action);
-    }
-
-    public static void scheduleAction(final Action action, final int code, final long delayMs) {
-        get().getActionService().scheduleAction(action, code, delayMs);
-    }
+    // S7b L3a: Action 框架六件(Action/ActionMonitor/ActionService/ActionServiceImpl/
+    // BackgroundWorker/BackgroundWorkerService)删除——startActionService/scheduleAction/
+    // getActionService/getBackgroundWorkerForActionService 缝随框架一并移除(最后 Action
+    // UpdateMessagePartSizeAction 的两条写回路径均已死,见同批 media/MessagePartImageRequestDescriptor)。
 
     // S7b L1: 休眠 UI 专用工厂(ContactListData/ContactListItem/ContactPicker/MediaPicker/
     // PeopleOptions/PeopleAndOptions/VCardContactItem/BlockedParticipants/Settings)随被删
@@ -60,10 +54,6 @@ public abstract class DataModel {
 
     public abstract SubscriptionListData createSubscriptonListData(Context context);
 
-
-    public abstract ActionService getActionService();
-
-    public abstract BackgroundWorker getBackgroundWorkerForActionService();
 
     @DoesNotRunOnMainThread
     public abstract DatabaseWrapper getDatabase();

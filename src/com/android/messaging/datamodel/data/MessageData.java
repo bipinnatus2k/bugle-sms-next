@@ -787,12 +787,6 @@ public class MessageData implements Parcelable {
         mStatus = BUGLE_STATUS_OUTGOING_AWAITING_RETRY;
     }
 
-    public final void updateSizesForImageParts() {
-        for (final MessagePartData part : getParts()) {
-            part.decodeAndSaveSizeIfImage(false /* saveToStorage */);
-        }
-    }
-
     public final void setRawTelephonyStatus(final int rawStatus) {
         mRawStatus = rawStatus;
     }

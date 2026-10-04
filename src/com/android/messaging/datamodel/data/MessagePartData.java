@@ -34,7 +34,6 @@ import com.android.messaging.datamodel.DatabaseHelper;
 import com.android.messaging.datamodel.DatabaseHelper.PartColumns;
 import com.android.messaging.datamodel.DatabaseWrapper;
 import com.android.messaging.datamodel.MediaScratchFileProvider;
-import com.android.messaging.datamodel.action.UpdateMessagePartSizeAction;
 import com.android.messaging.datamodel.media.ImageRequest;
 import com.android.messaging.sms.MmsUtils;
 import com.android.messaging.util.Assert;
@@ -461,9 +460,11 @@ public class MessagePartData implements Parcelable {
     }
 
     /**
-     * If this is an image part, decode the image header and potentially save the size to the db.
+     * If this is an image part, decode the image header into the in-memory size.
+     * S7b L3a: 旧 saveToStorage 分支(UpdateMessagePartSizeAction.updateSize)删除——两个调用方
+     * 均恒传 false,现代 Coil 链不写回 parts 尺寸(登记行为差异,MmsReceiveFinalizer 注释同源)。
      */
-    public void decodeAndSaveSizeIfImage(final boolean saveToStorage) {
+    private void decodeImageSizeIfImage() {
         if (isImage()) {
             final Rect imageSize = ImageUtils.decodeImageBounds(
                     Factory.get().getApplicationContext(), mContentUri);
@@ -471,9 +472,6 @@ public class MessagePartData implements Parcelable {
                     imageSize.height() != ImageRequest.UNSPECIFIED_SIZE) {
                 mWidth = imageSize.width();
                 mHeight = imageSize.height();
-                if (saveToStorage) {
-                    UpdateMessagePartSizeAction.updateSize(mPartId, mWidth, mHeight);
-                }
             }
         }
     }
@@ -500,7 +498,7 @@ public class MessagePartData implements Parcelable {
             if (ImageUtils.isGif(mContentType, mContentUri)) {
                 final long originalImageSize = UriUtil.getContentSize(mContentUri);
                 // Wish we could save the size here, but we don't have a part id yet
-                decodeAndSaveSizeIfImage(false /* saveToStorage */);
+                decodeImageSizeIfImage();
                 return GifTranscoder.canBeTranscoded(mWidth, mHeight) ?
                         GifTranscoder.estimateFileSizeAfterTranscode(originalImageSize)
                         : originalImageSize;

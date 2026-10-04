@@ -19,16 +19,21 @@ package com.android.messaging.datamodel.media;
 import android.content.Context;
 import android.net.Uri;
 
-import com.android.messaging.datamodel.data.MessagePartData;
+import com.android.messaging.util.ImageUtils;
 
-public class MessagePartVideoThumbnailRequestDescriptor extends MessagePartImageRequestDescriptor {
-    public MessagePartVideoThumbnailRequestDescriptor(MessagePartData messagePart) {
-        super(messagePart, ImageRequest.UNSPECIFIED_SIZE, ImageRequest.UNSPECIFIED_SIZE, false);
-    }
-
+/**
+ * S7b L3a:原继承 MessagePartImageRequestDescriptor(其 MessagePartData 构造形态与
+ * updateSourceDimensions 尺寸写回分支零调用方,随 Action 框架删除);唯一在岗形态是
+ * BugleNotifications 的 Uri 构造(partId=null,本就不触发写回),改直接继承
+ * UriImageRequestDescriptor,装配参数逐项保真。
+ */
+public class MessagePartVideoThumbnailRequestDescriptor extends UriImageRequestDescriptor {
     public MessagePartVideoThumbnailRequestDescriptor(Uri uri) {
-        super(null, uri, ImageRequest.UNSPECIFIED_SIZE, ImageRequest.UNSPECIFIED_SIZE,
-                ImageRequest.UNSPECIFIED_SIZE, ImageRequest.UNSPECIFIED_SIZE, false);
+        super(uri, ImageRequest.UNSPECIFIED_SIZE, ImageRequest.UNSPECIFIED_SIZE,
+                ImageRequest.UNSPECIFIED_SIZE, ImageRequest.UNSPECIFIED_SIZE,
+                true /* allowCompression */, false /* isStatic */, false /* cropToCircle */,
+                ImageUtils.DEFAULT_CIRCLE_BACKGROUND_COLOR /* circleBackgroundColor */,
+                ImageUtils.DEFAULT_CIRCLE_STROKE_COLOR /* circleStrokeColor */);
     }
 
     @Override

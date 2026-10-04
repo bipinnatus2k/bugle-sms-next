@@ -325,15 +325,9 @@
             android:grantUriPermissions="true" />
 
 
-        <!-- Action Services -->
-        <service
-            android:name=".datamodel.action.ActionServiceImpl"
-            android:exported="true"
-            android:permission="android.permission.BIND_JOB_SERVICE" />
-        <service
-            android:name=".datamodel.action.BackgroundWorkerService"
-            android:exported="true"
-            android:permission="android.permission.BIND_JOB_SERVICE" />
+        <!-- S7b L3a:Action Services(ActionServiceImpl/BackgroundWorkerService)与
+             PendingActionReceiver 条目随 Action 框架六件删除(最后 Action
+             UpdateMessagePartSizeAction 的写回路径零活跃调用方,见同批删除)。 -->
 
         <!-- Y3 (phase-3): send-queue engine FGS window (ADR-0002 decision 3). shortService
              on API 34+ (<=3 min, non-renewable), dataSync on API 26-33; started only by the
@@ -424,15 +418,6 @@
         <receiver
             android:name=".receiver.NotificationReceiver"
             android:exported="false">
-        </receiver>
-
-        <!-- Broadcast receiver that will be notified for ActionService alarms. -->
-        <receiver
-            android:name=".datamodel.action.ActionServiceImpl$PendingActionReceiver"
-            android:exported="false">
-            <intent-filter>
-                <action android:name="com.android.messaging.datamodel.PENDING_ACTION" />
-            </intent-filter>
         </receiver>
 
         <receiver

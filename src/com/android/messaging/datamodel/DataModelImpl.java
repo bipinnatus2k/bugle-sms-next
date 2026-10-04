@@ -21,8 +21,7 @@ import android.content.Context;
 import android.database.sqlite.SQLiteDatabase;
 import android.telephony.SubscriptionManager;
 
-import com.android.messaging.datamodel.action.ActionService;
-import com.android.messaging.datamodel.action.BackgroundWorker;
+import com.android.messaging.datamodel.DatabaseHelper;
 import dev.bipinnatus.messaging.core.data.di.ParticipantRefreshAccess;
 
 import com.android.messaging.datamodel.data.LaunchConversationData;
@@ -43,8 +42,6 @@ import java.util.concurrent.ConcurrentHashMap;
 
 public class DataModelImpl extends DataModel {
     private final Context mContext;
-    private final ActionService mActionService;
-    private final BackgroundWorker mDataModelWorker;
     private final DatabaseHelper mDatabaseHelper;
 
     // Cached ConnectivityUtil subId->instance for N and beyond
@@ -54,8 +51,7 @@ public class DataModelImpl extends DataModel {
     public DataModelImpl(final Context context) {
         super();
         mContext = context;
-        mActionService = new ActionService();
-        mDataModelWorker = new BackgroundWorker();
+        // S7b L3a: mActionService/mDataModelWorker 装配随 Action 框架六件删除。
         mDatabaseHelper = DatabaseHelper.getInstance(context);
     }
 
@@ -76,17 +72,6 @@ public class DataModelImpl extends DataModel {
         return new SubscriptionListData(context);
     }
 
-
-    @Override
-    public ActionService getActionService() {
-        // We need to allow access to this on the UI thread since it's used to start actions.
-        return mActionService;
-    }
-
-    @Override
-    public BackgroundWorker getBackgroundWorkerForActionService() {
-        return mDataModelWorker;
-    }
 
     @Override
     @DoesNotRunOnMainThread
