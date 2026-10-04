@@ -32,14 +32,11 @@ public class BuglePhotoViewActivity extends AppCompatActivity {
     @Override
     protected void onCreate(final Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        // 新入口(S3a 桥)用 UI_INTENT_EXTRA_ATTACHMENT_URI;旧 widget 入口仍经
-        // vendor Intents builder 传 EXTRA_INITIAL_PHOTO_URI("initial_photo_uri"),
-        // 两个 extra 都认,单张展示该 uri。
-        String photoUri = getIntent().getStringExtra(
+        // 新入口(S3a 桥)用 UI_INTENT_EXTRA_ATTACHMENT_URI。S7b L2.2:vendor builder
+        // 的 EXTRA_INITIAL_PHOTO_URI 兜底删除(唯一生产者 launchFullScreenPhotoViewer
+        // 已改直连;widget 入口随 legacy widget 四件套删除)。
+        final String photoUri = getIntent().getStringExtra(
                 com.android.messaging.ui.UIIntents.UI_INTENT_EXTRA_ATTACHMENT_URI);
-        if (photoUri == null) {
-            photoUri = getIntent().getStringExtra("initial_photo_uri");
-        }
         final androidx.compose.ui.platform.ComposeView composeView =
                 new androidx.compose.ui.platform.ComposeView(this);
         com.android.messaging.ui.PhotoViewerAccessKt.bindPhotoViewerScreen(

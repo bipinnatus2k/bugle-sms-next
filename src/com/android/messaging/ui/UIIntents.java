@@ -22,7 +22,6 @@ import android.content.ContentValues;
 import android.content.Context;
 import android.content.Intent;
 import android.graphics.Point;
-import android.graphics.Rect;
 import android.net.Uri;
 import android.os.Bundle;
 
@@ -96,9 +95,6 @@ public abstract class UIIntents {
 
     // Sending attachment content type from widget
     public static final String UI_INTENT_EXTRA_ATTACHMENT_TYPE = "attachment_type";
-
-    public static final String ACTION_WIDGET_CONVERSATION =
-            "com.android.messaging.widget_conversation:";
 
     public static final String UI_INTENT_EXTRA_REQUIRES_MMS = "requires_mms";
 
@@ -210,9 +206,10 @@ public abstract class UIIntents {
 
     /**
      * Launch full screen photo viewer.
+     * (S7b L2.2:vendor PhotoViewIntentBuilder/photosUri 面随 MessagingContentProvider 删除;
+     * 新栈宿主 BuglePhotoViewActivity 只消费单张 uri extra。)
      */
-    public abstract void launchFullScreenPhotoViewer(Activity activity, Uri initialPhoto,
-            Rect initialPhotoBounds, Uri photosUri);
+    public abstract void launchFullScreenPhotoViewer(Activity activity, Uri initialPhoto);
 
     /**
      * Launch an activity to show general app settings
@@ -253,21 +250,9 @@ public abstract class UIIntents {
             final Context context);
 
     /**
-     * Get a PendingIntent for starting conversation list from widget.
-     */
-    public abstract PendingIntent getWidgetPendingIntentForConversationListActivity(
-            final Context context);
-
-    /**
      * Get a PendingIntent for showing a conversation from notifications.
      */
     public abstract PendingIntent getPendingIntentForConversationActivity(final Context context,
-            final String conversationId, final MessageData draft);
-
-    /**
-     * Get an Intent for showing a conversation from the widget.
-     */
-    public abstract Intent getIntentForConversationActivity(final Context context,
             final String conversationId, final MessageData draft);
 
     /**
@@ -314,17 +299,5 @@ public abstract class UIIntents {
      * Launch to browser for a url.
      */
     public abstract void launchBrowserForUrl(final Context context, final String url);
-
-    /**
-     * Get a PendingIntent for the widget conversation template.
-     */
-    public abstract PendingIntent getWidgetPendingIntentForConversationActivity(
-            final Context context, final String conversationId, final int requestCode);
-
-    /**
-     * Get a PendingIntent for the conversation widget configuration activity template.
-     */
-    public abstract PendingIntent getWidgetPendingIntentForConfigurationActivity(
-            final Context context, final int appWidgetId);
 
 }

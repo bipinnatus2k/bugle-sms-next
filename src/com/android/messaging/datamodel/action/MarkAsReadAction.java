@@ -29,7 +29,6 @@ import com.android.messaging.datamodel.DataModel;
 import com.android.messaging.datamodel.DatabaseHelper;
 import com.android.messaging.datamodel.DatabaseHelper.MessageColumns;
 import com.android.messaging.datamodel.DatabaseWrapper;
-import com.android.messaging.datamodel.MessagingContentProvider;
 import com.android.messaging.sms.MmsUtils;
 import com.android.messaging.util.LogUtil;
 
@@ -80,7 +79,6 @@ public class MarkAsReadAction extends Action implements Parcelable {
                             MessageColumns.CONVERSATION_ID + "=?",
                     new String[] { conversationId });
             if (count > 0) {
-                MessagingContentProvider.notifyMessagesChanged(conversationId);
             }
             db.setTransactionSuccessful();
         } finally {

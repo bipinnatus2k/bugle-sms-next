@@ -28,7 +28,6 @@ import androidx.annotation.NonNull;
 import com.android.messaging.datamodel.BugleDatabaseOperations;
 import com.android.messaging.datamodel.DataModel;
 import com.android.messaging.datamodel.DatabaseWrapper;
-import com.android.messaging.datamodel.MessagingContentProvider;
 import com.android.messaging.datamodel.data.MessageData;
 import com.android.messaging.sms.MmsUtils;
 import com.android.messaging.util.LogUtil;
@@ -78,9 +77,7 @@ public class DeleteMessageAction extends Action implements Parcelable {
                     LogUtil.w(TAG, "DeleteMessageAction: Could not delete local message "
                             + messageId);
                 }
-                MessagingContentProvider.notifyMessagesChanged(message.getConversationId());
                 // We may have changed the conversation list
-                MessagingContentProvider.notifyConversationListChanged();
 
                 final Uri messageUri = message.getSmsMessageUri();
                 if (messageUri != null) {

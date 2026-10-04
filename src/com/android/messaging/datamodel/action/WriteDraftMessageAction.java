@@ -25,7 +25,6 @@ import androidx.annotation.NonNull;
 import com.android.messaging.datamodel.BugleDatabaseOperations;
 import com.android.messaging.datamodel.DataModel;
 import com.android.messaging.datamodel.DatabaseWrapper;
-import com.android.messaging.datamodel.MessagingContentProvider;
 import com.android.messaging.datamodel.data.ConversationListItemData;
 import com.android.messaging.datamodel.data.MessageData;
 import com.android.messaging.util.LogUtil;
@@ -78,8 +77,6 @@ public class WriteDraftMessageAction extends Action implements Parcelable {
         // Drafts are only kept in the local DB...
         final String messageId = BugleDatabaseOperations.updateDraftMessageData(
                 db, conversationId, message, BugleDatabaseOperations.UPDATE_MODE_ADD_DRAFT);
-        MessagingContentProvider.notifyConversationListChanged();
-        MessagingContentProvider.notifyConversationMetadataChanged(conversationId);
         return messageId;
     }
 

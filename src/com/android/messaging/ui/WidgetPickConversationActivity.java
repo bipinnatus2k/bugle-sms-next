@@ -21,13 +21,6 @@ import android.appwidget.AppWidgetManager;
 import android.content.Intent;
 import android.os.Bundle;
 
-import android.appwidget.AppWidgetManager;
-import android.content.Intent;
-import android.os.Bundle;
-
-import com.android.messaging.Factory;
-import com.android.messaging.util.BuglePrefs;
-
 public class WidgetPickConversationActivity extends BaseBugleActivity {
 
     private int mAppWidgetId = AppWidgetManager.INVALID_APPWIDGET_ID;
@@ -61,23 +54,5 @@ public class WidgetPickConversationActivity extends BaseBugleActivity {
         com.android.messaging.ui.ConversationPickerAccessKt.bindWidgetPickPicker(
                 composeView, this, mAppWidgetId);
         setContentView(composeView);
-    }
-
-    // Write the ConversationId to the SharedPreferences object for this widget
-    static void saveConversationidPref(int appWidgetId, String conversationId) {
-        final BuglePrefs prefs = Factory.get().getWidgetPrefs();
-        prefs.putString(UIIntents.UI_INTENT_EXTRA_CONVERSATION_ID + appWidgetId, conversationId);
-    }
-
-    // Read the ConversationId from the SharedPreferences object for this widget.
-    public static String getConversationIdPref(int appWidgetId) {
-        final BuglePrefs prefs = Factory.get().getWidgetPrefs();
-        return prefs.getString(UIIntents.UI_INTENT_EXTRA_CONVERSATION_ID + appWidgetId, null);
-    }
-
-    // Delete the ConversationId preference from the SharedPreferences object for this widget.
-    public static void deleteConversationIdPref(int appWidgetId) {
-        final BuglePrefs prefs = Factory.get().getWidgetPrefs();
-        prefs.remove(UIIntents.UI_INTENT_EXTRA_CONVERSATION_ID + appWidgetId);
     }
 }

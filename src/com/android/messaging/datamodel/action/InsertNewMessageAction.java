@@ -30,7 +30,6 @@ import com.android.messaging.Factory;
 import com.android.messaging.datamodel.BugleDatabaseOperations;
 import com.android.messaging.datamodel.DataModel;
 import com.android.messaging.datamodel.DatabaseWrapper;
-import com.android.messaging.datamodel.MessagingContentProvider;
 import dev.bipinnatus.messaging.core.data.di.SyncAccess;
 import com.android.messaging.datamodel.data.ConversationListItemData;
 import com.android.messaging.datamodel.data.MessageData;
@@ -189,7 +188,6 @@ public class InsertNewMessageAction extends Action implements Parcelable {
             BugleDatabaseOperations.updateDraftMessageData(db, conversationId,
                     messageToSend, BugleDatabaseOperations.UPDATE_MODE_CLEAR_DRAFT);
         }
-        MessagingContentProvider.notifyConversationListChanged();
         ProcessPendingMessagesAction.scheduleProcessPendingMessagesAction(false, this);
 
         return message;
@@ -332,8 +330,6 @@ public class InsertNewMessageAction extends Action implements Parcelable {
                 LogUtil.d(TAG, "InsertNewMessageAction: Inserted broadcast SMS message "
                         + message.getMessageId() + ", uri = " + message.getSmsMessageUri());
             }
-            MessagingContentProvider.notifyMessagesChanged(conversationId);
-            MessagingContentProvider.notifyPartsChanged();
         } else {
             // Ignore error as we only really care about the individual messages?
             LogUtil.e(TAG,
@@ -410,8 +406,6 @@ public class InsertNewMessageAction extends Action implements Parcelable {
                         + message.getMessageId() + " (uri = " + message.getSmsMessageUri()
                         + ", timestamp = " + message.getReceivedTimeStamp() + ")");
             }
-            MessagingContentProvider.notifyMessagesChanged(conversationId);
-            MessagingContentProvider.notifyPartsChanged();
         } else {
             LogUtil.e(TAG, "InsertNewMessageAction: No uri for SMS inserted into telephony DB");
         }
@@ -450,8 +444,6 @@ public class InsertNewMessageAction extends Action implements Parcelable {
             LogUtil.d(TAG, "InsertNewMessageAction: Inserted MMS message "
                     + message.getMessageId() + " (timestamp = " + timestamp + ")");
         }
-        MessagingContentProvider.notifyMessagesChanged(conversationId);
-        MessagingContentProvider.notifyPartsChanged();
 
         return message;
     }

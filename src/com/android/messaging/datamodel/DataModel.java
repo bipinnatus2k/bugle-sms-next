@@ -25,9 +25,6 @@ import com.android.messaging.Factory;
 import com.android.messaging.datamodel.action.Action;
 import com.android.messaging.datamodel.action.ActionService;
 import com.android.messaging.datamodel.action.BackgroundWorker;
-import com.android.messaging.datamodel.data.ConversationData;
-import com.android.messaging.datamodel.data.ConversationData.ConversationDataListener;
-import com.android.messaging.datamodel.data.ConversationListData;
 import com.android.messaging.datamodel.data.DraftMessageData;
 import com.android.messaging.datamodel.data.LaunchConversationData;
 import com.android.messaging.datamodel.data.LaunchConversationData.LaunchConversationDataListener;
@@ -54,11 +51,8 @@ public abstract class DataModel {
 
     // S7b L1: 休眠 UI 专用工厂(ContactListData/ContactListItem/ContactPicker/MediaPicker/
     // PeopleOptions/PeopleAndOptions/VCardContactItem/BlockedParticipants/Settings)随被删
-    // 休眠面一并移除;ConversationListData 主列表面保留(Widget 常量读者)但其 loader 工厂
-    // (唯一调用方 ConversationListFragment 已删)一并移除。
-    public abstract ConversationData createConversationData(final Context context,
-            final ConversationDataListener listener, final String conversationId);
-
+    // 休眠面一并移除。S7b L2.2: createConversationData(零调用方,loader 面随
+    // MessagingContentProvider 死亡)与 ConversationListData(widget 四件套后无读者)删除。
     public abstract LaunchConversationData createLaunchConversationData(
             LaunchConversationDataListener listener);
 

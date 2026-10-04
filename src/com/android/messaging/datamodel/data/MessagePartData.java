@@ -34,7 +34,6 @@ import com.android.messaging.datamodel.DatabaseHelper;
 import com.android.messaging.datamodel.DatabaseHelper.PartColumns;
 import com.android.messaging.datamodel.DatabaseWrapper;
 import com.android.messaging.datamodel.MediaScratchFileProvider;
-import com.android.messaging.datamodel.MessagingContentProvider;
 import com.android.messaging.datamodel.action.UpdateMessagePartSizeAction;
 import com.android.messaging.datamodel.media.ImageRequest;
 import com.android.messaging.sms.MmsUtils;
@@ -53,7 +52,7 @@ import java.util.concurrent.Executors;
  * either text or media.
  */
 public class MessagePartData implements Parcelable {
-    public static final int UNSPECIFIED_SIZE = MessagingContentProvider.UNSPECIFIED_SIZE;
+    public static final int UNSPECIFIED_SIZE = -1;
 
     public static final String[] ACCEPTABLE_GALLERY_MEDIA_TYPES =
             new String[] {

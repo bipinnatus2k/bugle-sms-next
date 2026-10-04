@@ -27,7 +27,6 @@ import com.android.messaging.datamodel.BugleDatabaseOperations;
 import com.android.messaging.datamodel.DataModel;
 import com.android.messaging.datamodel.DatabaseHelper.MessageColumns;
 import com.android.messaging.datamodel.DatabaseWrapper;
-import com.android.messaging.datamodel.MessagingContentProvider;
 import com.android.messaging.datamodel.data.MessageData;
 import com.android.messaging.util.LogUtil;
 
@@ -88,7 +87,6 @@ public class ResendMessageAction extends Action implements Parcelable {
             // Row must exist as was just loaded above (on ActionService thread)
             BugleDatabaseOperations.updateMessageRow(db, message.getMessageId(), values);
 
-            MessagingContentProvider.notifyMessagesChanged(message.getConversationId());
 
             actionParameters.putInt(KEY_SUB_ID,
                     BugleDatabaseOperations.getSelfSubscriptionId(db, message.getSelfId()));

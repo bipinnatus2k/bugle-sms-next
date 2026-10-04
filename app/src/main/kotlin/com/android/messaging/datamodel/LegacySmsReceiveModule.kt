@@ -40,11 +40,10 @@ import javax.inject.Singleton
 class LegacySmsReceiveOperationsImpl @Inject constructor() : LegacySmsReceiveOperations {
 
     override fun notifyReceiveHandled(conversationId: String) {
-        // 旧 ReceiveSmsMessageAction.java:174-178(先通知后 provider 播发,顺序照旧)。
+        // 旧 ReceiveSmsMessageAction.java:174-178 的通知腿;provider 播发腿(:176-177)随
+        // S7b L2.2 删除——现代读者走 Room 失效桥。
         // Show a notification to let the user know a new message has arrived
         BugleNotifications.update(false /*silent*/, conversationId, BugleNotifications.UPDATE_ALL)
-        MessagingContentProvider.notifyMessagesChanged(conversationId)
-        MessagingContentProvider.notifyPartsChanged()
     }
 
     override fun toastMessageReceived(

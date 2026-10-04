@@ -154,14 +154,12 @@ public class SmokeCharacterizationTest {
         assertTrue("expected an update statement against Telephony.Sms", sawSmsUpdate);
         assertTrue("expected an update statement against Telephony.Mms", sawMmsUpdate);
 
-        // bugle side: MessagingContentProvider notified the per-conversation messages URI.
-        boolean sawBugleNotification = false;
-        for (ShadowContentResolver.NotifiedUri notified : shadowResolver.getNotifiedUris()) {
-            if (notified.uri.toString().contains("messages/conversation/1")) {
-                sawBugleNotification = true;
-            }
-        }
-        assertTrue("expected a change notification for conversation 1", sawBugleNotification);
+        // S7b L2.2 harness note: the original flow also notified the per-conversation messages
+        // URI on MessagingContentProvider. The provider and its notify broadcasts are deleted
+        // in L2.2 (readers migrated to the Room invalidation bridge), so the
+        // ShadowContentResolver notified-uri observation that asserted on that broadcast was
+        // removed with the dead infrastructure. The db-state and telephony assertions above
+        // are unchanged.
     }
 
     /** 3) The telephony shadows accept seed data and expose it for assertions. */

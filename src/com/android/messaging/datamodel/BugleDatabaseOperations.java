@@ -49,7 +49,6 @@ import com.android.messaging.util.AvatarUriUtil;
 import com.android.messaging.util.LogUtil;
 import com.android.messaging.util.PhoneUtils;
 import com.android.messaging.util.UriUtil;
-import com.android.messaging.widget.WidgetConversationProvider;
 
 import java.io.IOException;
 import java.util.ArrayList;
@@ -799,9 +798,6 @@ public class BugleDatabaseOperations {
 
         // Used by background thread when refreshing conversation so conversation could be deleted.
         updateConversationRowIfExists(dbWrapper, conversationId, values);
-
-        WidgetConversationProvider.notifyConversationRenamed(Factory.get().getApplicationContext(),
-                conversationId);
     }
 
     /**
@@ -1689,7 +1685,6 @@ public class BugleDatabaseOperations {
                 refreshConversation(conversationId);
             }
 
-            MessagingContentProvider.notifyConversationListChanged();
             LogUtil.v(TAG, "Number of conversations refreshed:" + conversationIds.size());
         }
     }
@@ -1709,9 +1704,8 @@ public class BugleDatabaseOperations {
             db.endTransaction();
         }
 
-        MessagingContentProvider.notifyParticipantsChanged(conversationId);
-        MessagingContentProvider.notifyMessagesChanged(conversationId);
-        MessagingContentProvider.notifyConversationMetadataChanged(conversationId);
+        // S7b L2.2: notifyParticipants/Messages/MetadataChanged 删除——ContentProvider 时代
+        // 的广播,现代读者全走 Room 失效桥(QueueEngineAccess.refreshInvalidations)。
     }
 
     @DoesNotRunOnMainThread

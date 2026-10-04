@@ -31,7 +31,6 @@ import com.android.messaging.datamodel.DataModel;
 import com.android.messaging.datamodel.DataModelImpl;
 import com.android.messaging.datamodel.DatabaseHelper;
 import com.android.messaging.datamodel.DatabaseWrapper;
-import com.android.messaging.datamodel.MessagingContentProvider;
 import com.android.messaging.datamodel.data.MessageData;
 import com.android.messaging.datamodel.data.ParticipantData;
 import com.android.messaging.util.BugleGservicesKeys;
@@ -385,7 +384,6 @@ public class ProcessPendingMessagesAction extends Action implements Parcelable {
 
                     // Mark message as failed
                     BugleDatabaseOperations.updateMessageRow(db, message.getMessageId(), values);
-                    MessagingContentProvider.notifyMessagesChanged(message.getConversationId());
                 } else {
                     // If no messages currently sending
                     if (sendingCnt == 0) {

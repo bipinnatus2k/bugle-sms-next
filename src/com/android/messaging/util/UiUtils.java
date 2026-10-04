@@ -20,7 +20,6 @@ package com.android.messaging.util;
 import android.app.Activity;
 import android.content.Context;
 import android.content.ContextWrapper;
-import android.graphics.Rect;
 import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.View;
@@ -28,7 +27,6 @@ import android.view.animation.Animation;
 import android.view.animation.Animation.AnimationListener;
 import android.view.animation.Interpolator;
 import android.view.animation.ScaleAnimation;
-import android.widget.RemoteViews;
 import android.widget.Toast;
 
 import androidx.annotation.NonNull;
@@ -145,13 +143,6 @@ public class UiUtils {
         }
     }
 
-    public static Rect getMeasuredBoundsOnScreen(final View view) {
-        final int[] location = new int[2];
-        view.getLocationOnScreen(location);
-        return new Rect(location[0], location[1],
-                location[0] + view.getMeasuredWidth(), location[1] + view.getMeasuredHeight());
-    }
-
     public static void setStatusBarColor(final Activity activity, final int color) {
         activity.getWindow().setStatusBarColor(color);
     }
@@ -175,7 +166,4 @@ public class UiUtils {
 
 
 
-    public static RemoteViews getWidgetMissingPermissionView(final Context context) {
-        return new RemoteViews(context.getPackageName(), R.layout.widget_missing_permission);
-    }
 }

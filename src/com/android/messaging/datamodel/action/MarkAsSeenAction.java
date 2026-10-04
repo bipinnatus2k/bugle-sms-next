@@ -29,7 +29,6 @@ import com.android.messaging.datamodel.DataModel;
 import com.android.messaging.datamodel.DatabaseHelper;
 import com.android.messaging.datamodel.DatabaseHelper.MessageColumns;
 import com.android.messaging.datamodel.DatabaseWrapper;
-import com.android.messaging.datamodel.MessagingContentProvider;
 import com.android.messaging.util.LogUtil;
 
 /**
@@ -88,7 +87,6 @@ public class MarkAsSeenAction extends Action implements Parcelable {
                                 MessageColumns.CONVERSATION_ID + "=?",
                         new String[] { conversationId });
                 if (count > 0) {
-                    MessagingContentProvider.notifyMessagesChanged(conversationId);
                 }
             } else {
                 db.update(DatabaseHelper.MESSAGES_TABLE, values,

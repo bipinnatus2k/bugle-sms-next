@@ -21,6 +21,7 @@ import android.app.PendingIntent;
 import android.content.Context;
 import android.content.res.Resources;
 import android.database.Cursor;
+import android.database.sqlite.SQLiteQueryBuilder;
 import android.graphics.Typeface;
 import android.net.Uri;
 import android.support.v7.mms.pdu.ContentType;
@@ -42,6 +43,9 @@ import androidx.core.app.NotificationManagerCompat;
 
 import com.android.messaging.Factory;
 import com.android.messaging.R;
+import com.android.messaging.datamodel.DatabaseHelper.ConversationParticipantsColumns;
+import com.android.messaging.datamodel.DatabaseHelper.ParticipantColumns;
+import com.android.messaging.datamodel.DatabaseWrapper;
 import com.android.messaging.datamodel.data.ConversationListItemData;
 import com.android.messaging.datamodel.data.ConversationMessageData;
 import com.android.messaging.datamodel.data.ConversationParticipantsData;
@@ -594,13 +598,27 @@ public abstract class MessageNotificationState extends NotificationState {
     }
 
     private static HashMap<String, Integer> scanFirstNames(final String conversationId) {
-        final Context context = Factory.get().getApplicationContext();
-        final Uri uri =
-                MessagingContentProvider.buildConversationParticipantsUri(conversationId);
+        // S7b L2.2:MessagingContentProvider 删除——原 participants URI 查询(CONVERSATION_
+        // PARTICIPANTS_QUERY_CODE:participants WHERE _id IN(conversations_participants 按
+        // conversation_id UNION self participants))改为同形 SQL 直读 legacy 连接
+        // (DatabaseWrapper;本类其余读点本就走 db.query 同基座,生产 dormant/测试在岗)。
+        final DatabaseWrapper db = DataModel.get().getDatabase();
+        final SQLiteQueryBuilder builder = new SQLiteQueryBuilder();
+        builder.setTables(DatabaseHelper.PARTICIPANTS_TABLE);
+        builder.appendWhere(ParticipantColumns._ID + " IN ( " + "SELECT "
+                + ConversationParticipantsColumns.PARTICIPANT_ID + " AS "
+                + ParticipantColumns._ID
+                + " FROM " + DatabaseHelper.CONVERSATION_PARTICIPANTS_TABLE
+                + " WHERE " + ConversationParticipantsColumns.CONVERSATION_ID
+                + " =? UNION SELECT " + ParticipantColumns._ID + " FROM "
+                + DatabaseHelper.PARTICIPANTS_TABLE + " WHERE "
+                + ParticipantColumns.SUB_ID + " != "
+                + ParticipantData.OTHER_THAN_SELF_SUB_ID + " )");
         final ConversationParticipantsData participantsData = new ConversationParticipantsData();
 
-        try (final Cursor participantsCursor = context.getContentResolver().query(
-                    uri, ParticipantData.ParticipantsQuery.PROJECTION, null, null, null)) {
+        try (final Cursor participantsCursor = db.query(builder,
+                ParticipantData.ParticipantsQuery.PROJECTION, null,
+                new String[] { conversationId }, null, null, null, null)) {
             participantsData.bind(participantsCursor);
         }
 

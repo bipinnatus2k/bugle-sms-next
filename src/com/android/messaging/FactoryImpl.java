@@ -37,7 +37,6 @@ import com.android.messaging.util.Assert;
 import com.android.messaging.util.BugleApplicationPrefs;
 import com.android.messaging.util.BuglePrefs;
 import com.android.messaging.util.BugleSubscriptionPrefs;
-import com.android.messaging.util.BugleWidgetPrefs;
 import com.android.messaging.util.LogUtil;
 import com.android.messaging.util.MediaUtil;
 import com.android.messaging.util.MediaUtilImpl;
@@ -50,7 +49,6 @@ class FactoryImpl extends Factory {
     private BugleApplication mApplication;
     private DataModel mDataModel;
     private BugleApplicationPrefs mBugleApplicationPrefs;
-    private BugleWidgetPrefs mBugleWidgetPrefs;
     private Context mApplicationContext;
     private UIIntents mUIIntents;
     private MemoryCacheManager mMemoryCacheManager;
@@ -87,7 +85,6 @@ class FactoryImpl extends Factory {
         factory.mMediaResourceManager = new MediaResourceManager();
         factory.mBugleApplicationPrefs = new BugleApplicationPrefs(applicationContext);
         factory.mDataModel = new DataModelImpl(applicationContext);
-        factory.mBugleWidgetPrefs = new BugleWidgetPrefs(applicationContext);
         factory.mUIIntents = new UIIntentsImpl();
         factory.mContactContentObserver = new ContactContentObserver();
         factory.mMediaUtil = new MediaUtilImpl();
@@ -130,11 +127,6 @@ class FactoryImpl extends Factory {
     @Override
     public BuglePrefs getApplicationPrefs() {
         return mBugleApplicationPrefs;
-    }
-
-    @Override
-    public BuglePrefs getWidgetPrefs() {
-        return mBugleWidgetPrefs;
     }
 
     @Override

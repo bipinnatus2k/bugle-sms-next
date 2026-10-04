@@ -38,6 +38,9 @@ import dev.bipinnatus.messaging.core.data.LegacyDatabaseBridge;
  * Allows access to the SQL database.  This is package private.
  */
 public class DatabaseHelper extends SQLiteOpenHelper {
+
+    // S7b L2.2: 旧 MessagingContentProvider.UNSPECIFIED_SIZE(-1)内联(schema 默认值)。
+    private static final int UNSPECIFIED_SIZE = -1;
     public static final String DATABASE_NAME = "bugle_db";
 
     private static int getDatabaseVersion(final Context context) {
@@ -333,9 +336,9 @@ public class DatabaseHelper extends SQLiteOpenHelper {
                     + PartColumns.CONTENT_URI + " TEXT,"
                     + PartColumns.CONTENT_TYPE + " TEXT,"
                     + PartColumns.WIDTH + " INT DEFAULT("
-                    + MessagingContentProvider.UNSPECIFIED_SIZE + "),"
+                    + UNSPECIFIED_SIZE + "),"
                     + PartColumns.HEIGHT + " INT DEFAULT("
-                    + MessagingContentProvider.UNSPECIFIED_SIZE + "),"
+                    + UNSPECIFIED_SIZE + "),"
                     + PartColumns.TIMESTAMP + " INT, "
                     + PartColumns.CONVERSATION_ID + " INT NOT NULL,"
                     + "FOREIGN KEY (" + PartColumns.MESSAGE_ID + ") REFERENCES "

@@ -19,7 +19,6 @@ package com.android.messaging.ui;
 import android.app.Activity;
 import android.app.PendingIntent;
 import android.app.role.RoleManager;
-import android.appwidget.AppWidgetManager;
 import android.content.ActivityNotFoundException;
 import android.content.ClipData;
 import android.content.ContentValues;
@@ -39,11 +38,8 @@ import androidx.annotation.Nullable;
 import androidx.core.app.TaskStackBuilder;
 import androidx.localbroadcastmanager.content.LocalBroadcastManager;
 
-import com.android.ex.photo.Intents.PhotoViewIntentBuilder;
 import com.android.messaging.R;
-import com.android.messaging.datamodel.ConversationImagePartsView;
 import com.android.messaging.datamodel.MediaScratchFileProvider;
-import com.android.messaging.datamodel.MessagingContentProvider;
 import com.android.messaging.datamodel.data.MessageData;
 import com.android.messaging.datamodel.data.MessagePartData;
 import com.android.messaging.datamodel.data.ParticipantData;
@@ -273,23 +269,13 @@ public class UIIntentsImpl extends UIIntents {
     }
 
     @Override
-    public void launchFullScreenPhotoViewer(final Activity activity, final Uri initialPhoto,
-            final Rect initialPhotoBounds, final Uri photosUri) {
-        final PhotoViewIntentBuilder builder =
-                com.android.ex.photo.Intents.newPhotoViewIntentBuilder(
-                        activity, BuglePhotoViewActivity.class);
-        builder.setPhotosUri(photosUri.toString());
-        builder.setInitialPhotoUri(initialPhoto.toString());
-        builder.setProjection(ConversationImagePartsView.PhotoViewQuery.PROJECTION);
-
-        // Set the location of the imageView so that the photoviewer can animate from that location
-        // to full screen.
-        builder.setScaleAnimation(initialPhotoBounds.left, initialPhotoBounds.top,
-                initialPhotoBounds.width(), initialPhotoBounds.height());
-
-        builder.setDisplayThumbsFullScreen(false);
-        builder.setMaxInitialScale(8);
-        activity.startActivity(builder.build());
+    public void launchFullScreenPhotoViewer(final Activity activity, final Uri initialPhoto) {
+        // S7b L2.2:vendor PhotoViewIntentBuilder 直连改写——新栈宿主(S3a Compose 面)只读
+        // UI_INTENT_EXTRA_ATTACHMENT_URI(单张展示);photosUri/projection/缩放动画参数
+        // 在翻转宿主中本已无消费者,随 provider 删除一并收掉。
+        final Intent intent = new Intent(activity, BuglePhotoViewActivity.class);
+        intent.putExtra(UI_INTENT_EXTRA_ATTACHMENT_URI, initialPhoto.toString());
+        activity.startActivity(intent);
         activity.overridePendingTransition(0, 0);
     }
 
@@ -334,15 +320,9 @@ public class UIIntentsImpl extends UIIntents {
         final Intent intent = getConversationActivityIntent(context, conversationId, draft,
                 false /* withCustomTransition */);
         // Ensure that the platform doesn't reuse PendingIntents across conversations
-        intent.setData(MessagingContentProvider.buildConversationMetadataUri(conversationId));
+        // (S7b L2.2: provider URI 换合成 URI——仅作 PendingIntent 唯一性标识,无人解析 data)
+        intent.setData(Uri.parse("bugle-conversation://" + conversationId));
         return getPendingIntentWithParentStack(context, intent, 0);
-    }
-
-    @Override
-    public Intent getIntentForConversationActivity(final Context context,
-            final String conversationId, final MessageData draft) {
-        return getConversationActivityIntent(context, conversationId, draft,
-                false /* withCustomTransition */);
     }
 
     @Override
@@ -352,7 +332,8 @@ public class UIIntentsImpl extends UIIntents {
         final Intent intent = new Intent(context, RemoteInputEntrypointActivity.class);
         intent.setAction(Intent.ACTION_SENDTO);
         // Ensure that the platform doesn't reuse PendingIntents across conversations
-        intent.setData(MessagingContentProvider.buildConversationMetadataUri(conversationId));
+        // (S7b L2.2: provider URI 换合成 URI——仅作 PendingIntent 唯一性标识,无人解析 data)
+        intent.setData(Uri.parse("bugle-conversation://" + conversationId));
         intent.putExtra(UIIntents.UI_INTENT_EXTRA_CONVERSATION_ID, conversationId);
         intent.putExtra(UIIntents.UI_INTENT_EXTRA_SELF_ID, selfId);
         intent.putExtra(UIIntents.UI_INTENT_EXTRA_REQUIRES_MMS, requiresMms);
@@ -453,38 +434,4 @@ public class UIIntentsImpl extends UIIntents {
         context.startService(intent);
     }
 
-    @Override
-    public PendingIntent getWidgetPendingIntentForConversationActivity(final Context context,
-            final String conversationId, final int requestCode) {
-        final Intent intent = getConversationActivityIntent(context, null, null,
-                false /* withCustomTransition */);
-        if (conversationId != null) {
-            intent.putExtra(UI_INTENT_EXTRA_CONVERSATION_ID, conversationId);
-
-            // Set the action to something unique to this conversation so if someone calls this
-            // function again on a different conversation, they'll get a new PendingIntent instead
-            // of the old one.
-            intent.setAction(ACTION_WIDGET_CONVERSATION + conversationId);
-        }
-        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-        return getPendingIntentWithParentStack(context, intent, requestCode);
-    }
-
-    @Override
-    public PendingIntent getWidgetPendingIntentForConversationListActivity(
-            final Context context) {
-        final Intent intent = getConversationListActivityIntent(context);
-        return getPendingIntentWithParentStack(context, intent, 0);
-    }
-
-    @Override
-    public PendingIntent getWidgetPendingIntentForConfigurationActivity(final Context context,
-            final int appWidgetId) {
-        final Intent configureIntent = new Intent(context, WidgetPickConversationActivity.class);
-        configureIntent.putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId);
-        configureIntent.setAction(AppWidgetManager.ACTION_APPWIDGET_CONFIGURE);
-        configureIntent.setData(Uri.parse(configureIntent.toUri(Intent.URI_INTENT_SCHEME)));
-        configureIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_NO_HISTORY);
-        return getPendingIntentWithParentStack(context, configureIntent, 0);
-    }
 }

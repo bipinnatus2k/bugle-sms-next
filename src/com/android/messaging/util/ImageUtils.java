@@ -41,7 +41,6 @@ import androidx.exifinterface.media.ExifInterface;
 
 import com.android.messaging.Factory;
 import com.android.messaging.datamodel.MediaScratchFileProvider;
-import com.android.messaging.datamodel.MessagingContentProvider;
 import com.android.messaging.datamodel.media.ImageRequest;
 import com.android.messaging.util.Assert.DoesNotRunOnMainThread;
 import com.android.messaging.util.exif.ExifInterface.OrientationParams;
@@ -535,8 +534,8 @@ public class ImageUtils {
          * @return flag indicating whether size is known
          */
         private boolean ensureImageSizeSet() {
-            if (mWidth == MessagingContentProvider.UNSPECIFIED_SIZE ||
-                    mHeight == MessagingContentProvider.UNSPECIFIED_SIZE) {
+            if (mWidth == ImageRequest.UNSPECIFIED_SIZE ||
+                    mHeight == ImageRequest.UNSPECIFIED_SIZE) {
                 // First get the image data (compressed)
                 final ContentResolver cr = mContext.getContentResolver();
                 InputStream inputStream = null;

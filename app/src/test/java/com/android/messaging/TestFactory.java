@@ -32,7 +32,6 @@ import com.android.messaging.ui.UIIntentsImpl;
 import com.android.messaging.util.BugleApplicationPrefs;
 import com.android.messaging.util.BuglePrefs;
 import com.android.messaging.util.BugleSubscriptionPrefs;
-import com.android.messaging.util.BugleWidgetPrefs;
 import com.android.messaging.util.MediaUtil;
 import com.android.messaging.util.MediaUtilImpl;
 import com.android.messaging.util.PhoneUtils;
@@ -58,7 +57,6 @@ public class TestFactory extends Factory {
     private final Context mApplicationContext;
     private DataModel mDataModel;
     private BuglePrefs mApplicationPrefs;
-    private BuglePrefs mWidgetPrefs;
     private UIIntents mUIIntents;
     private MemoryCacheManager mMemoryCacheManager;
     private MediaResourceManager mMediaResourceManager;
@@ -81,7 +79,6 @@ public class TestFactory extends Factory {
         // DatabaseHelper singleton must have been reset BEFORE this registration (the rule does).
         mDataModel = new DataModelImpl(mApplicationContext);
         mApplicationPrefs = new BugleApplicationPrefs(mApplicationContext);
-        mWidgetPrefs = new BugleWidgetPrefs(mApplicationContext);
         mUIIntents = new UIIntentsImpl();
         mMemoryCacheManager = new MemoryCacheManager();
         mMediaCacheManager = new BugleMediaCacheManager();
@@ -130,11 +127,6 @@ public class TestFactory extends Factory {
         final int effectiveSubId = PhoneUtils.getDefault().getEffectiveSubId(subId);
         return mSubscriptionPrefsCache.computeIfAbsent(effectiveSubId,
                 id -> new BugleSubscriptionPrefs(mApplicationContext, id));
-    }
-
-    @Override
-    public BuglePrefs getWidgetPrefs() {
-        return mWidgetPrefs;
     }
 
     @Override

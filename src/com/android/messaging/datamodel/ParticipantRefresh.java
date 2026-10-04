@@ -280,9 +280,8 @@ public class ParticipantRefresh {
             BugleDatabaseOperations.refreshConversationsForParticipants(changedParticipants);
         }
         if (selfUpdated) {
-            // Boom
-            MessagingContentProvider.notifyAllParticipantsChanged();
-            MessagingContentProvider.notifyAllMessagesChanged();
+            // S7b L2.2: notifyAllParticipants/AllMessagesChanged 删除——现代读者走 Room
+            // 失效桥(QueueEngineAccess.refreshInvalidations 由写监听驱动)。
         }
     }
 
@@ -663,8 +662,6 @@ public class ParticipantRefresh {
             db.endTransaction();
         }
 
-        MessagingContentProvider.notifyMessagesChanged(conversationId);
-        MessagingContentProvider.notifyConversationMetadataChanged(conversationId);
         UIIntents.get().broadcastConversationSelfIdChange(db.getContext(), conversationId, selfId);
     }
 

@@ -104,7 +104,7 @@ fun ComposeView.bindShareIntentPicker(activity: ShareIntentActivity, draft: Mess
     }
 }
 
-/** 小部件配置选择(旧 WidgetPickConversationActivity:选中落 widget prefs + 重建 + RESULT_OK)。 */
+/** 小部件配置选择(旧 WidgetPickConversationActivity:选中落 DataStore 绑定 + RESULT_OK)。 */
 fun ComposeView.bindWidgetPickPicker(activity: WidgetPickConversationActivity, appWidgetId: Int) {
     val viewModel = pickerViewModel(activity)
     prepare(activity)
@@ -115,15 +115,15 @@ fun ComposeView.bindWidgetPickPicker(activity: WidgetPickConversationActivity, a
                 title = activity.getString(com.android.messaging.R.string.app_name),
                 allowNewConversation = false, // 旧 HIDE_NEW_CONVERSATION_BUTTON_KEY
                 onPick = { conversationId ->
-                    WidgetPickConversationActivity.saveConversationidPref(appWidgetId, conversationId)
-                    // S7a/P6: DataStore 真相写入(Glance 读点);先于 rebuildWidget,保证
-                    // onUpdate 读到新绑定。runBlocking = 一次性微小写,保序要求明确。
+                    // S7a/P6:DataStore 真相写入(S5 Glance 读点)。S7b L2.2:legacy
+                    // BuglePrefs 镜像与 WidgetConversationProvider.rebuildWidget 随
+                    // legacy RemoteViews widget 四件套删除;配置完成后系统会向 Glance
+                    // provider 派发更新,DataStore 写点须先于 finish() 落盘,故保留
+                    // runBlocking 保序。
                     kotlinx.coroutines.runBlocking {
                         dev.bipinnatus.messaging.core.data.datastore.MessagingDataStore
                             .create(activity).setWidgetConversationId(appWidgetId, conversationId)
                     }
-                    com.android.messaging.widget.WidgetConversationProvider.rebuildWidget(
-                        activity, appWidgetId)
                     activity.setResult(
                         android.app.Activity.RESULT_OK,
                         android.content.Intent().putExtra(

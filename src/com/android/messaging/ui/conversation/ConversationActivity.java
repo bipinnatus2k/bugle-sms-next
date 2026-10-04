@@ -18,7 +18,6 @@
 package com.android.messaging.ui.conversation;
 
 import android.content.Intent;
-import android.graphics.Rect;
 import android.net.Uri;
 import android.os.Bundle;
 import android.support.v7.mms.pdu.ContentType;
@@ -28,11 +27,9 @@ import android.view.MenuItem;
 import androidx.annotation.NonNull;
 
 import com.android.messaging.R;
-import com.android.messaging.datamodel.MessagingContentProvider;
 import com.android.messaging.ui.BugleActionBarActivity;
 import com.android.messaging.ui.UIIntents;
 import com.android.messaging.ui.conversationlist.ConversationListActivity;
-import com.android.messaging.util.UiUtils;
 
 /**
  * S7b L1: 休眠面删除后的翻转宿主壳。旧 ConversationFragment / ContactPickerFragment /
@@ -81,13 +78,10 @@ public class ConversationActivity extends BugleActionBarActivity {
         if (!TextUtils.isEmpty(extraToDisplay)) {
             final String contentType =
                     intent.getStringExtra(UIIntents.UI_INTENT_EXTRA_ATTACHMENT_TYPE);
-            final Rect bounds = UiUtils.getMeasuredBoundsOnScreen(
-                    findViewById(R.id.conversation_and_compose_container));
             if (ContentType.isImageType(contentType)) {
-                final Uri imagesUri = MessagingContentProvider.buildConversationImagesUri(
-                        mConversationId);
-                UIIntents.get().launchFullScreenPhotoViewer(
-                        this, Uri.parse(extraToDisplay), bounds, imagesUri);
+                // S7b L2.2:photosUri(provider images uri)与动画 bounds 参数随
+                // MessagingContentProvider 删除(翻转宿主本无消费者)。
+                UIIntents.get().launchFullScreenPhotoViewer(this, Uri.parse(extraToDisplay));
             } else if (ContentType.isVideoType(contentType)) {
                 UIIntents.get().launchFullScreenVideoViewer(this, Uri.parse(extraToDisplay));
             }

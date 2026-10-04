@@ -30,7 +30,6 @@ import com.android.messaging.datamodel.BugleDatabaseOperations;
 import com.android.messaging.datamodel.DataModel;
 import com.android.messaging.datamodel.DatabaseHelper;
 import com.android.messaging.datamodel.DatabaseWrapper;
-import com.android.messaging.datamodel.MessagingContentProvider;
 import com.android.messaging.datamodel.data.MessageData;
 import com.android.messaging.sms.MmsUtils;
 import com.android.messaging.util.Assert;
@@ -95,7 +94,6 @@ public class ProcessDeliveryReportAction extends Action implements Parcelable {
                 // Row must exist as was just loaded above (on ActionService thread)
                 BugleDatabaseOperations.updateMessageRow(db, messageData.getMessageId(), values);
 
-                MessagingContentProvider.notifyMessagesChanged(messageData.getConversationId());
             }
             db.setTransactionSuccessful();
         } finally {

@@ -11,7 +11,6 @@ import dev.bipinnatus.messaging.core.data.di.SyncAccess
 import com.android.messaging.datamodel.BugleDatabaseOperations
 import com.android.messaging.datamodel.BugleNotifications
 import com.android.messaging.datamodel.DataModel
-import com.android.messaging.datamodel.MessagingContentProvider
 import com.android.messaging.datamodel.data.MessageData
 import com.android.messaging.datamodel.data.ParticipantData
 import com.android.messaging.mmslib.SqliteWrapper
@@ -189,8 +188,7 @@ class LegacyMmsOperationsImpl @Inject constructor(
         }
 
         if (!autoDownload) {
-            MessagingContentProvider.notifyMessagesChanged(message!!.getConversationId()) // :137
-            MessagingContentProvider.notifyPartsChanged() // :138
+            // S7b L2.2: notifyMessagesChanged/notifyPartsChanged 删除(现代读者走 Room 失效桥)。
             BugleNotifications.update(false /*silent*/, conversationId, UPDATE_ALL) // :141-142
         }
         return MmsPlaceholderRow(
@@ -262,15 +260,8 @@ class LegacyMmsOperationsImpl @Inject constructor(
                 )
             }
         }
-        // Show a notification(:550)+ provider 播发(:553-557)
+        // Show a notification(:550);provider 播发(:553-557)随 L2.2 删除——现代读者走 Room 失效桥。
         BugleNotifications.update(false /*silent*/, outcome.conversationId, BugleNotifications.UPDATE_ALL)
-        outcome.conversationId?.let {
-            MessagingContentProvider.notifyMessagesChanged(it)
-        }
-        params.notificationConversationId?.let {
-            MessagingContentProvider.notifyMessagesChanged(it)
-        }
-        MessagingContentProvider.notifyPartsChanged()
         return outcome.finalized
     }
 
@@ -297,7 +288,6 @@ class LegacyMmsOperationsImpl @Inject constructor(
             BugleDatabaseOperations.refreshConversationMetadataInTransaction(
                 db, params.conversationId, true /*shouldAutoSwitchSelfId*/, false /*keepArchived*/,
             )
-            MessagingContentProvider.notifyMessagesChanged(params.conversationId)
         }
         if (params.bugleStatus == MessageData.BUGLE_STATUS_INCOMING_DOWNLOAD_FAILED) {
             // 失败错误通知(旧 :383-385)

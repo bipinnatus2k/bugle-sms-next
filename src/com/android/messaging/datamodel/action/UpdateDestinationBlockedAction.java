@@ -25,7 +25,6 @@ import androidx.annotation.NonNull;
 import com.android.messaging.datamodel.BugleDatabaseOperations;
 import com.android.messaging.datamodel.DataModel;
 import com.android.messaging.datamodel.DatabaseWrapper;
-import com.android.messaging.datamodel.MessagingContentProvider;
 import com.android.messaging.util.Assert;
 
 public class UpdateDestinationBlockedAction extends Action {
@@ -122,7 +121,6 @@ public class UpdateDestinationBlockedAction extends Action {
             } else {
                 UpdateConversationArchiveStatusAction.unarchiveConversation(conversationId);
             }
-            MessagingContentProvider.notifyParticipantsChanged(conversationId);
         }
         return null;
     }

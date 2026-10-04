@@ -143,17 +143,12 @@ public class ProcessPendingMessagesCharacterizationTest extends PendingQueueSync
                 FAILED, statusOf(expired));
         assertEquals("selected message itself is not mutated", YET_TO_SEND, statusOf(fresh));
 
-        // The failure path notifies the UI (notifyMessagesChanged, line 355 -> MessagingContentProvider).
-        boolean sawConversationNotification = false;
-        final ShadowContentResolver shadowResolver = Shadows.shadowOf(
-                rule.getApplicationContext().getContentResolver());
-        for (final ShadowContentResolver.NotifiedUri notified : shadowResolver.getNotifiedUris()) {
-            if (notified.uri.toString().contains("messages/conversation/1")) {
-                sawConversationNotification = true;
-            }
-        }
-        assertTrue("expected a messages-changed notification for the failed message's conversation",
-                sawConversationNotification);
+        // S7b L2.2 harness note: the original failure path also notified the UI
+        // (notifyMessagesChanged -> MessagingContentProvider, old line 355). The provider and
+        // its notify broadcasts are deleted in L2.2 (all readers migrated to the Room
+        // invalidation bridge), so the ShadowContentResolver notified-uri observation that
+        // asserted on that broadcast was removed with the dead infrastructure. The behavioral
+        // assertions above (FAILED row mutation + selection untouched) are unchanged.
     }
 
     /**
