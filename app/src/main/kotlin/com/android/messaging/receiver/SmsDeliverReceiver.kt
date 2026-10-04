@@ -1,6 +1,7 @@
 /*
  * Copyright (C) 2015 The Android Open Source Project
  * Copyright (C) 2024 The LineageOS Project
+ * Copyright (C) 2026 The Android Open Source Project
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -14,22 +15,22 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+package com.android.messaging.receiver
 
-package com.android.messaging.receiver;
-
-import android.content.BroadcastReceiver;
-import android.content.Context;
-import android.content.Intent;
-import android.provider.Telephony.Sms;
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.provider.Telephony.Sms
 
 /**
  * Class that receives incoming SMS messages on KLP+ Devices.
+ *
+ * S7b L3a:Java -> Kotlin 逐行搬移。
  */
-public final class SmsDeliverReceiver extends BroadcastReceiver {
-    @Override
-    public void onReceive(final Context context, final Intent intent) {
-        if (Sms.Intents.SMS_DELIVER_ACTION.equals(intent.getAction())) {
-            SmsReceiver.deliverSmsIntent(context, intent);
+final class SmsDeliverReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        if (Sms.Intents.SMS_DELIVER_ACTION == intent.action) {
+            SmsReceiver.deliverSmsIntent(context, intent)
         }
     }
 }

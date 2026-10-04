@@ -1,0 +1,135 @@
+/*
+ * Copyright (C) 2015 The Android Open Source Project
+ * Copyright (C) 2024-2025 The LineageOS Project
+ * Copyright (C) 2026 The Android Open Source Project
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *      http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package com.android.messaging.datamodel
+
+import android.app.IntentService
+import android.content.Intent
+import android.os.Bundle
+import android.telephony.TelephonyManager
+import android.text.TextUtils
+import androidx.core.app.RemoteInput
+import com.android.messaging.datamodel.data.MessageData
+import com.android.messaging.datamodel.data.ParticipantData
+import com.android.messaging.ui.UIIntents
+import com.android.messaging.ui.conversationlist.ConversationListActivity
+import com.android.messaging.util.LogUtil
+import com.android.messaging.util.UriUtil
+
+/**
+ * Respond to a special intent and send an SMS message without the user's intervention, unless
+ * the intent extra "showUI" is true.
+ *
+ * S7b L3a:Java -> Kotlin 逐行搬移(L2.3c 已直连化:insert/notify 经 MessagingOpsDirect/
+ * BugleNotifications 直连;IntentService 工作线程 = 旧 ActionService 线程同纪律)。
+ */
+class NoConfirmationSmsSendService : IntentService(NoConfirmationSmsSendService::class.java.name) {
+    init {
+        // Class name will be the thread name.
+
+        // Intent should be redelivered if the process gets killed before completing the job.
+        setIntentRedelivery(true)
+    }
+
+    override fun onHandleIntent(intent: Intent?) {
+        LogUtil.v(TAG, "NoConfirmationSmsSendService onHandleIntent")
+        if (intent == null) {
+            return
+        }
+
+        val action = intent.action
+        if (TelephonyManager.ACTION_RESPOND_VIA_MESSAGE != action) {
+            LogUtil.v(TAG, "NoConfirmationSmsSendService onHandleIntent wrong action: $action")
+            return
+        }
+        val extras = intent.extras ?: run {
+            LogUtil.v(TAG, "Called to send SMS but no extras")
+            return
+        }
+
+        // Get all possible extras from intent
+        val conversationId = intent.getStringExtra(UIIntents.UI_INTENT_EXTRA_CONVERSATION_ID)
+        val selfId = intent.getStringExtra(EXTRA_SELF_ID)
+        val requiresMms =
+            intent.getBooleanExtra(UIIntents.UI_INTENT_EXTRA_REQUIRES_MMS, false)
+        val message = getText(intent, Intent.EXTRA_TEXT)
+        val subject = getText(intent, Intent.EXTRA_SUBJECT)
+        val subId = extras.getInt(EXTRA_SUBSCRIPTION, ParticipantData.DEFAULT_SELF_SUB_ID)
+
+        // Get a comma-separated list of recipients
+        val recipients = UriUtil.parseRecipientsFromSmsMmsUri(intent.data)
+
+        if (TextUtils.isEmpty(recipients) && TextUtils.isEmpty(conversationId)) {
+            LogUtil.v(TAG, "Both conversationId and recipient(s) cannot be empty")
+            return
+        }
+
+        if (extras.getBoolean("showUI", false)) {
+            startActivity(Intent(this, ConversationListActivity::class.java))
+        } else {
+            if (TextUtils.isEmpty(message)) {
+                LogUtil.v(TAG, "Message cannot be empty")
+                return
+            }
+
+            // TODO: it's possible that a long message would require sending it via mms,
+            // but we're not testing for that here and we're sending the message as an sms.
+
+            // S7b L2.3c:InsertNewMessageAction 删除,直连体经 MessagingOpsDirect
+            // (IntentService 工作线程 = 旧 ActionService 线程同纪律)。
+            // TextUtils.isEmpty(null)==true,守卫后 message 非空(! 与旧 Java 透传等价)。
+            if (TextUtils.isEmpty(conversationId)) {
+                MessagingOpsDirect.insertNewMessage(subId, recipients, message!!, subject)
+            } else {
+                val messageData: MessageData
+                if (requiresMms) {
+                    LogUtil.v(TAG, "Auto-sending MMS message in conversation: $conversationId")
+                    messageData = MessageData.createDraftMmsMessage(
+                        conversationId, selfId, message, subject
+                    )
+                } else {
+                    LogUtil.v(TAG, "Auto-sending SMS message in conversation: $conversationId")
+                    messageData = MessageData.createDraftSmsMessage(conversationId, selfId, message)
+                }
+                MessagingOpsDirect.insertNewMessage(messageData, ParticipantData.DEFAULT_SELF_SUB_ID)
+            }
+            // S7b L2.3c:UpdateMessageNotificationAction 删除(体=一行通知刷新),直连。
+            BugleNotifications.update(true /* silent */, BugleNotifications.UPDATE_MESSAGES)
+        }
+    }
+
+    private fun getText(intent: Intent, textType: String): String? {
+        val message = intent.getStringExtra(textType)
+        if (message == null) {
+            val remoteInput: Bundle? = RemoteInput.getResultsFromIntent(intent)
+            if (remoteInput != null) {
+                val extra = remoteInput.getCharSequence(textType)
+                if (extra != null) {
+                    return extra.toString()
+                }
+            }
+        }
+        return message
+    }
+
+    companion object {
+        private const val TAG = LogUtil.BUGLE_TAG
+
+        private const val EXTRA_SUBSCRIPTION = "subscription"
+        const val EXTRA_SELF_ID = "self_id"
+    }
+}
