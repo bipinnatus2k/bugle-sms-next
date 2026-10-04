@@ -50,11 +50,10 @@ public class ConversationListData extends BindableData
     public static final String SORT_ORDER =
             ConversationListViewColumns.SORT_TIMESTAMP + " DESC";
 
-    // S7a P2: WHERE_ARCHIVED is dormant — the archived list now reads via the Room Flow
-    // (ConversationDao.observeConversationListRows); this loader path only survives inside
-    // the dormant ConversationListFragment (S7b deletes it). Marked, not deleted.
-    private static final String WHERE_ARCHIVED =
-            "(" + ConversationListViewColumns.ARCHIVE_STATUS + " = 1)";
+    // S7b L1: WHERE_ARCHIVED 与 archivedMode 归档 loader 面已删(S7a P2 标记的休眠面;
+    // 归档列表走 Room Flow,见 ConversationDao.observeConversationListRows)。
+    // 本类整体保留:WidgetConversationListService 仍读 WHERE_NOT_ARCHIVED / SORT_ORDER
+    // 常量;主列表 loader 面已无调用方,随 L2/L3 清算。
     public static final String WHERE_NOT_ARCHIVED =
             "(" + ConversationListViewColumns.ARCHIVE_STATUS + " = 0)";
 
@@ -65,14 +64,12 @@ public class ConversationListData extends BindableData
 
     private ConversationListDataListener mListener;
     private final Context mContext;
-    private final boolean mArchivedMode;
     private LoaderManager mLoaderManager;
 
-    public ConversationListData(final Context context, final ConversationListDataListener listener,
-            final boolean archivedMode) {
+    public ConversationListData(final Context context,
+            final ConversationListDataListener listener) {
         mListener = listener;
         mContext = context;
-        mArchivedMode = archivedMode;
     }
 
     private static final int CONVERSATION_LIST_LOADER = 1;
@@ -106,7 +103,7 @@ public class ConversationListData extends BindableData
                     loader = new BoundCursorLoader(bindingId, mContext,
                             MessagingContentProvider.CONVERSATIONS_URI,
                             ConversationListItemData.PROJECTION,
-                            mArchivedMode ? WHERE_ARCHIVED : WHERE_NOT_ARCHIVED,
+                            WHERE_NOT_ARCHIVED,
                             null,       // selection args
                             SORT_ORDER);
                     break;

@@ -19,19 +19,19 @@ package com.android.messaging.ui.conversationlist;
 
 import android.os.Bundle;
 
-import com.android.messaging.datamodel.data.ConversationListData;
-import com.android.messaging.datamodel.data.ConversationListItemData;
 import com.android.messaging.datamodel.data.MessageData;
 import com.android.messaging.ui.BaseBugleActivity;
 import com.android.messaging.ui.UIIntents;
-import com.android.messaging.ui.conversationlist.ConversationListFragment.ConversationListFragmentHost;
 
 /**
  * An activity that lets the user forward a SMS/MMS message by picking from a conversation in the
  * conversation list.
+ *
+ * S7b L1: 休眠面删除后的翻转宿主壳。旧 ConversationListFragmentHost 实现体(仅被被删
+ * ConversationListFragment 回调)一并删除;选择面 = ComposeView 内的
+ * ConversationPickerScreen(ConversationPickerAccess.bindForwardMessagePicker)。
  */
-public class ForwardMessageActivity extends BaseBugleActivity
-    implements ConversationListFragmentHost {
+public class ForwardMessageActivity extends BaseBugleActivity {
     private MessageData mDraftMessage;
 
     @Override
@@ -51,33 +51,5 @@ public class ForwardMessageActivity extends BaseBugleActivity
         com.android.messaging.ui.ConversationPickerAccessKt.bindForwardMessagePicker(
                 composeView, this, mDraftMessage);
         setContentView(composeView);
-    }
-
-    @Override
-    public void onConversationClick(final ConversationListData listData,
-                                    final ConversationListItemData conversationListItemData,
-            final boolean isLongClick, final ConversationListItemView converastionView) {
-        UIIntents.get().launchConversationActivity(
-                this, conversationListItemData.getConversationId(), mDraftMessage);
-    }
-
-    @Override
-    public void onCreateConversationClick() {
-        UIIntents.get().launchCreateNewConversationActivity(this, mDraftMessage);
-    }
-
-    @Override
-    public boolean isConversationSelected(final String conversationId) {
-        return false;
-    }
-
-    @Override
-    public boolean isSwipeAnimatable() {
-        return false;
-    }
-
-    @Override
-    public boolean isSelectionMode() {
-        return false;
     }
 }

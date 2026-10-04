@@ -306,14 +306,8 @@
             android:screenOrientation="user"
             android:theme="@style/BugleTheme" />
 
-        <!-- Attachment chooser -->
-        <activity
-            android:name=".ui.attachmentchooser.AttachmentChooserActivity"
-            android:configChanges="orientation|screenSize|keyboardHidden"
-            android:label="@string/attachment_chooser_activity_title"
-            android:parentActivityName="com.android.messaging.ui.conversation.ConversationActivity"
-            android:screenOrientation="user"
-            android:theme="@style/BugleTheme" />
+        <!-- S7b L1: ui/attachmentchooser 休眠面已删(AttachmentChooserActivity 无入口,
+             唯一调用方 ConversationFragment 已删),manifest 条目随之移除。 -->
 
         <provider
             android:name=".datamodel.MessagingContentProvider"

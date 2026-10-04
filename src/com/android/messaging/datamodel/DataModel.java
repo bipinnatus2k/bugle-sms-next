@@ -19,36 +19,21 @@ package com.android.messaging.datamodel;
 
 import android.content.Context;
 import android.database.sqlite.SQLiteDatabase;
-import android.net.Uri;
 import android.text.TextUtils;
 
 import com.android.messaging.Factory;
 import com.android.messaging.datamodel.action.Action;
 import com.android.messaging.datamodel.action.ActionService;
 import com.android.messaging.datamodel.action.BackgroundWorker;
-import com.android.messaging.datamodel.data.BlockedParticipantsData;
-import com.android.messaging.datamodel.data.BlockedParticipantsData.BlockedParticipantsDataListener;
-import com.android.messaging.datamodel.data.ContactListItemData;
-import com.android.messaging.datamodel.data.ContactPickerData;
-import com.android.messaging.datamodel.data.ContactPickerData.ContactPickerDataListener;
 import com.android.messaging.datamodel.data.ConversationData;
 import com.android.messaging.datamodel.data.ConversationData.ConversationDataListener;
 import com.android.messaging.datamodel.data.ConversationListData;
-import com.android.messaging.datamodel.data.ConversationListData.ConversationListDataListener;
 import com.android.messaging.datamodel.data.DraftMessageData;
 import com.android.messaging.datamodel.data.LaunchConversationData;
 import com.android.messaging.datamodel.data.LaunchConversationData.LaunchConversationDataListener;
-import com.android.messaging.datamodel.data.MediaPickerData;
-import com.android.messaging.datamodel.data.MessagePartData;
 import com.android.messaging.datamodel.data.ParticipantData;
 import com.android.messaging.datamodel.data.ParticipantListItemData;
-import com.android.messaging.datamodel.data.PeopleAndOptionsData;
-import com.android.messaging.datamodel.data.PeopleAndOptionsData.PeopleAndOptionsDataListener;
-import com.android.messaging.datamodel.data.PeopleOptionsItemData;
-import com.android.messaging.datamodel.data.SettingsData;
-import com.android.messaging.datamodel.data.SettingsData.SettingsDataListener;
 import com.android.messaging.datamodel.data.SubscriptionListData;
-import com.android.messaging.datamodel.data.VCardContactItemData;
 import com.android.messaging.util.Assert.DoesNotRunOnMainThread;
 
 public abstract class DataModel {
@@ -67,42 +52,20 @@ public abstract class DataModel {
         get().getActionService().scheduleAction(action, code, delayMs);
     }
 
-    public abstract ConversationListData createConversationListData(final Context context,
-            final ConversationListDataListener listener, final boolean archivedMode);
-
+    // S7b L1: 休眠 UI 专用工厂(ContactListData/ContactListItem/ContactPicker/MediaPicker/
+    // PeopleOptions/PeopleAndOptions/VCardContactItem/BlockedParticipants/Settings)随被删
+    // 休眠面一并移除;ConversationListData 主列表面保留(Widget 常量读者)但其 loader 工厂
+    // (唯一调用方 ConversationListFragment 已删)一并移除。
     public abstract ConversationData createConversationData(final Context context,
             final ConversationDataListener listener, final String conversationId);
-
-    public abstract ContactListItemData createContactListItemData();
-
-    public abstract ContactPickerData createContactPickerData(final Context context,
-            final ContactPickerDataListener listener);
-
-    public abstract MediaPickerData createMediaPickerData(final Context context);
 
     public abstract LaunchConversationData createLaunchConversationData(
             LaunchConversationDataListener listener);
 
-    public abstract PeopleOptionsItemData createPeopleOptionsItemData(final Context context);
-
-    public abstract PeopleAndOptionsData createPeopleAndOptionsData(final String conversationId,
-            final Context context, final PeopleAndOptionsDataListener listener);
-
-    public abstract VCardContactItemData createVCardContactItemData(final Context context,
-            final MessagePartData data);
-
-    public abstract VCardContactItemData createVCardContactItemData(final Context context,
-            final Uri vCardUri);
-
     public abstract ParticipantListItemData createParticipantListItemData(
             final ParticipantData participant);
 
-    public abstract BlockedParticipantsData createBlockedParticipantsData(Context context,
-            BlockedParticipantsDataListener listener);
-
     public abstract SubscriptionListData createSubscriptonListData(Context context);
-
-    public abstract SettingsData createSettingsData(Context context, SettingsDataListener listener);
 
     public abstract DraftMessageData createDraftMessageData(String conversationId);
 

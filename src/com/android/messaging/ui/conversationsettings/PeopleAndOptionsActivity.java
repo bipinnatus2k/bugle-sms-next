@@ -56,16 +56,7 @@ public class PeopleAndOptionsActivity extends BugleActionBarActivity {
 
     @Override
     public void onAttachFragment(@NonNull final androidx.fragment.app.Fragment fragment) {
-        // S7a P4 flip: fragment binding dormant until :legacy deletion (old fragment no longer
-        // attached; conversation id now read in onCreate and passed to the Compose bridge).
-        // if (fragment instanceof PeopleAndOptionsFragment) {
-        //     final String conversationId =
-        //             getIntent().getStringExtra(UIIntents.UI_INTENT_EXTRA_CONVERSATION_ID);
-        //     Assert.notNull(conversationId);
-        //     final PeopleAndOptionsFragment peopleAndOptionsFragment =
-        //             (PeopleAndOptionsFragment) fragment;
-        //     peopleAndOptionsFragment.setConversationId(conversationId);
-        // }
+        // S7b L1: PeopleAndOptionsFragment 已删;本宿主不再有 Fragment 装载路径。
     }
 
     // S7a P4 flip: home-as-back handling removed with the ActionBar (Compose TopAppBar's

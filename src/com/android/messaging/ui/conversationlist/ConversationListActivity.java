@@ -26,13 +26,18 @@ import androidx.annotation.NonNull;
 import androidx.appcompat.app.ActionBar;
 
 import com.android.messaging.R;
-
+import com.android.messaging.ui.BugleActionBarActivity;
 import dagger.hilt.android.AndroidEntryPoint;
 import com.android.messaging.ui.UIIntents;
 import com.android.messaging.util.Trace;
 
+/**
+ * S7b L1: 休眠面删除后的翻转宿主壳。AbstractConversationListActivity(整类只为休眠的
+ * ConversationListFragment 多选 ActionMode 服务)与 ConversationListFragment 族已删,
+ * 本壳直连 BugleActionBarActivity;列表面 = ComposeView 内的 AppNavHost。
+ */
 @AndroidEntryPoint
-public class ConversationListActivity extends AbstractConversationListActivity {
+public class ConversationListActivity extends BugleActionBarActivity {
 
     @Override
     protected void onCreate(final Bundle savedInstanceState) {
@@ -41,8 +46,7 @@ public class ConversationListActivity extends AbstractConversationListActivity {
         super.onCreate(savedInstanceState);
         // U1 flip (phase-5, exemption filed in ticket U1): the legacy fragment load below is
         // replaced by a ComposeView hosting the Nav3 scaffold (AppNavHost, in
-        // app/src/main/kotlin). mConversationListFragment stays null; every code path that
-        // dereferences it is null-guarded or only reachable from the removed fragment.
+        // app/src/main/kotlin).
         //
         // final ConversationListFragment fragment =
         //         ConversationListFragment.createConversationListFragment(null);
@@ -81,15 +85,6 @@ public class ConversationListActivity extends AbstractConversationListActivity {
     }
 
     @Override
-    public void onBackPressed() {
-        if (isInConversationListSelectMode()) {
-            exitMultiSelectState();
-        } else {
-            super.onBackPressed();
-        }
-    }
-
-    @Override
     public boolean onCreateOptionsMenu(final Menu menu) {
         if (super.onCreateOptionsMenu(menu)) {
             return true;
@@ -117,11 +112,6 @@ public class ConversationListActivity extends AbstractConversationListActivity {
         return super.onOptionsItemSelected(menuItem);
     }
 
-    @Override
-    public void onActionBarHome() {
-        exitMultiSelectState();
-    }
-
     public void onActionBarStartNewConversation() {
         UIIntents.get().launchCreateNewConversationActivity(this, null);
     }
@@ -139,20 +129,5 @@ public class ConversationListActivity extends AbstractConversationListActivity {
         // (old ArchivedConversationListActivity deleted; UIIntents.launchArchivedConversationsActivity
         // removed). The Java->Compose bridge pops the typed NavKey onto the back stack.
         com.android.messaging.ui.AppNavHostKt.openArchivedDestination();
-    }
-
-    @Override
-    public boolean isSwipeAnimatable() {
-        return !isInConversationListSelectMode();
-    }
-
-    @Override
-    public void onWindowFocusChanged(final boolean hasFocus) {
-        super.onWindowFocusChanged(hasFocus);
-        // When the screen is turned on, the last used activity gets resumed, but it gets
-        // window focus only after the lock screen is unlocked.
-        if (hasFocus && mConversationListFragment != null) {
-            mConversationListFragment.setScrolledToNewestConversationIfNeeded();
-        }
     }
 }
