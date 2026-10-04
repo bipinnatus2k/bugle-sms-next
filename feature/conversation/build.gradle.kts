@@ -36,6 +36,9 @@ android {
 dependencies {
     implementation(project(":core:domain"))
     implementation(project(":core:designsystem"))
+    // U4:附件选择器面板(替代 U4-lite 的系统选择器启动器;mediapicker 以纯参数
+    // 回调接入,无反向依赖)。
+    implementation(project(":feature:mediapicker"))
 
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.androidx.lifecycle.viewmodel.compose)

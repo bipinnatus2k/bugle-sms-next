@@ -20,7 +20,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.AttachFile
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.DeleteOutline
@@ -41,9 +40,6 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Text as M3Text
 import androidx.compose.material3.TopAppBar
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.PickVisualMediaRequest
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -121,22 +117,12 @@ fun ConversationScreen(
         selectedIds = emptySet()
     }
 
-    // U4-lite:图片/视频走系统 Photo Picker,其余类型走 OpenDocument。
-    val photoPicker = rememberLauncherForActivityResult(
-        ActivityResultContracts.PickMultipleVisualMedia(10),
-    ) { uris ->
-        val resolver = context.contentResolver
-        uris.forEach { uri ->
-            viewModel.addAttachment(
-                uri.toString(),
-                resolver.getType(uri) ?: "application/octet-stream",
-            )
-        }
-    }
-    val documentPicker = rememberLauncherForActivityResult(
-        ActivityResultContracts.OpenMultipleDocuments(),
-    ) { uris ->
-        uris.forEach { viewModel.addAttachment(it.toString(), "application/octet-stream") }
+    // U4:附件入口 = :feature:mediapicker 面板(legacy ConversationInputManager 的
+    // ConversationMediaPicker 承载方式:面板开 → 附件 chips/输入区被面板替换;选中即
+    // 入待发集,确认/收起回输入区)。U4-lite 的系统 Photo Picker/OpenDocument 启动器
+    // 已删(文档口并入面板文档页签)。
+    var showMediaPicker by androidx.compose.runtime.saveable.rememberSaveable {
+        androidx.compose.runtime.mutableStateOf(false)
     }
 
     // 聚焦生命周期(旧 onWindowFocus/onPause 语义):重入重标已读;离开存草稿+解除聚焦。
@@ -258,28 +244,35 @@ fun ConversationScreen(
                     }
                 }
             }
-            if (attachments.isNotEmpty()) {
-                AttachmentChipsRow(
-                    attachments = attachments,
-                    onRemove = viewModel::removeAttachment,
+            if (showMediaPicker) {
+                // U4:附件面板开(面板替位附件 chips/输入区,legacy 输入切换语义)。
+                dev.bipinnatus.messaging.feature.mediapicker.MediaPickerPanel(
+                    selected = attachments.map {
+                        dev.bipinnatus.messaging.feature.mediapicker.MediaPickerItem(
+                            it.uri,
+                            it.contentType,
+                        )
+                    },
+                    onSelect = { item -> viewModel.addAttachment(item.uri, item.contentType) },
+                    onUnselect = viewModel::removeAttachment,
+                    onConfirm = { showMediaPicker = false },
+                    onDismiss = { showMediaPicker = false },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            } else {
+                if (attachments.isNotEmpty()) {
+                    AttachmentChipsRow(
+                        attachments = attachments,
+                        onRemove = viewModel::removeAttachment,
+                    )
+                }
+                ComposeBar(
+                    text = draftText,
+                    onTextChange = viewModel::onDraftTextChange,
+                    onSend = viewModel::send,
+                    onAttach = { showMediaPicker = true },
                 )
             }
-            //TODO:缺少audio(录一段音频)/vcard(选择联系人) picker
-            ComposeBar(
-                text = draftText,
-                onTextChange = viewModel::onDraftTextChange,
-                onSend = viewModel::send,
-                onAttachImage = {
-                    photoPicker.launch(
-                        PickVisualMediaRequest(
-                            ActivityResultContracts.PickVisualMedia.ImageAndVideo,
-                        ),
-                    )
-                },
-                onAttachFile = {
-                    documentPicker.launch(arrayOf("*/*"))
-                },
-            )
         }
     }
 
@@ -861,8 +854,7 @@ private fun ComposeBar(
     text: String,
     onTextChange: (String) -> Unit,
     onSend: () -> Unit,
-    onAttachImage: () -> Unit,
-    onAttachFile: () -> Unit,
+    onAttach: () -> Unit,
 ) {
     Row(
         modifier = Modifier
@@ -872,11 +864,9 @@ private fun ComposeBar(
         verticalAlignment = Alignment.Bottom,
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        IconButton(onClick = onAttachImage) {
-            Icon(Icons.Default.Add, contentDescription = "添加图片或视频")
-        }
-        IconButton(onClick = onAttachFile) {
-            Icon(Icons.Default.AttachFile, contentDescription = "添加文件")
+        // U4:附件入口(旧 ComposeMessageView 的 attach media 按钮;四类型并入面板)。
+        IconButton(onClick = onAttach) {
+            Icon(Icons.Default.Add, contentDescription = "添加附件")
         }
         OutlinedTextField(
             value = text,
