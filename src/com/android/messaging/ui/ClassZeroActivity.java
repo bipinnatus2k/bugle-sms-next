@@ -32,7 +32,6 @@ import androidx.appcompat.app.AppCompatActivity;
 
 import com.android.messaging.R;
 import com.android.messaging.datamodel.BugleNotifications;
-import com.android.messaging.datamodel.action.ReceiveSmsMessageAction;
 import com.android.messaging.util.Assert;
 import com.android.messaging.util.LogUtil;
 
@@ -117,8 +116,8 @@ public class ClassZeroActivity extends AppCompatActivity {
 
     private void saveMessage() {
         mMessageValues.put(Sms.Inbox.READ, mRead ? Integer.valueOf(1) : Integer.valueOf(0));
-        final ReceiveSmsMessageAction action = new ReceiveSmsMessageAction(mMessageValues);
-        action.start();
+        // S7b L2.3d:ReceiveSmsMessageAction 删除,直连入口(体=ReceiveSmsUseCase + 引擎扳机)。
+        com.android.messaging.datamodel.ReceiveOpsDirect.receiveSmsAsync(mMessageValues);
     }
 
     /** 取消(旧 mCancelListener):丢弃本条,展示下一条。 */

@@ -23,7 +23,6 @@ import android.telephony.SubscriptionManager;
 
 import com.android.messaging.datamodel.action.ActionService;
 import com.android.messaging.datamodel.action.BackgroundWorker;
-import com.android.messaging.datamodel.action.ProcessPendingMessagesAction;
 import dev.bipinnatus.messaging.core.data.di.ParticipantRefreshAccess;
 
 import com.android.messaging.datamodel.data.LaunchConversationData;
@@ -131,9 +130,11 @@ public class DataModelImpl extends DataModel {
         // before any drain and no trigger (WM or in-process) can be lost in between.
         // Per-subId retry budget applies there
         // (ADR-0002 defect-fix b: heal lands AWAITING_RETRY instead of a blanket FAILED).
-        // FixupMessageStatusOnStartupAction itself is retained (body unchanged); nothing
-        // schedules it at startup anymore.
-        ProcessPendingMessagesAction.processFirstPendingMessage();
+        // S7b L2.3d: the trailing ProcessPendingMessagesAction.processFirstPendingMessage()
+        // startup drain is also gone - it was subsumed by the bootstrap's uniform drain
+        // (pokePendingSubIds + pokePendingDownloadSubIds in
+        // wireQueueInfrastructureAtStartup, which runs BEFORE this method in
+        // BugleApplication.onCreate's bootstrap order).
         // S6/C3: startup catch-up sync moved to the Room sync service
         // (was SyncManager.immediateSync).
         SyncAccess.immediateSync(mContext);

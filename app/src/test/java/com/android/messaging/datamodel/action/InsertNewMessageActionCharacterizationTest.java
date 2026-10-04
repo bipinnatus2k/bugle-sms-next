@@ -83,11 +83,11 @@ public class InsertNewMessageActionCharacterizationTest {
     }
 
     /**
-     * Environment for "insert only" observations: the app holds no SMS role
-     * (ProcessPendingMessagesAction.scheduleProcessPendingMessagesAction takes the
-     * getHavePendingMessages/register branch, lines 105-125, no immediate queueing) and the
-     * default self belongs to an active SIM slot (otherwise findNextMessageToSend instant-fails
-     * the pending row, ProcessPendingMessagesAction.java:338-355).
+     * Environment for "insert only" observations: the app holds no SMS role (the insert tail's
+     * queue trigger stays gated off - S7b L2.3d: formerly the old register/alarm branch, lines
+     * 105-125, no immediate queueing) and the default self belongs to an active SIM slot
+     * (otherwise the old findNextMessageToSend instant-failed the pending row,
+     * ProcessPendingMessagesAction.java:338-355).
      */
     private void envInsertOnlyObservation() {
         SendChainTestSupport.resetParticipantIdCaches();
@@ -98,7 +98,8 @@ public class InsertNewMessageActionCharacterizationTest {
      * Locks in the single-recipient SMS flow: telephony Sms insert (with exact values) happens
      * first, then the bugle_db message lands in ONE transaction as YET_TO_SEND and the
      * conversation metadata points at it. The action does NOT send - the row stays YET_TO_SEND and
-     * a ProcessPendingMessagesAction alarm is armed as the hand-off (line 193).
+     * the hand-off trigger fires only under the default-SMS-app gate (S7b L2.3d: the old
+     * retry-alarm machinery is deleted; see the harness note inside).
      */
     @Test
     public void insertSmsSingleRecipientDualWritesAndStopsAtYET_TO_SEND() throws Exception {
@@ -266,10 +267,14 @@ public class InsertNewMessageActionCharacterizationTest {
         assertEquals(RECIPIENT_1, SendChainTestSupport.stringValue(recipients.get(0),
                 ParticipantColumns.SEND_DESTINATION));
 
-        // ---- hand-off: executeAction line 193 schedules the pending-message pass. With no
-        // pending processor running (ActionService bypassed) the row is still YET_TO_SEND and a
-        // retry alarm is armed (ProcessPendingMessagesAction.register lines 137-164,
-        // initial backoff BugleGservicesKeys.INITIAL_MESSAGE_RESEND_DELAY_MS_DEFAULT = 5s).
+        // ---- hand-off: executeAction line 193 scheduled the pending-message pass. S7b L2.3d
+        // harness note: the schedule tail (and its ProcessPendingMessagesAction retry-alarm
+        // machinery, old register lines 137-164) is deleted - the queue trigger is the engine
+        // poke (QueueEngineAccess.pokeSendAndDownload), gated on the default-SMS-app role like
+        // the old queueActions branch. With no SMS role held in this environment the poke is
+        // (correctly) not fired and no alarm is armed - the dead alarm observation that used to
+        // assert "1 alarm scheduled" was removed with the infrastructure. The row-state
+        // assertion below is unchanged.
         final Map<String, Object> rowAfter = onDb(db -> SendChainTestSupport.queryFirst(db,
                 DatabaseHelper.MESSAGES_TABLE,
                 MessageColumns._ID + "=?",
@@ -277,9 +282,6 @@ public class InsertNewMessageActionCharacterizationTest {
                 new String[] { MessageColumns.STATUS }));
         assertEquals((long) MessageData.BUGLE_STATUS_OUTGOING_YET_TO_SEND,
                 SendChainTestSupport.longValue(rowAfter, MessageColumns.STATUS));
-        final ShadowAlarmManager shadowAlarmManager = Shadows.shadowOf(
-                rule.getApplicationContext().getSystemService(AlarmManager.class));
-        assertEquals(1, shadowAlarmManager.getScheduledAlarms().size());
     }
 
     /**

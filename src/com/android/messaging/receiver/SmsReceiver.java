@@ -35,7 +35,6 @@ import androidx.core.app.NotificationManagerCompat;
 import com.android.messaging.Factory;
 import com.android.messaging.R;
 import com.android.messaging.datamodel.NoConfirmationSmsSendService;
-import com.android.messaging.datamodel.action.ReceiveSmsMessageAction;
 import com.android.messaging.sms.MmsUtils;
 import com.android.messaging.ui.UIIntents;
 import com.android.messaging.util.LogUtil;
@@ -135,8 +134,8 @@ public final class SmsReceiver extends BroadcastReceiver {
         if (messages[0].getMessageClass() == android.telephony.SmsMessage.MessageClass.CLASS_0) {
             Factory.get().getUIIntents().launchClassZeroActivity(context, messageValues);
         } else {
-            final ReceiveSmsMessageAction action = new ReceiveSmsMessageAction(messageValues);
-            action.start();
+            // S7b L2.3d:ReceiveSmsMessageAction 删除,直连入口(体=ReceiveSmsUseCase + 引擎扳机)。
+            com.android.messaging.datamodel.ReceiveOpsDirect.receiveSmsAsync(messageValues);
         }
     }
 

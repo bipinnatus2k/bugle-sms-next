@@ -73,6 +73,20 @@ object QueueEngineAccess {
     }
 
     /**
+     * S7b L2.3d:旧 `ProcessPendingMessagesAction.schedule` 队列扳机的引擎等价物——对
+     * [subId] 的发送与下载两车道各补一发进程内扳机(旧 queueActions 的"发送队首 +
+     * 下载队首"语义,由引擎 drain 的自身 FIFO 选取等价承载)。默认短信应用门在调用方
+     * (PhoneUtils.isDefaultSmsApp,与旧 queueActions 同位);生产实现恒为
+     * [SendQueueEngine],测试 override 同型(可安全 cast)。
+     */
+    @JvmStatic
+    fun pokeSendAndDownload(context: Context, subId: Int) {
+        val engine = engine(context)
+        (engine as? dev.bipinnatus.messaging.core.data.queue.SendQueueEngine)?.poke(subId)
+        (engine as? dev.bipinnatus.messaging.core.data.queue.SendQueueEngine)?.pokeDownload(subId)
+    }
+
+    /**
      * Y3 生产装配入口(BugleApplication bootstrap 线程、进程启动时调用一次);Y4 扩展为
      * 三站式启动接线:
      *

@@ -72,8 +72,9 @@ import java.util.concurrent.atomic.AtomicReference;
  * W1c: characterization of the SMS receive chain (phase-1.md "接收 SMS" row), locking the CURRENT
  * behavior of:
  * <ul>
- *   <li>{@link ReceiveSmsMessageAction} executed directly (public ContentValues constructor,
- *       values built exactly the way {@code SmsReceiver.deliverSmsMessages} builds them).</li>
+ *   <li>The SMS receive use case executed directly (values built exactly the way
+ *       {@code SmsReceiver.deliverSmsMessages} builds them; S7b L2.3d: the
+ *       ReceiveSmsMessageAction wrapper is deleted, the harness calls the use case).</li>
  *   <li>{@code BugleDatabaseOperations.updateConversationMetadataInTransaction} auto-switch
  *       selfId semantics on a two-SIM device.</li>
  *   <li>{@code SmsReceiver.deliverSmsMessages} CLASS_0 branch (no DB write, ClassZeroActivity
@@ -193,11 +194,19 @@ public class ReceiveSmsMessageActionCharacterizationTest {
     }
 
     private void executeReceive(final int subId) throws Exception {
-        // ReceiveSmsMessageAction(ContentValues) is public (ReceiveSmsMessageAction.java:55-57);
-        // SmsReceiver.deliverSmsMessages starts it the same way (SmsReceiver.java:137-138).
-        final ReceiveSmsMessageAction action =
-                new ReceiveSmsMessageAction(deliverSmsMessagesStyleValues(subId));
-        rule.runOffMainThread(action::executeAction);
+        // S7b L2.3d harness note: ReceiveSmsMessageAction is deleted; the equivalent form of
+        // "execute the action body" is the direct ReceiveSmsAccess.receiveSms call (the action
+        // body's real leg, installed into the test seam by ReceiveSmsTestHarness). The old
+        // trailing schedule leg is the dead hand-off replaced by the engine trigger in the
+        // receivers (unobserved by the assertions below, which lock DB/telephony/notification
+        // outcomes only). ReceiveSmsMessageAction(ContentValues) was public
+        // (ReceiveSmsMessageAction.java:55-57); SmsReceiver.deliverSmsMessages starts the
+        // direct form the same way (SmsReceiver.java:137-138).
+        rule.runOffMainThread(() -> {
+            dev.bipinnatus.messaging.core.data.di.ReceiveSmsAccess.receiveSms(
+                    rule.getApplicationContext(), deliverSmsMessagesStyleValues(subId));
+            return null;
+        });
     }
 
     /**

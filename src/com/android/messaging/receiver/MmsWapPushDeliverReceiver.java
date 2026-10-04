@@ -23,7 +23,6 @@ import android.content.Intent;
 import android.provider.Telephony;
 import android.support.v7.mms.pdu.ContentType;
 
-import com.android.messaging.datamodel.action.ReceiveMmsMessageAction;
 import com.android.messaging.util.PhoneUtils;
 
 /**
@@ -51,7 +50,8 @@ public class MmsWapPushDeliverReceiver extends BroadcastReceiver {
             return;
         }
 
-        final ReceiveMmsMessageAction action = new ReceiveMmsMessageAction(subId, data);
-        action.start();
+        // S7b L2.3d:ReceiveMmsMessageAction 删除,直连入口(体=ReceiveMmsUseCase + 引擎扳机,
+        // auto-download 占位行由下载车道及时拉取)。
+        com.android.messaging.datamodel.ReceiveOpsDirect.receiveMmsAsync(subId, data);
     }
 }
