@@ -19,13 +19,8 @@
 
     <!-- Preference keys for user-visible settings -->
     <!-- Application-wide settings -->
-    <string name="mms_messaging_category_pref_key" translatable="false">mms_messaging_category</string>
-    <string name="advanced_category_pref_key" translatable="false">advanced_category</string>
-    <string name="notifications_pref_key" translatable="false">notifications_enabled</string>
-    <string name="sms_enabled_pref_key" translatable="false">sms_enabled</string>
     <string name="send_sound_pref_key" translatable="false">send_sound</string>
     <bool name="send_sound_pref_default" translatable="false">true</bool>
-    <string name="advanced_pref_key" translatable="false">advanced_prefs</string>
 
     <!-- Subscription-specific settings. The values of these pref keys must be prefixed with
          "buglesub_" to allow for runtime checks -->
@@ -39,8 +34,6 @@
     <bool name="group_mms_pref_default" translatable="false">true</bool>
     <string name="mms_phone_number_pref_key" translatable="false">buglesub_mms_phone_number</string>
 
-    <integer name="mediapicker_transition_duration">600</integer><!-- ms -->
-    <integer name="compose_transition_duration">300</integer><!-- ms -->
 
     <integer name="snackbar_translation_duration_ms">300</integer>
 
@@ -53,11 +46,8 @@
     <string name="new_file_name_format" translatable="false">"yyyyMMdd_HHmmss"</string>
 
     <!-- Swipe to Archive consts -->
-    <integer name="swipe_duration_ms">300</integer>
-    <integer name="swipe_max_fling_velocity_px_per_s">4000</integer>
 
     <!-- Fab animation const -->
-    <integer name="fab_animation_duration_ms">300</integer>
 
     <!-- Generic reveal view animation duration -->
     <integer name="reveal_view_animation_duration">300</integer>

@@ -23,50 +23,27 @@
     <color name="action_bar_title_text_color">@android:color/system_neutral1_0</color>
     <color name="action_bar_background_color">@android:color/system_accent1_600</color>
     <color name="action_bar_background_color_dark">@android:color/system_accent1_700</color>
-    <color name="contextual_action_bar_background_color">@android:color/system_accent1_600</color>
     <color name="archived_conversation_action_bar_background_color">@android:color/system_accent1_700</color>
     <color name="archived_conversation_action_bar_background_color_dark">@android:color/system_accent1_600</color>
 
     <!-- Conversation list -->
-    <color name="conversation_list_item_read">#636363</color>
-    <color name="conversation_list_item_unread">#323232</color>
-    <color name="conversation_list_error">#F05A24</color>
     <color name="conversation_list_name">#DE000000</color>
     <color name="conversation_list_details">#8A000000</color>
 
-    <color name="conversation_compose_divider_start">#44000000</color>
 
     <color name="message_text">#000000</color>
-    <color name="timestamp_text_outgoing">#99323232</color>
-    <color name="timestamp_text_incoming">#99ffffff</color>
-    <color name="timestamp_text_failed">#99ff0000</color>
     <color name="compose_send_text_color">#000000</color>
 
     <color name="message_title_text">#ff323232</color>
-    <color name="message_download_failed_status_text">#000000</color>
     <color name="message_info_text">#99ffffff</color>
-    <color name="message_info_text_incoming_download_failed">#6a6a6a</color>
-    <color name="message_download_failed_timestamp_text">#007fce</color>
-    <color name="message_failed_timestamp_text">#99ff0000</color>
-    <color name="message_action_status_text">#ffffffff</color>
-    <color name="message_action_info_text">#99ffffff</color>
-    <color name="message_action_timestamp_text">#ffffffff</color>
 
-    <color name="background_item_pressed">#6733b5e5</color>
 
-    <color name="subject_editor_bubble">#ffffffff</color>
-    <color name="message_text_color_incoming">#ffffffff</color>
-    <color name="message_text_color_incoming_download_failed">#6a6a6a</color>
-    <color name="message_text_color_outgoing">#ff323232</color>
     <color name="conversation_background">@color/window_background</color>
     <color name="conversation_edge_effect">#9d9d9d</color>
-    <color name="compose_message_send_color">@color/lineage_accent</color>
-    <color name="compose_message_send_color_pressed">#999999</color>
     <color name="message_bubble_color_outgoing">#ffffffff</color>
     <color name="message_error_bubble_color_incoming">#e2e2e2</color>
     <color name="message_audio_button_color_incoming">#ffffffff</color>
     <color name="message_bubble_color_selected">@android:color/system_accent3_300</color>
-    <color name="message_image_selected_tint">#7f040000</color>
 
     <!-- Base color used for color filtering. -->
     <color name="color_filter_base_color">#ff0000</color>
@@ -77,19 +54,10 @@
 
     <color name="compose_contact_text">@android:color/white</color>
     <color name="compose_contact_faint_text">#a0ffffff</color>
-    <color name="compose_contact_divider">#44000000</color>
-    <color name="contact_picker_tab_pressed">#ddffffff</color>
-    <color name="contact_picker_tab_underline">@android:color/white</color>
     <color name="contact_list_alphabet_header">@color/lineage_accent</color>
-    <color name="contact_picker_background">#ffffff</color>
-    <color name="chips_dropdown_background_activated">#4285f4</color>
-    <color name="chips_dropdown_background_pressed">#ededed</color>
-    <color name="chips_background_color">#33000000</color>
-    <color name="chips_text_color">@android:color/white</color>
 
     <color name="translucent_white">#80ffffff</color>
 
-    <color name="attachment_preview_more_items_text_background">#44000000</color>
 
     <array name="letter_tile_colors">
         <item>@android:color/system_accent1_300</item>
@@ -108,8 +76,6 @@
 
     <color name="letter_tile_font_color">#ffffff</color>
 
-    <color name="audio_picker_level_primary_color">#29000000</color>
-    <color name="audio_record_control_button_stroke">#30000000</color>
     <color name="audio_picker_hint_text_color">#40000000</color>
     <color name="audio_picker_timer_text_color">#323232</color>
     <color name="audio_attachment_timer_text_color">#323232</color>
@@ -127,21 +93,14 @@
 
     <color name="participant_list_text_primary">#4d4d4d</color>
     <color name="people_and_options_header_text">#6d6d6d</color>
-    <color name="people_and_options_list_divider">#cccccc</color>
 
-    <color name="fab_color">@color/lineage_accent</color>
 
     <color name="message_body_size_text_color">#555555</color>
     <color name="mms_indicator_color">#681faf</color>
     <color name="list_empty_text">#6d6d6d</color>
-    <color name="unblock_item_text_color">@color/lineage_accent</color>
-    <color name="open_conversation_animation_background_shadow">#40000000</color>
-    <color name="compose_notification_bar_background">@color/primary_color</color>
 
     <color name="sim_selector_text_primary">#4d4d4d</color>
     <color name="sim_selector_text_secondary">#999999</color>
-    <color name="sim_selector_background_end">#cceeeeee</color>
-    <color name="sim_selector_background_start">#ffeeeeee</color>
 
     <color name="text_highlight_color">@android:color/system_accent1_100</color>
     <color name="search_view_text_cursor">#b0dddddd</color>
@@ -152,14 +111,7 @@
 
     <color name="contact_picker_button_text_color">@color/primary_color</color>
 
-    <color name="widget_text_color">#424242</color>
-    <color name="widget_incoming_text_color">@android:color/white</color>
-    <color name="widget_outgoing_text_color">#424242</color>
-    <color name="widget_background_color">#ffffff</color>
-    <color name="ripple_material_light">#40000000</color>
-    <color name="widget_conversation_title_color">#FFFFFF</color>
 
     <color name="fastscroll_track_color">#1e000000</color>
     <color name="fastscroll_thumb_color">#42000000</color>
-    <color name="fastscroll_preview_text_color">#ffffff</color>
 </resources>
