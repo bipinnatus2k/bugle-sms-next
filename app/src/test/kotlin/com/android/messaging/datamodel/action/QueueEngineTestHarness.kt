@@ -1,6 +1,8 @@
 package com.android.messaging.datamodel.action
 
 import com.android.messaging.CharacterizationTestRule
+import com.android.messaging.Factory
+import com.android.messaging.datamodel.BugleDatabaseOperations
 import com.android.messaging.datamodel.DataModel
 import com.android.messaging.datamodel.DatabaseHelper
 import com.android.messaging.datamodel.DatabaseHelper.MessageColumns
@@ -147,6 +149,23 @@ object QueueEngineTestHarness {
             Thread.sleep(25)
         }
         return false
+    }
+
+    /**
+     * S7b L2.3a: SendMessageAction.queueForSendInBackground 的方法体逐行收编(Action 类已删,
+     * 唯一调用方是本 harness 的特征测试)。语义零漂移:readMessage + canSendMessage 前置守卫,
+     * 通过则 engine.enqueue;返回值 = 是否委托成功。
+     */
+    @JvmStatic
+    fun queueForSend(messageId: String): Boolean {
+        val db = DataModel.get().getDatabase()
+        val message = BugleDatabaseOperations.readMessage(db, messageId)
+        if (message == null || !message.canSendMessage()) {
+            return false
+        }
+        QueueEngineAccess.engine(Factory.get().getApplicationContext())
+            .enqueue(messageId.toLong())
+        return true
     }
 
     /** Reads the current message_status of [messageId] off the rule's worker thread. */

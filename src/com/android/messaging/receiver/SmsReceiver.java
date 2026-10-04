@@ -106,8 +106,9 @@ public final class SmsReceiver extends BroadcastReceiver {
             return;
         }
 
+        // (S7b L2.3a: SendStatusReceiver 删除——此处只需一个"无错误码"哨兵值,内联同值常量。
         final int errorCode =
-                intent.getIntExtra(EXTRA_ERROR_CODE, SendStatusReceiver.NO_ERROR_CODE);
+                intent.getIntExtra(EXTRA_ERROR_CODE, -1 /* NO_ERROR_CODE */);
         // Always convert negative subIds into -1
         int subId = PhoneUtils.getDefault().getEffectiveIncomingSubIdFromSystem(
                 intent, EXTRA_SUB_ID);

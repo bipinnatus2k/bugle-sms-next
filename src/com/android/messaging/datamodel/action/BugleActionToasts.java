@@ -32,9 +32,15 @@ import com.android.messaging.util.ThreadUtil;
 
 import javax.annotation.Nullable;
 
+
 /**
  * Shows one-time, transient notifications in response to action failures (i.e. permanent failures
  * when sending a message) by showing toasts.
+ *
+ * <p>S7b L2.3a: with SendMessageAction/DownloadMmsAction deleted, the only remaining external
+ * consumer of this class is {@link #makeUpdateDestinationBlockedActionListener} (block/unblock
+ * toast); {@link #onSendMessageOrManualDownloadActionCompleted} and {@link #onMessageReceived}
+ * are now called solely from LegacyMmsOperationsImpl (the queue engine's MMS lanes).
  */
 public class BugleActionToasts {
     /**

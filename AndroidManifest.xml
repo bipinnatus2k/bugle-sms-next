@@ -380,25 +380,11 @@
             </intent-filter>
         </receiver>
 
-        <receiver
-            android:name=".receiver.SendStatusReceiver"
-            android:exported="false">
-            <intent-filter>
-                <action android:name="com.android.messaging.receiver.SendStatusReceiver.MESSAGE_SENT" />
-                <data android:scheme="content" />
-            </intent-filter>
-            <intent-filter>
-                <action android:name="com.android.messaging.receiver.SendStatusReceiver.MESSAGE_DELIVERED" />
-            </intent-filter>
-            <intent-filter>
-                <action android:name="com.android.messaging.receiver.SendStatusReceiver.MMS_SENT" />
-                <data android:scheme="content" />
-            </intent-filter>
-            <intent-filter>
-                <action android:name="com.android.messaging.receiver.SendStatusReceiver.MMS_DOWNLOADED" />
-                <data android:scheme="content" />
-            </intent-filter>
-        </receiver>
+        <!-- S7b L2.3a:SendStatusReceiver 删除——四条腿(MESSAGE_SENT/DELIVERED/MMS_SENT/
+             MMS_DOWNLOADED)的 PendingIntent 唯一来源是 legacy SmsSender.sendMessage/
+             MmsSender.sendMms/downloadMms,三者均已零调用方(S6/Y3/Z2 后发送/下载由
+             SendQueueEngine 车道驱动,PlatformSmsTransport/PlatformMmsTransport 自带
+             进程内回执 receiver,不经 manifest 广播)。 -->
 
         <service
             android:name=".datamodel.NoConfirmationSmsSendService"

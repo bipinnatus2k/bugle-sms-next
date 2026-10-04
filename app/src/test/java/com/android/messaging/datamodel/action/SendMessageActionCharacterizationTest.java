@@ -205,7 +205,7 @@ public class SendMessageActionCharacterizationTest {
         final boolean queued = rule.runOffMainThread(() -> {
             final NoopProcessingAction processing = new NoopProcessingAction();
             final boolean result =
-                    SendMessageAction.queueForSendInBackground(seed.messageId, processing);
+                    QueueEngineTestHarness.queueForSend(seed.messageId);
             processing.sendBackgroundActions(worker);
             return result;
         });
@@ -234,7 +234,7 @@ public class SendMessageActionCharacterizationTest {
             final boolean queued = rule.runOffMainThread(() -> {
                 final NoopProcessingAction processing = new NoopProcessingAction();
                 final boolean result =
-                        SendMessageAction.queueForSendInBackground(seed.messageId, processing);
+                        QueueEngineTestHarness.queueForSend(seed.messageId);
                 processing.sendBackgroundActions(worker);
                 return result;
             });
@@ -407,7 +407,7 @@ public class SendMessageActionCharacterizationTest {
         final boolean queued = rule.runOffMainThread(() -> {
             final NoopProcessingAction processing = new NoopProcessingAction();
             final boolean result =
-                    SendMessageAction.queueForSendInBackground(seed.messageId, processing);
+                    QueueEngineTestHarness.queueForSend(seed.messageId);
             processing.sendBackgroundActions(worker);
             return result;
         });

@@ -28,7 +28,6 @@ import android.os.Process;
 import android.app.role.RoleManager;
 
 import com.android.messaging.datamodel.BugleDatabaseOperations;
-import com.android.messaging.sms.SmsSender;
 import com.android.messaging.datamodel.DatabaseHelper;
 import com.android.messaging.datamodel.DatabaseWrapper;
 import com.android.messaging.datamodel.data.MessageData;
@@ -192,26 +191,6 @@ final class SendChainTestSupport {
             effectiveSubId = ParticipantData.DEFAULT_SELF_SUB_ID;
         }
         return SmsManager.getSmsManagerForSubscriptionId(effectiveSubId);
-    }
-
-    /**
-     * Whether {@code SmsSender.sPendingMessageMap} currently holds the in-flight send registered
-     * under {@code messageUri}. SmsSender.sendMessage puts the entry (line 217) BEFORE calling the
-     * platform send and removes it when the receipt is resolved, so this is the exact condition
-     * under which a {@code SmsSender.setResult} delivery reaches this test's own SendResult -
-     * immune to stale shadow records from earlier tests in the same sandbox.
-     */
-    static boolean sendPendingFor(final Uri messageUri) {
-        try {
-            final Field field = SmsSender.class.getDeclaredField("sPendingMessageMap");
-            field.setAccessible(true);
-            final Map<?, ?> map = (Map<?, ?>) field.get(null);
-            synchronized (map) {
-                return map.containsKey(messageUri);
-            }
-        } catch (final ReflectiveOperationException e) {
-            throw new IllegalStateException("Cannot read SmsSender pending map", e);
-        }
     }
 
     /**
