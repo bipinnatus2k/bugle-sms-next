@@ -250,5 +250,102 @@ composeSendReq 死码、OkHttp per-APN、测试样板三处、Access 模板泛�
   注释仍引用其登记),归 L3 legacy prefs 面清算;
 - receiver 七件+NoConfirmationSmsSendService 的 Kotlin 化(L3)、manifest 收口(L4)按票推进。
 
+## L3a 完成回写(2026-10-04,票面"L3 前半":Action 框架收口 + 薄壳 Kotlin 化 + 引用闭包小件)
+
+### 统计(全程 904b3f91..d0c13684:src/ Java 203→146;:app main Kotlin 36→64)
+分批提交(每批编译收敛+测试绿):
+- **A** eb698384:Action 框架收口——六件(Action/ActionMonitor/ActionService/ActionServiceImpl/
+  BackgroundWorker/BackgroundWorkerService)+UpdateMessagePartSizeAction 删;manifest
+  service×2/PendingActionReceiver 条目清;UpdateMessagePartSizeAction 裁决=唯一调用方
+  MessagePartImageRequestDescriptor 死分支剪除(现代 Coil 链无尺寸写回、无消费者,
+  行为差异登记);DataModel.startActionService/scheduleAction 缝删;媒体框架 27→26。
+- **B1** 92bdc43e:六 receiver(SmsDeliver/Sms/MmsWapPushDeliver/BootAndPackageReplaced/
+  Notification/DefaultSmsSubscriptionChange)+NoConfirmationSmsSendService Kotlin 化,
+  manifest 类名 FQN 不变。
+- **B2** 5d3403c4:BugleApplication+UIIntents/UIIntentsImpl Kotlin 化(bootstrap 顺序不变;
+  initMmsLib 死注册行调用侧删;uncaughtException/onLowMemory/onConfigurationChanged/
+  maybeHandleSharedPrefsUpgrade 原样保留)。
+- **B3** e6928bbf:翻转宿主 Activity 层 Kotlin 化 28 文件(类 FQN/manifest 条目零改):
+  ui/ 根 17(AsyncImageView/BaseBugleActivity/BugleActionBarActivity/BlockedParticipants/
+  ClassZero/ContactIconView/ConversationDrawables/License/OrientedBitmapDrawable/
+  PermissionCheck/PlaceholderInsetDrawable/RemoteInputEntrypoint/SnackBar 三件/VCardDetail/
+  WidgetPick)+三设置+AddContactsConfirmationDialog+ConversationActivity/
+  LaunchConversationActivity/ConversationListActivity/ForwardMessage/ShareIntent/
+  PeopleAndOptions/BuglePhotoView;src/ Java −33(185→152)。
+- **C** d0c13684:引用闭包小件 −6(152→146,见下)。
+
+### B3 死面删除(逐个引用扫描,断言零改)
+- BugleActionBarActivity:ImeUtil.ImeStateHost 全套+CustomActionMode/startActionMode 面
+  (零调用方)+getIsDestroyed 删;invalidateActionBar→updateActionBar 保留
+  (ConversationListActivity 装载时序原样)。
+- ConversationDrawables 收拢为 get()+updateDrawables() 最小壳(七个 getter 的消费者=
+  旧着色链随 L1 死;onConfigurationChanged 的 RTL/LTR 重装载语义原样保留)。
+- 三设置的休眠 PreferenceFragment 内部类两件删(U5/S1 Compose 屏已承载同语义);
+  PhoneNumberPreference/GroupMmsSettingDialog 失去最后读者同删;res 三件删
+  (preferences_application/per_subscription.xml、group_mms_setting_dialog.xml)。
+- BaseBugleFragmentActivity(零子类)、ImeDetectFrameLayout(conversation_activity.xml
+  根元素改 FrameLayout)、util/ImeUtil 删;ChangeDefaultSmsAppHelper 死支修剪
+  (warnOfMissingActionConditions/promptToChangeDefaultSmsApp 零调用方——旧 Compose 面
+  发送前"设为默认?"拦截链;handleChangeDefaultSmsResult 通用 toast 分支原样,
+  SettingsAccess 消费点零改)。
+
+### 缝修复登记(Kotlin 化暴露的潜伏 NPE,行为=旧 Java 语义)
+- UIIntents(Impl).launchConversationActivityWithParentStack 的 conversationId/smsBody
+  改可空:无收件人 SENDTO 分支传 null conversationId、sms_body/EXTRA_TEXT 提取链可出
+  null——Java 期合法路径,Kotlin 非空参数会在边界抛 Intrinsics NPE(B2 遗留,
+  B3 补口)。实现体下游 getConversationActivityIntent 本就接受 null。
+- Access 桥调用从 Java 门面形态(AccessKt.func,Java 专用合成类)改 Kotlin 扩展直调
+  (9 个宿主);ClassZero 的 dialogMessage 参数回归 MutableState<String?> 真实类型
+  (newClassZeroDialogMessageState 桥随宿主 Kotlin 化删;组合侧 null 守卫本就在岗);
+  ShareIntentActivity 两处 isSupportedMediaType 守卫下的 null 断言显式化(null 输入
+  本就返回 false,零行为差异)。
+
+### 任务C 裁决(引用闭包)
+- 删(零在岗代码消费方):org/lineageos/messaging/util/PrefsUtils(org/ 目录树清空);
+  binding 之二 ImmutableBindingRef/DetachableBinding + BindingBase 两工厂;
+  v7/mms/Utils + ApnSettingsLoader + sms/BugleApnSettingsLoader(接口唯一实现者同为
+  孤儿;MmsApn.kt 的 KDoc 行号锚点=历史引用,先例同已删 Action 锚点);MmsManager
+  收缩为 DEFAULT_SUB_ID 常量持有(send/download/loader 注册行/getConfigOverrides
+  全链零调用方,B2 删调用侧、C 收定义侧)。
+- 保留登记(在岗):binding 四件(BindableData/BindableOnceData/Binding/BindingBase,
+  消费方 LaunchConversation 系/AsyncImageView/BindableMediaRequest/BoundCursorLoader/
+  PersonItemData);util/exif/ExifInterface(媒体框架 7 文件+ImageUtils/MmsUtils/
+  OrientedBitmapDrawable/LegacyMmsOperationsImpl);SqliteWrapper(MmsUtils/MmsSmsUtils/
+  PduPersister/LegacyMmsOperationsImpl/MmsTelephonyGateway);mmslib/Downloads+
+  util 族(P8 PDU 资产链 PduPersister→DrmConvertSession→Downloads);
+  v7/mms/CarrierConfigValuesLoader(MmsConfig 常量+Bugle 实现经 Factory 装配)+
+  UserAgentInfoLoader(LegacyMmsModule 常量+Bugle 实现);BugleActionToasts
+  (LegacyMmsOperationsImpl 两 MMS 车道);pdu 包 23 文件+PduComposer 归 P8。
+
+### 测试
+- 裁判测试 harness 最小形态断言零改(TestFactory/CharacterizationTest* 对被迁移类的
+  引用经同 FQN Kotlin 类解析);app/src/test 的 Java 设施 11 文件
+  (CharacterizationTestApplication/Rule/TestFactory/FakeTelephonyProvider+特征测试 6+
+  SchemaParity/OwnershipHandover)不在 src/ 验收面,未动。
+- 全仓 `gradlew test` 绿:**806 条**(app 96 + core 458[data 312/domain 42/mms-protocol 104]
+  + feature 252[contactpicker 26/conversation 92/conversationlist 32/mediapicker 86/
+  settings 16]),0 失败 0 错误 0 跳过——与 L2 基线完全一致,增删对账为零。
+
+### 工程坑(新增)
+1. 前会话半成品工作树(B3 批次)收编:22 个 Kotlin 文件已写但对应 Java 未删
+   (重复类不编译态);逐对方法面比对审计后补 6 件缺失 Kotlin 再统一删 Java。
+2. Java 门面引用(AccessKt.func)在 Kotlin 侧不可解析——Kotlin 编译器不把
+   文件类合成门面暴露给自身;全部改扩展直调。
+3. Kotlin 非空参数边界即 NPE 边界:两处 UIIntents 签名的可空化(见缝修复登记);
+   引用扫描结论一律以编译结果复核(本轮 compiler 抓出 CRLF 污染的脚本误报)。
+4. 批量删 Java 后按既定纪律清 app/build 变体产物再编译(陈旧 KSP 生成物坑,L1 已登记)。
+
+### 未尽事项(归后续)
+- L3.3/L3.4:datamodel 核心(Factory/FactoryImpl/DataModel/DataModelImpl/DatabaseHelper/
+  DatabaseWrapper/BugleDatabaseOperations/BugleNotifications/NotificationState 族/
+  CursorQueryData 族/FileProvider 三件/MemoryCacheManager)、BugleActionToasts、
+  util/ 38 件+exif、binding 四件的随批清算(宿主=Factory 删除时);
+  ConversationImagePartsView 与 Room view 同步、SchemaParityTest 纯 Room 化。
+- P8:pdu 资产(mmslib pdu/util+v7/mms/pdu 25 文件)与 Downloads 链。
+- L4:manifest 收口(uses-sdk/FGS/exported 复核);values/ 条目级死资源
+  (AppSwitchPreference/preference_material_switch 链随 preference xml 删后已无消费,
+  归 res 清理批)。
+- sms 7(票面预期 8):BugleApnSettingsLoader 按扫描裁决删(零消费方),偏差登记。
+
 ## 明确后置(不属本票,应用稳定后)
 R8/minify 开启;schema 重设计(可选)。两者等真机长跑无回归再排期。
