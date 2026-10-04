@@ -46,7 +46,7 @@ class MmsWapPushDeliverReceiver : BroadcastReceiver() {
     }
 
     private fun mmsReceived(subId: Int, data: ByteArray) {
-        if (!PhoneUtils.getDefault().isSmsEnabled) {
+        if (!PhoneUtils.getDefault().isSmsEnabled()) {
             return
         }
 

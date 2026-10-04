@@ -42,7 +42,7 @@ class SettingsActivity : BugleActionBarActivity() {
 
         // Directly open the detailed settings page as the top-level settings activity if this is
         // not a multi-SIM device.
-        if (PhoneUtils.getDefault().activeSubscriptionCount <= 1) {
+        if (PhoneUtils.getDefault().getActiveSubscriptionCount() <= 1) {
             UIIntents.get().launchApplicationSettingsActivity(this, true /* topLevel */)
             finish()
         } else {

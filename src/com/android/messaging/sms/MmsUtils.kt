@@ -891,7 +891,7 @@ object MmsUtils {
                         // the content type is image/*. Fix the content type here for gifs so that
                         // we only need to open the input stream once. All other gif vs static image
                         // checks will only have to do a string comparison which is much cheaper.
-                        val isGif = ImageUtils.isGif(contentType, part.getContentUri())
+                        val isGif = ImageUtils.isGif(contentType, part.getContentUri()!!)
                         contentType = if (isGif) ContentType.IMAGE_GIF else contentType
                         String.format(Locale.getDefault(),
                             if (isGif) "image%06d.gif" else "image%06d.jpg", index)
@@ -963,7 +963,7 @@ object MmsUtils {
 
         val retriever = MediaMetadataRetrieverWrapper()
         try {
-            retriever.setDataSource(part.getContentUri())
+            retriever.setDataSource(part.getContentUri()!!)
             return retriever.extractInteger(
                 MediaMetadataRetriever.METADATA_KEY_DURATION, defaultDurationMs)
         } catch (e: IOException) {
@@ -1021,7 +1021,7 @@ object MmsUtils {
             heightLimit = temp
         }
 
-        val orientation = ImageUtils.getOrientation(context, imageUri)
+        val orientation = ImageUtils.getOrientation(context, imageUri!!)
         var imageSize = getDataLength(context, imageUri)
         if (imageSize <= 0) {
             LogUtil.e(TAG, "Can't get image", Exception())

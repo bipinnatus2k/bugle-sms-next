@@ -19,7 +19,9 @@ package com.android.messaging.ui
 
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
 import androidx.compose.ui.platform.ComposeView
+import dev.bipinnatus.messaging.core.designsystem.BugleTheme
 
 /**
  * License notice (S7a P5 flip): content = assets/licenses.html rendered as plain-text
@@ -27,10 +29,12 @@ import androidx.compose.ui.platform.ComposeView
  * (exported, Theme.Holo.Light.Dialog) is untouched.
  */
 class LicenseActivity : ComponentActivity() {
-    override fun onCreate(bundle: Bundle?) {
-        super.onCreate(bundle)
-        val composeView = ComposeView(this)
-        setContentView(composeView)
-        composeView.bindLicenseScreen(this)
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setContent {
+            BugleTheme {
+                LicenseScreen(onBack = { this.finish() })
+            }
+        }
     }
 }

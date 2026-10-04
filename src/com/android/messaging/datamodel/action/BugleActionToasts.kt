@@ -66,14 +66,14 @@ object BugleActionToasts {
         // in airplane mode, both of which fail fast with permanent failures.
         if (!success && status == MmsUtils.MMS_REQUEST_MANUAL_RETRY) {
             val phoneUtils = PhoneUtils.get(subId)
-            if (phoneUtils.isAirplaneModeOn) {
+            if (phoneUtils.isAirplaneModeOn()) {
                 if (isSend) {
                     showToast(R.string.send_message_failure_airplane_mode)
                 } else {
                     showToast(R.string.download_message_failure_airplane_mode)
                 }
                 return
-            } else if (!isSms && !phoneUtils.isMobileDataEnabled) {
+            } else if (!isSms && !phoneUtils.isMobileDataEnabled()) {
                 if (isSend) {
                     showToast(R.string.send_message_failure_no_data)
                 } else {

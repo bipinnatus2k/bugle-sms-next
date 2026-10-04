@@ -58,7 +58,7 @@ final class SmsReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         LogUtil.v(TAG, "SmsReceiver.onReceive $intent")
         // On KLP+ we only take delivery of SMS messages in SmsDeliverReceiver.
-        if (PhoneUtils.getDefault().isSmsEnabled) {
+        if (PhoneUtils.getDefault().isSmsEnabled()) {
             val action = intent.action
             if (OsUtil.isSecondaryUser() &&
                 (Telephony.Sms.Intents.SMS_RECEIVED_ACTION == action ||

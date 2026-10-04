@@ -157,7 +157,7 @@ object MessagingOpsDirect {
             // to bind the message to the system default subscription if it's unbound.
             val unboundSelf = BugleDatabaseOperations.getExistingParticipant(db, selfId)
             self = if (unboundSelf!!.getSubId() == ParticipantData.DEFAULT_SELF_SUB_ID) {
-                val defaultSubId = PhoneUtils.getDefault().defaultSmsSubscriptionId
+                val defaultSubId = PhoneUtils.getDefault().getDefaultSmsSubscriptionId()
                 BugleDatabaseOperations.getOrCreateSelf(db, defaultSubId)
             } else {
                 unboundSelf

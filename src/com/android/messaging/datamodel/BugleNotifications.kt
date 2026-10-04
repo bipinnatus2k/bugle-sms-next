@@ -243,7 +243,9 @@ object BugleNotifications {
         if (state is MultiConversationNotificationState) {
             for (child in state.mChildren) {
                 if (child.mConversationIds != null) {
-                    newChildren.add(child.mConversationIds!!.first())
+                    // 空集时 Java 期 first()==null 静默入 set(实际不可达:子通知行必含 >=1 会话);
+                    // !! 为类型系统显式化,登记于票据。
+                    newChildren.add(child.mConversationIds!!.first()!!)
                 }
             }
         }
@@ -327,7 +329,7 @@ object BugleNotifications {
         softSound: Boolean) {
         val context: Context = Factory.get().applicationContext
         // TODO: Need to fix this for multi conversation notifications to rate limit dings.
-        val conversationId = state.mConversationIds!!.first()
+        val conversationId = state.mConversationIds!!.first()!!
         var id = NotificationsUtil.DEFAULT_CHANNEL_ID
         if (NotificationsUtil.getNotificationChannel(context, conversationId) != null) {
             id = conversationId
@@ -538,7 +540,7 @@ object BugleNotifications {
             for (child in state.mChildren) {
                 processAndSend(child, true /* silent */, softSound)
                 if (child.mConversationIds != null) {
-                    groupChildIds.add(child.mConversationIds!!.first())
+                    groupChildIds.add(child.mConversationIds!!.first()!!)
                 }
             }
         }
@@ -747,7 +749,7 @@ object BugleNotifications {
         val requestCode = multiMessageNotificationState.getReplyIntentRequestCode()
         val replyPendingIntent = UIIntents.get()
             .getPendingIntentForSendingMessageToConversation(context,
-                conversationId, selfId, requiresMms, requestCode)
+                conversationId!!, selfId, requiresMms, requestCode)
 
         val replyLabelRes = if (requiresMms) R.string.notification_reply_via_mms
             else R.string.notification_reply_via_sms
@@ -864,7 +866,7 @@ object BugleNotifications {
         }
 
         val player = NotificationPlayer(LogUtil.BUGLE_TAG)
-        var channel: NotificationChannel? = NotificationsUtil.getNotificationChannel(context, conversationId)
+        var channel: NotificationChannel? = NotificationsUtil.getNotificationChannel(context, conversationId!!)
         if (channel == null) {
             channel = NotificationsUtil.getNotificationChannel(context, NotificationsUtil.DEFAULT_CHANNEL_ID)
         }

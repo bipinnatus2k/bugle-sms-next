@@ -93,7 +93,9 @@ class NoConfirmationSmsSendService : IntentService(NoConfirmationSmsSendService:
             // (IntentService 工作线程 = 旧 ActionService 线程同纪律)。
             // TextUtils.isEmpty(null)==true,守卫后 message 非空(! 与旧 Java 透传等价)。
             if (TextUtils.isEmpty(conversationId)) {
-                MessagingOpsDirect.insertNewMessage(subId, recipients, message!!, subject)
+                // 守卫(两字段全空即早退)保证本分支 recipients 非空,!! 不可达;Java 期
+                // null 透传的 NPE 在 createMessage 内部同位。
+                MessagingOpsDirect.insertNewMessage(subId, recipients!!, message!!, subject)
             } else {
                 val messageData: MessageData
                 if (requiresMms) {

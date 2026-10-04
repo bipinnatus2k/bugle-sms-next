@@ -469,7 +469,7 @@ object ParticipantRefresh {
 
         try {
             matchingContactCursor = ContactUtil.lookupDestination(db.context,
-                normalizedDestination).performSynchronousQuery()
+                normalizedDestination!!).performSynchronousQuery()
             if (matchingContactCursor == null || matchingContactCursor.count == 0) {
                 // If there is no match, mark the participant as contact not found.
                 if (currentContactId != ParticipantData.PARTICIPANT_CONTACT_ID_NOT_FOUND) {

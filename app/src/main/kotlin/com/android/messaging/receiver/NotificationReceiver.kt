@@ -54,7 +54,8 @@ class NotificationReceiver : BroadcastReceiver() {
             if (conversationIdSetString == null) {
                 BugleNotifications.markAllMessagesAsSeen()
             } else {
-                for (conversationId in ConversationIdSet.createSet(conversationIdSetString)) {
+                // Java 期对 null 集合 for 循环即 NPE,!! 同位。
+                for (conversationId in ConversationIdSet.createSet(conversationIdSetString)!!) {
                     // S7b L2.3b: 原经 MarkAsSeenAction.markAsSeen,action 删除后改
                     // BugleNotifications.markMessagesAsSeen(直连体 + ding 重置一体)。
                     BugleNotifications.markMessagesAsSeen(conversationId)

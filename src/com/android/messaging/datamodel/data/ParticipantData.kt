@@ -454,7 +454,7 @@ class ParticipantData private constructor() : Parcelable {
             pd.mParticipantId = null
             pd.mSubId = OTHER_THAN_SELF_SUB_ID
             pd.mSlotId = INVALID_SLOT_ID
-            pd.mSendDestination = TextUtil.replaceUnicodeDigits(phoneNumber)
+            pd.mSendDestination = TextUtil.replaceUnicodeDigits(phoneNumber!!)
             pd.mIsEmailAddress = MmsSmsUtils.isEmailAddress(pd.mSendDestination)
             pd.mFullName = null
             pd.mFirstName = null
@@ -483,12 +483,12 @@ class ParticipantData private constructor() : Parcelable {
             pd.mNormalizedDestination = if (pd.mIsEmailAddress) {
                 pd.mSendDestination
             } else {
-                PhoneUtils.getDefault().getCanonicalBySystemLocale(pd.mSendDestination)
+                PhoneUtils.getDefault().getCanonicalBySystemLocale(pd.mSendDestination!!)
             }
             pd.mDisplayDestination = if (pd.mIsEmailAddress) {
                 pd.mNormalizedDestination
             } else {
-                PhoneUtils.getDefault().formatForDisplay(pd.mNormalizedDestination)
+                PhoneUtils.getDefault().formatForDisplay(pd.mNormalizedDestination!!)
             }
             pd.maybeSetupUnknownSender()
             return pd
@@ -513,12 +513,12 @@ class ParticipantData private constructor() : Parcelable {
             pd.mNormalizedDestination = if (pd.mIsEmailAddress) {
                 pd.mSendDestination
             } else {
-                PhoneUtils.get(subId).getCanonicalBySimLocale(pd.mSendDestination)
+                PhoneUtils.get(subId).getCanonicalBySimLocale(pd.mSendDestination!!)
             }
             pd.mDisplayDestination = if (pd.mIsEmailAddress) {
                 pd.mNormalizedDestination
             } else {
-                PhoneUtils.getDefault().formatForDisplay(pd.mNormalizedDestination)
+                PhoneUtils.getDefault().formatForDisplay(pd.mNormalizedDestination!!)
             }
             pd.maybeSetupUnknownSender()
             return pd

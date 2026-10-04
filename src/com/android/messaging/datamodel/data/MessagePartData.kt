@@ -355,7 +355,7 @@ open class MessagePartData : Parcelable {
     private fun decodeImageSizeIfImage() {
         if (isImage()) {
             val imageSize: Rect = ImageUtils.decodeImageBounds(
-                Factory.get().applicationContext, mContentUri)
+                Factory.get().applicationContext, mContentUri!!)
             if (imageSize.width() != ImageRequest.UNSPECIFIED_SIZE &&
                 imageSize.height() != ImageRequest.UNSPECIFIED_SIZE
             ) {
@@ -384,8 +384,8 @@ open class MessagePartData : Parcelable {
             return NO_MINIMUM_SIZE
         } else if (isImage()) {
             // GIFs are resized by the native transcoder (exposed by GifTranscoder).
-            if (ImageUtils.isGif(mContentType, mContentUri)) {
-                val originalImageSize = UriUtil.getContentSize(mContentUri)
+            if (ImageUtils.isGif(mContentType, mContentUri!!)) {
+                val originalImageSize = UriUtil.getContentSize(mContentUri!!)
                 // Wish we could save the size here, but we don't have a part id yet
                 decodeImageSizeIfImage()
                 return if (GifTranscoder.canBeTranscoded(mWidth, mHeight)) {
@@ -398,7 +398,7 @@ open class MessagePartData : Parcelable {
             return MmsUtils.MIN_IMAGE_BYTE_SIZE.toLong()
         } else if (isMedia()) {
             // We can't compress attachments except images.
-            return UriUtil.getContentSize(mContentUri)
+            return UriUtil.getContentSize(mContentUri!!)
         } else {
             // This is some unknown media type that we don't know how to handle. Log an error
             // and try sending it anyway.
@@ -409,7 +409,9 @@ open class MessagePartData : Parcelable {
 
     override fun toString(): String {
         return if (isText()) {
-            LogUtil.sanitizePII(getText())
+            // Java 期 sanitizePII 可返回 null 且 toString 返回 null(串接处显 "null");
+            // Kotlin toString 非空返回,以同值 "null" 兜底。
+            LogUtil.sanitizePII(getText()) ?: "null"
         } else {
             getContentType() + " (" + getContentUri() + ")"
         }

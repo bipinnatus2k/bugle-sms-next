@@ -1021,7 +1021,7 @@ object BugleDatabaseOperations {
             while (cursor.moveToNext()) {
                 val messagePartData = MessagePartData.createFromCursor(cursor)
                 if (checkAttachmentFilesExist && messagePartData.isAttachment() &&
-                    !UriUtil.isBugleAppResource(messagePartData.getContentUri())
+                    !UriUtil.isBugleAppResource(messagePartData.getContentUri()!!)
                 ) {
                     try {
                         // Test that the file exists before adding the attachment to the draft

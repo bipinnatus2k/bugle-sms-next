@@ -17,6 +17,8 @@
  */
 package com.android.messaging.ui
 
+import android.app.Application
+import android.content.ComponentCallbacks
 import android.net.Uri
 import android.os.Bundle
 import android.os.SystemClock
@@ -82,6 +84,7 @@ class PermissionCheckActivity : ComponentActivity() {
         permissions: Array<String>,
         grantResults: IntArray,
     ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         if (requestCode == REQUIRED_PERMISSIONS_REQUEST_CODE) {
             // We do not use grantResults as some of the granted permissions might have been
             // revoked while the permissions dialog box was being shown for the missing permissions.
