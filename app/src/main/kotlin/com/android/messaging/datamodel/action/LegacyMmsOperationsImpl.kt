@@ -192,7 +192,7 @@ class LegacyMmsOperationsImpl @Inject constructor(
             BugleNotifications.update(false /*silent*/, conversationId, UPDATE_ALL) // :141-142
         }
         return MmsPlaceholderRow(
-            messageId = message!!.getMessageId(),
+            messageId = message!!.getMessageId()!!,
             conversationId = conversationId,
             autoDownload = autoDownload,
         )

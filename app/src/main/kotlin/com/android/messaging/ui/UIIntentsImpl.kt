@@ -90,9 +90,9 @@ class UIIntentsImpl : UIIntents() {
             // need to propagate the URI permissions through to ConversationActivity. This requires
             // putting the URIs into the ClipData (setData also works, but accepts only one URI).
             var clipData: ClipData? = null
-            for (partData in draft.parts) {
-                if (partData.isAttachment) {
-                    val uri = partData.contentUri
+            for (partData in draft.getParts()) {
+                if (partData.isAttachment()) {
+                    val uri = partData.getContentUri()
                     if (clipData == null) {
                         clipData = ClipData.newRawUri("Attachments", uri)
                     } else {

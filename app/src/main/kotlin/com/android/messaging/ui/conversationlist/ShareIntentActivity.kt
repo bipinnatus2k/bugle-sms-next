@@ -27,6 +27,7 @@ import androidx.collection.ArrayMap
 import androidx.compose.ui.platform.ComposeView
 import com.android.messaging.Factory
 import com.android.messaging.datamodel.data.MessageData
+import com.android.messaging.datamodel.data.MessagePartData
 import com.android.messaging.datamodel.data.PendingAttachmentData
 import com.android.messaging.ui.BaseBugleActivity
 import com.android.messaging.ui.UIIntents
@@ -114,7 +115,7 @@ class ShareIntentActivity : BaseBugleActivity() {
                 } else {
                     mDraftMessage = null
                 }
-            } else if (PendingAttachmentData.isSupportedMediaType(contentType)) {
+            } else if (MessagePartData.isSupportedMediaType(contentType)) {
                 if (contentUri != null) {
                     mDraftMessage = MessageData.createSharedMessage(null, sharedSubject)
                     // isSupportedMediaType(null) == false(ContentType null-safe + list 不含 null),
@@ -157,7 +158,7 @@ class ShareIntentActivity : BaseBugleActivity() {
                             }
                             strBuffer.append(sharedText)
                         }
-                    } else if (PendingAttachmentData.isSupportedMediaType(actualContentType)) {
+                    } else if (MessagePartData.isSupportedMediaType(actualContentType)) {
                         // isSupportedMediaType(null) == false(同 ACTION_SEND 分支注释)。
                         uriMap.put(uri, actualContentType!!)
                     } else {

@@ -62,16 +62,16 @@ object MessagingOpsDirect {
     fun insertNewMessage(draft: MessageData, requestedSubId: Int): MessageData? {
         var message: MessageData? = draft
         val db = DataModel.get().getDatabase()
-        val conversationId = draft.conversationId
+        val conversationId = draft.getConversationId()
 
         val self = getSelf(db, conversationId, draft, requestedSubId)
             ?: return null
-        draft.bindSelfId(self.id)
+        draft.bindSelfId(self.getId())
         // If the user taps the Send button before the conversation draft is created/loaded by
         // ReadDraftDataAction (maybe the action service thread was busy), the MessageData may not
         // have the participant id set. It should be equal to the self id, so we'll use that.
-        if (draft.participantId == null) {
-            draft.bindParticipantId(self.id)
+        if (draft.getParticipantId() == null) {
+            draft.bindParticipantId(self.getId())
         }
 
         val timestamp = System.currentTimeMillis()
@@ -80,11 +80,11 @@ object MessagingOpsDirect {
             LogUtil.w(TAG, "InsertNewMessageAction: message recipients is empty")
             return null
         }
-        val subId = self.subId
+        val subId = self.getSubId()
         LogUtil.i(TAG, "InsertNewMessageAction: inserting new message for subId $subId")
 
         // TODO: Work out whether to send with SMS or MMS (taking into account recipients)?
-        val isSms = draft.protocol == MessageData.PROTOCOL_SMS
+        val isSms = draft.getProtocol() == MessageData.PROTOCOL_SMS
         if (isSms) {
             var sendingConversationId: String? = conversationId
             if (recipients.size > 1) {
@@ -126,7 +126,7 @@ object MessagingOpsDirect {
     /** 旧 InsertNewMessageAction.executeAction 的 null-self 早退分支(:134-137)。 */
     private fun getSelf(
         db: com.android.messaging.datamodel.DatabaseWrapper,
-        conversationId: String,
+        conversationId: String?,
         message: MessageData,
         requestedSubId: Int,
     ): ParticipantData? {
@@ -137,18 +137,18 @@ object MessagingOpsDirect {
         if (requestedSubId != ParticipantData.DEFAULT_SELF_SUB_ID) {
             self = BugleDatabaseOperations.getOrCreateSelf(db, requestedSubId)
         } else {
-            var selfId = message.selfId
+            var selfId = message.getSelfId()
             if (selfId == null) {
                 // The conversation draft provides no self id hint, meaning that 1) conversation
                 // self id was not loaded AND 2) the user didn't pick a SIM from the SIM selector.
                 // In this case, use the conversation's self id.
                 val conversation = ConversationListItemData.getExistingConversation(db, conversationId)
                 if (conversation != null) {
-                    selfId = conversation.selfId
+                    selfId = conversation.getSelfId()
                 } else {
                     LogUtil.w(LogUtil.BUGLE_DATAMODEL_TAG, "Conversation " + conversationId +
                         "already deleted before sending draft message " +
-                        message.messageId + ". Aborting InsertNewMessageAction.")
+                        message.getMessageId() + ". Aborting InsertNewMessageAction.")
                     return null
                 }
             }
@@ -156,7 +156,7 @@ object MessagingOpsDirect {
             // We do not use SubscriptionManager.DEFAULT_SUB_ID for sending a message, so we need
             // to bind the message to the system default subscription if it's unbound.
             val unboundSelf = BugleDatabaseOperations.getExistingParticipant(db, selfId)
-            self = if (unboundSelf.subId == ParticipantData.DEFAULT_SELF_SUB_ID) {
+            self = if (unboundSelf.getSubId() == ParticipantData.DEFAULT_SELF_SUB_ID) {
                 val defaultSubId = PhoneUtils.getDefault().defaultSmsSubscriptionId
                 BugleDatabaseOperations.getOrCreateSelf(db, defaultSubId)
             } else {
@@ -205,21 +205,21 @@ object MessagingOpsDirect {
         val self = BugleDatabaseOperations.getOrCreateSelf(db, subId)
 
         return if (TextUtils.isEmpty(subjectText)) {
-            MessageData.createDraftSmsMessage(conversationId, self.id, messageText)
+            MessageData.createDraftSmsMessage(conversationId, self.getId(), messageText)
         } else {
-            MessageData.createDraftMmsMessage(conversationId, self.id, messageText, subjectText)
+            MessageData.createDraftMmsMessage(conversationId, self.getId(), messageText, subjectText)
         }
     }
 
     /** 旧 insertBroadcastSmsMessage(:288-339)。 */
     private fun insertBroadcastSmsMessage(
-        conversationId: String,
+        conversationId: String?,
         message: MessageData,
         subId: Int,
         laterTimestamp: Long,
         recipients: ArrayList<String>,
     ) {
-        LogUtil.v(TAG, "InsertNewMessageAction: Inserting broadcast SMS message " + message.messageId)
+        LogUtil.v(TAG, "InsertNewMessageAction: Inserting broadcast SMS message " + message.getMessageId())
         val context = Factory.get().applicationContext
         val db = DataModel.get().getDatabase()
 
@@ -230,7 +230,7 @@ object MessagingOpsDirect {
         val threadId = BugleDatabaseOperations.getThreadId(db, conversationId)
         val address = TextUtils.join(" ", recipients)
 
-        val messageText = message.messageText
+        val messageText = message.getMessageText()
         // Insert message into telephony database sms message table
         val messageUri = MmsUtils.insertSmsMessage(
             context,
@@ -250,7 +250,7 @@ object MessagingOpsDirect {
                 BugleDatabaseOperations.insertNewMessageInTransaction(db, message)
 
                 BugleDatabaseOperations.updateConversationMetadataInTransaction(
-                    db, conversationId, message.messageId, laterTimestamp,
+                    db, conversationId, message.getMessageId(), laterTimestamp,
                     false /* senderBlocked */, false /* shouldAutoSwitchSelfId */)
                 db.setTransactionSuccessful()
             } finally {
@@ -258,11 +258,11 @@ object MessagingOpsDirect {
             }
 
             LogUtil.d(TAG, "InsertNewMessageAction: Inserted broadcast SMS message "
-                + message.messageId + ", uri = " + message.smsMessageUri)
+                + message.getMessageId() + ", uri = " + message.getSmsMessageUri())
         } else {
             // Ignore error as we only really care about the individual messages?
             LogUtil.e(TAG,
-                "InsertNewMessageAction: No uri for broadcast SMS " + message.messageId
+                "InsertNewMessageAction: No uri for broadcast SMS " + message.getMessageId()
                     + " inserted into telephony DB")
         }
     }
@@ -298,7 +298,7 @@ object MessagingOpsDirect {
             conversationId = sendingConversationId
         }
 
-        val messageText = content.messageText
+        val messageText = content.getMessageText()
 
         // Insert message into telephony database sms message table
         val messageUri = MmsUtils.insertSmsMessage(
@@ -316,7 +316,7 @@ object MessagingOpsDirect {
             db.beginTransaction()
             try {
                 message = MessageData.createDraftSmsMessage(
-                    conversationId, content.selfId, messageText)
+                    conversationId, content.getSelfId(), messageText)
                 message.updateSendingMessage(conversationId, messageUri, timestamp)
 
                 BugleDatabaseOperations.insertNewMessageInTransaction(db, message)
@@ -324,7 +324,7 @@ object MessagingOpsDirect {
                 // Do not update the conversation summary to reflect autogenerated 1:1 messages
                 if (sendingConversationId != null) {
                     BugleDatabaseOperations.updateConversationMetadataInTransaction(
-                        db, conversationId, message.messageId, timestamp,
+                        db, conversationId, message.getMessageId(), timestamp,
                         false /* senderBlocked */, false /* shouldAutoSwitchSelfId */)
                 }
                 db.setTransactionSuccessful()
@@ -333,8 +333,8 @@ object MessagingOpsDirect {
             }
 
             LogUtil.d(TAG, "InsertNewMessageAction: Inserted SMS message "
-                + message.messageId + " (uri = " + message.smsMessageUri
-                + ", timestamp = " + message.receivedTimeStamp + ")")
+                + message.getMessageId() + " (uri = " + message.getSmsMessageUri()
+                + ", timestamp = " + message.getReceivedTimeStamp() + ")")
         } else {
             LogUtil.e(TAG, "InsertNewMessageAction: No uri for SMS inserted into telephony DB")
         }
@@ -344,7 +344,7 @@ object MessagingOpsDirect {
 
     /** 旧 insertSendingMmsMessage(:419-449)。 */
     private fun insertSendingMmsMessage(
-        conversationId: String,
+        conversationId: String?,
         message: MessageData,
         timestamp: Long,
     ): MessageData {
@@ -359,7 +359,7 @@ object MessagingOpsDirect {
             BugleDatabaseOperations.insertNewMessageInTransaction(db, message)
 
             BugleDatabaseOperations.updateConversationMetadataInTransaction(
-                db, conversationId, message.messageId, timestamp,
+                db, conversationId, message.getMessageId(), timestamp,
                 false /* senderBlocked */, false /* shouldAutoSwitchSelfId */)
 
             db.setTransactionSuccessful()
@@ -368,7 +368,7 @@ object MessagingOpsDirect {
         }
 
         LogUtil.d(TAG, "InsertNewMessageAction: Inserted MMS message "
-            + message.messageId + " (timestamp = " + timestamp + ")")
+            + message.getMessageId() + " (timestamp = " + timestamp + ")")
 
         return message
     }
@@ -396,23 +396,23 @@ object MessagingOpsDirect {
     @JvmStatic
     fun writeDraftMessage(conversationId: String, message: MessageData): String? {
         val db = DataModel.get().getDatabase()
-        if (message.selfId == null || message.participantId == null) {
+        if (message.getSelfId() == null || message.getParticipantId() == null) {
             // This could happen when this occurs before the draft message is loaded
             // In this case, we just use the conversation's current self id as draft's
             // self id and/or participant id
             val conversation = ConversationListItemData.getExistingConversation(db, conversationId)
             if (conversation != null) {
-                val senderAndSelf = conversation.selfId
-                if (message.selfId == null) {
+                val senderAndSelf = conversation.getSelfId()
+                if (message.getSelfId() == null) {
                     message.bindSelfId(senderAndSelf)
                 }
-                if (message.participantId == null) {
+                if (message.getParticipantId() == null) {
                     message.bindParticipantId(senderAndSelf)
                 }
             } else {
                 LogUtil.w(LogUtil.BUGLE_DATAMODEL_TAG, "Conversation " + conversationId +
                     "already deleted before saving draft message " +
-                    message.messageId + ". Aborting WriteDraftMessageAction.")
+                    message.getMessageId() + ". Aborting WriteDraftMessageAction.")
                 return null
             }
         }
@@ -442,7 +442,7 @@ object MessagingOpsDirect {
                 }
                 // We may have changed the conversation list
 
-                val messageUri = message.smsMessageUri
+                val messageUri = message.getSmsMessageUri()
                 if (messageUri != null) {
                     // Delete from telephony DB
                     count = MmsUtils.deleteMessage(messageUri)
@@ -472,28 +472,28 @@ object MessagingOpsDirect {
         val db = DataModel.get().getDatabase()
         val message = BugleDatabaseOperations.readMessage(db, messageId)
         if (message != null && message.canResendMessage()) {
-            val isMms = message.isMms
+            val isMms = message.getIsMms()
             var timestamp = System.currentTimeMillis()
             if (isMms) {
                 timestamp = 1000 * ((timestamp + 500) / 1000)
             }
             LogUtil.i(TAG, "ResendMessageAction: Resending message " + messageId
-                + "; changed timestamp from " + message.receivedTimeStamp + " to " + timestamp)
+                + "; changed timestamp from " + message.getReceivedTimeStamp() + " to " + timestamp)
             val values = android.content.ContentValues()
             values.put(DatabaseHelper.MessageColumns.STATUS, MessageData.BUGLE_STATUS_OUTGOING_YET_TO_SEND)
             values.put(DatabaseHelper.MessageColumns.RETRY_START_TIMESTAMP, timestamp)
-            BugleDatabaseOperations.updateMessageRow(db, message.messageId, values)
+            BugleDatabaseOperations.updateMessageRow(db, message.getMessageId(), values)
             // S7b L2.3d:队列扳机翻转(pokeSendAndDownload,默认短信应用门同旧 queueActions)。
             if (PhoneUtils.getDefault().isDefaultSmsApp()) {
                 QueueEngineAccess.pokeSendAndDownload(
                     Factory.get().applicationContext,
-                    BugleDatabaseOperations.getSelfSubscriptionId(db, message.selfId))
+                    BugleDatabaseOperations.getSelfSubscriptionId(db, message.getSelfId()))
             }
             return message
         } else {
             var error = "ResendMessageAction: Cannot resend message " + messageId + "; "
             error += if (message != null) {
-                "status = " + MessageData.getStatusDescription(message.status)
+                "status = " + MessageData.getStatusDescription(message.getStatus())
             } else {
                 "not found in database"
             }
@@ -519,14 +519,14 @@ object MessagingOpsDirect {
             values.put(DatabaseHelper.MessageColumns.RETRY_START_TIMESTAMP, timestamp)
 
             // Row must exist as was just loaded above (on ActionService thread)
-            BugleDatabaseOperations.updateMessageRow(db, message.messageId, values)
+            BugleDatabaseOperations.updateMessageRow(db, message.getMessageId(), values)
 
             // Whether we succeeded or failed we will check and maybe schedule some more work
             // S7b L2.3d:队列扳机翻转(pokeSendAndDownload,默认短信应用门同旧 queueActions)。
             if (PhoneUtils.getDefault().isDefaultSmsApp()) {
                 QueueEngineAccess.pokeSendAndDownload(
                     Factory.get().applicationContext,
-                    BugleDatabaseOperations.getSelfSubscriptionId(db, message.selfId))
+                    BugleDatabaseOperations.getSelfSubscriptionId(db, message.getSelfId()))
             }
         } else {
             message = null
