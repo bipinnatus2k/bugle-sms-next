@@ -24,8 +24,6 @@ import androidx.core.app.RemoteInput;
 import android.telephony.TelephonyManager;
 import android.text.TextUtils;
 
-import com.android.messaging.datamodel.action.InsertNewMessageAction;
-import com.android.messaging.datamodel.action.UpdateMessageNotificationAction;
 import com.android.messaging.datamodel.data.MessageData;
 import com.android.messaging.datamodel.data.ParticipantData;
 import com.android.messaging.ui.UIIntents;
@@ -95,8 +93,10 @@ public class NoConfirmationSmsSendService extends IntentService {
             // TODO: it's possible that a long message would require sending it via mms,
             // but we're not testing for that here and we're sending the message as an sms.
 
+            // S7b L2.3c:InsertNewMessageAction 删除,直连体经 MessagingOpsDirect
+            // (IntentService 工作线程 = 旧 ActionService 线程同纪律)。
             if (TextUtils.isEmpty(conversationId)) {
-                InsertNewMessageAction.insertNewMessage(subId, recipients, message, subject);
+                MessagingOpsDirect.insertNewMessage(subId, recipients, message, subject);
             } else {
                 MessageData messageData;
                 if (requiresMms) {
@@ -110,9 +110,11 @@ public class NoConfirmationSmsSendService extends IntentService {
                     messageData = MessageData.createDraftSmsMessage(conversationId, selfId,
                             message);
                 }
-                InsertNewMessageAction.insertNewMessage(messageData);
+                MessagingOpsDirect.insertNewMessage(messageData,
+                        ParticipantData.DEFAULT_SELF_SUB_ID);
             }
-            UpdateMessageNotificationAction.updateMessageNotification();
+            // S7b L2.3c:UpdateMessageNotificationAction 删除(体=一行通知刷新),直连。
+            BugleNotifications.update(true /* silent */, BugleNotifications.UPDATE_MESSAGES);
         }
     }
 

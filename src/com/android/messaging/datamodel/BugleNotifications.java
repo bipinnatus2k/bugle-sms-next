@@ -58,7 +58,6 @@ import com.android.messaging.datamodel.MessageNotificationState.BundledMessageNo
 import com.android.messaging.datamodel.MessageNotificationState.ConversationLineInfo;
 import com.android.messaging.datamodel.MessageNotificationState.MultiConversationNotificationState;
 import com.android.messaging.datamodel.MessageNotificationState.MultiMessageNotificationState;
-import com.android.messaging.datamodel.action.RedownloadMmsAction;
 import com.android.messaging.datamodel.media.AvatarRequestDescriptor;
 import com.android.messaging.datamodel.media.ImageResource;
 import com.android.messaging.datamodel.media.MediaRequest;
@@ -101,6 +100,11 @@ import java.util.Set;
  *
  */
 public class BugleNotifications {
+    // S7b L2.3c:手动重下载 MMS 通知按钮的 intent 契约(旧 RedownloadMmsAction 载体的等价物)。
+    public static final String ACTION_MANUAL_REDOWNLOAD_MMS =
+            "com.android.messaging.BugleNotifications.ACTION_MANUAL_REDOWNLOAD_MMS";
+    public static final String EXTRA_REDOWNLOAD_MESSAGE_ID = "message_id";
+
     // Logging
     public static final String TAG = LogUtil.BUGLE_NOTIFICATIONS_TAG;
 
@@ -849,8 +853,20 @@ public class BugleNotifications {
             return;
         }
         final Context context = Factory.get().getApplicationContext();
-        final PendingIntent downloadPendingIntent =
-                RedownloadMmsAction.getPendingIntentForRedownloadMms(context, messageId);
+        // S7b L2.3c:RedownloadMmsAction.getPendingIntentForRedownloadMms 删除(旧载体=
+        // ActionService PendingIntent);等价载体 = NotificationReceiver 的重下载分支
+        // (直连体经 MessagingOpsDirect.redownloadMessageAsync,体 1:1)。data uri 保证
+        // 跨消息的 PendingIntent 唯一性(旧 actionKey 同职责)。
+        final Intent redownloadIntent =
+                new Intent(context, com.android.messaging.receiver.NotificationReceiver.class)
+                        .setAction(ACTION_MANUAL_REDOWNLOAD_MMS)
+                        .setData(Uri.parse("bugle-message://" + messageId))
+                        .putExtra(EXTRA_REDOWNLOAD_MESSAGE_ID, messageId);
+        final PendingIntent downloadPendingIntent = PendingIntent.getBroadcast(
+                context,
+                0 /* request code, data uri 已保证唯一 */,
+                redownloadIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
 
         final NotificationCompat.Action.Builder actionBuilder =
                 new NotificationCompat.Action.Builder(R.drawable.ic_file_download_light,

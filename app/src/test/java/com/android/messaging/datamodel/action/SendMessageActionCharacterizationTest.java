@@ -158,7 +158,7 @@ public class SendMessageActionCharacterizationTest {
             final MessageData draft =
                     MessageData.createDraftSmsMessage(conversationId, selfId, TEXT);
             final MessageData returned =
-                    (MessageData) SendChainTestSupport.parcelInsertAction(draft).executeAction();
+                    SendChainTestSupport.insertMessage(draft);
             final Map<String, Object> row = SendChainTestSupport.queryFirst(db,
                     DatabaseHelper.MESSAGES_TABLE,
                     MessageColumns.CONVERSATION_ID + "=?",

@@ -53,11 +53,13 @@ import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 /**
- * W1b characterization of {@link InsertNewMessageAction#executeAction()}
- * (src/com/android/messaging/datamodel/action/InsertNewMessageAction.java:122-196) as it actually
- * behaves under this environment. Every assertion cites the legacy method + line it locks in.
- * src/** is untouched: the action is executed synchronously on the rule's worker thread via
- * {@code Action.executeAction()} (same package), bypassing ActionService/JobIntentService.
+ * W1b characterization of the message-insertion write path (legacy anchor
+ * InsertNewMessageAction.executeAction, InsertNewMessageAction.java:122-196, deleted in
+ * S7b L2.3c) as it actually behaves under this environment. Every assertion cites the legacy
+ * method + line it locks in. The path is exercised synchronously on the rule's worker thread
+ * through the direct implementation (SendChainTestSupport.insertMessage →
+ * MessagingOpsDirect.insertNewMessage) - the equivalent form of the old
+ * {@code Action.executeAction()} bypass of ActionService/JobIntentService.
  */
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk = 34, application = CharacterizationTestApplication.class)
@@ -117,7 +119,7 @@ public class InsertNewMessageActionCharacterizationTest {
             // (MessageData.java:243-254).
             final MessageData draft =
                     MessageData.createDraftSmsMessage(conversationId, selfId, SMS_TEXT);
-            return (MessageData) SendChainTestSupport.parcelInsertAction(draft).executeAction();
+            return SendChainTestSupport.insertMessage(draft);
         });
         final long after = System.currentTimeMillis();
         final String conversationId = conversationHolder[0];
@@ -297,7 +299,7 @@ public class InsertNewMessageActionCharacterizationTest {
             // (MessageData.java:259-273).
             final MessageData draft = MessageData.createDraftMmsMessage(
                     conversationId, selfId, MMS_TEXT, MMS_SUBJECT);
-            return (MessageData) SendChainTestSupport.parcelInsertAction(draft).executeAction();
+            return SendChainTestSupport.insertMessage(draft);
         });
 
         assertNotNull(returned);
@@ -382,7 +384,7 @@ public class InsertNewMessageActionCharacterizationTest {
             final String selfId = SendChainTestSupport.defaultSelfId(db);
             final MessageData draft =
                     MessageData.createDraftSmsMessage(conversationId, selfId, SMS_TEXT);
-            return (MessageData) SendChainTestSupport.parcelInsertAction(draft).executeAction();
+            return SendChainTestSupport.insertMessage(draft);
         });
         final String originalConversationId = returned.getConversationId();
 
@@ -542,12 +544,9 @@ public class InsertNewMessageActionCharacterizationTest {
                 final String selfId = SendChainTestSupport.defaultSelfId(db);
                 final MessageData draft =
                         MessageData.createDraftSmsMessage(conversationId, selfId, SMS_TEXT);
-                final InsertNewMessageAction action = SendChainTestSupport.parcelInsertAction(draft);
-                final MessageData result = (MessageData) action.executeAction();
-                // SWAP: nothing is handed to the background worker anymore (the engine owns the
-                // send; no requestBackgroundWork on the SMS path).
-                assertFalse(action.hasBackgroundActions());
-                return result;
+                // S7b L2.3c harness note: the insert runs through the direct implementation
+                // (SendChainTestSupport.insertMessage; the Action parcel round-trip is gone).
+                return SendChainTestSupport.insertMessage(draft);
             });
 
             final String conversationId = conversationHolder[0];
@@ -625,7 +624,7 @@ public class InsertNewMessageActionCharacterizationTest {
             final String selfId = SendChainTestSupport.defaultSelfId(db);
             final MessageData draft =
                     MessageData.createDraftSmsMessage(conversationId, selfId, SMS_TEXT);
-            return (MessageData) SendChainTestSupport.parcelInsertAction(draft).executeAction();
+            return SendChainTestSupport.insertMessage(draft);
         });
 
         assertNotNull(returned);

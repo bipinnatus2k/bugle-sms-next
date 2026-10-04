@@ -68,7 +68,8 @@ public class ReceiveSmsMessageAction extends Action implements Parcelable {
         // exactly when the old primary-user branch ran (secondary user skipped the schedule).
         if (result.getInserted()) {
             actionParameters.putInt(KEY_SUB_ID, result.getSubId());
-            ProcessPendingMessagesAction.scheduleProcessPendingMessagesAction(false, this);
+            ProcessPendingMessagesAction.scheduleProcessPendingMessagesAction(
+                    result.getSubId());
         }
 
         // The old body returned the inserted MessageData; no caller consumes the result

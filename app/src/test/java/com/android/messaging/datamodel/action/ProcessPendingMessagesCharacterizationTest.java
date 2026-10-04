@@ -318,8 +318,8 @@ public class ProcessPendingMessagesCharacterizationTest extends PendingQueueSync
      */
     private void scheduleOnWorker(final int subId) throws Exception {
         rule.runOffMainThread(() -> {
-            ProcessPendingMessagesAction.scheduleProcessPendingMessagesAction(
-                    true /* failed */, pendingActionWithSubId(subId));
+            // S7b L2.3c: 签名去 Action 化后的 failed 重排入口(同包)。
+            ProcessPendingMessagesAction.scheduleInternal(subId, true /* failed */);
             return null;
         });
     }

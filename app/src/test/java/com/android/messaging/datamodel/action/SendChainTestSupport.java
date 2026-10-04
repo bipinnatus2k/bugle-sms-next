@@ -49,33 +49,20 @@ import java.util.concurrent.atomic.AtomicLong;
  * {@code Assert.isNotMainThread()} guards are on the path.
  */
 final class SendChainTestSupport {
-    /**
-     * InsertNewMessageAction keeps KEY_MESSAGE private (InsertNewMessageAction.java:90); the value
-     * below is the observed, stable bundle key written by its private constructors (line 97/102).
-     */
-    static final String KEY_MESSAGE = "message";
-
     private SendChainTestSupport() {
     }
 
     /**
-     * Builds an {@link InsertNewMessageAction} carrying {@code draft} through the public Parcelable
-     * CREATOR path - exactly the shape ActionService receives over the intent bundle (the String
-     * constructors are private). No KEY_SUB_ID is set, mirroring
-     * {@code insertNewMessage(MessageData)} (InsertNewMessageAction.java:61-64), so the action
-     * resolves the self participant from the message self id (line 204-238).
+     * S7b L2.3c harness note: the old parcelInsertAction(draft).executeAction() (the
+     * InsertNewMessageAction parcel round-trip) is replaced by the equivalent form "direct call
+     * of the direct implementation" - MessagingOpsDirect.insertNewMessage carries the action
+     * body verbatim and keeps the returned-MessageData contract (caller's untouched draft or
+     * null). No subId is passed, mirroring the old no-KEY_SUB_ID parcel shape, so the self
+     * participant resolves from the message self id (old getSelf lines 204-238).
      */
-    static InsertNewMessageAction parcelInsertAction(final MessageData draft) {
-        final Parcel parcel = Parcel.obtain();
-        parcel.writeString("w1b:insert-new-message"); // Action.actionKey
-        final Bundle parameters = new Bundle();
-        parameters.putParcelable(KEY_MESSAGE, draft);
-        parcel.writeBundle(parameters);
-        parcel.setDataPosition(0);
-        final InsertNewMessageAction action =
-                InsertNewMessageAction.CREATOR.createFromParcel(parcel);
-        parcel.recycle();
-        return action;
+    static MessageData insertMessage(final MessageData draft) {
+        return com.android.messaging.datamodel.MessagingOpsDirect.insertNewMessage(
+                draft, ParticipantData.DEFAULT_SELF_SUB_ID);
     }
 
     /**

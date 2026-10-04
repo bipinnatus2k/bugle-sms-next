@@ -21,8 +21,8 @@ import android.content.Context;
 import android.content.Intent;
 
 import com.android.messaging.BugleApplication;
+import com.android.messaging.datamodel.BugleNotifications;
 import com.android.messaging.Factory;
-import com.android.messaging.datamodel.action.UpdateMessageNotificationAction;
 import com.android.messaging.util.BuglePrefsKeys;
 import com.android.messaging.util.LogUtil;
 
@@ -37,7 +37,12 @@ public class BootAndPackageReplacedReceiver extends BroadcastReceiver {
             // Repost unseen notifications
             Factory.get().getApplicationPrefs().putLong(
                     BuglePrefsKeys.LATEST_NOTIFICATION_MESSAGE_TIMESTAMP, Long.MIN_VALUE);
-            UpdateMessageNotificationAction.updateMessageNotification();
+            // S7b L2.3c:UpdateMessageNotificationAction 删除(体=一行通知刷新)。后台单发
+            // 执行器承载(旧 action 体运行于 ActionService 线程;BugleNotifications.update
+            // 断言非主线程)。
+            java.util.concurrent.Executors.newSingleThreadExecutor().execute(() ->
+                    BugleNotifications.update(true /* silent */,
+                            BugleNotifications.UPDATE_MESSAGES));
 
             BugleApplication.updateAppConfig(context);
         } else {

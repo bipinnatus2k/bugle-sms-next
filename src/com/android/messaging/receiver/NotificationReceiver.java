@@ -35,6 +35,17 @@ public class NotificationReceiver extends BroadcastReceiver {
     @Override
     public void onReceive(final Context context, final Intent intent) {
         LogUtil.v(TAG, "NotificationReceiver.onReceive: intent " + intent);
+        // S7b L2.3c:手动重下载 MMS(下载失败通知按钮;旧 RedownloadMmsAction 的
+        // ActionService PendingIntent 载体的等价分支,直连体经 MessagingOpsDirect)。
+        if (BugleNotifications.ACTION_MANUAL_REDOWNLOAD_MMS.equals(intent.getAction())) {
+            final String messageId =
+                    intent.getStringExtra(BugleNotifications.EXTRA_REDOWNLOAD_MESSAGE_ID);
+            if (messageId != null) {
+                com.android.messaging.datamodel.MessagingOpsDirect
+                        .redownloadMessageAsync(messageId);
+            }
+            return;
+        }
         if (intent.getAction().equals(UIIntents.ACTION_RESET_NOTIFICATIONS)) {
             final String conversationIdSetString =
                     intent.getStringExtra(UIIntents.UI_INTENT_EXTRA_CONVERSATION_ID_SET);

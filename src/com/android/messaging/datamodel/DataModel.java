@@ -25,7 +25,6 @@ import com.android.messaging.Factory;
 import com.android.messaging.datamodel.action.Action;
 import com.android.messaging.datamodel.action.ActionService;
 import com.android.messaging.datamodel.action.BackgroundWorker;
-import com.android.messaging.datamodel.data.DraftMessageData;
 import com.android.messaging.datamodel.data.LaunchConversationData;
 import com.android.messaging.datamodel.data.LaunchConversationData.LaunchConversationDataListener;
 import com.android.messaging.datamodel.data.ParticipantData;
@@ -61,7 +60,6 @@ public abstract class DataModel {
 
     public abstract SubscriptionListData createSubscriptonListData(Context context);
 
-    public abstract DraftMessageData createDraftMessageData(String conversationId);
 
     public abstract ActionService getActionService();
 

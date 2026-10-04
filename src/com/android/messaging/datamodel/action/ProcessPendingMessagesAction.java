@@ -69,10 +69,16 @@ public class ProcessPendingMessagesAction extends Action implements Parcelable {
         });
     }
 
-    public static void scheduleProcessPendingMessagesAction(final boolean failed,
-            final Action processingAction) {
-        final int subId = processingAction.actionParameters
-                .getInt(KEY_SUB_ID, ParticipantData.DEFAULT_SELF_SUB_ID);
+    /**
+     * S7b L2.3c: 签名去 Action 化 —— 全部外部调用方(直连实现)持已解析的 subId;
+     * 旧 (failed, processingAction) 形态中 failed=true 只出现在 executeAction 的内部
+     * 重排路径(随类在 L2.3d 消亡)。
+     */
+    public static void scheduleProcessPendingMessagesAction(final int subId) {
+        scheduleInternal(subId, false);
+    }
+
+    static void scheduleInternal(final int subId, final boolean failed) {
         LogUtil.i(TAG, "ProcessPendingMessagesAction: Scheduling pending messages"
                 + (failed ? "(message failed)" : "") + " for subId " + subId);
         // Can safely clear any pending alarms or connectivity events as either an action
@@ -90,12 +96,7 @@ public class ProcessPendingMessagesAction extends Action implements Parcelable {
             // by background worker. If there are no pending messages, this will do nothing and
             // return true.
             final ProcessPendingMessagesAction action = new ProcessPendingMessagesAction();
-            if (action.queueActions(processingAction)) {
-                if (processingAction.hasBackgroundActions()) {
-                    LogUtil.v(TAG, "ProcessPendingMessagesAction: Action queued");
-                } else {
-                    LogUtil.v(TAG, "ProcessPendingMessagesAction: No actions to queue");
-                }
+            if (action.queueActions(subId)) {
                 // Have queued next action if needed, nothing more to do
                 return;
             }
@@ -229,12 +230,10 @@ public class ProcessPendingMessagesAction extends Action implements Parcelable {
      *
      * @return true if action queued (or no actions to queue) else false
      */
-    private boolean queueActions(final Action processingAction) {
+    private boolean queueActions(final int subId) {
         final DatabaseWrapper db = DataModel.get().getDatabase();
         final long now = System.currentTimeMillis();
         boolean succeeded = true;
-        final int subId = processingAction.actionParameters
-                .getInt(KEY_SUB_ID, ParticipantData.DEFAULT_SELF_SUB_ID);
 
         LogUtil.i(TAG, "ProcessPendingMessagesAction: Start queueing for subId " + subId);
 
@@ -304,14 +303,13 @@ public class ProcessPendingMessagesAction extends Action implements Parcelable {
         unregister(subId);
 
         if (PhoneUtils.getDefault().isDefaultSmsApp()) {
-            if (!queueActions(this)) {
+            if (!queueActions(subId)) {
                 LogUtil.v(TAG, "ProcessPendingMessagesAction: rescheduling");
-                // TODO: Need to clear retry count here?
-                scheduleProcessPendingMessagesAction(true /* failed */, this);
+                scheduleInternal(subId, true /* failed */);
             }
         } else {
             LogUtil.v(TAG, "ProcessPendingMessagesAction: Not default SMS app; rescheduling");
-            scheduleProcessPendingMessagesAction(true /* failed */, this);
+            scheduleInternal(subId, true /* failed */);
         }
 
         return null;

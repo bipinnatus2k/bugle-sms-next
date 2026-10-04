@@ -72,7 +72,7 @@ public class ReceiveMmsMessageAction extends Action implements Parcelable {
         // placeholder (status RETRYING_AUTO_DOWNLOAD) this reaches the engine's download lane
         // (ProcessPendingMessagesAction.queueActions -> enqueueDownload); `this` remains the
         // MMS background-work carrier.
-        ProcessPendingMessagesAction.scheduleProcessPendingMessagesAction(false, this);
+        ProcessPendingMessagesAction.scheduleProcessPendingMessagesAction(subId);
 
         return null;
     }

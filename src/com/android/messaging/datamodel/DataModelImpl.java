@@ -26,7 +26,6 @@ import com.android.messaging.datamodel.action.BackgroundWorker;
 import com.android.messaging.datamodel.action.ProcessPendingMessagesAction;
 import dev.bipinnatus.messaging.core.data.di.ParticipantRefreshAccess;
 
-import com.android.messaging.datamodel.data.DraftMessageData;
 import com.android.messaging.datamodel.data.LaunchConversationData;
 import com.android.messaging.datamodel.data.LaunchConversationData.LaunchConversationDataListener;
 import com.android.messaging.datamodel.data.ParticipantData;
@@ -78,10 +77,6 @@ public class DataModelImpl extends DataModel {
         return new SubscriptionListData(context);
     }
 
-    @Override
-    public DraftMessageData createDraftMessageData(String conversationId) {
-        return new DraftMessageData(conversationId);
-    }
 
     @Override
     public ActionService getActionService() {

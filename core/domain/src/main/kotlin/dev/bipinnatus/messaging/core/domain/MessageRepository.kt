@@ -71,14 +71,14 @@ interface LegacyMessagingOperations {
      * [InsertNewMessageAction.insertNewMessage](InsertNewMessageAction.java:69-75)。
      * Action 体 = SMS/MMS 分流(按部件/收件人数)+ 双库事务 + 队列扳机(W1b §6.1)。
      */
-    fun sendMessage(message: OutgoingMessage, recipientsJoined: String)
+    suspend fun sendMessage(message: OutgoingMessage, recipientsJoined: String)
 
     /**
      * 旧调用点:ConversationFragment.onExit(flush draft)→ WriteDraftMessageAction
      * (WriteDraftMessageAction.java:39-52)。text 为空串时适配层组装空 MessageData,
      * 落库侧按旧 CLEAR 语义清除草稿。
      */
-    fun saveDraft(conversationId: String, text: String)
+    suspend fun saveDraft(conversationId: String, text: String)
 
     /**
      * 删除一条消息(S7a.5 P-B 消息长按菜单)。旧调用点:ConversationFragment.deleteMessage
@@ -86,7 +86,7 @@ interface LegacyMessagingOperations {
      * (DeleteMessageAction.java:42-45):action 体 = 本地删 messages 行 + 列表/消息通知 +
      * telephony 侧按 sms_message_uri 删行(:85-100)。
      */
-    fun deleteMessage(messageId: String)
+    suspend fun deleteMessage(messageId: String)
 
     /**
      * 重发一条失败消息(S7a.5 P-B;仅 OUTGOING_FAILED 态,旧 canResendMessage,
@@ -94,7 +94,7 @@ interface LegacyMessagingOperations {
      * [ResendMessageAction.resendMessage](ResendMessageAction.java:45-48):action 体 =
      * 状态回 YET_TO_SEND + 队列扳机(:84-97),状态门槛在 action 内零漂移保留。
      */
-    fun resendMessage(messageId: String)
+    suspend fun resendMessage(messageId: String)
 
     /**
      * 手动下载一条彩信(S7a.5 P-B;仅 INCOMING_YET_TO_MANUAL_DOWNLOAD /
@@ -103,5 +103,5 @@ interface LegacyMessagingOperations {
      * (:1093-1100)→ [RedownloadMmsAction.redownloadMessage](RedownloadMmsAction.java:49-52):
      * action 体 = 状态回 RETRYING_MANUAL_DOWNLOAD + 队列扳机 + 通知刷新(:86-109)。
      */
-    fun redownloadMms(messageId: String)
+    suspend fun redownloadMms(messageId: String)
 }
