@@ -121,5 +121,134 @@ composeSendReq 死码、OkHttp per-APN、测试样板三处、Access 模板泛�
   → L2。
 
 
+## L2 完成回写(2026-10-04)
+
+### 删除统计(全程 c4cebf71..f1c662f1:449 文件,+1439/−43107;src/ Java 252→203)
+分批提交(每批编译收敛+测试绿):
+- **L2.0** e51dfdca:并行会话遗留孤儿 util 四件删除(工作树收编,作者归属该会话)。
+- **L2.1** 48094eac:datamodel.media 死分支 10 文件(保留 27,见下"保留登记");
+  VCard 六件套+BugleMediaCacheManager VCARD_CACHE 注册同删。
+- **L2.2** a5a035bf:77 文件 −4383。MessagingContentProvider 删(全部 notify* 播发腿同步清:
+  各 Action 行内+BugleDatabaseOperations 4 处+ParticipantRefresh 2 处+LegacySms/Mms 模块
+  4 处,每处登记理由=读者已死或已走 Room 失效桥;MessageNotificationState.scanFirstNames
+  改同形 SQL 直读 legacy 连接);widget 四件套+Base 两类+BugleWidgetPrefs+
+  ConversationListItemView 残壳+DataModel.createConversationData+ConversationData/
+  ConversationListData 删;manifest receiver×2+service×2 删;Factory/TestFactory
+  getWidgetPrefs 缝删;styles.xml 17 个 Widget* 孤儿样式删;UIIntents widget 三方法+
+  getIntentForConversationActivity 删;launchFullScreenPhotoViewer 直连改写(单 uri extra
+  直启 BuglePhotoViewActivity)。
+- **L2.3a** fc4f688e:15 文件 −1612。SendStatusReceiver(manifest 条目同删)+SendMessage/
+  DownloadMms/ProcessSent/ProcessDownloaded/ProcessDeliveryReport 五 Action+MmsSender/
+  SmsSender/MmsFailureException 整文件删;MmsUtils 死方法区 320 行(send/download 全链,
+  Kotlin 侧 MmsTelephonyGateway/MmsEngineChannels 各有等价实现)。
+- **L2.3b** 3dbb777e:六会话 Action 删,LegacyConversationOperations 直连实现
+  (archive/unarchive/delete/markRead/getOrCreate/blocked;toast 主线程 post 同旧 monitor)。
+- **L2.3c** d3a25f44:25 文件 −2625。InsertNew/WriteDraft/DeleteMessage/Resend/Redownload/
+  UpdateMessageNotification/ReadDraftData/DraftMessageData 八文件删;MessagingOpsDirect
+  直连体新建;下载失败通知"重试下载"按钮载体改写(NotificationReceiver 新分支
+  ACTION_MANUAL_REDOWNLOAD_MMS+data uri 唯一性);DataModel.createDraftMessageData 工厂删。
+- **L2.3d** b34acac0:ProcessPendingMessages/Fixup/ReceiveSms/ReceiveMms 四 Action 删
+  (Action 面收敛至 UpdateMessagePartSizeAction);三接收调用点(SmsReceiver/ClassZero/
+  MmsWapPushDeliver)改 ReceiveOpsDirect 直连;DataModelImpl 启动排水调用删(bootstrap
+  uniform drain 先行,等价);QueueEngineAccess.pokeSendAndDownload 新增。
+- **L2.4** f1c662f1:309 文件 −29988。vendor 三库(chips/photoviewer/vcard)整目录+
+  settings.gradle.kts include 三行+:app 依赖三行;chips 孤儿引用清算(BugleRecipientEntry
+  整类、ParticipantData.getFromRecipientEntry、ContactUtil 两方法);PhotoViewTheme.Translucent
+  内联 styles.xml(半透明窗口语义保留)。
+
+### 新增直连实现(L2 唯一新生产代码,均为旧 Action 体逐行收编,零漂移锚定)
+- LegacyConversationOperationsImpl 直连化(:app Kotlin;接口 LegacyConversationOperations
+  suspend 化——core/domain 微调,实现内 withContext(IO) 复现旧 ActionService 线程纪律)。
+- LegacyMessagingOperationsImpl 直连化(接口 LegacyMessagingOperations suspend 化,同款)。
+- ConversationOpsDirect.kt:getOrCreate 直连核心(sanitize→recipients→getOrCreateThreadId→
+  幂等取旧)+ Java 侧异步包装(LaunchConversationData 绑定回调流,时序同旧
+  ActionService+monitor)。
+- MessagingOpsDirect.kt:insertNewMessage 双形态(broadcast SMS 分流/逐收件人 Sending 行/
+  MMS 占位)、writeDraftMessage、deleteMessage(本地先行+telephony 按 uri 删)、
+  resendMessage/redownloadMessage(状态门槛+retry_start 置位);尾部扳机=pokeSendAndDownload
+  (默认短信应用门与旧 queueActions 同位)。
+- ReceiveOpsDirect.kt:receiveSmsAsync/receiveMmsAsync(SmsReceiver/ClassZeroActivity/
+  MmsWapPushDeliverReceiver 三消费方)。
+- QueueEngineAccess.pokeSendAndDownload:旧 schedule 队列扳机的引擎等价物。
+
+### 保留登记(有活跃读者,不硬删)
+- **datamodel/media 27 文件**(L2.1):Factory/FactoryImpl/TestFactory 缓存装配、
+  BugleNotifications(通知头像+大图+视频缩略图)、ContactIconView/AsyncImageView 头像链、
+  ImageUtils/MessagePartData 的 UNSPECIFIED_SIZE、BugleMediaCacheManager 在岗闭包。
+- **MmsFileProvider/MediaScratchFileProvider**:ImageUtils、MessagePartData、UriUtil、
+  UIIntentsImpl vcard、engine MMS 车道 PDU 暂存轨(buildRawMmsUri)在岗;mediapicker 新栈
+  scratch 独立(androidx FileProvider 同目录,S5)。
+- **ConversationImagePartsView(Java)**:legacy schema view 定义,唯一读者=DatabaseHelper
+  create 列表+SchemaParityTest 字节级 parity;删除须与 :core:data Room view 同步,归"桥
+  消失"批次(L2.4 已内联 PhotoViewColumns 字面量,parity 字节不变)。
+- **Action 框架六件(Action/ActionMonitor/ActionService/ActionServiceImpl/BackgroundWorker/
+  BackgroundWorkerService)**:UpdateMessagePartSizeAction(消息附件缩放,MessagePartData+
+  MessagePartImageRequestDescriptor 在岗读者)仍经其执行;归 L3/L4 随最后 Action 清算。
+- **BugleActionToasts**:LegacyMmsOperationsImpl 两个 MMS 车道方法在岗
+  (onMessageReceived/onSendMessageOrManualDownloadActionCompleted)。
+- **jsr305**:139 处 javax.annotation.Nullable/Nonnull 在岗使用,非 vendor-only;
+  **ezvcard**(S3b 现代面)、**libphonenumber**(票面在岗)保留。
+- **WidgetPickConversationActivity**:Glance configure 入口保留;DataStore 写点
+  (ConversationPickerAccess onPick runBlocking)保留,legacy BuglePrefs 镜像写删。
+
+### 行为改写点(登记)
+- MessageNotificationState.scanFirstNames:participants URI 查询→同形 SQL 直读(语义 1:1)。
+- UIIntentsImpl 两处 PendingIntent data:provider metadata uri→合成 uri
+  (bugle-conversation://,仅唯一性标识,无人解析)。
+- launchFullScreenPhotoViewer:去 vendor builder/photosUri/bounds 动画参数(翻转宿主无消费者)。
+- 通知"重试下载"按钮:ActionService PendingIntent→NotificationReceiver 分支(体 1:1)。
+- 队列扳机:旧 schedule(成功→queueActions→engine.enqueue 队首;失败→退避闹钟)→
+  pokeSendAndDownload(默认短信应用门同位;非默认时旧 register/闹钟分支=死基建不迁移,
+  非默认应用本就不可发/不可下载,成为默认时由启动排水兜底)。
+- DataModelImpl.onApplicationCreated:processFirstPendingMessage() 删(bootstrap 的
+  heal+pokePendingSubIds+pokePendingDownloadSubIds 先于本方法运行,时序收口在 bootstrap)。
+- BugleNotifications.markAllMessagesAsSeen 直连化+新增 markMessagesAsSeen(conversationId)
+  (NotificationReceiver 消费,体+ding 重置一体):SEEN 置 1 体收拢+单发执行器承载(旧
+  action 线程纪律);markMessagesAsRead 包装删(零调用方孤儿,现代路径=缝 markConversationRead)。
+
+### 特征测试处置(harness 最小形态,行为断言零改)
+- ProcessPendingMessages/Smoke 两测试:ShadowContentResolver notified-uri 观察块删
+  (断言对象=已删 provider 广播);DB/telephony 断言原样。
+- SmokeCharacterizationTest.markAsRead:MarkAsReadAction parcel 路径→直调直连实现
+  (runBlocking 桥 SmokeTestCoroutinesBridge.kt),DB/telephony 断言零改。
+- SendMessage/InsertNew 两特征测试:queueForSendInBackground/parcelInsertAction→
+  QueueEngineTestHarness.queueForSend / SendChainTestSupport.insertMessage(直连体等价
+  形态,返回值契约不变);引擎化用例断言原样。
+- InsertNew 测试"retry alarm armed"观察块删(旧 alarm 死基建);行状态断言零改。
+- ReceiveSms 特征测试:直调 ReceiveSmsAccess.receiveSms(use case 体等价形态),
+  DB/telephony/通知断言零改。
+- **删除**(宿主类删除,无法保留):ProcessPendingMessagesCharacterizationTest(9)、
+  FixupMessageStatusOnStartupCharacterizationTest(3)、PendingQueueSyncTestBase(基座)。
+  语义接力锁定:SendQueueEngineTest.healOnStartup_staleSending/overBudget、
+  retryWindowExpired_candidateFailedWithoutTransport、sameSubId_sendsInReceivedOrder、
+  hardTimeout/退避翻倍用例+SendMessageActionCharacterizationTest 引擎化用例。
+- FailingLegacyConversationOperations/RoomConversationRepositoryDelegationTest:fake
+  suspend 化(接口微调随动),断言零改。
+- 全仓 gradlew test 绿:**806 条**(app 96+core 458+feature 252),0 失败 0 错误 0 跳过。
+  基线 830→806 的 −24 = 删除的 12 个 @Test × debug/release 双变体,增量对账吻合。
+
+### 工程坑(新增)
+1. 前会话半成品工作树收编:L2.2/L2.3 前置改动以 staged/unstaged 混合态存在,先逐文件
+   审计(DataModelImpl 残留双 @Override、UIIntentsImpl 残留 widget 方法实现)修复后收敛;
+   L2.3a 的 MmsUtils.java 修改曾遗漏 git add,在 L2.3c 补入(全程编译/测试绿)。
+2. 陈旧 Hilt 生成物坑(L1 已登记)在 L2.3c/L2.4 复现:批量删除后 rm -rf app/build 变体
+   产物再编译即绿。
+3. 接口 suspend 化的线程纪律:所有直连体在 withContext(IO) 内执行(旧 Action 体运行于
+   ActionService 线程);BugleNotifications.update 的 isNotMainThread 断言要求主线程入口
+   (BroadcastReceiver.onReceive/Compose 回调)必须经执行器翻转(BootAndPackageReplacedReceiver、
+   BugleNotifications.markMessagesSeenInDatabase、NotificationReceiver 重下载分支)。
+4. BugleActionToasts 修剪时编译器纠错:两个 toast 方法仍被 LegacyMmsOperationsImpl 消费
+   (grep 被 head 截断漏看)——引用扫描结论一律以编译结果复核。
+
+### 未尽事项(归后续)
+- values/ 条目级死资源(L1 已登记)、AvatarUriUtil sim icon uri 构造链(L2.1 登记)→ L3;
+- Action 框架六件+UpdateMessagePartSizeAction、BugleDatabaseOperations/DatabaseHelper/
+  DatabaseWrapper/LegacyDatabaseBridge、ConversationImagePartsView(与 Room view 同步)、
+  SchemaParityTest 纯 Room 化 → 桥消失批次(L3/L4);
+- DataStoreSettingsRepository legacy 镜像写路径、self 号码 legacy 键、send_sound(L1 登记)→ L3;
+- BuglePrefsKeys.PROCESS_PENDING_MESSAGES_RETRY_COUNT 常量失去最后读者(PrefsMigrator
+  注释仍引用其登记),归 L3 legacy prefs 面清算;
+- receiver 七件+NoConfirmationSmsSendService 的 Kotlin 化(L3)、manifest 收口(L4)按票推进。
+
 ## 明确后置(不属本票,应用稳定后)
 R8/minify 开启;schema 重设计(可选)。两者等真机长跑无回归再排期。
