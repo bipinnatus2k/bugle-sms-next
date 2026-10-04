@@ -462,3 +462,132 @@ MmsManager 38→38 | UserAgentInfoLoader 41→45。
   + util 五件 AbstractCache/DownloadDrmHelper/DrmConvertSession/PduCache/PduCacheEntry)
   = 9(P8)
 - 合计 26+4+38+32 = 100 ✓(票面"仅剩 media+binding+util+PDU 资产"达成,无票面外残量)
+
+
+## L3.4+L4 完成回写(2026-10-04,票面"L3.4 最后一批 + L4 manifest 收口 + values 清理")
+
+### 统计(全程 b39060dd..8f7b9b69:src/ Java 100→58;四批提交,每批编译收敛+测试绿)
+- **批次1** b39060dd:binding 四件 Kotlin 化(100→96)。BindableData/BindableOnceData/
+  Binding/BindingBase 忠实搬移;引用闭包重扫:四件全在岗(LaunchConversationActivity/
+  LaunchConversationData/AsyncImageView/BindableMediaRequest 继承链),零孤儿。
+- **批次2** 24af0b4e:util/exif 36 件清算(96→58)。转换 34 件 Kotlin 化 + 孤儿删除 2 件
+  (FallbackStrategies/LoggingTimer,引用扫描零消费方)。
+- **批次3** 94112aa9:values/ 死资源清理(377 条目 + zh-rCN 同步 199 条)。
+- **批次4** 8f7b9b69:L4 manifest 收口。
+
+### 任务1 裁决:media 26 全数在岗,保留为 Java 并登记(零删除)
+引用闭包重扫(L3a 已剪过一轮):26 件全部自外部锚点可达,无死件可删——
+- 现代 UI(:app Kotlin):ContactIconView(AvatarGroupRequestDescriptor/AvatarRequestDescriptor/
+  MediaResourceManager)、AsyncImageView(BindableMediaRequest/GifImageResource/ImageRequest/
+  ImageRequestDescriptor/ImageResource/MediaRequest/MediaResourceManager/UriImageRequestDescriptor);
+- 通知面:BugleNotifications(AvatarRequestDescriptor/ImageResource/MediaRequest/
+  MediaResourceManager/MessagePartVideoThumbnailRequestDescriptor/UriImageRequestDescriptor);
+- Factory 缝装配:Factory/FactoryImpl/TestFactory(MediaCacheManager/BugleMediaCacheManager);
+- MessagePartData(ImageRequest)、ImageUtils(ImageRequest)。
+- 内部闭包零孤儿实证:AsyncMediaRequestWrapper(MediaRequestDescriptor.createWith 真实调用)、
+  NetworkUriImageRequest/VideoThumbnailRequest(descriptor 工厂真实构造)。
+- P8 例外的措辞修正:票面"v7/mms/pdu 25"实为 **23 件**(与 L3.3 回写一致)。
+
+### 任务2:binding 四件(全在岗,零孤儿)
+可见性等价改写登记:BindableData.isBound() protected→public(Java 包内访问面——Binding.bind
+经泛型上界调用 data.isBound(),Kotlin protected 类层级语义不可达,L3.3 先例同源);Binding 构造器
+包私有→internal。getData/getBindingId 属性形态承载(JVM getter 名零差);isBound(T)/ensureBound(T)
+保持函数形态;引用比较 ===。平台类型显式化:LaunchConversationData 三处 bindingId!!(Java 期
+getBindingId() 为 null 时 equals 处必然 NPE 的同位路径;lambda 内两处运行期不可达)。
+
+### 任务3:util/exif 清算三清单
+- **删除(孤儿 2)**:FallbackStrategies、LoggingTimer(各 0 引用)。
+- **转换(34 件)**:LogUtil/Assert/DebugUtils/Trace/ThreadUtil/OsUtil/TextUtil/
+  PendingIntentConstants/VersionUtil/BugleActivityUtil/AccessibilityUtil/NotificationsUtil/
+  EmailAddress/ConversationIdSet/MediaUtil/MediaUtilImpl(任务点名,Factory 缝零改)/FileUtil/
+  MediaMetadataRetrieverWrapper/GifTranscoder/CubicBezierInterpolator/Dates/UiUtils/
+  NotificationPlayer/BuglePrefs/BuglePrefsImpl/BuglePrefsKeys/BugleApplicationPrefs/
+  BugleSubscriptionPrefs/BugleGservicesKeys/ContactUtil/PhoneUtils/UriUtil/ImageUtils/
+  exif/ExifInterface。
+- **P8 例外登记:零新增**:任务判据"仅被 PDU 资产或 media 幸存者引用的归 P8 例外"——逐个扫描后无一命中:全部 util 均有 Kotlin 或跨族在岗消费方,
+  故全数转换,零新登记 P8 例外。SqliteWrapper(PduPersister 唯一 Java 读者)已在 P8 pdu 资产
+  侧,不动。
+- **零漂移锚点**:PhoneUtils 归一化缓存(sCanonicalPhoneNumberCache per-country ArrayMap/
+  E164 失败回退原号/NATIONAL-INTERNATIONAL 选择链)、ContactUtil CP2 投影列序(@JvmField
+  数组投影)、UriUtil copyContent 嵌套 finally、ImageResizer 六次重压缩链(质量/缩放/子采样
+  参数更新分支逐行;QUALITY_SCALE_DOWN_RATIO 保持 Java 0.85f→double 拓宽精度)、ExifInterface
+  orientation 八分支、Prefs v0→1 迁移链、Dates b/5657035 NPE 规避。
+- **语义同位登记**:!! 全部落在 Java 期必然 NPE 路径(平台方法 null 实参/缺守卫);
+  Boolean.valueOf(null)=false 以 `as String` 直传保持;isFileUri 的 toLowerCase 显式
+  Locale.getDefault()(Java 默认 locale 语义)。
+
+### 任务4:values/ 死资源清理(377 条 + zh-rCN 199 条)
+- 扫描器:条目级引用扫描(string/color/dimen/bool/integer/plurals/string-array/
+  integer-array/style/attr 十类;定义行 name= 中性化防自引用;style 补 parent= 与隐式点号
+  子链;declare-styleable 内 attr 豁免;plurals 按 R.plurals 形态)。工程坑:本机 Python
+  3.13.15 的 re 引擎在"字面量+量词+续接"组合下不回溯(实证),改纯子串匹配;ElementTree 重写
+  会丢注释头/改 xliff 前缀(实证),改行级删除。
+- **按 HEAD 基线裁决**:并行会话工作树删除(AsyncImageView/ContactIconView/
+  AddContactsConfirmationDialog 四件,未提交)独占引用的 9 条目不删
+  (contact_avatar_pressed_color/contact_picker_button_text_color/contact_icon_view_* 3 尺寸/
+  conversation_list_contact_icon_size/add_contact_confirmation 系 2/AddContactConfirmationTextStyle)。
+- **保留登记**:versions.xml(database_version/pref_version = Robolectric 裁判测试解析面);
+  config.xml contact_colors(AvatarRequest R.bool 在岗);send_sound_pref_key(L1 登记
+  DataStore 迁移面,UI/产品裁决后置)。
+- 删除分布:colors 48/dimens 53/strings 201/styles 58/constants 10/cm_strings 3/
+  lineage_colors 3/lineage_constants 1;zh-rCN strings 196 + cm_strings 3。
+- **遗留登记**:其余 ~98 个未翻译 locale 目录超出票面范围;aapt 4 条 orphan 译文 warn
+  (add_invalid_contact_error/carrier_send_error 族默认值已删而他语残留)无害,随 locale
+  目录整体清算(建议 L5/P8 一并删除全部 AOSP 未翻译 locale)。
+
+### 任务5:L4 manifest 收口(产物=manifest 与代码完全互证)
+- **类↔条目互证 28/28**:activity 16/receiver 8(:app 6 + :feature:widgets 两 Glance)/
+  service 2(NoConfirmationSmsSendService + :core:data SendWindowService)/provider 2——
+  全部存在实现文件,零无实现条目(历批删除已随附移除条目,本轮无新增删除)。
+- **uses-sdk**:33/34(AOSP 旧值)→ 26/36,注释登记 gradle 单一来源(:app
+  build.gradle.kts;AGP 构建以 gradle 为准,manifest 数值对齐消除误导)。
+- **uses-permission 复审(删 5 留 13,逐条理由)**:
+  - 删 CHANGE_NETWORK_STATE(旧 MMS 数据通道唤醒链死亡,现代 MMS 传输走默认网络标准 HTTP);
+  - 删 WRITE_CONTACTS(全仓零 CP2 写路径,RawContacts/applyBatch 零引用);
+  - 删 READ_PROFILE(API 23 起弃用不强制,Profile 读受 READ_CONTACTS 管辖,minSdk 26);
+  - 删 VIBRATE(零直接 Vibrator 调用,通知振动由 channel 承载);
+  - 删 DOWNLOAD_WITHOUT_NOTIFICATION(DownloadManager 零使用);
+  - 留 CALL_PHONE(UIIntentsImpl ACTION_CALL 在岗)、WAKE_LOCK(队列引擎 FGS/WorkManager
+    基建)、FGS 三件(SendWindowService shortService|dataSync)、SMS/MMS 四件、INTERNET/
+    ACCESS_NETWORK_STATE、READ_CONTACTS、READ_PHONE_STATE、CAMERA、RECORD_AUDIO、
+    RECEIVE_BOOT_COMPLETED、POST_NOTIFICATIONS。
+- **android:exported 复核**:无 filter 活动 10 件补显式 exported=false(PermissionCheck/
+  Conversation/BlockedParticipants/BuglePhotoView/三设置/PeopleAndOptions/ForwardMessage/
+  VCardDetail/ClassZero);LicenseActivity true→false(仅应用内入口,无 filter);有 filter
+  面零改(LAUNCHER/SENDTO/SEND/RESPOND_VIA_MESSAGE/系统广播 receiver 带 BROADCAST_SMS/
+  WAP_PUSH/SEND_RESPOND_VIA_MESSAGE 权限门,WidgetPick APPWIDGET_CONFIGURE,Glance 两
+  receiver exported=false)。
+
+### 验收统计(src/ Java 58 件,分组)
+- v7/mms/pdu 23(AcknowledgeInd..SendReq)——P8 PDU 资产;
+- mmslib 9:Downloads/SqliteWrapper + pdu/PduComposer/PduPersister + util/AbstractCache/
+  DownloadDrmHelper/DrmConvertSession/PduCache/PduCacheEntry——P8 PDU 资产链;
+- datamodel/media 26——L3.4 已登记例外(现代 UI 头像链 + 通知大图/视频缩略图 + Factory
+  缓存装配 + MessagePartData/ImageUtils 读者);
+- binding 0 / util 0 / exif 0。
+- **非例外 Java 残留:零**(与票面目标形态一致,仅措辞修正:pdu 23 非 25)。
+
+### 工程坑(新增)
+1. 本机 Python 3.13.15 的 re 引擎在"字面量+量词+续接"组合下不回溯
+   (R\w*[.]post 不匹配 R.string.posted,实证)——引用扫描一律纯子串或改写模式;
+2. ElementTree 重写 values xml 丢注释头并改写 xliff 前缀——条目删除用行级状态机;
+3. Kotlin 词法器先解码 \uXXXX 转义:行分隔符(85/2028/2029)不可入字符串字面量
+   (EmailAddress 白名单改码点拼接);\f 非 Kotlin 转义(→\u000C);CharMatcher.is 的
+   is 为硬关键字(反引号);属性合成访问器与显式访问器 JVM 签名冲突(@JvmField 化);
+4. 并行会话活跃:工作树上 AsyncImageView/ContactIcon/AddContactsConfirmationDialog 四件
+   删除 + LaunchConversationActivity/BuglePhotoViewActivity 修改在任务2 提交后出现——
+   本票不收编、不基于其做删除决策(9 条目按 HEAD 基线保留),留归属会话处置。
+
+### 测试
+- 全程 :app testDebug+testRelease 每批全绿(48+48,与 L3.3 基线一致);
+- 收尾全仓 gradlew test:806 条(app 96 + core/data 312 + core/domain 42 +
+  core/mms-protocol 104 + feature 252),0 失败 0 错误 0 跳过——与 L3a/L3.3 基线零偏移
+  (裁判测试 harness 零改,全部特征测试断言原样;收尾跑前 clean 变体产物防 KSP 陈旧物)。
+
+### 未尽事项(归 P8/L5)
+- P8:pdu 资产 32 件(23+9)与 Downloads 链——Java 形态原样,零改动;
+- media 26 例外清算的宿主=现代头像链替换(Coil 直达)或通知缩略图直取——另行排期;
+- ~98 个未翻译 locale 目录 + aapt orphan 译文 warn——建议整体删除(另行裁决);
+- ConversationImagePartsView 删除与 Room view 同步、SchemaParityTest 纯 Room 化(L4 前已
+  登记不变,归 P8/桥消失批次);
+- send_sound_pref_key、self 号码 legacy 键(DataStore 迁移面)——UI/产品裁决后置。
