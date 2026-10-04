@@ -18,9 +18,11 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     android:installLocation="internalOnly">
 
+    <!-- S7b L4:uses-sdk 数值已与 :app build.gradle.kts 对齐(AGP 构建以 gradle 为准,
+         minSdk 26 / targetSdk 36 单一来源);原 33/34 为 AOSP 旧值。 -->
     <uses-sdk
-        android:minSdkVersion="33"
-        android:targetSdkVersion="34" />
+        android:minSdkVersion="26"
+        android:targetSdkVersion="36" />
 
     <!-- Application holds CPU wakelock while working in background -->
     <uses-permission android:name="android.permission.WAKE_LOCK" />
@@ -32,13 +34,13 @@
     <!-- Application needs access to MMS network -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
-    <uses-permission android:name="android.permission.CHANGE_NETWORK_STATE" />
+    <!-- S7b L4 权限复审删除:CHANGE_NETWORK_STATE(旧 MMS 数据通道唤醒链死亡,现代
+         MMS 传输走默认网络标准 HTTP)/WRITE_CONTACTS(全仓零 CP2 写路径)/
+         READ_PROFILE(API 23 起弃用不强制,Profile 读受 READ_CONTACTS 管辖)/
+         VIBRATE(无直接 Vibrator 调用,通知振动由 channel 承载,minSdk 26)/
+         DOWNLOAD_WITHOUT_NOTIFICATION(DownloadManager 零使用)。 -->
     <!-- Application needs CONTACT permissions -->
     <uses-permission android:name="android.permission.READ_CONTACTS" />
-    <uses-permission android:name="android.permission.WRITE_CONTACTS" />
-    <!-- Application needs to read profiles for the user itself from CP2 -->
-    <uses-permission android:name="android.permission.READ_PROFILE" />
-    <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.READ_PHONE_STATE" />
 
     <uses-permission android:name="android.permission.CAMERA" />
@@ -113,6 +115,7 @@
         <activity
             android:name=".ui.PermissionCheckActivity"
             android:configChanges="orientation|screenSize|keyboardHidden"
+            android:exported="false"
             android:screenOrientation="portrait" />
 
         <!-- Launches a conversation (ensures correct app name shown in recents) -->
@@ -145,6 +148,7 @@
         <activity
             android:name=".ui.conversation.ConversationActivity"
             android:configChanges="orientation|screenSize|keyboardHidden"
+            android:exported="false"
             android:parentActivityName="com.android.messaging.ui.conversationlist.ConversationListActivity"
             android:screenOrientation="user"
             android:theme="@style/BugleTheme.ConversationActivity"
@@ -154,6 +158,7 @@
         <activity
             android:name=".ui.BlockedParticipantsActivity"
             android:configChanges="orientation|screenSize|keyboardHidden"
+            android:exported="false"
             android:label="@string/blocked_contacts_title"
             android:parentActivityName="com.android.messaging.ui.conversationlist.ConversationListActivity"
             android:screenOrientation="user"
@@ -163,6 +168,7 @@
         <activity
             android:name=".ui.photoviewer.BuglePhotoViewActivity"
             android:configChanges="orientation|screenSize|keyboardHidden"
+            android:exported="false"
             android:label="@string/photo_view_activity_title"
             android:screenOrientation="user"
             android:theme="@style/BuglePhotoViewTheme"
@@ -172,6 +178,7 @@
         <activity
             android:name=".ui.appsettings.SettingsActivity"
             android:configChanges="orientation|screenSize|keyboardHidden"
+            android:exported="false"
             android:label="@string/settings_activity_title"
             android:parentActivityName="com.android.messaging.ui.conversationlist.ConversationListActivity"
             android:screenOrientation="user"
@@ -180,6 +187,7 @@
         <activity
             android:name=".ui.appsettings.PerSubscriptionSettingsActivity"
             android:configChanges="orientation|screenSize|keyboardHidden"
+            android:exported="false"
             android:label="@string/advanced_settings_activity_title"
             android:parentActivityName="com.android.messaging.ui.appsettings.SettingsActivity"
             android:screenOrientation="user"
@@ -231,15 +239,17 @@
         <activity
             android:name=".ui.conversationsettings.PeopleAndOptionsActivity"
             android:configChanges="orientation|screenSize|keyboardHidden"
+            android:exported="false"
             android:label="@string/people_and_options_activity_title"
             android:parentActivityName="com.android.messaging.ui.conversation.ConversationActivity"
             android:screenOrientation="user"
             android:theme="@style/BugleTheme" />
 
         <!-- License -->
+        <!-- S7b L4:仅应用内入口(设置/关于),无 intent-filter,exported 收紧为 false。 -->
         <activity
             android:name=".ui.LicenseActivity"
-            android:exported="true"
+            android:exported="false"
             android:label="@string/menu_license"
             android:theme="@android:style/Theme.Holo.Light.Dialog">
         </activity>
@@ -248,6 +258,7 @@
         <activity
             android:name=".ui.conversationlist.ForwardMessageActivity"
             android:configChanges="orientation|screenSize|keyboardHidden"
+            android:exported="false"
             android:label="@string/forward_message_activity_title"
             android:screenOrientation="user"
             android:theme="@style/BugleTheme.DialogActivity">
@@ -301,6 +312,7 @@
         <activity
             android:name=".ui.VCardDetailActivity"
             android:configChanges="orientation|screenSize|keyboardHidden"
+            android:exported="false"
             android:label="@string/vcard_detail_activity_title"
             android:parentActivityName="com.android.messaging.ui.conversation.ConversationActivity"
             android:screenOrientation="user"
@@ -399,6 +411,7 @@
             android:name=".ui.ClassZeroActivity"
             android:configChanges="orientation|screenSize|keyboardHidden"
             android:excludeFromRecents="true"
+            android:exported="false"
             android:label="@string/class_0_message_activity"
             android:launchMode="singleTask"
             android:screenOrientation="user"
