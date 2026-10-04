@@ -49,11 +49,6 @@ public class AvatarRequestDescriptor extends UriImageRequestDescriptor {
 
     @Override
     public MediaRequest<ImageResource> buildSyncMediaRequest(final Context context) {
-        final String avatarType = uri == null ? null : AvatarUriUtil.getAvatarType(uri);
-        if (AvatarUriUtil.TYPE_SIM_SELECTOR_URI.equals(avatarType)) {
-            return new SimSelectorAvatarRequest(context, this);
-        } else {
-            return new AvatarRequest(context, this);
-        }
+        return new AvatarRequest(context, this);
     }
 }
