@@ -451,7 +451,7 @@ class ConversationListItemData {
 
         @JvmStatic
         fun hasAnyEnterpriseContact(
-            participants: List<ParticipantData>,
+            participants: kotlin.collections.List<ParticipantData>,
         ): Boolean {
             for (participant in participants) {
                 if (ContactUtil.isEnterpriseContactId(participant.getContactId())) {
@@ -494,7 +494,7 @@ class ConversationListItemData {
         }
 
         @JvmStatic
-        fun generateConversationName(participants: List<ParticipantData>): String {
+        fun generateConversationName(participants: kotlin.collections.List<ParticipantData>): String {
             if (participants.size == 1) {
                 // Prefer full name over first name for 1:1 conversation
                 return participants[0].getDisplayName(true)

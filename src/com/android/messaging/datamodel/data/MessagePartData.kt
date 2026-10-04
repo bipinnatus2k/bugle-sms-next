@@ -182,7 +182,7 @@ open class MessagePartData : Parcelable {
      * Note this is not thread safe so callers need to make sure they own the wrapper + statements
      * while they call this and use the returned value.
      */
-    fun getInsertStatement(db: DatabaseWrapper, conversationId: String): SQLiteStatement {
+    fun getInsertStatement(db: DatabaseWrapper, conversationId: String?): SQLiteStatement {
         val insert = db.getStatementInTransaction(
             DatabaseWrapper.INDEX_INSERT_MESSAGE_PART, INSERT_MESSAGE_PART_SQL)
         insert.clearBindings()
