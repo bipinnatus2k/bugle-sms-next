@@ -20,14 +20,10 @@ package com.android.messaging.util;
 import android.app.Activity;
 import android.content.Context;
 import android.content.ContextWrapper;
-import android.content.res.Configuration;
-import android.graphics.Color;
 import android.graphics.Rect;
-import android.text.TextPaint;
 import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.View;
-import android.view.View.OnLayoutChangeListener;
 import android.view.animation.Animation;
 import android.view.animation.Animation.AnimationListener;
 import android.view.animation.Interpolator;
@@ -49,14 +45,7 @@ import com.android.messaging.ui.UIIntents;
 import java.util.List;
 
 public class UiUtils {
-    /** MediaPicker transition duration in ms */
-    public static final int MEDIAPICKER_TRANSITION_DURATION =
-            getApplicationContext().getResources().getInteger(
-                    R.integer.mediapicker_transition_duration);
-    /** Compose transition duration in ms */
-    public static final int COMPOSE_TRANSITION_DURATION =
-            getApplicationContext().getResources().getInteger(
-                    R.integer.compose_transition_duration);
+
     /** Generic duration for revealing/hiding a view */
     public static final int REVEAL_ANIMATION_DURATION =
             getApplicationContext().getResources().getInteger(
@@ -64,12 +53,6 @@ public class UiUtils {
 
     public static final Interpolator DEFAULT_INTERPOLATOR = new CubicBezierInterpolator(
             0.4f, 0.0f, 0.2f, 1.0f);
-
-    public static final Interpolator EASE_IN_INTERPOLATOR = new CubicBezierInterpolator(
-            0.4f, 0.0f, 0.8f, 0.5f);
-
-    public static final Interpolator EASE_OUT_INTERPOLATOR = new CubicBezierInterpolator(
-            0.0f, 0.0f, 0.2f, 1f);
 
     /** Show a simple toast at the bottom */
     public static void showToastAtBottom(final int messageId) {
@@ -91,44 +74,6 @@ public class UiUtils {
         toast.show();
     }
 
-    /** Show a simple toast at the default position */
-    public static void showToast(final int pluralsMessageId, final int count) {
-        final Toast toast = Toast.makeText(getApplicationContext(),
-                getApplicationContext().getResources().getQuantityString(pluralsMessageId, count),
-                Toast.LENGTH_LONG);
-        toast.setGravity(Gravity.CENTER_HORIZONTAL, 0, 0);
-        toast.show();
-    }
-
-    public static void showSnackBar(final Context context, @NonNull final View parentView,
-            final String message, @Nullable final Runnable runnable, final int runnableLabel,
-            @Nullable final List<SnackBarInteraction> interactions) {
-        Assert.notNull(context);
-        SnackBar.Action action = null;
-        switch (runnableLabel) {
-            case SnackBar.Action.SNACK_BAR_UNDO:
-                action = SnackBar.Action.createUndoAction(runnable);
-                break;
-            case SnackBar.Action.SNACK_BAR_RETRY:
-                action =  SnackBar.Action.createRetryAction(runnable);
-                break;
-            default :
-                break;
-        }
-
-        showSnackBarWithCustomAction(context, parentView, message, action, interactions,
-                                        null /* placement */);
-    }
-
-    public static void showSnackBar(final Context context, @NonNull final View parentView,
-            final String message) {
-        Assert.notNull(context);
-        Assert.isTrue(!TextUtils.isEmpty(message));
-        SnackBarManager.get()
-            .newBuilder(parentView)
-            .setText(message)
-            .show();
-    }
 
     public static void showSnackBarWithCustomAction(final Context context,
             @NonNull final View parentView,
@@ -148,49 +93,8 @@ public class UiUtils {
             .show();
     }
 
-    /**
-     * Run the given runnable once after the next layout pass of the view.
-     */
-    public static void doOnceAfterLayoutChange(final View view, final Runnable runnable) {
-        final OnLayoutChangeListener listener = new OnLayoutChangeListener() {
-            @Override
-            public void onLayoutChange(final View v, final int left, final int top, final int right,
-                    final int bottom, final int oldLeft, final int oldTop, final int oldRight,
-                    final int oldBottom) {
-                // Call the runnable outside the layout pass because very few actions are allowed in
-                // the layout pass
-                ThreadUtil.getMainThreadHandler().post(runnable);
-                view.removeOnLayoutChangeListener(this);
-            }
-        };
-        view.addOnLayoutChangeListener(listener);
-    }
-
-    public static boolean isLandscapeMode() {
-        return Factory.get().getApplicationContext().getResources().getConfiguration().orientation
-                == Configuration.ORIENTATION_LANDSCAPE;
-    }
-
     private static Context getApplicationContext() {
         return Factory.get().getApplicationContext();
-    }
-
-    public static CharSequence commaEllipsize(
-            final String text,
-            final TextPaint paint,
-            final int width,
-            final String oneMore,
-            final String more) {
-        CharSequence ellipsized = TextUtils.commaEllipsize(
-                text,
-                paint,
-                width,
-                oneMore,
-                more);
-        if (TextUtils.isEmpty(ellipsized)) {
-            ellipsized = text;
-        }
-        return ellipsized;
     }
 
     /**
@@ -252,11 +156,6 @@ public class UiUtils {
         activity.getWindow().setStatusBarColor(color);
     }
 
-    public static boolean isRtlMode() {
-        return Factory.get().getApplicationContext().getResources()
-                .getConfiguration().getLayoutDirection() == View.LAYOUT_DIRECTION_RTL;
-    }
-
     /**
      * Check if the activity needs to be redirected to permission check
      * @return true if {@link Activity#finish()} was called because redirection was performed
@@ -274,65 +173,7 @@ public class UiUtils {
         return true;
     }
 
-    /**
-     * Called to check if all conditions are nominal and a "go" for some action, such as deleting
-     * a message, that requires this app to be the default app. This is also a precondition
-     * required for sending a draft.
-     * @return true if all conditions are nominal and we're ready to send a message
-     */
-    public static boolean isReadyForAction() {
-        final PhoneUtils phoneUtils = PhoneUtils.getDefault();
 
-        // Have all the conditions been met:
-        // Supports SMS?
-        // Is the default sms app?
-        return phoneUtils.isSmsCapable() &&
-                phoneUtils.isDefaultSmsApp();
-    }
-
-    /**
-     * Called to check if a message or conversation can be deleted - it needs to be the default
-     * sms app
-     * @return true if all conditions are nominal and we're ready to delete a message
-     */
-    public static boolean isReadyForDeleteAction() {
-        final PhoneUtils phoneUtils = PhoneUtils.getDefault();
-
-        // Is the default sms app?
-        return phoneUtils.isDefaultSmsApp();
-    }
-
-    /**
-     * Get the activity that's hosting the view, typically casting view.getContext() as an Activity
-     * is sufficient, but sometimes the context is a context wrapper, in which case we need to case
-     * the base context
-     */
-    public static Activity getActivity(final View view) {
-        if (view == null) {
-            return null;
-        }
-        return getActivity(view.getContext());
-    }
-
-    /**
-     * Get the activity for the supplied context, typically casting context as an Activity
-     * is sufficient, but sometimes the context is a context wrapper, in which case we need to case
-     * the base context
-     */
-    public static Activity getActivity(final Context context) {
-        if (context == null) {
-            return null;
-        }
-        if (context instanceof Activity) {
-            return (Activity) context;
-        }
-        if (context instanceof ContextWrapper) {
-            return getActivity(((ContextWrapper) context).getBaseContext());
-        }
-
-        // We've hit a non-activity context such as an app-context
-        return null;
-    }
 
     public static RemoteViews getWidgetMissingPermissionView(final Context context) {
         return new RemoteViews(context.getPackageName(), R.layout.widget_missing_permission);

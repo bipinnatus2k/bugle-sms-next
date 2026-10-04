@@ -104,25 +104,20 @@ public class ChangeDefaultSmsAppHelper {
         }
     }
 
-    private static class ChangeSmsAppSettingRunnable implements Runnable {
-        private final Activity mActivity;
-
-        public ChangeSmsAppSettingRunnable(final Activity activity) {
-            mActivity = activity;
-        }
+    private record ChangeSmsAppSettingRunnable(Activity mActivity) implements Runnable {
 
         @Override
-        public void run() {
-            try {
-                final Intent intent = UIIntents.get().getChangeDefaultSmsAppIntent(mActivity);
-                mActivity.startActivityForResult(intent, REQUEST_SET_DEFAULT_SMS_APP);
-            } catch (final ActivityNotFoundException ex) {
-                // We shouldn't get here, but the monkey on JB MR0 can trigger it.
-                LogUtil.w(LogUtil.BUGLE_TAG, "Couldn't find activity:", ex);
-                UiUtils.showToastAtBottom(R.string.activity_not_found_message);
+            public void run() {
+                try {
+                    final Intent intent = UIIntents.get().getChangeDefaultSmsAppIntent(mActivity);
+                    mActivity.startActivityForResult(intent, REQUEST_SET_DEFAULT_SMS_APP);
+                } catch (final ActivityNotFoundException ex) {
+                    // We shouldn't get here, but the monkey on JB MR0 can trigger it.
+                    LogUtil.w(LogUtil.BUGLE_TAG, "Couldn't find activity:", ex);
+                    UiUtils.showToastAtBottom(R.string.activity_not_found_message);
+                }
             }
         }
-    }
 
     public void handleChangeDefaultSmsResult(
             final int requestCode,
