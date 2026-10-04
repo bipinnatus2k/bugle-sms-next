@@ -349,3 +349,116 @@ composeSendReq 死码、OkHttp per-APN、测试样板三处、Access 模板泛�
 
 ## 明确后置(不属本票,应用稳定后)
 R8/minify 开启;schema 重设计(可选)。两者等真机长跑无回归再排期。
+
+## L3.3 完成回写(2026-10-04,票面"L3.3 datamodel 核心清算")
+
+### 统计(全程 11ea0847..终验:src/ Java 146→100;五批提交,每批编译收敛+测试绿)
+- **批次1** 11ea0847:146→127(−19)。Factory/FactoryImpl/DataModel/DataModelImpl 缝 Kotlin 化
+  + DatabaseHelper/DatabaseWrapper/DatabaseUpgradeHelper/ConversationImagePartsView/
+  MemoryCacheManager/BoundCursorLoader/CursorQueryData;孤儿删除 8 件(见下)。
+- **批次2** 230e27fc:127→119(−8)。data 类八件(MessageData/MessagePartData/
+  PendingAttachmentData/ParticipantData/ConversationMessageData/ConversationListItemData/
+  ConversationParticipantsData/LaunchConversationData)。
+- **批次3** c4210802:119→115(−4)。通知族四件(BugleNotifications/NotificationState/
+  MessageNotificationState/BugleActionToasts)。
+- **批次4** 47d53196:115→110(−5)。BugleDatabaseOperations/ParticipantRefresh/
+  FileProvider/MmsFileProvider/MediaScratchFileProvider。
+- **批次5** 27fbf08f:110→100(−10)。sms 七件(MmsUtils/DatabaseMessages/MmsConfig/
+  MmsSmsUtils/ApnsXmlProcessor/BugleCarrierConfigValuesLoader/BugleUserAgentInfoLoader)
+  + v7/mms 三件(CarrierConfigValuesLoader/MmsManager/UserAgentInfoLoader)。
+
+### 核心裁决:Factory 单例缝保留(Kotlin 化),消亡登记归 L4
+票面首选 AppGraph(Hilt 实现+测试替身)重设计;**按"行为风险最小"标准裁决=否**:
+- 引用扫描:Factory.get()/DataModel.get() 在岗调用点约 120 处(src/ 60+app Kotlin 60),
+  覆盖 util/media/provider/receiver 五族(其中 util 38+media 26 本批明确不动);
+- 测试耦合:TestFactory(Java,继承 Factory+protected static setInstance 同包注册机制)+
+  CharacterizationTestRule 的反射锚点(sHelperInstance/两个 participant 缓存)+
+  12 个测试文件引用面——AppGraph 改造=重写缝+120 调用点+12 测试文件,超出"忠实转换"边界;
+- 落地:四类忠实 Kotlin 化,缝原样(get/setInstance @JvmStatic;sRegistered/sInitialized
+  internal 化;TestFactory 零改仍过)。Factory/DataModel/Impl 的 Hilt 消亡登记归 L4
+  (与 util/media/binding 的宿主链清算同批,届时一并换缝)。
+
+### 孤儿删除(逐个引用扫描零消费方,天然孤儿顺手清)
+MessageTextStats、MediaPickerMessagePartData、SubscriptionListData、SelfParticipantsData、
+ParticipantListItemData、PersonItemData、FrequentContactsCursorQueryData
+(+ContactUtil.getFrequentContacts/FrequentContactQuery 连体)、ConnectivityUtil
+(唯一引用方=DataModelImpl 死缓存面,构造无副作用);孤儿工厂面
+DataModel.createParticipantListItemData/createSubscriptonListData、
+DataModelImpl.getConnectivityUtil/createConnectivityUtilForEachActiveSubscription。
+
+### 转换清单(旧行数→新行数;净增来自 Kotlin 显式化,语义零漂移)
+Factory 69→76 | FactoryImpl 204→186 | DataModel 96→99(孤儿工厂面删)|
+DataModelImpl 163→119(死缓存面删)| DatabaseHelper 819→718 | DatabaseWrapper 417→410 |
+DatabaseUpgradeHelper 97→101 | ConversationImagePartsView 96→94 | MemoryCacheManager 76→78 |
+BoundCursorLoader 47→51 | CursorQueryData 77→80 | BugleDatabaseOperations 1743→1699 |
+BugleNotifications 1206→1195 | NotificationState 122→124 | MessageNotificationState 1247→1230 |
+BugleActionToasts 138→121 | ParticipantRefresh 692→640 | FileProvider 154→160 |
+MmsFileProvider 84→82 | MediaScratchFileProvider 148→147 | data 八件 3179→2870 |
+MmsUtils 1896→1942 | DatabaseMessages 937→902 | MmsConfig 300→276 | MmsSmsUtils 215→190 |
+ApnsXmlProcessor 199→186 | BugleCarrierConfigValuesLoader 182→145 |
+BugleUserAgentInfoLoader 91→86 | CarrierConfigValuesLoader 209→约178 |
+MmsManager 38→38 | UserAgentInfoLoader 41→45。
+
+### 零漂移锚点(裁判面)
+- SchemaParityTest 字节级 parity:DatabaseHelper 全部建表/索引/触发器/视图 SQL、
+  ConversationListItemData.CONVERSATION_LIST_VIEW_SQL、ConversationImagePartsView.CREATE_SQL
+  逐字节保留(测试绿=parity 过);
+- CharacterizationTestRule 反射锚点:sHelperInstance/sSubIdtoParticipantIdCache/
+  sNormalizedPhoneNumberToParticipantIdCache 以 @JvmField 同名静态字段保持;
+  DatabaseHelper.DATABASE_NAME const;TestFactory 注册机制零改;
+- 特征测试断言零改:全部特征测试(InsertNew/ReceiveSms/SendMessage/Smoke/OwnershipHandover/
+  SchemaParity)harness 最小形态保持,仅 Kotlin 设施文件的方法调用点随 getter 化随动;
+- parcel 序列化顺序/ContentValues/投影/projection 索引序(sIota 链)逐字节保留。
+
+### 语义差异/缝修复登记(Kotlin 化暴露的边界,均登记无行为漂移)
+- get() 非空化:Factory.get() 声明非空(sInstance!!)——未注册时在 get() 处抛
+  KotlinNPE,与 Java"解引用点 NPE"同位;register 的 Assert.isNull 改读原始字段;
+- 可见性等价改写:setInstance protected→public(companion 不可表达 protected,Assert 守卫
+  原样);NotificationState.getAttachmentUri/getAttachmentType/build protected→internal
+  (Java 同包访问→Kotlin 模块访问);sRegistered/sInitialized private→internal;
+- K2 已知陷阱两则(编译期暴露,运行时恒等):①Kotlin 源中 java.util.List 声明被映射为
+  kotlin List,java/kotlin 集合表达式双向失配→mutableListOf 构造+显式 as cast;
+  ②Integer/Int 装箱与 Kotlin getter 大小写(getUiIntents vs getUIIntents)失配→
+  uiIntents 保持函数形态、firstNames 计数表改 HashMap<String,Int>;
+- 平台类型显式化(Java NPE 同位):可空参数处的 !! 全部落在 Java 期必然 NPE 的路径
+  (null selectionArgs 绑 SQL NULL 的查询参数除外——argsOf/受检转换保形,null 元素沿旧
+  路径流动);addSelfIdAutoSwitch 的 message!!、updateSubscriptionInfo 的 CharSequence
+  引用比较(!==)忠实保留;
+- MmsUtils.REMOTE_MMS_SELECTION 搬移笔误一处(首组 %d 计数)由特征测试
+  (类静态初始化路径)当场抓出并修复——裁判测试有效性实证。
+
+### 测试
+- 全仓 `gradlew test` 绿:**806 条**(app 96 + core/data 312 + core/domain 42 +
+  core/mms-protocol 104 + feature 252),0 失败 0 错误 0 跳过——与 L3a 基线零偏移,
+  增删对账为零;末轮 clean 变体后全量重跑(build 产物全清防 KSP 陈旧物)。
+
+### 工程坑(新增)
+1. K2 java.util.List 映射(见上)——后续 util/media 批次 Kotlin 化时同样适用,
+   集合签名一律 kotlin 类型优先;
+2. Java→Kotlin 同 FQN 替换后增量编译可出幻影错误(已修文件的旧诊断驻留),
+   rm -rf app/build 全清后消失——与 L1 登记的 KSP 陈旧物坑同源,本轮第二次实证;
+3. Kotlin object 的 @JvmStatic 成员调用点(java 形态 MmsUtils.X())在 Java 测试侧
+   零改;Kotlin 调用点则必须方法形态(不可属性化),与批1 uiIntents 教训同源;
+4. CharacterizationTestRule 的反射字段名是硬契约:@JvmField 落类失败(如写成
+   companion private)即全特征测试挂——以测试绿反证锚点完好。
+
+### 未尽事项(归后续)
+- L3.4(本票最后一批):util/ 37 件+exif、binding 四件、media 26 件(宿主=Factory 缝
+  与 AvatarUriUtil/ContactUtil/SqliteWrapper 链)、BugleActionToasts 已随批3 转(偏差:
+  未等 Factory 删除,因其唯一读者 LegacyMmsOperationsImpl 在岗且为纯静态,先行清);
+  FileProvider 三件已随批4 转(偏差:原归 L3.4,因 BDO/通知族同依赖,随批收口);
+- L4:Factory/DataModel/DataModelImpl/FactoryImpl 四件的 Hilt 换缝消亡(本票裁决登记)、
+  manifest 收口、values/ 条目级死资源;
+- P8:pdu 资产(v7/mms/pdu 23+mmslib pdu/util+Downloads 链)——本批 v7/mms 三件
+  非_pdu 类已先行转, pdu 23 件不动;
+- ConversationImagePartsView 删除与 Room view 同步、SchemaParityTest 纯 Room 化
+  (本批已 Kotlin 化保 parity,删除动作仍须与 :core:data 同步,归 L4)。
+
+## L3.3 后 src/ Java 残量(100 件,与票面目标面对账)
+- media 26(L3.4)
+- binding 4(L3.4,宿主=LaunchConversation 系/AsyncImageView/BindableMediaRequest)
+- util 37 + exif 1 = 38(L3.4;含 ContactUtil/SqliteWrapper 依赖链宿主)
+- pdu 资产 32:v7/mms/pdu 23 + mmslib(PduComposer/PduPersister/Downloads/SqliteWrapper
+  + util 五件 AbstractCache/DownloadDrmHelper/DrmConvertSession/PduCache/PduCacheEntry)
+  = 9(P8)
+- 合计 26+4+38+32 = 100 ✓(票面"仅剩 media+binding+util+PDU 资产"达成,无票面外残量)
