@@ -123,33 +123,33 @@ private class RecordingLegacyOperations : LegacyConversationOperations {
     val markedRead = mutableListOf<String>()
     val focused = mutableListOf<String>()
 
-    override fun archiveConversation(conversationId: String) {
+    override suspend fun archiveConversation(conversationId: String) {
         archived += conversationId
     }
 
-    override fun unarchiveConversation(conversationId: String) {
+    override suspend fun unarchiveConversation(conversationId: String) {
         unarchived += conversationId
     }
 
-    override fun deleteConversation(conversationId: String, cutoffTimestampMillis: Long) {
+    override suspend fun deleteConversation(conversationId: String, cutoffTimestampMillis: Long) {
         deleted += conversationId to cutoffTimestampMillis
     }
 
-    override fun markConversationRead(conversationId: String) {
+    override suspend fun markConversationRead(conversationId: String) {
         markedRead += conversationId
     }
 
-    override fun setConversationFocus(conversationId: String) {
+    override suspend fun setConversationFocus(conversationId: String) {
         focused += conversationId
     }
 
-    override fun unsetConversationFocus() {
+    override suspend fun unsetConversationFocus() {
         focused.clear()
     }
 
     // S7a P3/P4:拉黑委托记录(断言参数,不触任何真栈)。
     val blockedCalls = mutableListOf<Triple<String, Boolean, String?>>()
-    override fun setDestinationBlocked(
+    override suspend fun setDestinationBlocked(
         destination: String,
         blocked: Boolean,
         conversationId: String?,

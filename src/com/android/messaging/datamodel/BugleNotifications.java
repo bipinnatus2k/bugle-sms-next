@@ -21,6 +21,7 @@ import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
+import android.content.ContentValues;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager.NameNotFoundException;
@@ -50,12 +51,13 @@ import androidx.core.app.RemoteInput;
 
 import com.android.messaging.Factory;
 import com.android.messaging.R;
+import com.android.messaging.datamodel.DatabaseHelper;
+import com.android.messaging.datamodel.DatabaseHelper.MessageColumns;
+import com.android.messaging.datamodel.DatabaseWrapper;
 import com.android.messaging.datamodel.MessageNotificationState.BundledMessageNotificationState;
 import com.android.messaging.datamodel.MessageNotificationState.ConversationLineInfo;
 import com.android.messaging.datamodel.MessageNotificationState.MultiConversationNotificationState;
 import com.android.messaging.datamodel.MessageNotificationState.MultiMessageNotificationState;
-import com.android.messaging.datamodel.action.MarkAsReadAction;
-import com.android.messaging.datamodel.action.MarkAsSeenAction;
 import com.android.messaging.datamodel.action.RedownloadMmsAction;
 import com.android.messaging.datamodel.media.AvatarRequestDescriptor;
 import com.android.messaging.datamodel.media.ImageResource;
@@ -82,6 +84,7 @@ import com.android.messaging.util.UriUtil;
 
 import java.util.HashSet;
 import java.util.Iterator;
+import java.util.concurrent.Executors;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
@@ -1059,16 +1062,50 @@ public class BugleNotifications {
      * we won't show a notification again for the same message.
      */
     public static void markAllMessagesAsSeen() {
-        MarkAsSeenAction.markAllAsSeen();
+        markMessagesSeenInDatabase(null);
         resetLastMessageDing(null);     // reset the ding timeout for all conversations
     }
 
     /**
-     * When we open a particular conversation, call this to mark all messages as read.
+     * Mark all messages in one conversation as seen (notification swipe-dismiss path;
+     * NotificationReceiver). S7b L2.3b: 原经 MarkAsSeenAction.markAsSeen,action 删除后
+     * 直连体收拢于本类;ding 重置与旧 receiver 调用序列一致。
      */
-    public static void markMessagesAsRead(final String conversationId) {
-        MarkAsReadAction.markAsRead(conversationId);
+    public static void markMessagesAsSeen(final String conversationId) {
+        markMessagesSeenInDatabase(conversationId);
         resetLastMessageDing(conversationId);
+    }
+
+    /**
+     * S7b L2.3b 直连体(旧 MarkAsSeenAction.executeAction :60-98):SEEN 置 1 的本地 UPDATE
+     * + 通知刷新;provider 播发腿已随 L2.2 删除(读者走 Room 失效桥)。后台单发执行器承载
+     * (旧 action 体本运行于 ActionService 工作线程;BugleNotifications.update 亦断言非主线程)。
+     */
+    private static void markMessagesSeenInDatabase(final String conversationId) {
+        final boolean hasSpecificConversation = !TextUtils.isEmpty(conversationId);
+        Executors.newSingleThreadExecutor().execute(() -> {
+            final DatabaseWrapper db = DataModel.get().getDatabase();
+            db.beginTransaction();
+            try {
+                final ContentValues values = new ContentValues();
+                values.put(MessageColumns.SEEN, 1);
+                if (hasSpecificConversation) {
+                    db.update(DatabaseHelper.MESSAGES_TABLE, values,
+                            MessageColumns.SEEN + " != 1 AND " +
+                                    MessageColumns.CONVERSATION_ID + "=?",
+                            new String[] { conversationId });
+                } else {
+                    db.update(DatabaseHelper.MESSAGES_TABLE, values,
+                            MessageColumns.SEEN + " != 1", null/*selectionArgs*/);
+                }
+                db.setTransactionSuccessful();
+            } finally {
+                db.endTransaction();
+            }
+            // After marking messages as seen, update the notifications. This will
+            // clear the now stale notifications.
+            BugleNotifications.update(false/*silent*/, BugleNotifications.UPDATE_ALL);
+        });
     }
 
     /**

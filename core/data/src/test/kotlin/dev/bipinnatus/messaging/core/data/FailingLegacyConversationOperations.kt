@@ -7,26 +7,26 @@ class FailingLegacyConversationOperations : LegacyConversationOperations {
     override suspend fun getOrCreateConversation(recipients: List<String>): String =
         error("unexpected getOrCreateConversation($recipients) in read-path test")
 
-    override fun archiveConversation(conversationId: String) =
+    override suspend fun archiveConversation(conversationId: String) =
         error("unexpected archiveConversation($conversationId) in read-path test")
 
-    override fun unarchiveConversation(conversationId: String) =
+    override suspend fun unarchiveConversation(conversationId: String) =
         error("unexpected unarchiveConversation($conversationId) in read-path test")
 
-    override fun deleteConversation(conversationId: String, cutoffTimestampMillis: Long) =
+    override suspend fun deleteConversation(conversationId: String, cutoffTimestampMillis: Long) =
         error("unexpected deleteConversation($conversationId, $cutoffTimestampMillis)")
 
-    override fun setConversationFocus(conversationId: String) =
+    override suspend fun setConversationFocus(conversationId: String) =
         error("unexpected setConversationFocus($conversationId) in read-path test")
 
-    override fun unsetConversationFocus() =
+    override suspend fun unsetConversationFocus() =
         error("unexpected unsetConversationFocus() in read-path test")
 
-    override fun markConversationRead(conversationId: String) =
+    override suspend fun markConversationRead(conversationId: String) =
         error("unexpected markConversationRead($conversationId) in read-path test")
 
     // S7a P3/P4:拉黑委托缝补接口新成员(哨兵语义同上)。
-    override fun setDestinationBlocked(
+    override suspend fun setDestinationBlocked(
         destination: String,
         blocked: Boolean,
         conversationId: String?,

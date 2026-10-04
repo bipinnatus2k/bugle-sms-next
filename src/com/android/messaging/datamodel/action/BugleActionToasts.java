@@ -37,10 +37,12 @@ import javax.annotation.Nullable;
  * Shows one-time, transient notifications in response to action failures (i.e. permanent failures
  * when sending a message) by showing toasts.
  *
- * <p>S7b L2.3a: with SendMessageAction/DownloadMmsAction deleted, the only remaining external
- * consumer of this class is {@link #makeUpdateDestinationBlockedActionListener} (block/unblock
- * toast); {@link #onSendMessageOrManualDownloadActionCompleted} and {@link #onMessageReceived}
- * are now called solely from LegacyMmsOperationsImpl (the queue engine's MMS lanes).
+ * <p>S7b L2.3a/L2.3b: the Action framework consumers are gone. The send/download failure toast
+ * leg ({@link #onSendMessageOrManualDownloadActionCompleted}) and the received-message
+ * accessibility announcement ({@link #onMessageReceived}) are called solely from
+ * LegacyMmsOperationsImpl (the queue engine's MMS lanes). The destination block/unblock toast
+ * listener factory was removed with UpdateDestinationBlockedAction (the seam's direct
+ * implementation posts the toast inline).
  */
 public class BugleActionToasts {
     /**
@@ -132,35 +134,5 @@ public class BugleActionToasts {
 
     private static Context getApplicationContext() {
         return Factory.get().getApplicationContext();
-    }
-
-    private static class UpdateDestinationBlockedActionToast
-            implements UpdateDestinationBlockedAction.UpdateDestinationBlockedActionListener {
-        private final Context mContext;
-
-        UpdateDestinationBlockedActionToast(final Context context) {
-            mContext = context;
-        }
-
-        @Override
-        public void onUpdateDestinationBlockedAction(
-                final UpdateDestinationBlockedAction action,
-                final boolean success,
-                final boolean block,
-                final String destination) {
-            if (success) {
-                Toast.makeText(mContext,
-                        block
-                                ? R.string.update_destination_blocked
-                                : R.string.update_destination_unblocked,
-                        Toast.LENGTH_LONG
-                ).show();
-            }
-        }
-    }
-
-    public static UpdateDestinationBlockedAction.UpdateDestinationBlockedActionListener
-            makeUpdateDestinationBlockedActionListener(final Context context) {
-        return new UpdateDestinationBlockedActionToast(context);
     }
 }

@@ -18,8 +18,6 @@ package com.android.messaging.datamodel.action;
 import android.content.ContentResolver;
 import android.content.ContentValues;
 import android.database.Cursor;
-import android.os.Bundle;
-import android.os.Parcel;
 import android.provider.Telephony;
 import android.telephony.SmsManager;
 
@@ -61,9 +59,6 @@ public class SmokeCharacterizationTest {
     @Rule
     public final CharacterizationTestRule rule = new CharacterizationTestRule();
 
-    /** MarkAsReadAction keeps its parameter key private; the value is observed, stable output. */
-    private static final String KEY_CONVERSATION_ID = "conversation_id";
-
     /** 1) The rule bootstrapped a real bugle_db with the five legacy tables. */
     @Test
     public void bugleDbBootstrapsAllFiveTables() throws Exception {
@@ -88,7 +83,8 @@ public class SmokeCharacterizationTest {
 
     /**
      * 2) A real Action runs against the real database and the telephony side effects show up in
-     * ShadowContentResolver. MarkAsReadAction is used because it walks the whole chain:
+     * ShadowContentResolver. The mark-conversation-read direct implementation is used because
+     * it walks the whole chain (its MarkAsReadAction origin, deleted in S7b L2.3b):
      * bugle_db read (thread id lookup) -> telephony Sms/Mms update -> bugle_db update ->
      * content change notification -> notification refresh.
      */
@@ -110,20 +106,19 @@ public class SmokeCharacterizationTest {
             db.insert(DatabaseHelper.MESSAGES_TABLE, null, message);
         });
 
-        // Build the action through its public Parcelable CREATOR - exactly how ActionService
-        // receives actions from the intent bundle. (Its String constructor is private, but the
-        // parcel path is public API and characterization-faithful.)
-        final Parcel parcel = Parcel.obtain();
-        parcel.writeString("smoke:mark-as-read"); // Action.actionKey
-        final Bundle parameters = new Bundle();
-        parameters.putString(KEY_CONVERSATION_ID, "1");
-        parcel.writeBundle(parameters);           // Action.actionParameters
-        parcel.setDataPosition(0);
-        final MarkAsReadAction action = MarkAsReadAction.CREATOR.createFromParcel(parcel);
-        parcel.recycle();
-
-        // Synchronous direct execution, bypassing ActionService/JobIntentService entirely.
-        rule.runOffMainThread(action::executeAction);
+        // S7b L2.3b harness note: MarkAsReadAction is deleted; the equivalent form of
+        // "synchronous direct execution bypassing ActionService" is a direct call of the seam's
+        // direct implementation (LegacyConversationOperationsImpl.markConversationRead - the
+        // action body relocated verbatim). The call runs via runBlocking on the rule worker
+        // thread; the implementation's internal withContext(IO) reproduces the action-thread
+        // execution. The db-state / telephony assertions below are unchanged.
+        final com.android.messaging.datamodel.LegacyConversationOperationsImpl ops =
+                new com.android.messaging.datamodel.LegacyConversationOperationsImpl(
+                        rule.getApplicationContext());
+        rule.runOffMainThread(() -> {
+            SmokeTestCoroutinesBridgeKt.runBlockingMarkConversationRead(ops, "1");
+            return null;
+        });
 
         // bugle_db: the message is now read+seen.
         rule.runOffMainThread(() -> {

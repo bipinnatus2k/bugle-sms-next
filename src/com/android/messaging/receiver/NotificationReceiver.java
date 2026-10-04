@@ -21,7 +21,6 @@ import android.content.Context;
 import android.content.Intent;
 
 import com.android.messaging.datamodel.BugleNotifications;
-import com.android.messaging.datamodel.action.MarkAsSeenAction;
 import com.android.messaging.ui.UIIntents;
 import com.android.messaging.util.ConversationIdSet;
 import com.android.messaging.util.LogUtil;
@@ -46,8 +45,9 @@ public class NotificationReceiver extends BroadcastReceiver {
             } else {
                 for (final String conversationId :
                         ConversationIdSet.createSet(conversationIdSetString)) {
-                    MarkAsSeenAction.markAsSeen(conversationId);
-                    BugleNotifications.resetLastMessageDing(conversationId);
+                    // S7b L2.3b: 原经 MarkAsSeenAction.markAsSeen,action 删除后改
+                    // BugleNotifications.markMessagesAsSeen(直连体 + ding 重置一体)。
+                    BugleNotifications.markMessagesAsSeen(conversationId);
                 }
             }
         }

@@ -15,13 +15,11 @@
  */
 package com.android.messaging.datamodel.data;
 
-import android.content.Context;
 import android.content.Intent;
 import android.net.Uri;
 import android.text.TextUtils;
 
 import com.android.messaging.datamodel.action.BugleActionToasts;
-import com.android.messaging.datamodel.action.UpdateDestinationBlockedAction;
 import com.android.messaging.util.AvatarUriUtil;
 
 /**
@@ -87,9 +85,4 @@ public class ParticipantListItemData extends PersonItemData {
         return mNormalizedDestination;
     }
 
-    public void unblock(final Context context) {
-        UpdateDestinationBlockedAction.updateDestinationBlocked(
-                mNormalizedDestination, false, null,
-                BugleActionToasts.makeUpdateDestinationBlockedActionListener(context));
-    }
 }

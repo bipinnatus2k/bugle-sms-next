@@ -15,11 +15,16 @@
  */
 package com.android.messaging.datamodel
 
+import android.content.ContentValues
+import android.widget.Toast
+import com.android.messaging.datamodel.DatabaseHelper.MessageColumns
+import com.android.messaging.util.NotificationsUtil
+import com.android.messaging.datamodel.BugleDatabaseOperations
+import com.android.messaging.datamodel.BugleNotifications
 import com.android.messaging.datamodel.DataModel
-import com.android.messaging.datamodel.action.DeleteConversationAction
-import com.android.messaging.datamodel.action.MarkAsReadAction
-import com.android.messaging.datamodel.action.GetOrCreateConversationAction
-import com.android.messaging.datamodel.action.UpdateConversationArchiveStatusAction
+import com.android.messaging.sms.MmsUtils
+import com.android.messaging.util.LogUtil
+import com.android.messaging.util.ThreadUtil
 import dagger.Binds
 import dagger.Module
 import dagger.hilt.InstallIn
@@ -27,133 +32,230 @@ import dagger.hilt.components.SingletonComponent
 import dev.bipinnatus.messaging.core.domain.LegacyConversationOperations
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /**
- * U1(phase-5 列表翻转)的 [LegacyConversationOperations] 实现侧:会话列表写操作
- * (`:core:domain` ConversationRepository)把事务/telephony 副作用/通知**原样委托回旧栈**
- * ——本类就是那个"逐行"的发生地,每个方法体都是旧 UI 当年的同一调用点(公开静态入口),
- * 不含任何新逻辑。
+ * U1(phase-5 列表翻转)的 [LegacyConversationOperations] 实现侧。
  *
- * **过渡态**:本接口/实现是"仓库持编排权、legacy 持事务语义"的交接缝,Phase 7 DB 写路径
- * 统一后随仓库的等价实现一起撤除。文件放在 `app/src/main/kotlin`(非 AOSP 的 `src/` 树):
- * 它是新翻转面的一部分,不是被绞杀的旧代码(与 LegacySmsReceiveModule 同款纪律)。
+ * **S7b L2.3b 直连翻转**:本类最初逐行委托旧 `datamodel/action` 的公开静态入口;旧 Action
+ * 类删除后,每个方法体 = 原 Action 体(事务/telephony 副作用/通知状态机)的逐行收编,
+ * 语义零漂移(锚 = SmokeCharacterizationTest 与对应特征测试;线程纪律 = withContext(IO),
+ * 旧 Action 体本就运行在 ActionService 工作线程)。
  */
 @Singleton
 class LegacyConversationOperationsImpl @Inject constructor(
-    // S7a P3/P4:setDestinationBlocked 的 toast 反馈监听器要 Context(旧 UI 直接传
-    // Activity;委托缝在单例图内,统一用 applicationContext——Toast 用应用上下文等价)。
+    // S7a P3/P4:setDestinationBlocked 的 toast 反馈要 Context(旧 UI 直接传 Activity;
+    // 本类在单例图内,统一用 applicationContext——Toast 用应用上下文等价)。
     @dagger.hilt.android.qualifiers.ApplicationContext
     private val appContext: android.content.Context,
 ) : LegacyConversationOperations {
 
-    override fun archiveConversation(conversationId: String) {
-        // 旧 UI 调用点:AbstractConversationListActivity.onActionBarArchive
-        // (AbstractConversationListActivity.java:153)。Action 体 = 开事务 +
-        // BugleDatabaseOperations.updateConversationArchiveStatusInTransaction
-        // (UpdateConversationArchiveStatusAction.java:60-68)+ 列表/元数据双通知(:70-71)。
-        UpdateConversationArchiveStatusAction.archiveConversation(conversationId)
+    override suspend fun archiveConversation(conversationId: String) =
+        updateArchiveStatus(conversationId, /* isArchive = */ true)
+
+    override suspend fun unarchiveConversation(conversationId: String) =
+        updateArchiveStatus(conversationId, /* isArchive = */ false)
+
+    /**
+     * 直连体(旧 UpdateConversationArchiveStatusAction.executeAction :52-66):事务体内
+     * `updateConversationArchiveStatusInTransaction`。旧 action 尾部的 provider 列表/元数据
+     * 播发腿已随 S7b L2.2 删除——现代读者走 Room 失效桥
+     * (DatabaseWrapper.setWriteListener → refreshInvalidations,BugleApplication 挂钩)。
+     */
+    private suspend fun updateArchiveStatus(conversationId: String, isArchive: Boolean) =
+        withContext(Dispatchers.IO) {
+            val db = DataModel.get().getDatabase()
+            db.beginTransaction()
+            try {
+                BugleDatabaseOperations.updateConversationArchiveStatusInTransaction(
+                    db, conversationId, isArchive)
+                db.setTransactionSuccessful()
+            } finally {
+                db.endTransaction()
+            }
+        }
+
+    override suspend fun deleteConversation(conversationId: String, cutoffTimestampMillis: Long) =
+        withContext(Dispatchers.IO) {
+            // 直连体(旧 DeleteConversationAction.doBackgroundWork :58-123):本地删 →
+            // 静默通知刷新 → telephony 删线程(thread id 无效走逐消息删兜底)→ 删会话通知
+            // 渠道;顺序零漂移。小部件播发腿已随 L2.2 widget 四件套删除。
+            if (conversationId.isEmpty()) {
+                LogUtil.e(LogUtil.BUGLE_DATAMODEL_TAG,
+                    "DeleteConversationAction: conversationId is empty")
+                return@withContext
+            }
+            val db = DataModel.get().getDatabase()
+
+            // First find the thread id for this conversation.
+            val threadId = BugleDatabaseOperations.getThreadId(db, conversationId)
+
+            if (BugleDatabaseOperations.deleteConversation(db, conversationId, cutoffTimestampMillis)) {
+                LogUtil.i(LogUtil.BUGLE_DATAMODEL_TAG,
+                    "DeleteConversationAction: Deleted local conversation $conversationId")
+                // Remove notifications if necessary
+                BugleNotifications.update(
+                    true /* silent */, null /* conversationId */, BugleNotifications.UPDATE_MESSAGES)
+            } else {
+                LogUtil.w(LogUtil.BUGLE_DATAMODEL_TAG,
+                    "DeleteConversationAction: Could not delete local conversation $conversationId")
+                return@withContext
+            }
+
+            if (threadId >= 0) {
+                val count = MmsUtils.deleteThread(threadId, cutoffTimestampMillis)
+                if (count > 0) {
+                    LogUtil.i(LogUtil.BUGLE_DATAMODEL_TAG,
+                        "DeleteConversationAction: Deleted telephony thread $threadId " +
+                            "(cutoffTimestamp = $cutoffTimestampMillis)")
+                } else {
+                    LogUtil.w(LogUtil.BUGLE_DATAMODEL_TAG,
+                        "DeleteConversationAction: Could not delete thread from telephony: " +
+                            "conversationId = $conversationId, thread id = $threadId")
+                }
+            } else {
+                LogUtil.w(LogUtil.BUGLE_DATAMODEL_TAG,
+                    "DeleteConversationAction: Local conversation $conversationId has an " +
+                        "invalid telephony thread id; will delete messages individually")
+                deleteConversationMessagesFromTelephony(db, conversationId)
+            }
+
+            // Finally, remove the conversation specific notification channel
+            NotificationsUtil.deleteNotificationChannel(appContext, conversationId)
+        }
+
+    /**
+     * telephony 逐消息删兜底(旧 DeleteConversationAction.deleteConversationMessagesFromTelephony
+     * :130-160,1:1):会话未关联有效 telephony thread 时(Uncommon,如 Unknown Sender 会话)。
+     */
+    private fun deleteConversationMessagesFromTelephony(
+        db: com.android.messaging.datamodel.DatabaseWrapper,
+        conversationId: String,
+    ) {
+        val messageUris = ArrayList<android.net.Uri>()
+        db.query(
+            DatabaseHelper.MESSAGES_TABLE,
+            arrayOf(MessageColumns.SMS_MESSAGE_URI),
+            MessageColumns.CONVERSATION_ID + "=?",
+            arrayOf(conversationId),
+            null, null, null,
+        ).use { cursor ->
+            while (cursor.moveToNext()) {
+                val messageUri = cursor.getString(0)
+                try {
+                    messageUris.add(android.net.Uri.parse(messageUri))
+                } catch (e: Exception) {
+                    LogUtil.e(LogUtil.BUGLE_DATAMODEL_TAG,
+                        "DeleteConversationAction: Could not parse message uri $messageUri")
+                }
+            }
+        }
+        for (messageUri in messageUris) {
+            val count = MmsUtils.deleteMessage(messageUri)
+            if (count > 0) {
+                LogUtil.d(LogUtil.BUGLE_DATAMODEL_TAG,
+                    "DeleteConversationAction: Deleted telephony message $messageUri")
+            } else {
+                LogUtil.w(LogUtil.BUGLE_DATAMODEL_TAG,
+                    "DeleteConversationAction: Could not delete telephony message $messageUri")
+            }
+        }
     }
 
-    override fun unarchiveConversation(conversationId: String) {
-        // 旧 UI 调用点:AbstractConversationListActivity.onActionBarArchive
-        // (AbstractConversationListActivity.java:155);同一 action 的 isArchive=false 分支。
-        UpdateConversationArchiveStatusAction.unarchiveConversation(conversationId)
-    }
+    override suspend fun markConversationRead(conversationId: String) =
+        withContext(Dispatchers.IO) {
+            // 直连体(旧 MarkAsReadAction.executeAction :52-91):telephony 已读回写 →
+            // 本地 READ/SEEN 置 1 → BugleNotifications.update 刷通知(清已失效通知)。
+            val db = DataModel.get().getDatabase()
 
-    override fun deleteConversation(conversationId: String, cutoffTimestampMillis: Long) {
-        // 旧 UI 调用点:AbstractConversationListActivity.onActionBarDelete
-        // (AbstractConversationListActivity.java:135-137,逐会话传 conversation.timestamp
-        // 作 cutoff)。Action 体 = 查 thread id(BugleDatabaseOperations.getThreadId:277)
-        // + 本地删(BugleDatabaseOperations.deleteConversation:431-492)+ 静默通知/列表
-        // 通知/小部件播发(DeleteConversationAction.java:88-97)+ telephony 删线程
-        // (:107-121)+ 删通知渠道(:124-125)——副作用全在 legacy,零漂移。
-        DeleteConversationAction.deleteConversation(conversationId, cutoffTimestampMillis)
-    }
+            // Mark all messages in thread as read in telephony
+            val threadId = BugleDatabaseOperations.getThreadId(db, conversationId)
+            if (threadId != -1L) {
+                MmsUtils.updateSmsReadStatus(threadId, Long.MAX_VALUE)
+            }
 
-    override fun setConversationFocus(conversationId: String) {
+            db.beginTransaction()
+            try {
+                val values = ContentValues()
+                values.put(MessageColumns.CONVERSATION_ID, conversationId)
+                values.put(MessageColumns.READ, 1)
+                values.put(MessageColumns.SEEN, 1)     // if they read it, they saw it
+
+                db.update(
+                    DatabaseHelper.MESSAGES_TABLE, values,
+                    "(" + MessageColumns.READ + " !=1 OR " +
+                        MessageColumns.SEEN + " !=1 ) AND " +
+                        MessageColumns.CONVERSATION_ID + "=?",
+                    arrayOf(conversationId))
+                db.setTransactionSuccessful()
+            } finally {
+                db.endTransaction()
+            }
+            // After marking messages as read, update the notifications. This will
+            // clear the now stale notifications.
+            BugleNotifications.update(false /*silent*/, BugleNotifications.UPDATE_ALL)
+        }
+
+    override suspend fun setConversationFocus(conversationId: String) {
         DataModel.get().setFocusedConversation(conversationId)
     }
 
-    override suspend fun getOrCreateConversation(recipients: List<String>): String =
-        kotlinx.coroutines.suspendCancellableCoroutine { cont ->
-            // 参与者组装照旧静态重载(GetOrCreateConversationAction.java:71-79):
-            // trim + 空值跳过 + getFromRawPhoneBySystemLocale。
-            val participants = ArrayList<com.android.messaging.datamodel.data.ParticipantData>()
-            for (recipient in recipients) {
-                val trimmed = recipient.trim()
-                if (trimmed.isNotEmpty()) {
-                    participants.add(
-                        com.android.messaging.datamodel.data.ParticipantData
-                            .getFromRawPhoneBySystemLocale(trimmed),
-                    )
-                }
-            }
-            val listener = object : GetOrCreateConversationAction
-                .GetOrCreateConversationActionListener {
-                override fun onGetOrCreateConversationSucceeded(
-                    monitor: com.android.messaging.datamodel.action.ActionMonitor,
-                    data: Any?,
-                    conversationId: String?,
-                ) {
-                    if (!conversationId.isNullOrEmpty()) {
-                        cont.resumeWith(Result.success(conversationId))
-                    } else {
-                        // 旧 threadId<0 失败分支返回 null → 统一失败。
-                        cont.resumeWith(
-                            Result.failure(IllegalStateException("thread creation failed")),
-                        )
-                    }
-                }
-
-                override fun onGetOrCreateConversationFailed(
-                    monitor: com.android.messaging.datamodel.action.ActionMonitor,
-                    data: Any?,
-                ) {
-                    cont.resumeWith(
-                        Result.failure(IllegalStateException("getOrCreateConversation failed")),
-                    )
-                }
-            }
-            GetOrCreateConversationAction.getOrCreateConversation(participants, null, listener)
-        }
-
-    override fun unsetConversationFocus() {
+    override suspend fun unsetConversationFocus() {
         DataModel.get().setFocusedConversation(null)
     }
 
-    override fun markConversationRead(conversationId: String) {
-        // 旧调用点:MarkAsReadAction.markAsRead(MarkAsReadAction.java:47-50;U1 仓库仅供给
-        // 能力,消费在 U2 的"进入会话自动已读")。Action 体 = telephony 已读回写
-        // (MmsUtils.updateSmsReadStatus,MarkAsReadAction.java:64-67)+ 本地 READ/SEEN
-        // 置 1 的 UPDATE(:70-88)+ BugleNotifications.update 刷通知(:89-91)。
-        MarkAsReadAction.markAsRead(conversationId)
-    }
+    override suspend fun getOrCreateConversation(recipients: List<String>): String =
+        withContext(Dispatchers.IO) {
+            // 直连体(旧 GetOrCreateConversationAction.executeAction;共享核心在
+            // ConversationOpsDirect,LaunchConversationData 的绑定回调流同源)。
+            ConversationOpsDirect.getOrCreateConversationByRecipients(recipients)
+                ?: throw IllegalStateException("getOrCreateConversation failed")
+        }
 
-    override fun setDestinationBlocked(
+    override suspend fun setDestinationBlocked(
         destination: String,
         blocked: Boolean,
         conversationId: String?,
-    ) {
-        // 旧调用点(People & Options 拉黑):PeopleAndOptionsData.setDestinationBlocked
-        // (PeopleAndOptionsData.java:175-185,传会话 id + BugleActionToasts 监听器);
-        // (拉黑列表解拉黑):ParticipantListItemData.unblock(ParticipantListItemData
-        // .java:90-94,会话 id 传 null)。Action 体 = updateDestination 全行置位 +
-        // 会话联动归档/取消归档 + participants 通知(UpdateDestinationBlockedAction
-        // .java:112-124);toast 反馈 = 旧 BugleActionToasts 监听器(零漂移)。
-        com.android.messaging.datamodel.action.UpdateDestinationBlockedAction
-            .updateDestinationBlocked(
-                destination,
-                blocked,
-                conversationId,
-                com.android.messaging.datamodel.action.BugleActionToasts
-                    .makeUpdateDestinationBlockedActionListener(appContext),
-            )
+    ) = withContext(Dispatchers.IO) {
+        // 直连体(旧 UpdateDestinationBlockedAction.executeAction :107-125):
+        // updateDestination 全行置位 → 会话联动归档/取消归档(archive 直连体同事务形状)。
+        // toast 反馈主线程 post(旧 ActionMonitor 主线程回调同形,BugleActionToasts 同文案)。
+        val db = DataModel.get().getDatabase()
+        BugleDatabaseOperations.updateDestination(db, destination, blocked)
+        var convId = conversationId
+        if (convId == null) {
+            convId = BugleDatabaseOperations
+                .getConversationFromOtherParticipantDestination(db, destination)
+        }
+        if (convId != null) {
+            db.beginTransaction()
+            try {
+                BugleDatabaseOperations.updateConversationArchiveStatusInTransaction(
+                    db, convId, blocked)
+                db.setTransactionSuccessful()
+            } finally {
+                db.endTransaction()
+            }
+        }
+        ThreadUtil.getMainThreadHandler().post {
+            Toast.makeText(
+                appContext,
+                if (blocked) {
+                    com.android.messaging.R.string.update_destination_blocked
+                } else {
+                    com.android.messaging.R.string.update_destination_unblocked
+                },
+                Toast.LENGTH_LONG,
+            ).show()
+        }
+        Unit
     }
 }
 
 /**
  * Hilt 绑定:把 :app 的 legacy 适配器装进单例图(`:core:data` DataModule.conversationRepository
- * 经此取得实现)。模块仅此一个绑定——旧栈的其余部分不经 Hilt(LegacySmsReceiveModule 同款)。
+ * 经此取得实现)。模块仅此一个绑定。
  */
 @Module
 @InstallIn(SingletonComponent::class)

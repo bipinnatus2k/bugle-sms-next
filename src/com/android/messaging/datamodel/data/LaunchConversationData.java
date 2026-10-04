@@ -16,25 +16,24 @@
 
 package com.android.messaging.datamodel.data;
 
-import com.android.messaging.datamodel.action.ActionMonitor;
-import com.android.messaging.datamodel.action.GetOrCreateConversationAction;
-import com.android.messaging.datamodel.action.GetOrCreateConversationAction.GetOrCreateConversationActionListener;
-import com.android.messaging.datamodel.action.GetOrCreateConversationAction.GetOrCreateConversationActionMonitor;
+import com.android.messaging.datamodel.ConversationOpsDirect;
 import com.android.messaging.datamodel.binding.BindableData;
 import com.android.messaging.datamodel.binding.BindingBase;
-import com.android.messaging.util.Assert;
-import com.android.messaging.util.Assert.RunsOnMainThread;
 import com.android.messaging.util.LogUtil;
 
-public class LaunchConversationData extends BindableData implements
-        GetOrCreateConversationActionListener {
+/**
+ * S7b L2.3b:原先经 GetOrCreateConversationAction(ActionMonitor 回调);Action 类删除后,
+ * 改经 ConversationOpsDirect 直连体(执行器翻转 + 主线程 post,时序与旧 ActionService +
+ * monitor 一致)。对外方法形状与监听器契约零改动(LaunchConversationActivity 未触碰)。
+ */
+public class LaunchConversationData extends BindableData {
     public interface LaunchConversationDataListener {
         void onGetOrCreateNewConversation(String conversationId);
         void onGetOrCreateNewConversationFailed();
     }
 
     private LaunchConversationDataListener mListener;
-    private GetOrCreateConversationActionMonitor mMonitor;
+    private boolean mPending;
 
     public LaunchConversationData(final LaunchConversationDataListener listener) {
         mListener = listener;
@@ -43,10 +42,7 @@ public class LaunchConversationData extends BindableData implements
     @Override
     protected void unregisterListeners() {
         mListener = null;
-        if (mMonitor != null) {
-            mMonitor.unregister();
-        }
-        mMonitor = null;
+        mPending = false;
     }
 
     public void getOrCreateConversation(final BindingBase<LaunchConversationData> binding,
@@ -54,37 +50,22 @@ public class LaunchConversationData extends BindableData implements
         final String bindingId = binding.getBindingId();
 
         // Start a new conversation from the list of contacts.
-        if (isBound(bindingId) && mMonitor == null) {
-            mMonitor = GetOrCreateConversationAction.getOrCreateConversation(recipients,
-                    bindingId, this);
+        if (isBound(bindingId) && !mPending) {
+            mPending = true;
+            ConversationOpsDirect.getOrCreateConversationAsync(recipients,
+                conversationId -> {
+                    mPending = false;
+                    if (isBound(bindingId) && mListener != null) {
+                        mListener.onGetOrCreateNewConversation(conversationId);
+                    }
+                },
+                () -> {
+                    mPending = false;
+                    if (isBound(bindingId) && mListener != null) {
+                        mListener.onGetOrCreateNewConversationFailed();
+                    }
+                    LogUtil.e(LogUtil.BUGLE_TAG, "onGetOrCreateConversationFailed");
+                });
         }
-    }
-
-    @Override
-    @RunsOnMainThread
-    public void onGetOrCreateConversationSucceeded(final ActionMonitor monitor,
-            final Object data, final String conversationId) {
-        Assert.isTrue(monitor == mMonitor);
-        Assert.isTrue(conversationId != null);
-
-        final String bindingId = (String) data;
-        if (isBound(bindingId) && mListener != null) {
-            mListener.onGetOrCreateNewConversation(conversationId);
-        }
-
-        mMonitor = null;
-    }
-
-    @Override
-    @RunsOnMainThread
-    public void onGetOrCreateConversationFailed(final ActionMonitor monitor,
-            final Object data) {
-        Assert.isTrue(monitor == mMonitor);
-        final String bindingId = (String) data;
-        if (isBound(bindingId) && mListener != null) {
-            mListener.onGetOrCreateNewConversationFailed();
-        }
-        LogUtil.e(LogUtil.BUGLE_TAG, "onGetOrCreateConversationFailed");
-        mMonitor = null;
     }
 }

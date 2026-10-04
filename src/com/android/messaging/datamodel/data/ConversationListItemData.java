@@ -27,7 +27,6 @@ import com.android.messaging.datamodel.DatabaseHelper.ConversationColumns;
 import com.android.messaging.datamodel.DatabaseHelper.MessageColumns;
 import com.android.messaging.datamodel.DatabaseHelper.ParticipantColumns;
 import com.android.messaging.datamodel.DatabaseWrapper;
-import com.android.messaging.datamodel.action.DeleteConversationAction;
 import com.android.messaging.util.Assert;
 import com.android.messaging.util.ContactUtil;
 import com.android.messaging.util.Dates;
@@ -255,9 +254,6 @@ public class ConversationListItemData {
         return mSnippetSenderDisplayDestination;
     }
 
-    public void deleteConversation() {
-        DeleteConversationAction.deleteConversation(mConversationId, mTimestamp);
-    }
 
     /**
      * Get the name of the view for this data item
