@@ -17,211 +17,22 @@
 
 package android.support.v7.mms;
 
-import android.app.PendingIntent;
-import android.content.Context;
-import android.net.Uri;
-import android.os.Bundle;
-import android.telephony.SmsManager;
-import android.util.SparseArray;
-
 /**
  * The public interface of MMS library
+ *
+ * S7b L3a 任务C 收缩:本类活面只剩 [DEFAULT_SUB_ID] 常量(ParticipantData.
+ * DEFAULT_SELF_SUB_ID 的来源)。sendMultimediaMessage/downloadMultimediaMessage
+ * (平台 SmsManager 直发路径,PlatformMmsTransport 逐语句移植)、三个 loader 注册行
+ * (setCarrierConfigValuesLoader/setApnSettingsLoader/setUserAgentInfoLoader,
+ * BugleApplication.initMmsLib 于 L3a B2 删)与 getConfigOverrides/computeOverrides
+ * 全链的调用方均已为零,随 Utils/ApnSettingsLoader 一并删除;UA/configOverrides 的
+ * 在岗实现见 :core:mms-protocol(LegacyMmsModule.computeOverridesLocked 移植 +
+ * PlatformMmsTransport 的平台等价物),configOverrides 常量面在
+ * CarrierConfigValuesLoader/UserAgentInfoLoader(仍在岗,见各自文件)。
  */
 public class MmsManager {
     /**
      * Default subscription ID
      */
     public static final int DEFAULT_SUB_ID = -1;
-
-    // Cached computed overrides for carrier configuration values
-    private static final SparseArray<Bundle> sConfigOverridesMap = new SparseArray<>();
-
-    // Z1 (phase-4): loader holders moved verbatim from MmsService (the dead legacy
-    // HTTP service this file previously delegated to; the service was never started
-    // on L+ since sendMultimediaMessage goes straight to platform SmsManager).
-    // Same statics, same accessors — MmsService.java:55-65 / 72-119 relocated here.
-    /**
-     * Carrier configuration values loader
-     */
-    private static volatile CarrierConfigValuesLoader sCarrierConfigValuesLoader = null;
-
-    /**
-     * APN loader
-     */
-    private static volatile ApnSettingsLoader sApnSettingsLoader = null;
-
-    /**
-     * UserAgent and UA Prof URL loader
-     */
-    private static volatile UserAgentInfoLoader sUserAgentInfoLoader = null;
-
-    /**
-     * Set the optional carrier config values loader
-     *
-     * Note: if system MMS API is used, this is used to compute the overrides
-     * of carrier configuration values
-     *
-     * @param loader the carrier config values loader
-     */
-    public static void setCarrierConfigValuesLoader(CarrierConfigValuesLoader loader) {
-        if (loader == null) {
-            throw new IllegalArgumentException("Carrier configuration loader can not be empty");
-        }
-        synchronized (sConfigOverridesMap) {
-            sCarrierConfigValuesLoader = loader;
-            sConfigOverridesMap.clear();
-        }
-    }
-
-    /**
-     * Set the optional APN settings loader
-     *
-     * Note: if system MMS API is used, this has no effect
-     *
-     * @param loader the APN settings loader
-     */
-    public static void setApnSettingsLoader(ApnSettingsLoader loader) {
-        if (loader == null) {
-            throw new IllegalArgumentException("APN settings loader can not be empty");
-        }
-        sApnSettingsLoader = loader;
-    }
-
-    /**
-     * Set user agent info loader
-     *
-     * Note: if system MMS API is used, this is used to compute the overrides
-     * of carrier configuration values
-
-     * @param loader the user agent info loader
-     */
-    public static void setUserAgentInfoLoader(final UserAgentInfoLoader loader) {
-        if (loader == null) {
-            throw new IllegalArgumentException("User agent info loader can not be empty");
-        }
-        synchronized (sConfigOverridesMap) {
-            sUserAgentInfoLoader = loader;
-            sConfigOverridesMap.clear();
-        }
-    }
-
-    /**
-     * Send MMS via platform MMS API (if platform supports and not forced to
-     * use legacy APIs) or legacy APIs
-     *
-     * @param subId the subscription ID of the SIM to use
-     * @param context the Context to use
-     * @param contentUri the content URI of the PDU to be sent
-     * @param locationUrl the optional location URL to use for sending
-     * @param sentIntent the pending intent for returning results
-     */
-    public static void sendMultimediaMessage(int subId, Context context, Uri contentUri,
-            String locationUrl, PendingIntent sentIntent) {
-        subId = Utils.getEffectiveSubscriptionId(subId);
-        final SmsManager smsManager = Utils.getSmsManager(subId);
-        smsManager.sendMultimediaMessage(context, contentUri, locationUrl,
-                getConfigOverrides(subId), sentIntent);
-    }
-
-    /**
-     * Download MMS via platform MMS API (if platform supports and not forced to
-     * use legacy APIs) or legacy APIs
-     *
-     * @param subId the subscription ID of the SIM to use
-     * @param context the Context to use
-     * @param contentUri the content URI of the PDU to be sent
-     * @param locationUrl the optional location URL to use for sending
-     * @param downloadedIntent the pending intent for returning results
-     */
-    public static void downloadMultimediaMessage(int subId, Context context, String locationUrl,
-            Uri contentUri, PendingIntent downloadedIntent) {
-        subId = Utils.getEffectiveSubscriptionId(subId);
-        final SmsManager smsManager = Utils.getSmsManager(subId);
-        smsManager.downloadMultimediaMessage(context, locationUrl, contentUri,
-                getConfigOverrides(subId), downloadedIntent);
-    }
-
-    /**
-     * Get carrier configuration values overrides when platform MMS API is called.
-     * We only need to compute this if customized carrier config values loader or
-     * user agent info loader are set
-     *
-     * @param subId the ID of the SIM to use
-     * @return a Bundle containing the overrides
-     */
-    private static Bundle getConfigOverrides(final int subId) {
-        Bundle overrides;
-        synchronized (sConfigOverridesMap) {
-            overrides = sConfigOverridesMap.get(subId);
-            if (overrides == null) {
-                overrides = new Bundle();
-                sConfigOverridesMap.put(subId, overrides);
-                computeOverridesLocked(subId, overrides);
-            }
-        }
-        return overrides;
-    }
-
-    /**
-     * Compute the overrides, incorporating the user agent info
-     *
-     * @param subId the subId of the SIM to use
-     * @param overrides the computed values overrides
-     */
-    private static void computeOverridesLocked(final int subId, final Bundle overrides) {
-        // Overrides not computed yet
-        // Z1 (phase-4): the Default* instanceof guards are gone along with the dead
-        // MmsService.ensureLoaders fallback (MmsService.java:126-136) — the holders
-        // are either the caller-provided loaders (BugleApplication.initMmsLib) or
-        // null, so null checks alone preserve the observable behavior.
-        final CarrierConfigValuesLoader carrierConfigValuesLoader =
-                sCarrierConfigValuesLoader;
-        if (carrierConfigValuesLoader != null) {
-            // Compute the overrides for carrier config values first if the config loader
-            // is not the default one.
-            final Bundle systemValues = Utils.getSmsManager(subId).getCarrierConfigValues();
-            final Bundle callerValues =
-                    carrierConfigValuesLoader.get(subId);
-            if (systemValues != null && callerValues != null) {
-                computeConfigDelta(systemValues, callerValues, overrides);
-            } else if (systemValues == null && callerValues != null) {
-                overrides.putAll(callerValues);
-            }
-        }
-        final UserAgentInfoLoader userAgentInfoLoader = sUserAgentInfoLoader;
-        if (userAgentInfoLoader != null) {
-            // Also set the user agent and ua prof url via the overrides
-            // if the user agent loader is not the default one.
-            overrides.putString(UserAgentInfoLoader.CONFIG_USER_AGENT,
-                    userAgentInfoLoader.getUserAgent());
-            overrides.putString(UserAgentInfoLoader.CONFIG_UA_PROF_URL,
-                    userAgentInfoLoader.getUAProfUrl());
-        }
-    }
-
-    /**
-     * Compute the delta between two sets of carrier configuration values: system and caller
-     *
-     * @param systemValues the system config values
-     * @param callerValues the caller's config values
-     * @param delta the delta of values (caller - system), using caller value to override system's
-     */
-    private static void computeConfigDelta(final Bundle systemValues, final Bundle callerValues,
-            final Bundle delta) {
-        for (final String key : callerValues.keySet()) {
-            final Object callerValue = callerValues.get(key);
-            final Object systemValue = systemValues.get(key);
-            if ((callerValue != null && systemValue != null && !callerValue.equals(systemValue)) ||
-                    (callerValue != null && systemValue == null) ||
-                    (callerValue == null && systemValue != null)) {
-                if (callerValue == null || callerValue instanceof String) {
-                    delta.putString(key, (String) callerValue);
-                } else if (callerValue instanceof Integer) {
-                    delta.putInt(key, (Integer) callerValue);
-                } else if (callerValue instanceof Boolean) {
-                    delta.putBoolean(key, (Boolean) callerValue);
-                }
-            }
-        }
-    }
 }

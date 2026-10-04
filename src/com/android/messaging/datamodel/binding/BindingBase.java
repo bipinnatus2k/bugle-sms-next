@@ -32,28 +32,13 @@ package com.android.messaging.datamodel.binding;
 public abstract class BindingBase<T extends BindableData> {
     /**
      * Creates a new exclusively owned binding for the owner object.
+     *
+     * S7b L3a 任务C:createBindingReference/createDetachableBinding 两工厂随
+     * ImmutableBindingRef/DetachableBinding 删除(全仓零调用方;活面仅剩
+     * createBinding——LaunchConversationActivity/AsyncImageView 消费)。
      */
     public static <T extends BindableData> Binding<T> createBinding(final Object owner) {
         return new Binding<>(owner);
-    }
-
-    /**
-     * Creates a new read-only binding referencing the source binding object.
-     * TODO: We may want to refcount the Binding references, so that when the binding owner
-     * calls unbind() when there's still outstanding references we can catch it.
-     */
-    public static <T extends BindableData> ImmutableBindingRef<T> createBindingReference(
-            final BindingBase<T> srcBinding) {
-        return new ImmutableBindingRef<>(srcBinding);
-    }
-
-    /**
-     * Creates a detachable binding for the owner object. Use this if your owner object is a UI
-     * component that may undergo a "detached from window" -> "re-attached to window" transition.
-     */
-    public static <T extends BindableData> DetachableBinding<T> createDetachableBinding(
-            final Object owner) {
-        return new DetachableBinding<>(owner);
     }
 
     public abstract T getData();
