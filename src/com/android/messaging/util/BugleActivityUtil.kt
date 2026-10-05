@@ -23,6 +23,7 @@ import android.content.Context
 import android.os.UserManager
 import com.android.messaging.R
 import com.android.messaging.datamodel.DataModel
+import kotlin.system.exitProcess
 
 /**
  * Utility class including logic to verify requirements to run Bugle and other activity startup

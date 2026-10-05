@@ -34,16 +34,16 @@
             <option value="$PROJECT_DIR$/feature/contactpicker" />
             <option value="$PROJECT_DIR$/feature/conversation" />
             <option value="$PROJECT_DIR$/feature/conversationlist" />
+            <option value="$PROJECT_DIR$/feature/mediapicker" />
             <option value="$PROJECT_DIR$/feature/photoviewer" />
             <option value="$PROJECT_DIR$/feature/settings" />
             <option value="$PROJECT_DIR$/feature/widgets" />
-            <option value="$PROJECT_DIR$/vendor" />
-            <option value="$PROJECT_DIR$/vendor/chips" />
-            <option value="$PROJECT_DIR$/vendor/photoviewer" />
-            <option value="$PROJECT_DIR$/vendor/vcard" />
+            <option value="$PROJECT_DIR$/mmslib" />
           </set>
         </option>
+        <option name="resolveExternalAnnotations" value="true" />
       </GradleProjectSettings>
     </option>
+    <option name="parallelModelFetch" value="true" />
   </component>
 </project>
