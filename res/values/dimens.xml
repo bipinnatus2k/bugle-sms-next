@@ -24,9 +24,6 @@
     <dimen name="conversation_title_text_size">12sp</dimen>
     <dimen name="conversation_info_text_size">12sp</dimen>
     <dimen name="conversation_compose_send_text_size">16sp</dimen>
-    <dimen name="contact_icon_view_normal_size">42dp</dimen>
-    <dimen name="contact_icon_view_large_size">56dp</dimen>
-    <dimen name="contact_icon_view_small_size">12dp</dimen>
     <dimen name="conversation_list_item_view_padding">16dp</dimen>
     <dimen name="conversation_list_contact_icon_size">56dp</dimen>
     <dimen name="conversation_message_contact_icon_size">48dp</dimen>

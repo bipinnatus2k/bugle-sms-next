@@ -22,8 +22,8 @@ import android.content.Context
 import com.android.messaging.datamodel.DataModel
 import com.android.messaging.datamodel.MemoryCacheManager
 import com.android.messaging.datamodel.ParticipantRefresh.ContactContentObserver
-import com.android.messaging.datamodel.media.MediaCacheManager
-import com.android.messaging.datamodel.media.MediaResourceManager
+//import com.android.messaging.datamodel.media.MediaCacheManager
+//import com.android.messaging.datamodel.media.MediaResourceManager
 import com.android.messaging.sms.BugleCarrierConfigValuesLoader
 import com.android.messaging.ui.UIIntents
 import com.android.messaging.util.Assert
@@ -47,8 +47,8 @@ abstract class Factory {
     // Java override 失配(@get:JvmName 对 abstract 声明不可用)。
     abstract fun getUIIntents(): UIIntents
     abstract val memoryCacheManager: MemoryCacheManager
-    abstract val mediaResourceManager: MediaResourceManager
-    abstract val mediaCacheManager: MediaCacheManager
+//    abstract val mediaResourceManager: MediaResourceManager
+//    abstract val mediaCacheManager: MediaCacheManager
     abstract val contactContentObserver: ContactContentObserver
     abstract fun getPhoneUtils(subId: Int): PhoneUtils
     abstract val mediaUtil: MediaUtil

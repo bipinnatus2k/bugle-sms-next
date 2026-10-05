@@ -48,7 +48,6 @@
     <!-- Base color used for color filtering. -->
     <color name="color_filter_base_color">#ff0000</color>
 
-    <color name="contact_avatar_pressed_color">#40000000</color>
     <color name="contact_list_text_primary">#4d4d4d</color>
     <color name="contact_list_text_secondary">#999999</color>
 

@@ -26,7 +26,6 @@ import android.graphics.Canvas
 import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.PorterDuff
-import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Shader.TileMode
 import android.graphics.drawable.Drawable
@@ -36,7 +35,7 @@ import android.support.v7.mms.pdu.ContentType
 import android.text.TextUtils
 import com.android.messaging.Factory
 import com.android.messaging.datamodel.MediaScratchFileProvider
-import com.android.messaging.datamodel.media.ImageRequest
+//import com.android.messaging.datamodel.media.ImageRequest
 import com.android.messaging.util.Assert.DoesNotRunOnMainThread
 import com.android.messaging.util.exif.ExifInterface.OrientationParams
 import com.google.common.io.Files
@@ -56,33 +55,6 @@ import java.util.Locale
  * 精度;位图引用比较 ===;get() 双检锁单例缝原样)。
  */
 class ImageUtils private constructor() {
-    fun calculateInSampleSize(
-        options: BitmapFactory.Options, reqWidth: Int, reqHeight: Int
-    ): Int {
-        // Raw height and width of image
-        val height = options.outHeight
-        val width = options.outWidth
-        var inSampleSize = 1
-
-        val checkHeight = reqHeight != ImageRequest.UNSPECIFIED_SIZE
-        val checkWidth = reqWidth != ImageRequest.UNSPECIFIED_SIZE
-        if ((checkHeight && height > reqHeight) ||
-            (checkWidth && width > reqWidth)
-        ) {
-            val halfHeight = height / 2
-            val halfWidth = width / 2
-
-            // Calculate the largest inSampleSize value that is a power of 2 and keeps both
-            // height and width larger than the requested height and width.
-            while ((!checkHeight || (halfHeight / inSampleSize) > reqHeight) &&
-                (!checkWidth || (halfWidth / inSampleSize) > reqWidth)
-            ) {
-                inSampleSize *= 2
-            }
-        }
-
-        return inSampleSize
-    }
 
     class ImageResizer(
         width: Int, height: Int, orientation: Int,
@@ -248,9 +220,7 @@ class ImageUtils private constructor() {
          * @return flag indicating whether size is known
          */
         private fun ensureImageSizeSet(): Boolean {
-            if (mWidth == ImageRequest.UNSPECIFIED_SIZE ||
-                mHeight == ImageRequest.UNSPECIFIED_SIZE
-            ) {
+            if (mWidth == UNSPECIFIED_SIZE || mHeight == UNSPECIFIED_SIZE) {
                 // First get the image data (compressed)
                 val cr = mContext.contentResolver
                 var inputStream: InputStream? = null
@@ -582,6 +552,12 @@ class ImageUtils private constructor() {
 
         // Used for drawBitmapWithCircleOnCanvas.
         // Default color is transparent for both circle background and stroke.
+        /**
+         * S7b:旧 ImageRequest.UNSPECIFIED_SIZE(= MessagePartData.UNSPECIFIED_SIZE,值 -1)
+         * 的在岗替代——ImageResizer 的"来源尺寸未知"哨兵。
+         */
+        const val UNSPECIFIED_SIZE = -1
+
         const val DEFAULT_CIRCLE_BACKGROUND_COLOR = 0
         const val DEFAULT_CIRCLE_STROKE_COLOR = 0
 
@@ -878,34 +854,6 @@ class ImageUtils private constructor() {
                 drawable
             retDrawable.setColorFilter(color, PorterDuff.Mode.SRC_ATOP)
             return retDrawable
-        }
-
-        /**
-         * Decodes image resource header and returns the image size.
-         */
-        @JvmStatic
-        fun decodeImageBounds(context: Context, imageUri: Uri): Rect {
-            val cr = context.contentResolver
-            try {
-                val inputStream = cr.openInputStream(imageUri)
-                if (inputStream != null) {
-                    try {
-                        val options = BitmapFactory.Options()
-                        options.inJustDecodeBounds = true
-                        BitmapFactory.decodeStream(inputStream, null, options)
-                        return Rect(0, 0, options.outWidth, options.outHeight)
-                    } finally {
-                        try {
-                            inputStream.close()
-                        } catch (e: IOException) {
-                            // Do nothing.
-                        }
-                    }
-                }
-            } catch (e: FileNotFoundException) {
-                LogUtil.e(TAG, "Couldn't open input stream for uri = $imageUri")
-            }
-            return Rect(0, 0, ImageRequest.UNSPECIFIED_SIZE, ImageRequest.UNSPECIFIED_SIZE)
         }
     }
 }

@@ -20,28 +20,20 @@ package com.android.messaging.datamodel.data
 import android.content.ContentValues
 import android.database.Cursor
 import android.database.sqlite.SQLiteStatement
-import android.graphics.Rect
 import android.net.Uri
 import android.os.Parcel
 import android.os.Parcelable
 import android.support.v7.mms.pdu.ContentType
 import android.text.TextUtils
-
 import com.android.messaging.Factory
 import com.android.messaging.datamodel.DatabaseHelper
 import com.android.messaging.datamodel.DatabaseHelper.PartColumns
 import com.android.messaging.datamodel.DatabaseWrapper
 import com.android.messaging.datamodel.MediaScratchFileProvider
-import com.android.messaging.datamodel.media.ImageRequest
-import com.android.messaging.sms.MmsUtils
 import com.android.messaging.util.Assert
-import com.android.messaging.util.Assert.DoesNotRunOnMainThread
-import com.android.messaging.util.GifTranscoder
-import com.android.messaging.util.ImageUtils
 import com.android.messaging.util.LogUtil
 import com.android.messaging.util.UriUtil
-
-import java.util.Arrays
+import java.util.*
 import java.util.concurrent.Executors
 
 /**
@@ -352,18 +344,18 @@ open class MessagePartData : Parcelable {
      * 均恒传 false,现代 Coil 链不写回 parts 表尺寸(登记行为差异,MmsReceiveFinalizer 注释同源)。
      * 注:本方法内的 mWidth/mHeight 内存写回在岗(GIF 转码估算的输入),保留。
      */
-    private fun decodeImageSizeIfImage() {
-        if (isImage()) {
-            val imageSize: Rect = ImageUtils.decodeImageBounds(
-                Factory.get().applicationContext, mContentUri!!)
-            if (imageSize.width() != ImageRequest.UNSPECIFIED_SIZE &&
-                imageSize.height() != ImageRequest.UNSPECIFIED_SIZE
-            ) {
-                mWidth = imageSize.width()
-                mHeight = imageSize.height()
-            }
-        }
-    }
+//    private fun decodeImageSizeIfImage() {
+//        if (isImage()) {
+//            val imageSize: Rect = ImageUtils.decodeImageBounds(
+//                Factory.get().applicationContext, mContentUri!!)
+//            if (imageSize.width() != ImageRequest.UNSPECIFIED_SIZE &&
+//                imageSize.height() != ImageRequest.UNSPECIFIED_SIZE
+//            ) {
+//                mWidth = imageSize.width()
+//                mHeight = imageSize.height()
+//            }
+//        }
+//    }
 
     /**
      * Computes the minimum size that this MessagePartData could be compressed/downsampled/encoded
@@ -376,36 +368,36 @@ open class MessagePartData : Parcelable {
      *
      * @return the carrier-independent minimum size, in bytes.
      */
-    @DoesNotRunOnMainThread
-    fun getMinimumSizeInBytesForSending(): Long {
-        Assert.isNotMainThread()
-        if (!isAttachment()) {
-            // No limit is imposed on non-attachment part (i.e. plain text), so treat it as zero.
-            return NO_MINIMUM_SIZE
-        } else if (isImage()) {
-            // GIFs are resized by the native transcoder (exposed by GifTranscoder).
-            if (ImageUtils.isGif(mContentType, mContentUri!!)) {
-                val originalImageSize = UriUtil.getContentSize(mContentUri!!)
-                // Wish we could save the size here, but we don't have a part id yet
-                decodeImageSizeIfImage()
-                return if (GifTranscoder.canBeTranscoded(mWidth, mHeight)) {
-                    GifTranscoder.estimateFileSizeAfterTranscode(originalImageSize)
-                } else {
-                    originalImageSize
-                }
-            }
-            // Other images should be arbitrarily resized by ImageResizer before sending.
-            return MmsUtils.MIN_IMAGE_BYTE_SIZE.toLong()
-        } else if (isMedia()) {
-            // We can't compress attachments except images.
-            return UriUtil.getContentSize(mContentUri!!)
-        } else {
-            // This is some unknown media type that we don't know how to handle. Log an error
-            // and try sending it anyway.
-            LogUtil.e(LogUtil.BUGLE_DATAMODEL_TAG, "Unknown attachment type " + getContentType())
-            return NO_MINIMUM_SIZE
-        }
-    }
+//    @DoesNotRunOnMainThread
+//    fun getMinimumSizeInBytesForSending(): Long {
+//        Assert.isNotMainThread()
+//        if (!isAttachment()) {
+//            // No limit is imposed on non-attachment part (i.e. plain text), so treat it as zero.
+//            return NO_MINIMUM_SIZE
+//        } else if (isImage()) {
+//            // GIFs are resized by the native transcoder (exposed by GifTranscoder).
+//            if (ImageUtils.isGif(mContentType, mContentUri!!)) {
+//                val originalImageSize = UriUtil.getContentSize(mContentUri!!)
+//                // Wish we could save the size here, but we don't have a part id yet
+//                decodeImageSizeIfImage()
+//                return if (GifTranscoder.canBeTranscoded(mWidth, mHeight)) {
+//                    GifTranscoder.estimateFileSizeAfterTranscode(originalImageSize)
+//                } else {
+//                    originalImageSize
+//                }
+//            }
+//            // Other images should be arbitrarily resized by ImageResizer before sending.
+//            return MmsUtils.MIN_IMAGE_BYTE_SIZE.toLong()
+//        } else if (isMedia()) {
+//            // We can't compress attachments except images.
+//            return UriUtil.getContentSize(mContentUri!!)
+//        } else {
+//            // This is some unknown media type that we don't know how to handle. Log an error
+//            // and try sending it anyway.
+//            LogUtil.e(LogUtil.BUGLE_DATAMODEL_TAG, "Unknown attachment type " + getContentType())
+//            return NO_MINIMUM_SIZE
+//        }
+//    }
 
     override fun toString(): String {
         return if (isText()) {

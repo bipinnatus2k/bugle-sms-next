@@ -26,9 +26,9 @@ import com.android.messaging.datamodel.DataModelImpl
 import com.android.messaging.datamodel.MemoryCacheManager
 import com.android.messaging.datamodel.ParticipantRefresh.ContactContentObserver
 import com.android.messaging.datamodel.data.ParticipantData
-import com.android.messaging.datamodel.media.BugleMediaCacheManager
-import com.android.messaging.datamodel.media.MediaCacheManager
-import com.android.messaging.datamodel.media.MediaResourceManager
+//import com.android.messaging.datamodel.media.BugleMediaCacheManager
+//import com.android.messaging.datamodel.media.MediaCacheManager
+//import com.android.messaging.datamodel.media.MediaResourceManager
 import com.android.messaging.sms.BugleCarrierConfigValuesLoader
 import com.android.messaging.ui.UIIntents
 import com.android.messaging.ui.UIIntentsImpl
@@ -55,8 +55,8 @@ internal class FactoryImpl private constructor() : Factory() {
     private lateinit var mApplicationContext: Context
     private lateinit var mUIIntents: UIIntents
     private lateinit var mMemoryCacheManager: MemoryCacheManager
-    private lateinit var mMediaResourceManager: MediaResourceManager
-    private lateinit var mMediaCacheManager: MediaCacheManager
+//    private lateinit var mMediaResourceManager: MediaResourceManager
+//    private lateinit var mMediaCacheManager: MediaCacheManager
     private lateinit var mContactContentObserver: ContactContentObserver
     private lateinit var mMediaUtil: MediaUtil
     private lateinit var mSubscriptionPrefs: SparseArray<BugleSubscriptionPrefs>
@@ -108,11 +108,11 @@ internal class FactoryImpl private constructor() : Factory() {
     override val memoryCacheManager: MemoryCacheManager
         get() = mMemoryCacheManager
 
-    override val mediaResourceManager: MediaResourceManager
-        get() = mMediaResourceManager
-
-    override val mediaCacheManager: MediaCacheManager
-        get() = mMediaCacheManager
+//    override val mediaResourceManager: MediaResourceManager
+//        get() = mMediaResourceManager
+//
+//    override val mediaCacheManager: MediaCacheManager
+//        get() = mMediaCacheManager
 
     override val contactContentObserver: ContactContentObserver
         get() = mContactContentObserver
@@ -166,8 +166,8 @@ internal class FactoryImpl private constructor() : Factory() {
             factory.mApplication = application
             factory.mApplicationContext = applicationContext
             factory.mMemoryCacheManager = MemoryCacheManager()
-            factory.mMediaCacheManager = BugleMediaCacheManager()
-            factory.mMediaResourceManager = MediaResourceManager()
+//            factory.mMediaCacheManager = BugleMediaCacheManager()
+//            factory.mMediaResourceManager = MediaResourceManager()
             factory.mBugleApplicationPrefs = BugleApplicationPrefs(applicationContext)
             factory.mDataModel = DataModelImpl(applicationContext)
             factory.mUIIntents = UIIntentsImpl()

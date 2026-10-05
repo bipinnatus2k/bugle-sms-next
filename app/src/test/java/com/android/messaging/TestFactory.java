@@ -23,9 +23,6 @@ import com.android.messaging.datamodel.DataModelImpl;
 import com.android.messaging.datamodel.MemoryCacheManager;
 import com.android.messaging.datamodel.ParticipantRefresh.ContactContentObserver;
 import com.android.messaging.datamodel.data.ParticipantData;
-import com.android.messaging.datamodel.media.BugleMediaCacheManager;
-import com.android.messaging.datamodel.media.MediaCacheManager;
-import com.android.messaging.datamodel.media.MediaResourceManager;
 import com.android.messaging.sms.BugleCarrierConfigValuesLoader;
 import com.android.messaging.ui.UIIntents;
 import com.android.messaging.ui.UIIntentsImpl;
@@ -49,7 +46,7 @@ import java.util.Map;
  * once per test even when Robolectric reuses the sandbox classloader across tests.
  *
  * <p>Characterization fidelity: everything that is cheaply constructible is the REAL production
- * object ({@link DataModelImpl}, {@link PhoneUtils}, prefs, media stack, UIIntentsImpl), fed by
+ * object ({@link DataModelImpl}, {@link PhoneUtils}, prefs, UIIntentsImpl), fed by
  * Robolectric shadows (ShadowTelephonyManager / ShadowSubscriptionManager / SharedPreferences).
  * Only the application lifecycle hooks ({@link #onRequiredPermissionsAcquired()}) are no-ops.
  */
@@ -59,8 +56,6 @@ public class TestFactory extends Factory {
     private BuglePrefs mApplicationPrefs;
     private UIIntents mUIIntents;
     private MemoryCacheManager mMemoryCacheManager;
-    private MediaResourceManager mMediaResourceManager;
-    private MediaCacheManager mMediaCacheManager;
     private ContactContentObserver mContactContentObserver;
     private MediaUtil mMediaUtil;
     private BugleCarrierConfigValuesLoader mCarrierConfigValuesLoader;
@@ -68,9 +63,8 @@ public class TestFactory extends Factory {
     private final Map<Integer, BuglePrefs> mSubscriptionPrefsCache = new HashMap<>();
 
     private TestFactory(final Context applicationContext) {
-        // Deliberately light: publication MUST happen before the service wiring below
-        // (BugleMediaCacheManager's constructor resolves MemoryCacheManager.get() ->
-        // Factory.get()), mirroring FactoryImpl.register's setInstance-first ordering.
+        // Deliberately light: publication happens before wire(), mirroring
+        // FactoryImpl.register's setInstance-first ordering.
         mApplicationContext = applicationContext;
     }
 
@@ -81,8 +75,6 @@ public class TestFactory extends Factory {
         mApplicationPrefs = new BugleApplicationPrefs(mApplicationContext);
         mUIIntents = new UIIntentsImpl();
         mMemoryCacheManager = new MemoryCacheManager();
-        mMediaCacheManager = new BugleMediaCacheManager();
-        mMediaResourceManager = new MediaResourceManager();
         mContactContentObserver = new ContactContentObserver();
         mMediaUtil = new MediaUtilImpl();
         mCarrierConfigValuesLoader = new BugleCarrierConfigValuesLoader(mApplicationContext);
@@ -137,16 +129,6 @@ public class TestFactory extends Factory {
     @Override
     public MemoryCacheManager getMemoryCacheManager() {
         return mMemoryCacheManager;
-    }
-
-    @Override
-    public MediaResourceManager getMediaResourceManager() {
-        return mMediaResourceManager;
-    }
-
-    @Override
-    public MediaCacheManager getMediaCacheManager() {
-        return mMediaCacheManager;
     }
 
     @Override
