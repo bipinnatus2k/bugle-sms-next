@@ -89,18 +89,6 @@ android {
     }
 }
 
-// Z1 (phase-4): PDU 资产(android/support/v7/mms/pdu/** 与 mmslib PduComposer.java)改由
-// :core:mms-protocol 编译并经下方模块依赖供给 —— 资产文件原地保留、零改动(见
-// core/mms-protocol/build.gradle.kts 文件头);本处编译期排除仅为避免 duplicate class,
-// MmsUtils/MmsSender/PduPersister 等既有调用点的 import 无需任何改动。
-tasks.withType<org.gradle.api.tasks.compile.JavaCompile>().configureEach {
-    exclude("android/support/v7/mms/pdu/**")
-    exclude("com/android/messaging/mmslib/pdu/PduComposer.java")
-}
-tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().configureEach {
-    exclude("android/support/v7/mms/pdu/**")
-    exclude("com/android/messaging/mmslib/pdu/PduComposer.java")
-}
 
 dependencies {
     implementation(libs.androidx.activity)

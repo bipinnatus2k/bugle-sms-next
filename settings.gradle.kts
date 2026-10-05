@@ -40,3 +40,5 @@ include(":feature:photoviewer")
 include(":feature:mediapicker")
 // Glance widgets (S5): conversation-list + single-conversation app widgets.
 include(":feature:widgets")
+
+include(":mmslib")

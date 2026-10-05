@@ -32,19 +32,6 @@ android {
         jvmTarget = JavaVersion.VERSION_17.toString()
     }
 
-    sourceSets {
-        getByName("main") {
-            // PDU 资产零改动编译(见文件头)。mmslib/pdu 目录内的 PduPersister.java 依赖
-            // :app 工具类,不纳入 —— 见下方 compile-task 级 exclude(v7 pdu 目录内无同名
-            // 文件;AGP 8.13 的 AndroidSourceDirectorySet 不带 pattern filter,只能在
-            // compile task 上排除)。
-            java.srcDirs(
-                "../../src/android/support/v7/mms/pdu",
-                "../../src/com/android/messaging/mmslib/pdu",
-            )
-        }
-    }
-
     // Robolectric tests (Z1: PduFacade roundtrip / PlatformMmsTransport /
     // MmsConfigStore). Config mirrors :core:data's testOptions (in-repo
     // precedent): JVM args keep Robolectric's temp dir / user.home / android-all
@@ -64,15 +51,6 @@ android {
     }
 }
 
-// Z1:mmslib/pdu/PduPersister.java 不入本模块(依赖 :app 工具类,见文件头与 sourceSets
-// 注记);编译任务级排除,仅纳入同目录的 PduComposer.java。
-tasks.withType<org.gradle.api.tasks.compile.JavaCompile>().configureEach {
-    exclude("PduPersister.java")
-}
-tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().configureEach {
-    exclude("PduPersister.java")
-}
-
 // Z1:测试栈(mockwebserver3)传递依赖 `okhttp` 在 Android 工程选中 okhttp-android
 // 变体(minCompileSdk=37,与冻结的 compileSdk 36 冲突,见 libs.versions.toml 注记);
 // 统一替换为同版本 JVM 变体 okhttp-jvm。
@@ -88,6 +66,7 @@ dependencies {
     // MmsTransport 接口面(domain 只留接口,本模块出实现)对消费方(Z2 引擎、:app)
     // 可见 —— api 与 :core:data 对 domain 的用法一致。
     api(project(":core:domain"))
+    api(project(":mmslib"))
 
     // PDU 资产 Java 的 androidx.collection.SimpleArrayMap / @NonNull;
     // androidx-core 供 ContextCompat.registerReceiver(回执接收器 + carrier config 失效)。

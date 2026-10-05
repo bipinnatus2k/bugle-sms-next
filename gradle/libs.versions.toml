@@ -102,7 +102,10 @@ material = "1.14.0"
 guava = "33.7.2-android"
 jsr305 = "3.0.2"
 libphonenumber = "8.13.55"
-ezvcard = "0.12.1"       # VCard 解析(S3b,替换 vendor :vendor:vcard 的现代面)
+ezvcard = "0.12.1"
+coreKtx = "1.10.1"
+junitVersion = "1.1.5"
+espressoCore = "3.5.1"       # VCard 解析(S3b,替换 vendor :vendor:vcard 的现代面)
 
 [libraries]
 # ---- Gradle plugin classpath for build-logic convention plugins -----------
@@ -212,6 +215,9 @@ guava = { group = "com.google.guava", name = "guava", version.ref = "guava" }
 jsr305 = { group = "com.google.code.findbugs", name = "jsr305", version.ref = "jsr305" }
 libphonenumber = { group = "com.googlecode.libphonenumber", name = "libphonenumber", version.ref = "libphonenumber" }
 ezvcard = { group = "com.googlecode.ez-vcard", name = "ez-vcard", version.ref = "ezvcard" }
+androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
+androidx-junit = { group = "androidx.test.ext", name = "junit", version.ref = "junitVersion" }
+androidx-espresso-core = { group = "androidx.test.espresso", name = "espresso-core", version.ref = "espressoCore" }
 
 [plugins]
 # ---- Android plugins (AGP; frozen version) ---------------------------------
