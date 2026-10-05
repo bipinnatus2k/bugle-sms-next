@@ -52,11 +52,6 @@ import com.android.messaging.datamodel.MessageNotificationState.BundledMessageNo
 import com.android.messaging.datamodel.MessageNotificationState.ConversationLineInfo
 import com.android.messaging.datamodel.MessageNotificationState.MultiConversationNotificationState
 import com.android.messaging.datamodel.MessageNotificationState.MultiMessageNotificationState
-import com.android.messaging.datamodel.media.AvatarRequestDescriptor
-import com.android.messaging.datamodel.media.ImageResource
-import com.android.messaging.datamodel.media.MediaRequest
-import com.android.messaging.datamodel.media.MessagePartVideoThumbnailRequestDescriptor
-import com.android.messaging.datamodel.media.UriImageRequestDescriptor
 import com.android.messaging.sms.MmsSmsUtils
 import com.android.messaging.sms.MmsUtils
 import com.android.messaging.ui.UIIntents
@@ -69,6 +64,7 @@ import com.android.messaging.util.ConversationIdSet
 import com.android.messaging.util.ImageUtils
 import com.android.messaging.util.LogUtil
 import com.android.messaging.util.NotificationPlayer
+import com.android.messaging.util.NotificationImages
 import com.android.messaging.util.NotificationsUtil
 import com.android.messaging.util.PendingIntentConstants
 import com.android.messaging.util.ThreadUtil
@@ -382,7 +378,7 @@ object BugleNotifications {
         val notifStyle = state.build(notifBuilder)
         state.mNotificationBuilder = notifBuilder
         state.mNotificationStyle = notifStyle
-        if (!state.mPeople.isEmpty()) {
+        if (state.mPeople.isNotEmpty()) {
             val people = Bundle()
             people.putStringArray(NotificationCompat.EXTRA_PEOPLE,
                 state.mPeople.toTypedArray())
@@ -391,57 +387,34 @@ object BugleNotifications {
 
         if (state.mParticipantAvatarsUris != null) {
             val avatarUri = state.mParticipantAvatarsUris!![0]
-            val descriptor = AvatarRequestDescriptor(avatarUri,
-                sIconWidth, sIconHeight, true)
-            val imageRequest: MediaRequest<ImageResource> = descriptor.buildSyncMediaRequest(
-                context)
 
             synchronized(sPendingNotifications) {
                 sPendingNotifications.add(state)
             }
 
             // Synchronously load the avatar.
-            val avatarImage: ImageResource? =
-                com.android.messaging.datamodel.media.MediaResourceManager.get().requestMediaResourceSync(imageRequest)
-            if (avatarImage != null) {
-                var avatarHiRes: ImageResource? = null
-                try {
-                    if (isWearCompanionAppInstalled()) {
-                        // For Wear users, we need to request a high-res avatar image to use as the
-                        // notification card background. If the sender has a contact photo, we'll
-                        // request the display photo from the Contacts provider. Otherwise, we ask
-                        // the local content provider for a hi-res version of the generic avatar
-                        // (e.g. letter with colored background).
-                        avatarHiRes = requestContactDisplayPhoto(context,
-                            getDisplayPhotoUri(avatarUri))
-                        if (avatarHiRes == null) {
-                            val hiResDesc = AvatarRequestDescriptor(avatarUri,
-                                sWearableImageWidth,
-                                sWearableImageHeight,
-                                false /* cropToCircle */,
-                                true /* isWearBackground */)
-                            avatarHiRes = com.android.messaging.datamodel.media.MediaResourceManager.get().requestMediaResourceSync(
-                                hiResDesc.buildSyncMediaRequest(context))
-                        }
-                    }
-
-                    // We have to make copies of the bitmaps to hand to the NotificationManager
-                    // because the bitmap in the ImageResource is managed and will automatically
-                    // get released.
-                    val avatarBitmap = Bitmap.createBitmap(avatarImage.getBitmap())
-                    val avatarHiResBitmap: Bitmap? = if (avatarHiRes != null) {
-                        Bitmap.createBitmap(avatarHiRes.getBitmap())
-                    } else {
-                        null
-                    }
-                    sendNotification(state, avatarBitmap, avatarHiResBitmap)
-                    return
-                } finally {
-                    avatarImage.release()
-                    if (avatarHiRes != null) {
-                        avatarHiRes.release()
-                    }
+            // S7b:旧 AvatarRequestDescriptor + requestMediaResourceSync + refcount 解码链收拢为
+            // NotificationImages 阻塞门面(Coil 解码 + 字母瓦片回退);位图归调用者所有,
+            // getBitmap→createBitmap 拷贝与 release 舞步随之消失。
+            val avatarBitmap = NotificationImages.loadAvatarBlocking(context, avatarUri,
+                sIconWidth, sIconHeight, true /* cropToCircle */)
+            if (avatarBitmap != null) {
+                var avatarHiResBitmap: Bitmap? = null
+                if (isWearCompanionAppInstalled()) {
+                    // For Wear users, we need to request a high-res avatar image to use as the
+                    // notification card background. If the sender has a contact photo, we'll
+                    // request the display photo from the Contacts provider. Otherwise, we ask
+                    // the local content provider for a hi-res version of the generic avatar
+                    // (e.g. letter with colored background).
+                    avatarHiResBitmap = NotificationImages.loadContactDisplayPhotoBlocking(
+                        context, getDisplayPhotoUri(avatarUri),
+                        sWearableImageWidth, sWearableImageHeight)
+                        ?: NotificationImages.loadAvatarBlocking(context, avatarUri,
+                            sWearableImageWidth, sWearableImageHeight,
+                            false /* cropToCircle */)
                 }
+                sendNotification(state, avatarBitmap, avatarHiResBitmap)
+                return
             }
         }
         // We have no avatar. Post the notification anyway.
@@ -491,20 +464,6 @@ object BugleNotifications {
             }
         }
         return thumbnailUri.buildUpon().path(newPathBuilder.toString()).build()
-    }
-
-    private fun requestContactDisplayPhoto(context: Context,
-        displayPhotoUri: Uri?): ImageResource? {
-        val bgDescriptor = UriImageRequestDescriptor(displayPhotoUri,
-            sWearableImageWidth,
-            sWearableImageHeight,
-            false, /* allowCompression */
-            true, /* isStatic */
-            false /* cropToCircle */,
-            ImageUtils.DEFAULT_CIRCLE_BACKGROUND_COLOR /* circleBackgroundColor */,
-            ImageUtils.DEFAULT_CIRCLE_STROKE_COLOR /* circleStrokeColor */)
-        return com.android.messaging.datamodel.media.MediaResourceManager.get().requestMediaResourceSync(
-            bgDescriptor.buildSyncMediaRequest(context))
     }
 
     private fun createMessageNotification(silent: Boolean,
@@ -622,46 +581,17 @@ object BugleNotifications {
         var attachmentBitmap: Bitmap? = null
 
         // For messages with photo/video attachment, request an image to show in the notification.
+        // S7b:旧双描述符(视频=VideoThumbnailRequest 全帧/图片=UriImageRequestDescriptor 降采样
+        // 至 wear 尺寸)+ requestMediaResourceSync 收拢为 NotificationImages.loadAttachment
+        // 阻塞门面;失败返 null 即无大图(旧失败路径同位),copy(config,true) 舞步删除。
         if (attachmentUri != null && (notificationState.mNotificationStyle is
                 NotificationCompat.BigPictureStyle) &&
             (ContentType.isImageType(attachmentType) ||
                 ContentType.isVideoType(attachmentType))
         ) {
-            val isVideo = ContentType.isVideoType(attachmentType)
-
-            val imageRequest: MediaRequest<ImageResource>
-            if (isVideo) {
-                val videoDescriptor = MessagePartVideoThumbnailRequestDescriptor(attachmentUri)
-                imageRequest = videoDescriptor.buildSyncMediaRequest(context)
-            } else {
-                val imageDescriptor = UriImageRequestDescriptor(attachmentUri,
-                    sWearableImageWidth,
-                    sWearableImageHeight,
-                    false /* allowCompression */,
-                    true /* isStatic */,
-                    false /* cropToCircle */,
-                    ImageUtils.DEFAULT_CIRCLE_BACKGROUND_COLOR /* circleBackgroundColor */,
-                    ImageUtils.DEFAULT_CIRCLE_STROKE_COLOR /* circleStrokeColor */)
-                imageRequest = imageDescriptor.buildSyncMediaRequest(context)
-            }
-            val imageResource: ImageResource? =
-                com.android.messaging.datamodel.media.MediaResourceManager.get().requestMediaResourceSync(imageRequest)
-            if (imageResource != null) {
-                try {
-                    // Copy the bitmap, because the one in the ImageResource is managed by
-                    // MediaResourceManager.
-                    val imageResourceBitmap = imageResource.getBitmap()
-                    var config = imageResourceBitmap.getConfig()
-
-                    // Make sure our bitmap has a valid format.
-                    if (config == null) {
-                        config = Bitmap.Config.ARGB_8888
-                    }
-                    attachmentBitmap = imageResourceBitmap.copy(config, true)
-                } finally {
-                    imageResource.release()
-                }
-            }
+            attachmentBitmap = NotificationImages.loadAttachmentBlocking(context, attachmentUri,
+                ContentType.isVideoType(attachmentType),
+                sWearableImageWidth, sWearableImageHeight)
         }
 
         fireOffNotification(notificationState, attachmentBitmap, avatarIcon, avatarHiRes)

@@ -111,6 +111,10 @@ dependencies {
     implementation(libs.libphonenumber)
     // S3b:VCard 附件详情解析(ez-vcard;vendor vcard 库的现代替换面)。
     implementation(libs.ezvcard)
+    // S7b:datamodel.media 解码管线(26 文件)删除后,通知头像/大图附件的同步位图装载
+    // 由 Coil 承载(util/NotificationImages 门面;纯 Bitmap 面,无需 coil-compose)。
+    // feature 模块的 coil 为 implementation 不透传,:app 须显式声明。
+    implementation(libs.coil3)
     // hilt-android / hilt-android-compiler come from the messaging.hilt convention.
 
     // ---- X2: :core:data goes PRODUCTION (ownership handover, ticket-declared) ----
