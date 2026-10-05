@@ -19,7 +19,6 @@ package com.android.messaging.util
 
 import android.app.Activity
 import android.content.Context
-import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
 import android.view.animation.Animation
@@ -27,10 +26,6 @@ import android.view.animation.ScaleAnimation
 import android.widget.Toast
 import com.android.messaging.Factory
 import com.android.messaging.R
-import com.android.messaging.ui.SnackBar
-import com.android.messaging.ui.SnackBar.Placement
-import com.android.messaging.ui.SnackBarInteraction
-import com.android.messaging.ui.SnackBarManager
 import com.android.messaging.ui.UIIntents
 
 /**
@@ -70,27 +65,6 @@ object UiUtils {
         )
         toast.setGravity(Gravity.CENTER_HORIZONTAL, 0, 0)
         toast.show()
-    }
-
-    @JvmStatic
-    fun showSnackBarWithCustomAction(
-        context: Context,
-        parentView: View,
-        message: String,
-        action: SnackBar.Action,
-        interactions: List<SnackBarInteraction?>?,
-        placement: Placement?
-    ) {
-        Assert.notNull(context)
-        Assert.isTrue(!TextUtils.isEmpty(message))
-        Assert.notNull(action)
-        SnackBarManager.get()
-            .newBuilder(parentView)
-            .setText(message)
-            .setAction(action)
-            .withInteractions(interactions!!)
-            .withPlacement(placement)
-            .show()
     }
 
     private fun getApplicationContext(): Context {
