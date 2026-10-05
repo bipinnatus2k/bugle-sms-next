@@ -28,6 +28,9 @@
     <string name="conversation_list_selection_title">%1$d selected</string>
     <string name="conversation_list_unread_badge">Unread</string>
     <string name="conversation_list_error_badge">Message not sent</string>
+    <string name="conversation_list_action_settings">Settings</string>
+    <string name="conversation_list_action_show_archived">Archived</string>
+    <string name="conversation_list_action_show_blocked_contacts">Blocked Contacts</string>
     <string name="conversation_list_first_sync_text">Loading conversations&#8230;</string>
     <!-- S7a P2/P3: 归档目的地标题(旧 archived_activity_title 语义)+ 拉黑列表屏。 -->
     <string name="archived_list_title">Archived</string>

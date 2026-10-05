@@ -18,12 +18,7 @@ package com.android.messaging.ui
 import android.content.Intent
 import android.net.Uri
 import androidx.activity.ComponentActivity
-import androidx.compose.ui.platform.ComposeView
-import androidx.compose.ui.platform.ViewCompositionStrategy
-import com.android.messaging.ui.conversation.ConversationActivity
 import com.android.messaging.ui.photoviewer.BuglePhotoViewActivity
-import dev.bipinnatus.messaging.core.designsystem.BugleTheme
-import dev.bipinnatus.messaging.feature.photoviewer.PhotoViewerScreen
 
 /**
  * S3a 附件打开桥:会话屏的 [dev.bipinnatus.messaging.feature.conversation
@@ -44,18 +39,4 @@ fun openAttachment(activity: ComponentActivity, uriString: String, contentType: 
                 .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
     }
     activity.startActivity(intent)
-}
-
-/** [BuglePhotoViewActivity] 的 ComposeView 桥(仅该 Activity onCreate 一处调用)。 */
-fun ComposeView.bindPhotoViewerScreen(activity: ComponentActivity, photoUri: String?) {
-    setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
-    setContent {
-        BugleTheme {
-            if (photoUri != null) {
-                PhotoViewerScreen(photoUri = photoUri, onBack = { activity.finish() })
-            } else {
-                activity.finish()
-            }
-        }
-    }
 }

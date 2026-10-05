@@ -39,8 +39,12 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Create
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.ErrorOutline
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Unarchive
 import androidx.compose.material3.Card
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
@@ -52,6 +56,10 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -64,6 +72,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import dev.bipinnatus.messaging.core.domain.ArchiveMode
+import dev.bipinnatus.messaging.core.domain.ArchiveMode.*
 import dev.bipinnatus.messaging.core.domain.ConversationListItem
 
 /**
@@ -85,6 +94,7 @@ import dev.bipinnatus.messaging.core.domain.ConversationListItem
  */
 @Composable
 fun ConversationListScreen(
+    modifier: Modifier = Modifier,
     state: ConversationListUiState,
     archiveMode: ArchiveMode,
     onConversationClick: (String) -> Unit,
@@ -98,7 +108,6 @@ fun ConversationListScreen(
     onClearSelection: () -> Unit,
     /** 列表是否停在最新(旧 ConversationListData.setScrolledToNewestConversation;S4 对齐修复)。 */
     onScrolledToNewestChanged: (Boolean) -> Unit = {},
-    modifier: Modifier = Modifier,
 ) {
     // S6 真机修复:离开列表(宿主 onPause,如进调试页/切走)必须复位"停在最新"标志——
     // 旧 ConversationListFragment.onPause(:262-266)逐次复位;缺席时标志滞留 true,
@@ -117,15 +126,18 @@ fun ConversationListScreen(
         modifier = modifier.testTag("conversation_list_root"),
         topBar = {
             //TODO:参考 res/menu/conversation_list_fragment_select_menu.xml
-            if (state.selectionMode) {
+//            if (state.selectionMode) {
                 SelectionTopBar(
                     selectedCount = state.selectedIds.size,
                     archiveMode = archiveMode,
                     onArchive = onArchiveSelection,
                     onDelete = onDeleteSelection,
                     onClear = onClearSelection,
+                    onOpenArchived = onOpenArchived,
+                    onOpenBlocked = onOpenBlocked,
+                    onOpenSettings = onOpenSettings,
                 )
-            }
+//            }
         },
         floatingActionButton = {
             if (archiveMode == ArchiveMode.ACTIVE && !state.selectionMode) {
@@ -202,13 +214,24 @@ private fun SelectionTopBar(
     onArchive: (Boolean) -> Unit,
     onDelete: () -> Unit,
     onClear: () -> Unit,
+    onOpenSettings: () -> Unit,
+    onOpenArchived: () -> Unit,
+    onOpenBlocked: () -> Unit,
 ) {
     TopAppBar(
         title = {
-            Text(stringResource(R.string.conversation_list_selection_title, selectedCount))
+            if(selectedCount == 0) {
+                when(archiveMode) {
+                    ACTIVE -> Text("Messaging")
+                    ARCHIVED -> Text(stringResource(R.string.archived_list_title))
+                }
+            } else {
+                Text(stringResource(R.string.conversation_list_selection_title, selectedCount))
+            }
+
         },
         navigationIcon = {
-            IconButton(onClick = onClear) {
+            if(selectedCount > 0 ) IconButton(onClick = onClear) {
                 Icon(
                     Icons.Filled.Close,
                     contentDescription = stringResource(R.string.conversation_list_action_clear_selection),
@@ -216,40 +239,78 @@ private fun SelectionTopBar(
             }
         },
         actions = {
-            IconButton(
-                onClick = { onArchive(true) },
-                modifier = Modifier.testTag("conversation_list_action_archive"),
-            ) {
-                Icon(
-                    Icons.Filled.Archive,
-                    contentDescription = stringResource(R.string.conversation_list_action_archive),
-                )
-            }
-            if (archiveMode == ArchiveMode.ARCHIVED) {
+            if(selectedCount > 0) {
                 IconButton(
-                    onClick = { onArchive(false) },
-                    modifier = Modifier.testTag("conversation_list_action_unarchive"),
+                    onClick = { onArchive(true) },
+                    modifier = Modifier.testTag("conversation_list_action_archive"),
                 ) {
                     Icon(
-                        Icons.Filled.Unarchive,
-                        contentDescription = stringResource(R.string.conversation_list_action_unarchive),
+                        Icons.Filled.Archive,
+                        contentDescription = stringResource(R.string.conversation_list_action_archive),
+                    )
+                }
+                if (archiveMode == ArchiveMode.ARCHIVED) {
+                    IconButton(
+                        onClick = { onArchive(false) },
+                        modifier = Modifier.testTag("conversation_list_action_unarchive"),
+                    ) {
+                        Icon(
+                            Icons.Filled.Unarchive,
+                            contentDescription = stringResource(R.string.conversation_list_action_unarchive),
+                        )
+                    }
+                }
+                IconButton(
+                    onClick = onDelete,
+                    modifier = Modifier.testTag("conversation_list_action_delete"),
+                ) {
+                    Icon(
+                        Icons.Filled.Delete,
+                        contentDescription = stringResource(R.string.conversation_list_action_delete),
                     )
                 }
             }
-            IconButton(
-                onClick = onDelete,
-                modifier = Modifier.testTag("conversation_list_action_delete"),
-            ) {
-                Icon(
-                    Icons.Filled.Delete,
-                    contentDescription = stringResource(R.string.conversation_list_action_delete),
+            var menuOpen by remember { mutableStateOf(false) }
+            IconButton(onClick = { menuOpen = true }) {
+                Icon(imageVector = Icons.Default.MoreVert, contentDescription = "更多选项")
+            }
+            DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                DropdownMenuItem(
+                    text = {
+                        Text(
+                            androidx.compose.ui.res.stringResource(
+                                R.string.conversation_list_action_show_archived,
+                            )
+                        )
+                    },
+                    onClick = { menuOpen = false; onOpenArchived() },
+                )
+                DropdownMenuItem(
+                    text = {
+                        Text(
+                            androidx.compose.ui.res.stringResource(
+                                R.string.conversation_list_action_show_blocked_contacts,
+                            )
+                        )
+                    },
+                    onClick = { menuOpen = false; onOpenBlocked() },
+                )
+                DropdownMenuItem(
+                    text = {
+                        Text(
+                            androidx.compose.ui.res.stringResource(
+                                R.string.conversation_list_action_settings,
+                            )
+                        )
+                    },
+                    onClick = { menuOpen = false; onOpenSettings() },
                 )
             }
-        },
+
+        }
     )
 }
 
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun ConversationListEntry(
     item: ConversationListItem,

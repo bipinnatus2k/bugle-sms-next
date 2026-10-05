@@ -111,7 +111,7 @@ class LaunchConversationActivity : Activity(),
                 trimmedRecipients.add(recipient)
             }
         }
-        return if (trimmedRecipients.size > 0) {
+        return if (trimmedRecipients.isNotEmpty()) {
             trimmedRecipients.toTypedArray()
         } else {
             null

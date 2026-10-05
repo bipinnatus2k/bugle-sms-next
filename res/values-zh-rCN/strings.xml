@@ -106,8 +106,6 @@
     <string name="general_settings_title" msgid="4465312111301728995">"常规"</string>
     <string name="participant_list_title" msgid="8624855187574757110">"此对话的参与者"</string>
     <string name="menu_license" msgid="1157954180701135202">"开放源代码许可"</string>
-    <string name="add_contact_confirmation_dialog_title" msgid="1898307408816625598">"要添加到通讯录吗？"</string>
-    <string name="add_contact_confirmation" msgid="1479380805406328264">"添加到通讯录"</string>
     <string name="notification_subject" msgid="5229975483160300625">"<xliff:g id="SUBJECT_LABEL">%1$s</xliff:g><xliff:g id="MESSAGETEXT">%2$s</xliff:g>"</string>
     <string name="vcard_detail_activity_title" msgid="591540798943754991">"名片"</string>
     <string name="forward_message_activity_title" msgid="4689730643900226699">"转发信息"</string>

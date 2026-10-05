@@ -23,6 +23,7 @@ import android.view.Menu
 import android.view.MenuItem
 import androidx.core.app.NavUtils
 import com.android.messaging.R
+import com.android.messaging.ui.BaseBugleActivity
 import com.android.messaging.ui.BugleActionBarActivity
 import com.android.messaging.ui.LicenseActivity
 import com.android.messaging.ui.UIIntents
@@ -36,7 +37,7 @@ import com.android.messaging.ui.bindGeneralSettingsScreen
  * (同一 ChangeDefaultSmsAppHelper 助手)。res/xml/preferences_application.xml 同批删除。
  * 保留:topLevel extra 语义、菜单装载(settings_menu:许可证入口)、home 上导航。
  */
-class ApplicationSettingsActivity : BugleActionBarActivity() {
+class ApplicationSettingsActivity : BaseBugleActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
@@ -50,26 +51,5 @@ class ApplicationSettingsActivity : BugleActionBarActivity() {
         val composeView = androidx.compose.ui.platform.ComposeView(this)
         composeView.bindGeneralSettingsScreen(this, topLevel)
         setContentView(composeView)
-    }
-
-    override fun onCreateOptionsMenu(menu: Menu): Boolean {
-        if (super.onCreateOptionsMenu(menu)) {
-            return true
-        }
-        menuInflater.inflate(R.menu.settings_menu, menu)
-        return true
-    }
-
-    override fun onOptionsItemSelected(item: MenuItem): Boolean {
-        val itemId = item.itemId
-        if (itemId == android.R.id.home) {
-            NavUtils.navigateUpFromSameTask(this)
-            return true
-        } else if (itemId == R.id.action_license) {
-            val intent = Intent(this, LicenseActivity::class.java)
-            startActivity(intent)
-            return true
-        }
-        return super.onOptionsItemSelected(item)
     }
 }

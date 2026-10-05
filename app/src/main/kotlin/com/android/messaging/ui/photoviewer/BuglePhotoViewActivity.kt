@@ -18,10 +18,12 @@
 package com.android.messaging.ui.photoviewer
 
 import android.os.Bundle
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
 import androidx.appcompat.app.AppCompatActivity
-import androidx.compose.ui.platform.ComposeView
-import com.android.messaging.ui.bindPhotoViewerScreen
 import com.android.messaging.ui.UIIntents
+import dev.bipinnatus.messaging.core.designsystem.BugleTheme
+import dev.bipinnatus.messaging.feature.photoviewer.PhotoViewerScreen
 
 /**
  * Full-screen photo viewer host. S3a flip: the vendored photoviewer controller
@@ -32,13 +34,22 @@ import com.android.messaging.ui.UIIntents
  */
 class BuglePhotoViewActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
+        enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         // 新入口(S3a 桥)用 UI_INTENT_EXTRA_ATTACHMENT_URI。S7b L2.2:vendor builder
         // 的 EXTRA_INITIAL_PHOTO_URI 兜底删除(唯一生产者 launchFullScreenPhotoViewer
         // 已改直连;widget 入口随 legacy widget 四件套删除)。
         val photoUri = intent.getStringExtra(UIIntents.UI_INTENT_EXTRA_ATTACHMENT_URI)
-        val composeView = ComposeView(this)
-        composeView.bindPhotoViewerScreen(this, photoUri)
-        setContentView(composeView)
+        setContent {
+            BugleTheme {
+                this.let { activity ->
+                    if (photoUri != null) {
+                        PhotoViewerScreen(photoUri = photoUri, onBack = { activity.finish() })
+                    } else {
+                        activity.finish()
+                    }
+                }
+            }
+        }
     }
 }

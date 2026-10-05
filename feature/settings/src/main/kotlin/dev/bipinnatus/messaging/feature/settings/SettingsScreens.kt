@@ -17,6 +17,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
@@ -73,10 +74,12 @@ private fun SettingsScaffold(
 /** 单行设置(标题 + 可选摘要;[onClick] 为空 = 纯展示)。 */
 @Composable
 private fun SettingsRow(
+    modifier: Modifier = Modifier,
     title: String,
     summary: String? = null,
+    leadingContent: @Composable (() -> Unit)? = null,
+    trailingContent: @Composable (() -> Unit)? = null,
     enabled: Boolean = true,
-    modifier: Modifier = Modifier.fillMaxWidth(),
     onClick: (() -> Unit)? = null,
 ) {
     val clickableModifier = if (onClick != null && enabled) {
@@ -84,22 +87,27 @@ private fun SettingsRow(
     } else {
         Modifier
     }
-    Column(modifier = modifier.then(clickableModifier).padding(horizontal = 16.dp, vertical = 12.dp)) {
-        Text(
-            text = title,
-            style = MaterialTheme.typography.bodyLarge,
-            color = if (enabled) MaterialTheme.colorScheme.onSurface
-            else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f),
-        )
-        if (!summary.isNullOrEmpty()) {
+    ListItem(
+        modifier = modifier.then(clickableModifier),
+        headlineContent = {
             Text(
-                text = summary,
-                style = MaterialTheme.typography.bodySmall,
-                color = if (enabled) MaterialTheme.colorScheme.onSurfaceVariant
-                else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.38f),
+                text = title,
+                style = MaterialTheme.typography.bodyLarge,
+                color = if (enabled) MaterialTheme.colorScheme.onSurface
+                else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f),
             )
-        }
-    }
+        },
+        supportingContent = {
+                Text(
+                    text = if (!summary.isNullOrEmpty()) summary else "",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (enabled) MaterialTheme.colorScheme.onSurfaceVariant
+                    else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.38f),
+                )
+        },
+        leadingContent = leadingContent,
+        trailingContent = trailingContent,
+    )
 }
 
 /** 开关行(乐观更新由 VM 负责;disabled 态整行置灰,旧 Preference disabled 语义)。 */
@@ -111,19 +119,16 @@ private fun SwitchRow(
     enabled: Boolean = true,
     onCheckedChange: (Boolean) -> Unit,
 ) {
-    Row(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        SettingsRow(
+    SettingsRow(
             title = title,
             summary = summary,
+        trailingContent = {
+            Switch(checked = checked, onCheckedChange = onCheckedChange, enabled = enabled)
+        },
             enabled = enabled,
             onClick = if (enabled) ({ onCheckedChange(!checked) }) else null,
-            modifier = Modifier.weight(1f),
-        )
-        Switch(checked = checked, onCheckedChange = onCheckedChange, enabled = enabled)
-    }
+    )
+
 }
 
 /** 分节标题(旧 PreferenceCategory)。 */

@@ -24,6 +24,8 @@ import android.support.v7.mms.pdu.ContentType
 import android.text.TextUtils
 import android.view.MenuItem
 import android.view.ViewGroup
+import androidx.activity.enableEdgeToEdge
+import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.ui.platform.ComposeView
 import com.android.messaging.R
 import com.android.messaging.ui.BugleActionBarActivity
@@ -39,13 +41,12 @@ import com.android.messaging.ui.conversationlist.ConversationListActivity
  * 回调(ConversationFragmentHost / ContactPickerFragmentHost)与 updateUiState 状态机
  * 仅被被删 Fragment 驱动,一并删除(删除性修剪,无行为新增)。
  */
-class ConversationActivity : BugleActionBarActivity() {
+class ConversationActivity : AppCompatActivity() {
     private var mConversationId: String? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        enableEdgeToEdge()
         super.onCreate(savedInstanceState)
-
-        setContentView(R.layout.conversation_activity)
 
         val intent = intent
 
@@ -95,37 +96,19 @@ class ConversationActivity : BugleActionBarActivity() {
         // in place (same document task).
         if (!TextUtils.isEmpty(mConversationId)) {
             val composeView = ComposeView(this)
-            (findViewById<ViewGroup>(R.id.conversation_fragment_container)).addView(
-                composeView,
-                ViewGroup.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.MATCH_PARENT
-                )
-            )
+            setContentView(composeView)
             composeView.bindConversationScreen(this, mConversationId!!)
             return
         }
 
         val pickerView = ComposeView(this)
-        (findViewById<ViewGroup>(R.id.conversation_fragment_container)).addView(
-            pickerView,
-            ViewGroup.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.MATCH_PARENT
-            )
-        )
+        setContentView(pickerView)
         pickerView.bindNewConversationScreen(this)
     }
 
-    override fun onOptionsItemSelected(menuItem: MenuItem): Boolean {
-        if (super.onOptionsItemSelected(menuItem)) {
-            return true
-        }
-        if (menuItem.itemId == android.R.id.home) {
-            onNavigationUpPressed()
-            return true
-        }
-        return false
+    override fun onNavigateUp(): Boolean {
+        onNavigationUpPressed()
+        return super.onNavigateUp()
     }
 
     fun onNavigationUpPressed() {
