@@ -636,8 +636,15 @@ open class PhoneUtils(val mSubId: Int) {
             return String.format(Locale.getDefault(), "%03d%03d", mccmnc[0], mccmnc[1])
         }
 
+        /**
+         * S7b 设备修复:参数可空化回归 Java 语义——mms_config.xml 根标签无 mcc/mnc 属性时
+         * ApnsXmlProcessor 传入 null,Java 期 Integer.parseInt(null) 抛 NumberFormatException
+         * 被捕获后走 mcc+mnc 拼接("nullnull" 垃圾串,消费方 update 亦丢弃 mccMnc);
+         * Kotlin 化时误标非空参数,编译器内建检查使该容忍路径变成启动 NPE。
+         * Integer.parseInt 的平台参数接受 String?(null→NumberFormatException 同 Java)。
+         */
         @JvmStatic
-        fun canonicalizeMccMnc(mcc: String, mnc: String): String {
+        fun canonicalizeMccMnc(mcc: String?, mnc: String?): String {
             try {
                 return String.format(
                     Locale.getDefault(), "%03d%03d", Integer.parseInt(mcc),
