@@ -16,10 +16,10 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -37,6 +37,10 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.paging.compose.LazyPagingItems
+import com.dokar.chiptextfield.Chip
+import com.dokar.chiptextfield.ChipTextFieldState
+import com.dokar.chiptextfield.m3.ChipTextField
+import com.dokar.chiptextfield.rememberChipTextFieldState
 import androidx.paging.compose.collectAsLazyPagingItems
 import androidx.paging.compose.itemKey
 import dev.bipinnatus.messaging.core.domain.ContactEntry
@@ -110,23 +114,18 @@ fun ContactPickerScreen(
         },
     ) { padding ->
         Column(modifier = Modifier.padding(padding).fillMaxSize()) {
-            //TODO: 这里用https://github.com/dokar3/ChipTextField
-            if (state.chips.isNotEmpty()) {
-                ChipsRow(chips = state.chips, onRemove = viewModel::removeChip)
-            }
-            OutlinedTextField(
-                value = state.query,
-                onValueChange = viewModel::onQueryChange,
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
-                placeholder = { Text(stringResource(R.string.recipient_hint)) },
-                singleLine = true,
-                leadingIcon = { Icon(Icons.Default.PersonAdd, contentDescription = null) },
-                keyboardActions = androidx.compose.foundation.text.KeyboardActions(
-                    onDone = { viewModel.onQueryConfirm() },
-                ),
-                keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
-                    imeAction = androidx.compose.ui.text.input.ImeAction.Done,
-                ),
+            // S10/T10.4:收件人输入 = chiptextfield(弃用 ChipsRow + 裸输入框合并为一体
+            // 的 chips 输入框)。VM 仍是唯一事实源:chips 由 UiState 单向同步进输入框,
+            // × 移除与 IME 提交都经 VM 校验回流(去重/上限/无效目的地语义不变)。
+            RecipientChipField(
+                chips = state.chips,
+                query = state.query,
+                onQueryChange = viewModel::onQueryChange,
+                onConfirm = viewModel::onQueryConfirm,
+                onRemove = viewModel::removeChip,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 4.dp),
             )
             ContactList(
                 state = state,
@@ -152,33 +151,77 @@ fun ContactPickerScreen(
     }
 }
 
-//弃用
-@Composable
-private fun ChipsRow(chips: List<RecipientChip>, onRemove: (String) -> Unit) {
-    Row(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp),
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        chips.take(3).forEach { chip ->
-            FilterChip(
-                selected = false,
-                onClick = { onRemove(chip.destination) },
-                label = { Text(chip.displayName) },
-                leadingIcon = {
-                    dev.bipinnatus.messaging.core.designsystem.ContactAvatar(
-                        name = chip.displayName,
-                        photoUri = chip.photoUri,
-                        modifier = Modifier.size(18.dp),
-                    )
-                },
-            )
-        }
-        if (chips.size > 3) {
-            FilterChip(selected = false, onClick = {}, label = { Text("+${chips.size - 3}") })
-        }
-    }
-}
+/**
+ * VM 收件人 chip → chiptextfield Chip 适配(S10/T10.4):带 recipient(移除按
+ * destination 回流 VM,输入框内的增删一律走 UiState 单向同步,避免双事实源漂移)。
+ */
+private class RecipientChipItem(val recipient: RecipientChip) : Chip(recipient.displayName)
 
+/**
+ * 收件人 chips 输入框(S10/T10.4,chiptextfield m3):chips 展示 + 文本输入一体,
+ * 替换弃用的 ChipsRow(take(3) 截断)+ OutlinedTextField 组合。语义对照旧两件套:
+ * 文本 = query(驱动联系人搜索),IME Done/回车 = onQueryConfirm(校验在 VM,
+ * onSubmit 恒返回 null——不自动入 chip,避免绕过去重/上限/有效性门),chip × =
+ * removeChip(destination)。头像 = ContactAvatar(旧 FilterChip leadingIcon 同源)。
+ */
+@Composable
+private fun RecipientChipField(
+    chips: List<RecipientChip>,
+    query: String,
+    onQueryChange: (String) -> Unit,
+    onConfirm: () -> Unit,
+    onRemove: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val state = rememberChipTextFieldState<RecipientChipItem>()
+    // UiState.chips → 输入框单向同步(LaunchedEffect 键 = chips):VM 加/删 chip 后
+    // 此处镜像;输入框自身不产生/不删除 chip(提交与 × 都回流 VM)。
+    androidx.compose.runtime.LaunchedEffect(chips) {
+        val current = state.chips.filterIsInstance<RecipientChipItem>()
+        current
+            .filter { item -> chips.none { it.destination == item.recipient.destination } }
+            .forEach { state.removeChip(it) }
+        chips
+            .filter { chip -> current.none { it.recipient.destination == chip.destination } }
+            .forEach { state.addChip(RecipientChipItem(it)) }
+    }
+    ChipTextField(
+        state = state,
+        value = query,
+        onValueChange = onQueryChange,
+        onSubmit = { _: String ->
+            onConfirm()
+            null
+        },
+        placeholder = { Text(stringResource(R.string.recipient_hint)) },
+        keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+            imeAction = androidx.compose.ui.text.input.ImeAction.Done,
+        ),
+        leadingIcon = { Icon(Icons.Default.PersonAdd, contentDescription = null) },
+        chipLeadingIcon = { chip ->
+            (chip as? RecipientChipItem)?.let {
+                dev.bipinnatus.messaging.core.designsystem.ContactAvatar(
+                    name = it.recipient.displayName,
+                    photoUri = it.recipient.photoUri,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+        },
+        chipTrailingIcon = { chip ->
+            // 自绘 ×(库默认 CloseButton 直删 state,会绕过 VM 的去重/回流语义)。
+            androidx.compose.material3.IconButton(onClick = {
+                (chip as? RecipientChipItem)?.let { onRemove(it.recipient.destination) }
+            }) {
+                Icon(
+                    Icons.Default.Close,
+                    contentDescription = null,
+                    modifier = Modifier.size(14.dp),
+                )
+            }
+        },
+        modifier = modifier,
+    )
+}
 
 @Composable
 private fun ContactList(

@@ -23,6 +23,7 @@ include(":app")
 include(":core:domain")
 // Compose design system (phase-0b V2b).
 include(":core:designsystem")
+include(":core:chiptextfield")
 // Room mapping of bugle_db (phase-2 X1).
 include(":core:data")
 // MMS protocol (phase-4 Z1): PDU facade + dual MmsTransport + carrier config.

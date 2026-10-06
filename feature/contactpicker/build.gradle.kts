@@ -26,6 +26,9 @@ dependencies {
     implementation(libs.androidx.paging.compose)
     implementation(libs.fastscroller.core)
     implementation(libs.fastscroller.material3)
+    // S10/T10.4: 收件人 chips 输入框(dokar3/chiptextfield 0.7.3 源码 vendor,见
+    // :core:chiptextfield 模块注记——maven 构件的 Kotlin/material3 版本与本仓不兼容)。
+    implementation(project(":core:chiptextfield"))
 
     testImplementation(libs.androidx.paging.testing)
     testImplementation(libs.junit4)
