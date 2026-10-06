@@ -31,8 +31,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
+import androidx.paging.LoadState
+import androidx.paging.compose.LazyPagingItems
+import androidx.paging.compose.itemKey
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Archive
 import androidx.compose.material.icons.filled.Close
@@ -89,20 +91,25 @@ import dev.bipinnatus.messaging.core.domain.ConversationListItem
  *    (AbstractConversationListActivity.java:229-252 + MultiSelectActionModeCallback);
  *  - FAB 仅未归档模式且非多选态(旧 ConversationListFragment.java:223-229);
  *  - 空态文案三分支:首同步未完 → "正在加载对话…"(旧 updateEmptyListUi :351-368;
- *    S6 真机修复——首启大历史量下缺席该占位表现为无提示白屏)/归档/普通。
- *  - 滑动删除/归档手势(旧 ConversationListSwipeHelper)**可后置**(票面明言),未实现。
+ *    S6 真机修复——首启大历史量下缺席该占位表现为无提示白屏)/归档/普通;
+ *    S10/T10.1 起加载/空判定取分页 loadState(refresh Loading 且无行 = 加载位;
+ *    refresh NotLoading 且无行 = 真空态——分页代际切换期间旧行持续可见,不闪空态)。
+ *  - 滑动删除/归档手势(S10/T10.6 SwipeToDismissBox 重构,本票后段)。
  */
 @Composable
 fun ConversationListScreen(
     modifier: Modifier = Modifier,
     state: ConversationListUiState,
+    /** 列表行分页数据(S10/T10.1;由 VM 的 pagedItems 经 collectAsLazyPagingItems 送入)。 */
+    listItems: LazyPagingItems<ConversationListItem>,
     archiveMode: ArchiveMode,
     onConversationClick: (String) -> Unit,
     onCreateConversation: () -> Unit,
     onOpenSettings: () -> Unit = {},
     onOpenArchived: () -> Unit = {},
     onOpenBlocked: () -> Unit = {},
-    onToggleSelection: (String) -> Unit,
+    /** 翻选回调携带整行(VM 在选中时刻捕获 cutoff/destination 快照,分页下全量不可得)。 */
+    onToggleSelection: (ConversationListItem) -> Unit,
     onArchiveSelection: (Boolean) -> Unit,
     onDeleteSelection: () -> Unit,
     onClearSelection: () -> Unit,
@@ -150,15 +157,13 @@ fun ConversationListScreen(
             }
         },
     ) { padding ->
+        val refreshLoading = listItems.loadState.refresh is LoadState.Loading
         when {
-            state.isLoading -> EmptyList(
+            // 分页代际切换(refresh Loading)期间旧行持续可见(paging presenter 行为),
+            // 只在"无行可画"时才落空态/加载位,避免每次库写闪空。
+            listItems.itemCount == 0 -> EmptyList(
                 archiveMode = archiveMode,
-                initialSyncPending = true,
-                modifier = Modifier.padding(padding),
-            )
-            state.items.isEmpty() -> EmptyList(
-                archiveMode = archiveMode,
-                initialSyncPending = state.initialSyncPending,
+                initialSyncPending = state.initialSyncPending || refreshLoading,
                 modifier = Modifier.padding(padding),
             )
             else -> {
@@ -182,24 +187,29 @@ fun ConversationListScreen(
                         .fillMaxSize()
                         .testTag("conversation_list"),
                 ) {
-                items(state.items, key = { it.id }) { item ->
-                    ConversationListEntry(
-                        item = item,
-                        selected = item.id in state.selectedIds,
-                        selectionMode = state.selectionMode,
-                        onClick = {
-                            // 点击路由语义照旧(AbstractConversationListActivity.java:229-252):
-                            // 多选态点击 = 翻选;否则 = 打开会话(回调导航,旧 UIIntents
-                            // .launchConversationActivity 的落点,由 :app 接)。
-                            if (state.selectionMode) {
-                                onToggleSelection(item.id)
-                            } else {
-                                onConversationClick(item.id)
-                            }
-                        },
-                        onLongClick = { onToggleSelection(item.id) },
-                    )
-                }
+                    items(
+                        count = listItems.itemCount,
+                        key = listItems.itemKey { it.id },
+                    ) { index ->
+                        // 占位符已关闭,行瞬时空窗(refresh 代际切换)时跳过渲染。
+                        val item = listItems[index] ?: return@items
+                        ConversationListEntry(
+                            item = item,
+                            selected = item.id in state.selectedIds,
+                            selectionMode = state.selectionMode,
+                            onClick = {
+                                // 点击路由语义照旧(AbstractConversationListActivity.java:229-252):
+                                // 多选态点击 = 翻选;否则 = 打开会话(回调导航,旧 UIIntents
+                                // .launchConversationActivity 的落点,由 :app 接)。
+                                if (state.selectionMode) {
+                                    onToggleSelection(item)
+                                } else {
+                                    onConversationClick(item.id)
+                                }
+                            },
+                            onLongClick = { onToggleSelection(item) },
+                        )
+                    }
                 } // LazyColumn
             } // else ->(块)
         }

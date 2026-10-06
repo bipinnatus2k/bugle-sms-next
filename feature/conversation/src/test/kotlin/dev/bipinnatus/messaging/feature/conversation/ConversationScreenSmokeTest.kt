@@ -1,5 +1,6 @@
 package dev.bipinnatus.messaging.feature.conversation
 
+import androidx.paging.PagingData
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
@@ -48,7 +49,13 @@ class ConversationScreenSmokeTest {
 
         // S7a.5 P-B:消息流从常量改可变流(长按菜单测试用)。
         val messagesFlow = kotlinx.coroutines.flow.MutableStateFlow<List<Message>>(emptyList())
-        override fun observeMessages(conversationId: String): Flow<List<Message>> = messagesFlow
+        // S10/T10.1 补接口新成员(分页读面;非分页测试 fake 发空 PagingData)。
+    override fun observeConversationListItemsPaged(
+        archiveMode: dev.bipinnatus.messaging.core.domain.ArchiveMode,
+    ): kotlinx.coroutines.flow.Flow<PagingData<dev.bipinnatus.messaging.core.domain.ConversationListItem>> =
+        kotlinx.coroutines.flow.flowOf(PagingData.empty())
+
+    override fun observeMessages(conversationId: String): Flow<List<Message>> = messagesFlow
 
         override fun observeDraft(conversationId: String): Flow<Draft?> = flowOf(null)
         val titleFlow = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)

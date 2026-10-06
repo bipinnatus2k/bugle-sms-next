@@ -17,6 +17,7 @@ package dev.bipinnatus.messaging.feature.conversationlist
 
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.paging.compose.collectAsLazyPagingItems
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation3.runtime.EntryProviderScope
@@ -62,8 +63,10 @@ fun EntryProviderScope<NavKey>.conversationListEntries(
             hiltViewModel(key = "conversationlist/${ConversationListKey}")
         remember { viewModel.bind(ArchiveMode.ACTIVE) }
         val state by viewModel.uiState.collectAsStateWithLifecycle()
+        val listItems = viewModel.pagedItems.collectAsLazyPagingItems()
         ConversationListScreen(
             state = state,
+            listItems = listItems,
             archiveMode = ArchiveMode.ACTIVE,
             onConversationClick = onConversationClick,
             onCreateConversation = onCreateConversation,
@@ -82,8 +85,10 @@ fun EntryProviderScope<NavKey>.conversationListEntries(
             hiltViewModel(key = "conversationlist/${ArchivedConversationListKey}")
         remember { viewModel.bind(ArchiveMode.ARCHIVED) }
         val state by viewModel.uiState.collectAsStateWithLifecycle()
+        val listItems = viewModel.pagedItems.collectAsLazyPagingItems()
         ConversationListScreen(
             state = state,
+            listItems = listItems,
             archiveMode = ArchiveMode.ARCHIVED,
             onConversationClick = onConversationClick,
             // 归档页无新建 FAB(旧 ConversationListFragment.java:223-224 归档模式隐藏)。

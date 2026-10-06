@@ -28,6 +28,12 @@ dependencies {
     // 不进 main classpath"的纯度主张到此为止(决策记录在 x3-report)。必须 api:接口签名
     // 里的 Flow 类型对消费方(:core:data 及后续 Phase 3)可见。
     api(libs.kotlinx.coroutines)
+    // S10/T10.1: 列表读面新增 paged 方法,接口签名出现 androidx.paging.PagingData。
+    // paging-common 是纯 JVM 构件(与上方 coroutines-core 同一性质的放宽:签名所需、
+    // 零 Android framework 面);必须 api,消费方(:core:data/feature)才能见到该类型。
+    // 分页的 Android 面(PagingConfig/Room PagingSource/compose)归 :core:data 与
+    // feature 模块,domain 只持有不可变的懒流描述。
+    api(libs.androidx.paging.common)
     // Test-only (W2): exhaustive pure-JUnit4 mapping tests.
     testImplementation(libs.junit4)
 }

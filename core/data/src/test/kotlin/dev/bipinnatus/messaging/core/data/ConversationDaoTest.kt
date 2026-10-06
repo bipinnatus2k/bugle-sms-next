@@ -1,6 +1,11 @@
 package dev.bipinnatus.messaging.core.data
 
 import android.content.Context
+
+import androidx.paging.PagingSource
+import androidx.paging.testing.asSnapshot
+import androidx.room.withTransaction
+import app.cash.turbine.test
 import dev.bipinnatus.messaging.core.data.sync.SyncConversationOrchestrator
 import dev.bipinnatus.messaging.core.domain.ArchiveMode
 import dev.bipinnatus.messaging.core.domain.ConversationDeletion
@@ -8,6 +13,7 @@ import dev.bipinnatus.messaging.core.domain.ConversationRepository
 import dev.bipinnatus.messaging.core.domain.LegacyConversationOperations
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -227,6 +233,82 @@ class ConversationDaoTest {
         )
         assertTrue(repository.observeConversationListItems(ArchiveMode.ACTIVE).first().isEmpty())
         assertEquals(1, repository.observeConversationListItems(ArchiveMode.ARCHIVED).first().size)
+    }
+
+    // ------------------------------------------------------------------
+    // S10/T10.1: 列表分页读面(PagingSource 窗口化 / 失效翻转 / Pager 端到端)
+    // ------------------------------------------------------------------
+
+    @Test
+    fun conversationListPaging_pagesFollowSortDescAndArchiveFilter() = runBlocking {
+        insertConversation(1, 100, 0)
+        insertConversation(2, 200, 0)
+        insertConversation(3, 300, 0)
+        insertConversation(4, 400, 0)
+        insertConversation(5, 500, 0)
+        insertConversation(6, 600, 1) // 已归档:ACTIVE 桶分页不含
+        insertConversation(7, 0, 0) // sort_timestamp = 0 空会话:照旧隐藏
+
+        val source = db.conversationDao().pagingConversationListRows(0)
+
+        // 第 1 页:sort_timestamp DESC → [5, 4],数据未尽 → nextKey=2。
+        val first = source.load(
+            PagingSource.LoadParams.Refresh(key = null, loadSize = 2, placeholdersEnabled = false),
+        ) as PagingSource.LoadResult.Page
+        assertEquals(listOf(5L, 4L), first.data.map { it.id })
+        assertEquals(2, first.nextKey)
+
+        // 第 2 页:[3, 2],未尽 → nextKey=4。
+        val second = source.load(
+            PagingSource.LoadParams.Append(key = first.nextKey!!, loadSize = 2, placeholdersEnabled = false),
+        ) as PagingSource.LoadResult.Page
+        assertEquals(listOf(3L, 2L), second.data.map { it.id })
+        assertEquals(4, second.nextKey)
+
+        // 第 3 页:只剩 1 行;placeholders 关闭下 Room 知道总数 → nextKey=null。
+        val third = source.load(
+            PagingSource.LoadParams.Append(key = second.nextKey!!, loadSize = 2, placeholdersEnabled = false),
+        ) as PagingSource.LoadResult.Page
+        assertEquals(listOf(1L), third.data.map { it.id })
+        assertNull(third.nextKey)
+    }
+
+    /**
+     * 失效链:paging source 在构造时注册 tracker 监听(LimitOffsetPagingSource 契约),
+     * 写事务提交后 `invalid` 翻转。注:PagingData 级的"失效 → 新一代发射"由 Pager 承担
+     * (标准库行为),本测试在 source 层锁定 Room 侧的失效翻转;失效事件在无 presenter
+     * 收集(initial load 未启动)时会被 CommonLimitOffsetImpl 丢弃——这正是不能用裸
+     * turbine 收集 Pager flow 断言重放的原因,故先手工 load 一次再写。
+     */
+    @Test
+    fun conversationListPaging_sourceInvalidatesOnConversationTableWrite() = runBlocking {
+        insertConversation(1, 100, 0)
+        val source = db.conversationDao().pagingConversationListRows(0)
+        source.load(
+            PagingSource.LoadParams.Refresh(key = null, loadSize = 2, placeholdersEnabled = false),
+        )
+
+        db.withTransaction {
+            execSql(
+                "INSERT INTO conversations (_id, sort_timestamp, archive_status) VALUES (2, 200, 0)",
+            )
+        }
+
+        withTimeout(10_000) {
+            while (!source.invalid) kotlinx.coroutines.delay(20)
+        }
+        assertTrue(source.invalid)
+    }
+
+    @Test
+    fun conversationListPaging_pagerEmitsMappedDomainRows() = runBlocking {
+        insertConversation(1, 100, 0, snippetText = "older")
+        insertConversation(2, 200, 0, snippetText = "newer")
+
+        val snapshot = repository.observeConversationListItemsPaged(ArchiveMode.ACTIVE).asSnapshot()
+
+        assertEquals(listOf("2", "1"), snapshot.map { it.id })
+        assertEquals("newer", snapshot[0].snippetText)
     }
 
     // ------------------------------------------------------------------

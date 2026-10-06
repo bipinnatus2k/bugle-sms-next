@@ -1,5 +1,6 @@
 package dev.bipinnatus.messaging.core.domain
 
+import androidx.paging.PagingData
 import kotlinx.coroutines.flow.Flow
 
 /**
@@ -50,6 +51,17 @@ interface ConversationRepository {
      * 非 `ConversationData`。
      */
     fun observeConversationListItems(archiveMode: ArchiveMode): Flow<List<ConversationListItem>>
+
+    /**
+     * 观察会话列表的**分页流**(S10/T10.1;与 [observeConversationListItems] 同一查询
+     * 语义,排序/空会话过滤/归档过滤见类注释,数据源同为 `conversation_list_view`,
+     * 分页窗口由实现侧完成)。领域面只持有不可变的懒流描述(PagingData);页大小/
+     * 占位符策略是实现细节。
+     *
+     * 全投影行语义与 [observeConversationListItems] 完全一致:行模型同为
+     * [ConversationListItem],不可入域行剔除约定(X1)同样适用。
+     */
+    fun observeConversationListItemsPaged(archiveMode: ArchiveMode): Flow<PagingData<ConversationListItem>>
 
     /**
      * 归档一个会话(写路径,委托缝,见 [LegacyConversationOperations] 类注释;

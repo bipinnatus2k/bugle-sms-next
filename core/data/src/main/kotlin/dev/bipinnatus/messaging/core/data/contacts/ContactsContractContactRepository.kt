@@ -40,11 +40,13 @@ class ContactsContractContactRepository @Inject constructor(
         }
     }
 
+    //TODO: paging+flow懒加载
     override suspend fun allContacts(): List<ContactEntry> = withContext(Dispatchers.IO) {
         if (!hasContactsPermission()) return@withContext emptyList()
         queryAllContactRows()
     }
 
+    //TODO: paging+flow懒加载
     override suspend fun searchContacts(query: String): List<ContactEntry> =
         withContext(Dispatchers.IO) {
             if (!hasContactsPermission() || query.isBlank()) return@withContext emptyList()

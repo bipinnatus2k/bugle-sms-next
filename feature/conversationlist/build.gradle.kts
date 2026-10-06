@@ -30,6 +30,11 @@ dependencies {
 
     // Nav3 runtime (typed NavKey + entryProvider DSL for the module's entries
     // aggregation; :app owns NavDisplay/backStack, so no navigation3-ui here).
+    // S10/T10.1: 列表行分页(collectAsLazyPagingItems / itemKey)。
+    implementation(libs.androidx.paging.compose)
+
+    // Nav3 runtime (typed NavKey + entryProvider DSL for the module's entries
+    // aggregation; :app owns NavDisplay/backStack, so no navigation3-ui here).
     implementation(libs.androidx.navigation3.runtime)
 
     // hiltViewModel() for @HiltViewModel creation inside Nav3 entry content.
@@ -46,6 +51,8 @@ dependencies {
     testImplementation(libs.robolectric)
     testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(libs.turbine)
+    // S10/T10.1: asSnapshot(分页内容断言)。
+    testImplementation(libs.androidx.paging.testing)
     testImplementation(libs.androidx.compose.ui.test.junit4)
     testImplementation(libs.androidx.compose.ui.test.manifest)
 }

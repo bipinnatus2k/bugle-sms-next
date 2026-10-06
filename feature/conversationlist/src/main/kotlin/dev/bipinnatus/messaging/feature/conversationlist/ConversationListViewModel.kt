@@ -17,6 +17,8 @@ package dev.bipinnatus.messaging.feature.conversationlist
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import androidx.paging.PagingData
+import androidx.paging.cachedIn
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.bipinnatus.messaging.core.domain.ArchiveMode
 import dev.bipinnatus.messaging.core.domain.ConversationDeletion
@@ -25,20 +27,19 @@ import dev.bipinnatus.messaging.core.domain.ConversationRepository
 import dev.bipinnatus.messaging.core.domain.SyncService
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 /**
- * 会话列表 UI 状态(无渲染字段,纯数据)。
+ * 会话列表 UI 状态(无渲染字段,纯数据;S10/T10.1 起行数据面迁往分页流——行列表由
+ * [ConversationListViewModel.pagedItems] 的 LazyPagingItems 承载,本状态只留选中/同步位)。
  *
- * @property isLoading   首帧流未回(首订阅尚未发出)——列表显示加载位而非空态,
- *                       防止"库还在打开"被误画成"没有会话"。
- * @property items       列表行(数据库流,sort_timestamp DESC)。
  * @property selectedIds 多选选中集(空 = 非多选态)。
  * @property initialSyncPending 首次同步仍未完成(last_sync_time 仍为哨兵)——空态显示
  *                       "正在加载对话…"占位而非"没有会话"(S6 真机修复:legacy
@@ -46,9 +47,6 @@ import javax.inject.Inject
  *                       首启大历史量下其缺席表现为无提示白屏)。
  */
 data class ConversationListUiState(
-    val isLoading: Boolean = false,
-    //TODO: 性能优化，应当使用paging懒加载
-    val items: List<ConversationListItem> = emptyList(),
     val selectedIds: Set<String> = emptySet(),
     val initialSyncPending: Boolean = false,
 ) {
@@ -69,6 +67,11 @@ data class ConversationListUiState(
  * AbstractConversationListActivity.java:229-252)——长按总是进/翻多选;非多选态的普通点击
  * = 打开会话(回调导航,不进 VM);多选态的普通点击 = 翻选中。多选动作 = 归档/取消归档/
  * 删除(旧 MultiSelectActionModeCallback 的 action_archive/action_unarchive/action_delete)。
+ *
+ * **分页(S10/T10.1)**:列表行走 [ConversationRepository.observeConversationListItemsPaged]
+ * (conversation_list_view 同查询,页窗口在 DAO 层 LIMIT/OFFSET),[cachedIn] 保证
+ * 配置/重订阅不重置分页;行全量在分页下不可得,故多选动作的行参数(删除 cutoff、拉黑
+ * destination)改为**选中时刻快照**采集(见 [_selectedRows])。
  */
 @HiltViewModel
 class ConversationListViewModel @Inject constructor(
@@ -79,41 +82,48 @@ class ConversationListViewModel @Inject constructor(
     /** 归档过滤(entry 内容组合期经 [bind] 注入,一次成型)。 */
     private val archiveMode = MutableStateFlow(ArchiveMode.ACTIVE)
 
-    /** 多选选中集(U1 就地收放;导航栈级持久化可后置)。StateFlow 面暴露供测试/顶栏直读。 */
-    private val _selectedIds = MutableStateFlow<Set<String>>(emptySet())
-    val selectedIds: StateFlow<Set<String>> = _selectedIds
+    /**
+     * 多选选中行快照:id → 选中时刻的行尾迹。分页后列表全量不可得(旧行缓存
+     * latestItems 依赖全量 Flow,已不可行),故动作所需字段在**选中时刻**捕获:
+     * timestamp = 删除 cutoff(零漂移锚点),destination = 拉黑目标(单选)。
+     */
+    private data class SelectionSnapshot(
+        val timestamp: Long,
+        val destination: String?,
+    )
+
+    private val _selectedRows = MutableStateFlow<Map<String, SelectionSnapshot>>(emptyMap())
+
+    /** 多选选中集(StateFlow 面暴露供测试/顶栏直读)。 */
+    val selectedIds: StateFlow<Set<String>> = _selectedRows
+        .map { it.keys }
+        .stateIn(scope = viewModelScope, started = SharingStarted.Eagerly, initialValue = emptySet())
 
     /**
-     * 最新一次发出的列表行(deleteSelected 的参数来源)。**必须与 UI 订阅解耦**:多选
-     * 动作可能在 StateFlow 尚无订阅者(stateIn 初始值)时到达;Eagerly 启动 + 此缓存保证
-     * 操作读到的 items 与屏幕一致。
+     * 列表行分页流:归档过滤 → 仓库分页 Flow(X3 同查询 + LIMIT/OFFSET 窗口)。
+     * [cachedIn](viewModelScope)使 UI 重订阅/旋转不重置分页游标。
      */
-    private var latestItems: List<ConversationListItem> = emptyList()
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val pagedItems: kotlinx.coroutines.flow.Flow<PagingData<ConversationListItem>> =
+        archiveMode
+            .flatMapLatest { mode -> repository.observeConversationListItemsPaged(mode) }
+            .cachedIn(viewModelScope)
 
-    /**
-     * 列表 UI 状态流:归档过滤 → 仓库列表 Flow(X3 Room,数据库提交自动重放)与选中集
-     * 合流。**Eagerly**(非 WhileSubscribed):VM 的操作入口(deleteSelected)读取
-     * [latestItems],不得依赖 UI 是否正在订阅([ConversationListUiState.isLoading] 的
-     * 初始加载位仍按首帧语义工作)。
-     */
     /** 首次同步未完成的活流(SyncService.observeInitialSyncPending;空态占位的真值源)。 */
     private val initialSyncPending = syncService.observeInitialSyncPending()
         .stateIn(scope = viewModelScope, started = SharingStarted.Eagerly, initialValue = false)
 
-    @OptIn(ExperimentalCoroutinesApi::class)
-    val uiState: StateFlow<ConversationListUiState> =
-        combine(
-            archiveMode.flatMapLatest { mode -> repository.observeConversationListItems(mode) },
-            _selectedIds,
-            initialSyncPending,
-        ) { items, selection, syncPending ->
-            latestItems = items
-            ConversationListUiState(items = items, selectedIds = selection, initialSyncPending = syncPending)
-        }.stateIn(
-            scope = viewModelScope,
-            started = SharingStarted.Eagerly,
-            initialValue = ConversationListUiState(isLoading = true),
-        )
+    /** 列表 UI 状态流:选中集 + 首同步位合流(Eagerly,操作入口不依赖 UI 订阅)。 */
+    val uiState: StateFlow<ConversationListUiState> = combine(
+        selectedIds,
+        initialSyncPending,
+    ) { selection, syncPending ->
+        ConversationListUiState(selectedIds = selection, initialSyncPending = syncPending)
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.Eagerly,
+        initialValue = ConversationListUiState(),
+    )
 
     /** entry 内容组合期注入归档过滤(幂等;只允许首组组合前调用)。 */
     fun bind(mode: ArchiveMode) {
@@ -121,18 +131,32 @@ class ConversationListViewModel @Inject constructor(
     }
 
     /**
-     * 翻转一个会话的选中位(长按/多选态点击统一入口)。选中集变空即自然退出多选态
-     * (旧 exitMultiSelectState 的语义收敛为"选中集为空 = 非多选")。
+     * 翻转一个会话的选中位(长按/多选态点击统一入口;S10/T10.1 起携带整行——选中时刻
+     * 捕获删除 cutoff 与拉黑 destination)。选中集变空即自然退出多选态。
      */
-    fun toggleSelection(conversationId: String) {
-        val current = _selectedIds.value
-        _selectedIds.value = if (conversationId in current) current - conversationId else current + conversationId
+    fun toggleSelection(item: ConversationListItem) {
+        val current = _selectedRows.value
+        _selectedRows.value =
+            if (item.id in current) {
+                current - item.id
+            } else {
+                current + (
+                    item.id to SelectionSnapshot(
+                        timestamp = item.timestamp,
+                        destination = item.otherParticipantNormalizedDestination,
+                    )
+                    )
+            }
     }
 
     /** 退出多选态(清空选中;旧 onActionBarHome / onBackPressed 的对应物)。 */
     fun clearSelection() {
-        _selectedIds.value = emptySet()
+        _selectedRows.value = emptyMap()
     }
+
+    /** 选中行的拉黑目标快照(S10/T10.5 拉黑动作接线;选中时刻捕获,非列表现查)。 */
+    fun selectedDestination(conversationId: String): String? =
+        _selectedRows.value[conversationId]?.destination
 
     /**
      * 归档/取消归档选中会话。旧码逐会话调 archive/unarchive
@@ -140,27 +164,27 @@ class ConversationListViewModel @Inject constructor(
      * 语义照旧。[isToArchive] = true 归档,false 取消归档(归档页里即返回列表桶)。
      */
     fun archiveSelected(isToArchive: Boolean) {
-        val ids = _selectedIds.value
+        val ids = _selectedRows.value.keys
         viewModelScope.launch {
             ids.forEach { id ->
                 if (isToArchive) repository.archiveConversation(id) else repository.unarchiveConversation(id)
             }
         }
-        _selectedIds.value = emptySet()
+        _selectedRows.value = emptyMap()
     }
 
     /**
      * 删除选中会话。cutoff 逐条目取**选中时刻的 sort_timestamp**(旧
      * AbstractConversationListActivity.onActionBarDelete:132-140;零漂移锚点,见
-     * [ConversationDeletion])。
+     * [ConversationDeletion])——分页下取自选中快照而非列表全量。
      */
     fun deleteSelected() {
-        val selected = latestItems.filter { it.id in _selectedIds.value }
+        val selected = _selectedRows.value
         viewModelScope.launch {
             repository.deleteConversations(
-                selected.map { ConversationDeletion(it.id, it.timestamp) },
+                selected.map { (id, snapshot) -> ConversationDeletion(id, snapshot.timestamp) },
             )
         }
-        _selectedIds.value = emptySet()
+        _selectedRows.value = emptyMap()
     }
 }

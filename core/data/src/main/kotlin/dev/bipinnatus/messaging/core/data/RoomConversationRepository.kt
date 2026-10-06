@@ -1,5 +1,9 @@
 package dev.bipinnatus.messaging.core.data
 
+import androidx.paging.Pager
+import androidx.paging.PagingConfig
+import androidx.paging.PagingData
+import androidx.paging.flatMap
 import dev.bipinnatus.messaging.core.data.dao.ConversationDao
 import dev.bipinnatus.messaging.core.data.mapping.toConversation
 import dev.bipinnatus.messaging.core.data.mapping.toConversationListItem
@@ -65,6 +69,30 @@ class RoomConversationRepository(
         dao
             .observeConversationListRows(archiveStatus = if (archiveMode == ArchiveMode.ARCHIVED) 1 else 0)
             .map { rows -> rows.mapNotNull { it.toConversationListItem() } }
+
+    /**
+     * S10/T10.1:列表分页读面。数据源与 [observeConversationListItems] 同一视图查询
+     * (SQL 见 [ConversationDao.pagingConversationListRows]);页窗口 = room-paging 的
+     * LIMIT/OFFSET。占位符关闭(列表 UI 按 itemKey 直接键控,无跳转需求);pageSize 60
+     * 为列表行的粗页(行模型轻,首屏 initialLoadSize=3×60 覆盖满屏仍有余)。
+     */
+    override fun observeConversationListItemsPaged(
+        archiveMode: ArchiveMode,
+    ): Flow<PagingData<ConversationListItem>> =
+        Pager(
+            config = PagingConfig(pageSize = 60, enablePlaceholders = false),
+            pagingSourceFactory = {
+                dao.pagingConversationListRows(
+                    archiveStatus = if (archiveMode == ArchiveMode.ARCHIVED) 1 else 0,
+                )
+            },
+        ).flow.map { data ->
+            // PagingData 元素非空(T : Any),mapNotNull 扩展不存在——flatMapConcat
+            // 空丢弃行,与 List 版 mapNotNull 的 X1 剔除约定同语义。
+            data.flatMap { row ->
+                row.toConversationListItem()?.let { listOf(it) } ?: emptyList()
+            }
+        }
 
     override fun observeMessages(conversationId: String): Flow<List<Message>> {
         // 领域 id 由旧行 id 派生(String 化的整型);不可解析的 id 无对应行,发空列表。

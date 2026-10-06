@@ -15,6 +15,8 @@
  */
 package dev.bipinnatus.messaging.feature.conversationlist
 
+import androidx.paging.PagingData
+import androidx.paging.testing.asSnapshot
 import dev.bipinnatus.messaging.core.domain.ArchiveMode
 import dev.bipinnatus.messaging.core.domain.ConversationDeletion
 import dev.bipinnatus.messaging.core.domain.ConversationListItem
@@ -25,7 +27,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
@@ -38,10 +39,11 @@ import org.junit.Before
 import org.junit.Test
 
 /**
- * ConversationListViewModel 交互语义测试(U1;fake 仓库 + 记录型委托面):点击路由
- * (长按/多选点击 = 翻选、非多选点击 = 回调导航)、多选动作(归档/取消归档逐会话、
- * 删除逐条目带选中时刻 cutoff)与 legacy 对齐(锚点 AbstractConversationListActivity
- * .java:132-157/229-252)。渲染面由 ConversationListScreenTest(Robolectric Compose)裁判。
+ * ConversationListViewModel 交互语义测试(U1;fake 仓库 + 记录型委托面):分页流
+ * 归档过滤(S10/T10.1)、点击路由(长按/多选点击 = 翻选)、多选动作(归档/取消归档
+ * 逐会话、删除逐条目带**选中时刻** cutoff 快照)与 legacy 对齐(锚点
+ * AbstractConversationListActivity.java:132-157/229-252)。渲染面由
+ * ConversationListScreenTest(Robolectric Compose)裁判。
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class ConversationListViewModelTest {
@@ -80,25 +82,23 @@ class ConversationListViewModelTest {
     }
 
     @Test
-    fun uiStateEmitsItemsBoundByArchiveMode() = runTest {
+    fun pagedItemsBoundByArchiveMode() = runTest {
         viewModel.bind(ArchiveMode.ARCHIVED)
-        // Eagerly 启动(stateIn):advanceUntilIdle 让 flatMapLatest 重挂后直接读值即可,
-        // 无需 UI 订阅者。
         testScheduler.advanceUntilIdle()
 
-        val state = viewModel.uiState.value
+        val snapshot = viewModel.pagedItems.asSnapshot()
 
-        assertEquals(listOf("a2"), state.items.map { it.id }) // 仅归档桶
-        assertFalse(state.selectionMode)
+        assertEquals(listOf("a2"), snapshot.map { it.id }) // 仅归档桶
+        assertFalse(viewModel.uiState.value.selectionMode)
     }
 
     @Test
     fun selectionTogglesAndEmptiesBack() {
-        viewModel.toggleSelection("a1")
+        viewModel.toggleSelection(testItem("a1", 100L, archived = false))
         assertEquals(setOf("a1"), viewModel.selectedIds.value)
-        viewModel.toggleSelection("a2")
+        viewModel.toggleSelection(testItem("a2", 200L, archived = false))
         assertEquals(setOf("a1", "a2"), viewModel.selectedIds.value)
-        viewModel.toggleSelection("a1")
+        viewModel.toggleSelection(testItem("a1", 100L, archived = false))
         assertEquals(setOf("a2"), viewModel.selectedIds.value)
         viewModel.clearSelection()
         assertTrue(viewModel.selectedIds.value.isEmpty())
@@ -106,8 +106,8 @@ class ConversationListViewModelTest {
 
     @Test
     fun archiveSelectedDelegatesPerConversationAndClearsSelection() = runTest {
-        viewModel.toggleSelection("a1")
-        viewModel.toggleSelection("a2")
+        viewModel.toggleSelection(testItem("a1", 100L, archived = false))
+        viewModel.toggleSelection(testItem("a2", 200L, archived = true))
 
         viewModel.archiveSelected(isToArchive = true)
 
@@ -117,7 +117,7 @@ class ConversationListViewModelTest {
 
     @Test
     fun unarchiveSelectedUsesUnarchiveOperation() = runTest {
-        viewModel.toggleSelection("a2")
+        viewModel.toggleSelection(testItem("a2", 200L, archived = true))
 
         viewModel.archiveSelected(isToArchive = false)
 
@@ -127,10 +127,10 @@ class ConversationListViewModelTest {
 
     @Test
     fun deleteSelectedCarriesEachItemsOwnTimestampAsCutoff() = runTest {
-        // 主列表(ACTIVE 桶):选中 a1 → cutoff = a1 的 sort_timestamp。
-        viewModel.bind(ArchiveMode.ACTIVE)
-        testScheduler.advanceUntilIdle()
-        viewModel.toggleSelection("a1")
+        // 选中时刻快照:cutoff = toggle 时传入行的 sort_timestamp(分页下全量不可得,
+        // 行参数由 Screen 现场携带;AbstractConversationListActivity.java:134-137
+        // 逐条目传 conversation.timestamp 的语义等价迁移)。
+        viewModel.toggleSelection(testItem("a1", 100L, archived = false))
 
         viewModel.deleteSelected()
 
@@ -139,11 +139,8 @@ class ConversationListViewModelTest {
             repository.deleted,
         )
 
-        // 归档桶:选中 a2 → cutoff = a2 自己的 sort_timestamp
-        // (AbstractConversationListActivity.java:134-137 逐条目传 conversation.timestamp)。
-        viewModel.bind(ArchiveMode.ARCHIVED)
-        testScheduler.advanceUntilIdle()
-        viewModel.toggleSelection("a2")
+        // 归档桶行:选中 a2 → cutoff = a2 自己的 sort_timestamp。
+        viewModel.toggleSelection(testItem("a2", 200L, archived = true))
 
         viewModel.deleteSelected()
 
@@ -155,6 +152,16 @@ class ConversationListViewModelTest {
             repository.deleted,
         )
         assertTrue(viewModel.selectedIds.value.isEmpty())
+    }
+
+    @Test
+    fun selectionSnapshotCarriesDestinationForBlock() {
+        val item = testItem("a1", 100L, archived = false).copy(
+            otherParticipantNormalizedDestination = "+8610001",
+        )
+        viewModel.toggleSelection(item)
+
+        assertEquals("+8610001", viewModel.selectedDestination("a1"))
     }
 }
 
@@ -170,7 +177,7 @@ private fun testItem(
     archived = archived,
 )
 
-/** fake 仓库:ACTIVE/ARCHIVED 两桶固定数据,写操作记录不落库。 */
+/** fake 仓库:ACTIVE/ARCHIVED 两桶固定数据(分页形态),写操作记录不落库。 */
 private class FakeConversationRepository : ConversationRepository {
     val archived = mutableListOf<String>()
     val unarchived = mutableListOf<String>()
@@ -186,17 +193,21 @@ private class FakeConversationRepository : ConversationRepository {
     private fun rowsFor(archiveMode: ArchiveMode): List<ConversationListItem> =
         rows.filter { it.archived == (archiveMode == ArchiveMode.ARCHIVED) }
 
-        override fun observeConversations(archiveMode: ArchiveMode): Flow<List<dev.bipinnatus.messaging.core.domain.Conversation>> =
-            flowOf(rowsFor(archiveMode).map { item ->
-                dev.bipinnatus.messaging.core.domain.Conversation(
-                    id = item.id,
-                    timestamp = item.timestamp,
-                    archived = item.archived,
-                )
-            })
+    override fun observeConversations(archiveMode: ArchiveMode): Flow<List<dev.bipinnatus.messaging.core.domain.Conversation>> =
+        flowOf(rowsFor(archiveMode).map { item ->
+            dev.bipinnatus.messaging.core.domain.Conversation(
+                id = item.id,
+                timestamp = item.timestamp,
+                archived = item.archived,
+            )
+        })
 
     override fun observeConversationListItems(archiveMode: ArchiveMode): Flow<List<ConversationListItem>> =
         flowOf(rowsFor(archiveMode))
+
+    override fun observeConversationListItemsPaged(
+        archiveMode: ArchiveMode,
+    ): Flow<PagingData<ConversationListItem>> = staticPagedFlow(rowsFor(archiveMode))
 
     override fun observeMessages(conversationId: String): Flow<List<Message>> =
         flowOf(emptyList())

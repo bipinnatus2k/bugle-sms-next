@@ -34,6 +34,11 @@ dependencies {
 
     implementation(libs.androidx.room.runtime)
     implementation(libs.androidx.room.ktx)
+    // S10/T10.1: @Query 直接返回 PagingSource 的 Room 支持(room-paging)。显式钉
+    // paging-runtime 3.5.1:room-paging 2.8.5 的传递 paging-common 版本偏旧,与
+    // feature 侧 paging-compose 3.5.1 同 app 共存需统一版本线。
+    implementation(libs.androidx.room.paging)
+    implementation(libs.androidx.paging.runtime)
     implementation(libs.androidx.datastore.preferences)
     implementation(libs.kotlinx.coroutines)
     ksp(libs.androidx.room.compiler)
@@ -60,6 +65,8 @@ dependencies {
     testImplementation(libs.robolectric)
     testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(libs.turbine)
+    // S10/T10.1: asSnapshot(Pager 端到端行断言)。
+    testImplementation(libs.androidx.paging.testing)
     // Y2: WorkManager test utilities (WorkManagerTestInitHelper). Catalog entry
     // appended by this ticket as pre-authorized (same 2.12.0 line as runtime).
     testImplementation(libs.androidx.work.testing)

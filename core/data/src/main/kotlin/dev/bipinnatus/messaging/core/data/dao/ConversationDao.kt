@@ -1,5 +1,6 @@
 package dev.bipinnatus.messaging.core.data.dao
 
+import androidx.paging.PagingSource
 import androidx.room.Dao
 import androidx.room.Embedded
 import androidx.room.Query
@@ -51,6 +52,21 @@ interface ConversationDao {
             "ORDER BY sort_timestamp DESC",
     )
     fun observeConversationListRows(archiveStatus: Int): Flow<List<ConversationListView>>
+
+    /**
+     * 会话列表行的分页源(S10/T10.1):与 [observeConversationListRows] 同一 SQL
+     * (排序/空会话过滤/归档过滤语义见类 KDoc),仅返回形态换成 Room 生成的
+     * [PagingSource](LIMIT/OFFSET 窗口化由 room-paging 承担)。失效驱动同一条
+     * InvalidationTracker 链——视图查询的表级失效追踪与 Flow 版一致。
+     *
+     * @param archiveStatus 0 = 未归档(ACTIVE),1 = 已归档(ARCHIVED)。
+     */
+    @Query(
+        "SELECT * FROM conversation_list_view " +
+            "WHERE sort_timestamp > 0 AND archive_status = :archiveStatus " +
+            "ORDER BY sort_timestamp DESC",
+    )
+    fun pagingConversationListRows(archiveStatus: Int): PagingSource<Int, ConversationListView>
 
     /**
      * 会话消息行 + 文本部件聚合列(partsTexts,旧 parts_texts 的 quote('|') 编码;

@@ -15,6 +15,7 @@
  */
 package dev.bipinnatus.messaging.feature.contactpicker
 
+import androidx.paging.PagingData
 import dev.bipinnatus.messaging.core.domain.ArchiveMode
 import dev.bipinnatus.messaging.core.domain.Conversation
 import dev.bipinnatus.messaging.core.domain.ConversationDeletion
@@ -75,7 +76,13 @@ class AddParticipantsPickerTest {
             flowOf(emptyList())
         override fun observeConversationListItems(archiveMode: ArchiveMode):
             Flow<List<ConversationListItem>> = flowOf(emptyList())
-        override fun observeMessages(conversationId: String): Flow<List<Message>> =
+        // S10/T10.1 补接口新成员(分页读面;非分页测试 fake 发空 PagingData)。
+    override fun observeConversationListItemsPaged(
+        archiveMode: dev.bipinnatus.messaging.core.domain.ArchiveMode,
+    ): kotlinx.coroutines.flow.Flow<PagingData<dev.bipinnatus.messaging.core.domain.ConversationListItem>> =
+        kotlinx.coroutines.flow.flowOf(PagingData.empty())
+
+    override fun observeMessages(conversationId: String): Flow<List<Message>> =
             flowOf(emptyList())
         override fun observeDraft(conversationId: String): Flow<Draft?> = flowOf(null)
         override fun observeConversationTitle(conversationId: String): Flow<String?> = flowOf(null)

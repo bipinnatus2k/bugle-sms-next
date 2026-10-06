@@ -15,15 +15,17 @@
  */
 package dev.bipinnatus.messaging.feature.conversationlist
 
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
-import androidx.compose.ui.test.longClick
-import androidx.compose.material3.MaterialTheme
+import androidx.paging.compose.collectAsLazyPagingItems
 import dev.bipinnatus.messaging.core.domain.ArchiveMode
 import dev.bipinnatus.messaging.core.domain.ConversationListItem
 import org.junit.Assert.assertEquals
@@ -35,9 +37,9 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
- * ConversationListScreen 的 Compose 冒烟测试(U1,Robolectric + createComposeRule):
- * 渲染(行/草稿前缀/未读点/失败图标/空态/FAB)/ 点击回调 / 长按进多选 + 归档/删除动作
- * ——屏是无状态纯函数,直接喂 [ConversationListUiState],不涉 Hilt/Nav3(VM 语义由
+ * ConversationListScreen 的 Compose 冒烟测试(U1;S10/T10.1 迁移为分页数据源,
+ * 静态 Pager 替身喂 LazyPagingItems):渲染(行/草稿前缀/未读点/失败图标/空态/FAB)/
+ * 点击回调 / 长按进多选 + 归档/删除动作——屏是无状态纯函数,不涉 Hilt/Nav3(VM 语义由
  * ConversationListViewModelTest 裁判)。
  */
 @RunWith(RobolectricTestRunner::class)
@@ -75,19 +77,22 @@ class ConversationListScreenTest {
     )
 
     private fun setContent(
-        state: ConversationListUiState,
+        items: List<ConversationListItem> = emptyList(),
+        state: ConversationListUiState = ConversationListUiState(),
         archiveMode: ArchiveMode = ArchiveMode.ACTIVE,
         onConversationClick: (String) -> Unit = {},
         onCreateConversation: () -> Unit = {},
-        onToggleSelection: (String) -> Unit = {},
+        onToggleSelection: (ConversationListItem) -> Unit = {},
         onArchiveSelection: (Boolean) -> Unit = {},
         onDeleteSelection: () -> Unit = {},
         onClearSelection: () -> Unit = {},
     ) {
         composeRule.setContent {
             MaterialTheme {
+                val listItems = staticPagedFlow(items).collectAsLazyPagingItems()
                 ConversationListScreen(
                     state = state,
+                    listItems = listItems,
                     archiveMode = archiveMode,
                     onConversationClick = onConversationClick,
                     onCreateConversation = onCreateConversation,
@@ -98,11 +103,12 @@ class ConversationListScreenTest {
                 )
             }
         }
+        composeRule.waitForIdle()
     }
 
     @Test
     fun rendersItemsWithDraftPrefixAndBadges() {
-        setContent(state = ConversationListUiState(items = listOf(alice, bob, carol)))
+        setContent(items = listOf(alice, bob, carol))
 
         composeRule.onNodeWithTag("conversation_list_item_1").assertIsDisplayed()
         composeRule.onNodeWithTag("conversation_list_item_2").assertIsDisplayed()
@@ -121,7 +127,7 @@ class ConversationListScreenTest {
 
     @Test
     fun emptyStateAndNoFabWhenArchivedMode() {
-        setContent(state = ConversationListUiState(items = emptyList()), archiveMode = ArchiveMode.ARCHIVED)
+        setContent(items = emptyList(), archiveMode = ArchiveMode.ARCHIVED)
 
         composeRule.onNodeWithTag("conversation_list_empty").assertIsDisplayed()
         // 归档模式无新建 FAB(旧 ConversationListFragment.java:223-224)。
@@ -132,7 +138,7 @@ class ConversationListScreenTest {
     fun clickInvokesOpenCallbackWhenNotInSelectionMode() {
         var opened: String? = null
         setContent(
-            state = ConversationListUiState(items = listOf(alice)),
+            items = listOf(alice),
             onConversationClick = { opened = it },
         )
 
@@ -147,11 +153,11 @@ class ConversationListScreenTest {
         var archived: Boolean? = null
         var deleted = false
         setContent(
+            items = listOf(alice),
             state = ConversationListUiState(
-                items = listOf(alice),
                 selectedIds = setOf("1"), // 已处于多选态
             ),
-            onToggleSelection = { toggled = it },
+            onToggleSelection = { toggled = it.id },
             onArchiveSelection = { archived = it },
             onDeleteSelection = { deleted = true },
         )
@@ -171,8 +177,8 @@ class ConversationListScreenTest {
     fun longClickTogglesSelection() {
         var toggled: String? = null
         setContent(
-            state = ConversationListUiState(items = listOf(alice)),
-            onToggleSelection = { toggled = it },
+            items = listOf(alice),
+            onToggleSelection = { toggled = it.id },
         )
 
         composeRule.onNodeWithTag("conversation_list_item_1").performTouchInput { longClick() }
