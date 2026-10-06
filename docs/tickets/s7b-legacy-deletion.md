@@ -488,6 +488,12 @@ MmsManager 38→38 | UserAgentInfoLoader 41→45。
   NetworkUriImageRequest/VideoThumbnailRequest(descriptor 工厂真实构造)。
 - P8 例外的措辞修正:票面"v7/mms/pdu 25"实为 **23 件**(与 L3.3 回写一致)。
 
+> **修订(2026-10-06)**:上述"media 26 全数在岗,保留为 Java 并登记(零删除)"的裁决
+> **已失效**——提交 21185899(S7b media-framework 退役,2026-10-06)将 26 件全数删除
+> (+View 图像栈三件退役、Factory 接线摘除,合计 37 文件 −4131 行);提交信息自证
+> "复扫零在岗消费方",新栈 Coil 3 图像管线已接管全部读者。本节原文保留仅作历史,
+> 以本修订为准。
+
 ### 任务2:binding 四件(全在岗,零孤儿)
 可见性等价改写登记:BindableData.isBound() protected→public(Java 包内访问面——Binding.bind
 经泛型上界调用 data.isBound(),Kotlin protected 类层级语义不可达,L3.3 先例同源);Binding 构造器

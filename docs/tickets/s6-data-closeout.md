@@ -2,6 +2,13 @@
 
 目标:旧栈在 bugle_db 上的**全部活跃写路径**清零,S7b 删除后对账/收发不再有任何 legacy 依赖。
 范围 = 用户拍板的"宽数据收口"四件 + D1 增量。前置依赖:无。
+
+**2026-10-06 评审核实与立案修正**:本票 C1-C6 实际收口的是 sync/接收/参与者/送达报告
+四族写路径;发送/草稿/删除/重发/重下载/会话创建六族仍经 :app 直连体
+(MessagingOpsDirect/ConversationOpsDirect)调 BugleDatabaseOperations 原始 SQL 直写
+bugle_db(31 调用点),"全部活跃写路径清零"目标未达成。该剩余量转 **S9 票**立案
+(docs/tickets/s9-write-paths.md,用户拍板:做,遵循 Clean Architecture,逐步推进),
+本票其余回写不受影响。
 **本票为上会话评估的"S6'"(sync orchestration port,票据从未落盘)的正式超集**,并按
 2026-10-03 拍板扩入接收落库事务自持、auto-switch Self 下沉、送达报告收口。
 

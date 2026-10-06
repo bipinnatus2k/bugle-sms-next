@@ -34,3 +34,17 @@
 **随标注同到的工作树改进(已原样提交,用户手笔)**:气泡 SelectionContainer 文本可选、
 FAB 加 Create 图标、isLoading 分支改首启占位 EmptyList、ConversationListCard→Entry 改名、
 ContactPickerViewModel catch 内 ensureActive()(取消不被吞)、MessagingNotifierImpl FQN import 清理。
+
+## 评审追认销账(2026-10-06 架构评审:票据外已完成工作入账,逐条追认,无剩余动作)
+
+| 提交 | 内容 | 约束冲突说明 |
+|---|---|---|
+| 7679ca28 | LicenseActivity 主题现代化:Holo.Light.Dialog → DeviceDefault.Dialog.NoActionBar | 越出 P5"Theme 不动"约束,用户自用现代化方向,追认 |
+| d0502028 | Manifest 去 screenOrientation ×16(Android 15 起该属性被忽略) | 票据外 manifest 清理 |
+| 83e4cb44 | 备份与数据提取规则收口(fullBackupContent=false + dataExtractionRules) | 票据外 Android 12+ 合规 |
+| e9748509 | SnackBar 三件套 + UiUtils.showSnackBarWithCustomAction + snack_bar.xml 死代码删除 | L1 曾登记"保留",复扫零消费方后推翻登记 |
+| c9034e8e | :mmslib 模块抽取 + :app 侧 PduPersister 族迁 app/src/main/java | 越出 P8"Java 原样零改动"(仅移动非改写);ADR-0001 已补记 |
+| cc59a776 | 五活动 Compose 直挂 + res/layout、res/menu 清空 + Compose 顶栏收口 | S3b/S7 线自然收口,票据未单列 |
+
+注:Android.bp/CleanSpec.mk/ForceProguard.mk/com.android.messaging.allowlist.xml
+四件套删除是**待办**(hygiene-boundaries 票 T2.6),不在本表销账。

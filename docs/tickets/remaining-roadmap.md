@@ -11,7 +11,8 @@
 轨道C(UI 前置+偏好)       S7a 前置翻转+偏好迁移 ───────┘         │
                                                             ├─→ R8 开启(应用稳定后)
 S8 打磨条目池(互不依赖,随时插队)────────────────────────┘
-ISSUE-001:开放,不阻塞任何票(等真机复现 + D1 诊断;已缓解 = 3 天年龄上限)
+ISSUE-001:开放,不阻塞任何票(等真机复现 + D1 诊断;3 天年龄上限缓解 2026-10-04 起
+手动禁用,见 open-issues.md)
 ```
 
 - **S7b 的三个硬前置**:S6(旧栈活跃写路径清零)、U4(mediapicker 遗留可删)、S7a(屏全翻转 + 偏好迁完)。
@@ -22,6 +23,20 @@ ISSUE-001:开放,不阻塞任何票(等真机复现 + D1 诊断;已缓解 = 3 �
   Provider 残余,落 ADR-0005 记录重设计取消)——2026-10-03 拍板后置至稳定期;
   ③ **P8 微调票**(既定约定):用户在 IDE 将 PDU Java 转 Kotlin 之后,由本仓跟进编译
   修正与小重构。
+
+## 追加轨道(2026-10-06 架构评审立案)
+
+- **S9 写路径收口**(新开,docs/tickets/s9-write-paths.md):S6 只收口了 sync/接收/
+  参与者/送达报告;发送/草稿/删除/重发/重下载/会话创建仍经 MessagingOpsDirect/
+  ConversationOpsDirect 直写 bugle_db(31 调用点)。用户拍板:做,遵循 Clean
+  Architecture,逐步推进;前置 hygiene-boundaries(构建收口)。
+- **hygiene-boundaries**(docs/tickets/hygiene-boundaries.md)::core:common 死模块、
+  跨 feature 依赖、widgets 越层、构建脚本收口、平台构建四件套删除。
+- **上帝类拆分(登记不排期,稳定期候选)**:RoomSyncService(1058 行)+
+  SyncConversationOrchestrator(1202 行)——承接 s6 票:356"S7 拆分"一句(各票未承接,转正);
+  SendQueueEngine(823 行);TelephonySmsGateway 胖接口(15 方法)。
+- **Nav3 宿主形态开放问题**:浏览型 9 页(已全部 Compose 化)是否收编 Nav3,
+  归 ADR-0004 修订后的开放问题,可与 S8 池 #3(Nav3 升级)同窗评估。
 
 ## 本轮拍板记录(2026-10-03)
 
