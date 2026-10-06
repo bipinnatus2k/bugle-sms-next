@@ -23,19 +23,25 @@ import android.os.Bundle
 import android.telephony.TelephonyManager
 import android.text.TextUtils
 import androidx.core.app.RemoteInput
-import com.android.messaging.datamodel.data.MessageData
 import com.android.messaging.datamodel.data.ParticipantData
 import com.android.messaging.ui.UIIntents
 import com.android.messaging.ui.conversationlist.ConversationListActivity
 import com.android.messaging.util.LogUtil
 import com.android.messaging.util.UriUtil
+import dagger.hilt.EntryPoint
+import dagger.hilt.InstallIn
+import dagger.hilt.android.EntryPointAccessors
+import dagger.hilt.components.SingletonComponent
+import dev.bipinnatus.messaging.core.domain.MessageRepository
+import dev.bipinnatus.messaging.core.domain.OutgoingMessage
+import kotlinx.coroutines.runBlocking
 
 /**
  * Respond to a special intent and send an SMS message without the user's intervention, unless
  * the intent extra "showUI" is true.
  *
- * S7b L3a:Java -> Kotlin 逐行搬移(L2.3c 已直连化:insert/notify 经 MessagingOpsDirect/
- * BugleNotifications 直连;IntentService 工作线程 = 旧 ActionService 线程同纪律)。
+ * S7b L3a:Java -> Kotlin 逐行搬移;S9/T3.4 起发送经 MessageRepository 核心直写
+ * (通知仍经 BugleNotifications 直连;IntentService 工作线程 = 旧 ActionService 同纪律)。
  */
 class NoConfirmationSmsSendService : IntentService(NoConfirmationSmsSendService::class.java.name) {
     init {
@@ -89,25 +95,34 @@ class NoConfirmationSmsSendService : IntentService(NoConfirmationSmsSendService:
             // TODO: it's possible that a long message would require sending it via mms,
             // but we're not testing for that here and we're sending the message as an sms.
 
-            // S7b L2.3c:InsertNewMessageAction 删除,直连体经 MessagingOpsDirect
-            // (IntentService 工作线程 = 旧 ActionService 线程同纪律)。
+            // S9/T3.4:发送链核心直写(EntryPoint 取 MessageRepository;IntentService
+            // 工作线程 = 旧 ActionService 线程同纪律,suspend 经 runBlocking 承载)。
             // TextUtils.isEmpty(null)==true,守卫后 message 非空(! 与旧 Java 透传等价)。
             if (TextUtils.isEmpty(conversationId)) {
                 // 守卫(两字段全空即早退)保证本分支 recipients 非空,!! 不可达;Java 期
-                // null 透传的 NPE 在 createMessage 内部同位。
-                MessagingOpsDirect.insertNewMessage(subId, recipients!!, message!!, subject)
+                // null 透传的 NPE 在 sendMessageToRecipients 内部同位。
+                runBlocking {
+                    messageRepository().sendMessageToRecipients(recipients!!, message!!, subject, subId)
+                }
             } else {
-                val messageData: MessageData
                 if (requiresMms) {
                     LogUtil.v(TAG, "Auto-sending MMS message in conversation: $conversationId")
-                    messageData = MessageData.createDraftMmsMessage(
-                        conversationId, selfId, message, subject
-                    )
                 } else {
                     LogUtil.v(TAG, "Auto-sending SMS message in conversation: $conversationId")
-                    messageData = MessageData.createDraftSmsMessage(conversationId, selfId, message)
                 }
-                MessagingOpsDirect.insertNewMessage(messageData, ParticipantData.DEFAULT_SELF_SUB_ID)
+                // requiresMms 直传 forceMms(主题可空的 MMS 分流,旧 createDraftMmsMessage
+                // 腿);self 绑定走会话 current_self_id(旧 messageData 无 selfId 同形)。
+                runBlocking {
+                    messageRepository().sendMessage(
+                        OutgoingMessage(
+                            conversationId = conversationId!!,
+                            body = message!!,
+                            subject = subject,
+                            subId = ParticipantData.DEFAULT_SELF_SUB_ID,
+                            forceMms = requiresMms,
+                        ),
+                    )
+                }
             }
             // S7b L2.3c:UpdateMessageNotificationAction 删除(体=一行通知刷新),直连。
             BugleNotifications.update(true /* silent */, BugleNotifications.UPDATE_MESSAGES)
@@ -127,6 +142,18 @@ class NoConfirmationSmsSendService : IntentService(NoConfirmationSmsSendService:
         }
         return message
     }
+
+    /** S9/T3.4:domain 仓库缝(LaunchConversationData/:app 各 Access 同款 EntryPoint 纪律)。 */
+    @EntryPoint
+    @InstallIn(SingletonComponent::class)
+    interface NoConfirmationSendEntryPoint {
+        fun messageRepository(): MessageRepository
+    }
+
+    private fun messageRepository(): MessageRepository =
+        EntryPointAccessors.fromApplication(
+            applicationContext, NoConfirmationSendEntryPoint::class.java,
+        ).messageRepository()
 
     companion object {
         private const val TAG = LogUtil.BUGLE_TAG

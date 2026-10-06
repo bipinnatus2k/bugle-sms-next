@@ -715,7 +715,7 @@ object BugleNotifications {
         val context: Context = Factory.get().applicationContext
         // S7b L2.3c:RedownloadMmsAction.getPendingIntentForRedownloadMms 删除(旧载体=
         // ActionService PendingIntent);等价载体 = NotificationReceiver 的重下载分支
-        // (直连体经 MessagingOpsDirect.redownloadMessageAsync,体 1:1)。data uri 保证
+        // (T3.2 起经 MessageRepository.redownloadMms 核心直写,体 1:1)。data uri 保证
         // 跨消息的 PendingIntent 唯一性(旧 actionKey 同职责)。
         val redownloadIntent =
             Intent(context, com.android.messaging.receiver.NotificationReceiver::class.java)

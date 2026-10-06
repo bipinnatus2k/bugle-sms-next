@@ -21,10 +21,15 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import com.android.messaging.datamodel.BugleNotifications
-import com.android.messaging.datamodel.MessagingOpsDirect
 import com.android.messaging.ui.UIIntents
 import com.android.messaging.util.ConversationIdSet
 import com.android.messaging.util.LogUtil
+import dagger.hilt.EntryPoint
+import dagger.hilt.InstallIn
+import dagger.hilt.android.EntryPointAccessors
+import dagger.hilt.components.SingletonComponent
+import dev.bipinnatus.messaging.core.domain.MessageRepository
+import kotlinx.coroutines.runBlocking
 
 /**
  * NotificationReceiver is used to handle delete intents from notifications. When a user
@@ -36,12 +41,17 @@ import com.android.messaging.util.LogUtil
 class NotificationReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         LogUtil.v(TAG, "NotificationReceiver.onReceive: intent $intent")
-        // S7b L2.3c:手动重下载 MMS(下载失败通知按钮;旧 RedownloadMmsAction 的
-        // ActionService PendingIntent 载体的等价分支,直连体经 MessagingOpsDirect)。
+        // S9/T3.4:手动重下载 MMS(下载失败通知按钮)经 MessageRepository 核心直写
+        // (T3.2;通知刷新在仓储内无条件)。BroadcastReceiver 主线程:旧
+        // redownloadMessageAsync 的单发执行器形态保留,suspend 经 runBlocking 承载。
         if (BugleNotifications.ACTION_MANUAL_REDOWNLOAD_MMS == intent.action) {
             val messageId = intent.getStringExtra(BugleNotifications.EXTRA_REDOWNLOAD_MESSAGE_ID)
             if (messageId != null) {
-                MessagingOpsDirect.redownloadMessageAsync(messageId)
+                redownloadExecutor.execute {
+                    runBlocking {
+                        messageRepository(context).redownloadMms(messageId)
+                    }
+                }
             }
             return
         }
@@ -64,8 +74,25 @@ class NotificationReceiver : BroadcastReceiver() {
         }
     }
 
+    /** S9/T3.4:domain 仓库缝(LaunchConversationData 同款 EntryPoint 纪律)。 */
+    @EntryPoint
+    @InstallIn(SingletonComponent::class)
+    interface RedownloadEntryPoint {
+        fun messageRepository(): MessageRepository
+    }
+
+    private fun messageRepository(context: Context): MessageRepository =
+        EntryPointAccessors.fromApplication(
+            context.applicationContext, RedownloadEntryPoint::class.java,
+        ).messageRepository()
+
     companion object {
         // Logging
         const val TAG = LogUtil.BUGLE_TAG
+
+        /** 旧 redownloadMessageAsync 的单发执行器形态(旧 ActionService 线程同纪律)。 */
+        private val redownloadExecutor = java.util.concurrent.Executors.newSingleThreadExecutor {
+            Thread(it, "notification-redownload")
+        }
     }
 }
