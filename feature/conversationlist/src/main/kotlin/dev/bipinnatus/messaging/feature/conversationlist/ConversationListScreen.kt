@@ -17,7 +17,6 @@ package dev.bipinnatus.messaging.feature.conversationlist
 
 import android.text.format.DateUtils
 import androidx.compose.foundation.background
-import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -56,6 +55,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.SwipeToDismissBox
@@ -65,9 +66,12 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -152,12 +156,12 @@ fun ConversationListScreen(
     }
     // S10/T10.6:滑动归档的 undo snackbar(旧 SwipeConversationUndo 的
     // SnackbarManager 语义,Material3 Snackbar 承载)。
-    val snackbarHostState = androidx.compose.material3.SnackbarHostState()
-    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val snackbarHostState = SnackbarHostState()
+    val scope = rememberCoroutineScope()
     val swipeContext = LocalContext.current
     Scaffold(
         modifier = modifier.testTag("conversation_list_root"),
-        snackbarHost = { androidx.compose.material3.SnackbarHost(snackbarHostState) },
+        snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             // S10/T10.5:补上被注释的选择模式 guard——多选态 = 选择工具条(归档/删除/
             // 拉黑/加联系人,旧 res/menu/conversation_list_fragment_select_menu.xml 的
@@ -208,12 +212,12 @@ fun ConversationListScreen(
                 // 通知守卫 isNewMessageObservable 与接收自动 seen 都依赖它;置 true 时
                 // 旧码顺带 handleMessagesSeen(可见即已见),由 :app 接线方负责。
                 val listState = androidx.compose.foundation.lazy.rememberLazyListState()
-                val scrolledToNewestState = androidx.compose.runtime.remember {
-                    androidx.compose.runtime.derivedStateOf {
+                val scrolledToNewestState = remember {
+                    derivedStateOf {
                         listState.firstVisibleItemIndex == 0
                     }
                 }
-                androidx.compose.runtime.LaunchedEffect(scrolledToNewestState.value) {
+                LaunchedEffect(scrolledToNewestState.value) {
                     onScrolledToNewestChanged(scrolledToNewestState.value)
                 }
                 LazyColumn(

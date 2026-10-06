@@ -57,8 +57,6 @@ work = "2.12.0"         # androidx.work (WorkManager background work)
 datastore = "1.2.1"     # androidx.datastore (key-value / proto storage)
 paging = "3.5.1"        # androidx.paging (paging-runtime + paging-compose)
 fastscroller = "0.3.2"  # S10/T10.2: io.github.oikvpqya.compose.fastscroller(LazyColumn 快滚条)
-# S10/T10.4: 0.7.x 线以 Kotlin 2.4 元数据编译(项目 Kotlin 2.1 读不了),取 0.6.5
-# (Kotlin 2.0 编译;chips 输入框 API 同代)。
 glance = "1.2.0"        # androidx.glance (app widgets, Glance + material3)
 camerax = "1.6.2"       # androidx.camera (CameraX line)
 # CEILING (justified downgrade from 2.11.0, ticket U1 — first real consumer):

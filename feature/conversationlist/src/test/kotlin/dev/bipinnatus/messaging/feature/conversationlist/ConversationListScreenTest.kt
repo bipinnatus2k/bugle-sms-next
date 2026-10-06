@@ -86,6 +86,7 @@ class ConversationListScreenTest {
         onArchiveSelection: (Boolean) -> Unit = {},
         onDeleteSelection: () -> Unit = {},
         onClearSelection: () -> Unit = {},
+        onScrolledToNewestChanged: (Boolean) -> Unit = {},
     ) {
         composeRule.setContent {
             MaterialTheme {
@@ -100,10 +101,25 @@ class ConversationListScreenTest {
                     onArchiveSelection = onArchiveSelection,
                     onDeleteSelection = onDeleteSelection,
                     onClearSelection = onClearSelection,
+                    onScrolledToNewestChanged = onScrolledToNewestChanged,
                 )
             }
         }
         composeRule.waitForIdle()
+    }
+
+    @Test
+    fun scrolledToNewest_signal_firesTrueForPagedList() {
+        // S10/T10.1 特征测试锁定(票面"scroll-to-newest 信号在 LazyPagingItems 下等价"):
+        // reverseLayout 列表停在顶部 = firstVisibleItemIndex == 0 = DESC 最新;分页读面
+        // 不改变信号语义(LazyColumn 的 firstVisibleItemIndex 对 items(count) 计数一致)。
+        var latest: Boolean? = null
+        setContent(
+            items = listOf(alice, bob, carol),
+            onScrolledToNewestChanged = { latest = it },
+        )
+        composeRule.waitUntil { latest != null }
+        assertEquals(true, latest)
     }
 
     @Test

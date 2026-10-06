@@ -27,6 +27,7 @@ import dev.bipinnatus.messaging.core.domain.ConversationRepository
 import dev.bipinnatus.messaging.core.domain.SettingsRepository
 import dev.bipinnatus.messaging.core.domain.SyncService
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.SharingStarted
@@ -106,7 +107,7 @@ class ConversationListViewModel @Inject constructor(
      * [cachedIn](viewModelScope)使 UI 重订阅/旋转不重置分页游标。
      */
     @OptIn(ExperimentalCoroutinesApi::class)
-    val pagedItems: kotlinx.coroutines.flow.Flow<PagingData<ConversationListItem>> =
+    val pagedItems: Flow<PagingData<ConversationListItem>> =
         archiveMode
             .flatMapLatest { mode -> repository.observeConversationListItemsPaged(mode) }
             .cachedIn(viewModelScope)

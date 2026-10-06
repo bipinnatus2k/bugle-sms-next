@@ -217,8 +217,14 @@ class ContactsContractContactRepository @Inject constructor(
 /**
  * 联系人行分页源(S10/T10.3):ContentResolver 无 Room 式 PagingSource 生成,自写
  * 窗口推进——每页注入 [loadPage](仓库侧:LIMIT 参数 uri + 权限门 + 行映射),
- * 满页才给 nextKey(短页 = 尽头)。getRefreshKey 回锚到 anchor 所在页的起点
- * (与 PagingConfig(pageSize = 60) 对齐)。
+ * 满页才给 nextKey(短页 = 尽头)。
+ *
+ * 窗口语义与 room-paging 的 LimitOffsetPagingSource 同款(S10 复审定案):
+ *  - **prevKey 恒 null(不做 Prepend)**——OFFSET 键下 Prepend 会按自身 loadSize
+ *    切窗,与 Append 键步进(initialLoadSize = 3×pageSize)错位,产生重复行;向上
+ *    滚动的重载统一走 refresh([getRefreshKey] 直接回锚 anchorPosition——OFFSET 源
+ *    任意键都是合法起点,回锚即从该行起重开窗口,无缺口)。
+ *  - nextKey = offset + rows.size,键随实际装载步进,不预设 pageSize 网格。
  */
 internal class ContactsPagingSource(
     private val loadPage: suspend (offset: Int, limit: Int) -> List<ContactEntry>,
@@ -228,17 +234,11 @@ internal class ContactsPagingSource(
         val rows = loadPage(offset, params.loadSize)
         return PagingSource.LoadResult.Page(
             data = rows,
-            prevKey = if (offset == 0) null else offset,
+            prevKey = null,
             nextKey = if (rows.size < params.loadSize) null else offset + rows.size,
         )
     }
 
     override fun getRefreshKey(state: PagingState<Int, ContactEntry>): Int? =
-        state.anchorPosition?.let { anchor ->
-            (anchor / PAGE_SIZE).coerceAtLeast(0) * PAGE_SIZE
-        }
-
-    private companion object {
-        const val PAGE_SIZE = 60
-    }
+        state.anchorPosition
 }

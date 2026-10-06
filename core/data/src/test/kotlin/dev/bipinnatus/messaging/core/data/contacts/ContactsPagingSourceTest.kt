@@ -44,7 +44,9 @@ class ContactsPagingSourceTest {
     }
 
     @Test
-    fun refreshKey_anchorsToPageStart() {
+    fun refreshKey_returnsAnchorOffset_directly() {
+        // OFFSET 源任意键都是合法起点(S10 复审定案):refresh 直接回锚 anchorPosition,
+        // 从该行起重开窗口——向上滚动无缺口,与 prevKey=null 的"无 Prepend"配套。
         val source = ContactsPagingSource { _, _ -> emptyList() }
         val state = PagingState(
             pages = listOf(
@@ -56,7 +58,7 @@ class ContactsPagingSourceTest {
             config = PagingConfig(pageSize = 60),
             leadingPlaceholderCount = 0,
         )
-        assertEquals("anchor 130 → 所在页起点 120", 120, source.getRefreshKey(state))
+        assertEquals(130, source.getRefreshKey(state))
     }
 
     @Test

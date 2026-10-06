@@ -57,7 +57,7 @@ fun EntryProviderScope<NavKey>.conversationListEntries(
     onOpenArchived: () -> Unit,
     onOpenBlocked: () -> Unit,
     /** 给单选会话目的地加联系人(S10/T10.5;:app 经 UIIntents.launchAddContactActivity)。 */
-    onAddContact: (String) -> Unit = {},
+    onAddContact: (String) -> Unit,
     onScrolledToNewestChanged: (Boolean) -> Unit = {},
 ) {
     entry<ConversationListKey> {

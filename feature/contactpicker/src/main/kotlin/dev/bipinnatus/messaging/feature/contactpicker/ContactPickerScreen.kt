@@ -176,7 +176,7 @@ private fun RecipientChipField(
     val state = rememberChipTextFieldState<RecipientChipItem>()
     // UiState.chips → 输入框单向同步(LaunchedEffect 键 = chips):VM 加/删 chip 后
     // 此处镜像;输入框自身不产生/不删除 chip(提交与 × 都回流 VM)。
-    androidx.compose.runtime.LaunchedEffect(chips) {
+    LaunchedEffect(chips) {
         val current = state.chips.filterIsInstance<RecipientChipItem>()
         current
             .filter { item -> chips.none { it.destination == item.recipient.destination } }
@@ -209,7 +209,7 @@ private fun RecipientChipField(
         },
         chipTrailingIcon = { chip ->
             // 自绘 ×(库默认 CloseButton 直删 state,会绕过 VM 的去重/回流语义)。
-            androidx.compose.material3.IconButton(onClick = {
+            IconButton(onClick = {
                 (chip as? RecipientChipItem)?.let { onRemove(it.recipient.destination) }
             }) {
                 Icon(
