@@ -24,6 +24,7 @@ import dev.bipinnatus.messaging.core.domain.ArchiveMode
 import dev.bipinnatus.messaging.core.domain.ConversationDeletion
 import dev.bipinnatus.messaging.core.domain.ConversationListItem
 import dev.bipinnatus.messaging.core.domain.ConversationRepository
+import dev.bipinnatus.messaging.core.domain.SettingsRepository
 import dev.bipinnatus.messaging.core.domain.SyncService
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -77,6 +78,7 @@ data class ConversationListUiState(
 class ConversationListViewModel @Inject constructor(
     private val repository: ConversationRepository,
     syncService: SyncService,
+    private val settings: SettingsRepository,
 ) : ViewModel() {
 
     /** 归档过滤(entry 内容组合期经 [bind] 注入,一次成型)。 */
@@ -108,6 +110,13 @@ class ConversationListViewModel @Inject constructor(
         archiveMode
             .flatMapLatest { mode -> repository.observeConversationListItemsPaged(mode) }
             .cachedIn(viewModelScope)
+
+    /**
+     * 右滑删除偏好活流(S10/T10.6):默认双滑 = 归档;开启 → 右滑 = 删除,左滑仍归档。
+     * DataStore 活流,设置页切换即时生效。
+     */
+    val swipeToDelete: StateFlow<Boolean> = settings.observeSwipeToDelete()
+        .stateIn(scope = viewModelScope, started = SharingStarted.Eagerly, initialValue = false)
 
     /** 首次同步未完成的活流(SyncService.observeInitialSyncPending;空态占位的真值源)。 */
     private val initialSyncPending = syncService.observeInitialSyncPending()
@@ -189,6 +198,25 @@ class ConversationListViewModel @Inject constructor(
             )
         }
         _selectedRows.value = emptyMap()
+    }
+
+    /** 单会话滑动归档(S10/T10.6;屏幕侧带 undo snackbar,撤销走 [undoArchiveSwiped])。 */
+    fun archiveSwiped(item: ConversationListItem) {
+        viewModelScope.launch { repository.archiveConversation(item.id) }
+    }
+
+    /** 滑动归档的撤销(undo snackbar 动作 → 旧 action_unarchive 同一委托面)。 */
+    fun undoArchiveSwiped(conversationId: String) {
+        viewModelScope.launch { repository.unarchiveConversation(conversationId) }
+    }
+
+    /** 单会话滑动删除(S10/T10.6;cutoff = 行 timestamp,同多选删除口径)。 */
+    fun deleteSwiped(item: ConversationListItem) {
+        viewModelScope.launch {
+            repository.deleteConversations(
+                listOf(ConversationDeletion(item.id, item.timestamp)),
+            )
+        }
     }
 
     /**

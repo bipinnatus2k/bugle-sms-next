@@ -66,10 +66,15 @@ fun EntryProviderScope<NavKey>.conversationListEntries(
         remember { viewModel.bind(ArchiveMode.ACTIVE) }
         val state by viewModel.uiState.collectAsStateWithLifecycle()
         val listItems = viewModel.pagedItems.collectAsLazyPagingItems()
+        val swipeToDelete by viewModel.swipeToDelete.collectAsStateWithLifecycle()
         ConversationListScreen(
             state = state,
             listItems = listItems,
             archiveMode = ArchiveMode.ACTIVE,
+            swipeToDelete = swipeToDelete,
+            onSwipeArchive = viewModel::archiveSwiped,
+            onSwipeDelete = viewModel::deleteSwiped,
+            onUndoSwipeArchive = viewModel::undoArchiveSwiped,
             onConversationClick = onConversationClick,
             onCreateConversation = onCreateConversation,
         onOpenSettings = onOpenSettings,
@@ -92,10 +97,15 @@ fun EntryProviderScope<NavKey>.conversationListEntries(
         remember { viewModel.bind(ArchiveMode.ARCHIVED) }
         val state by viewModel.uiState.collectAsStateWithLifecycle()
         val listItems = viewModel.pagedItems.collectAsLazyPagingItems()
+        val swipeToDelete by viewModel.swipeToDelete.collectAsStateWithLifecycle()
         ConversationListScreen(
             state = state,
             listItems = listItems,
             archiveMode = ArchiveMode.ARCHIVED,
+            swipeToDelete = swipeToDelete,
+            onSwipeArchive = viewModel::archiveSwiped,
+            onSwipeDelete = viewModel::deleteSwiped,
+            onUndoSwipeArchive = viewModel::undoArchiveSwiped,
             onConversationClick = onConversationClick,
             // 归档页无新建 FAB(旧 ConversationListFragment.java:223-224 归档模式隐藏)。
             onCreateConversation = {},

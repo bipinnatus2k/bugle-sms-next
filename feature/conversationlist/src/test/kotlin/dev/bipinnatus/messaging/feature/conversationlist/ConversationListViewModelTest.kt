@@ -17,6 +17,7 @@ package dev.bipinnatus.messaging.feature.conversationlist
 
 import androidx.paging.PagingData
 import androidx.paging.testing.asSnapshot
+import app.cash.turbine.test
 import dev.bipinnatus.messaging.core.domain.ArchiveMode
 import dev.bipinnatus.messaging.core.domain.ConversationDeletion
 import dev.bipinnatus.messaging.core.domain.ConversationListItem
@@ -50,11 +51,43 @@ class ConversationListViewModelTest {
 
     private lateinit var repository: FakeConversationRepository
     private lateinit var viewModel: ConversationListViewModel
+    private lateinit var settingsRepository: FakeSettingsRepository
+
+    /** S10/T10.6 滑动偏好的活流替身(可变,验列表对设置切换的即时跟随)。 */
+    private class FakeSettingsRepository : dev.bipinnatus.messaging.core.domain.SettingsRepository {
+        val swipeFlow = kotlinx.coroutines.flow.MutableStateFlow(false)
+        override fun observeSwipeToDelete(): kotlinx.coroutines.flow.Flow<Boolean> = swipeFlow
+        override suspend fun getGeneralSettings()
+            = dev.bipinnatus.messaging.core.domain.GeneralSettings(
+            isDefaultSmsApp = true, defaultSmsAppLabel = "x", sendSound = false, swipeToDelete = swipeFlow.value,
+        )
+        override suspend fun setSwipeToDelete(enabled: Boolean) { swipeFlow.value = enabled }
+        override fun observeSelfRows(): kotlinx.coroutines.flow.Flow<
+            List<dev.bipinnatus.messaging.core.domain.SettingsSelfRow>> = kotlinx.coroutines.flow.flowOf(emptyList())
+        override suspend fun getSubscriptionSettings(subId: Int)
+            = dev.bipinnatus.messaging.core.domain.SubscriptionSettings(
+            subId = subId, groupMmsAllowed = false, deliveryReportsAllowed = false, groupMmsEnabled = false,
+            displayPhoneNumber = "", autoRetrieveMms = false, autoRetrieveMmsWhenRoaming = false,
+            deliveryReports = false, editable = false,
+        )
+        override suspend fun setGroupMms(subId: Int, enabled: Boolean) = Unit
+        override suspend fun setPhoneNumber(subId: Int, rawInput: String) = Unit
+        override suspend fun setAutoRetrieveMms(subId: Int, enabled: Boolean) = Unit
+        override suspend fun setAutoRetrieveMmsWhenRoaming(subId: Int, enabled: Boolean) = Unit
+        override suspend fun setDeliveryReports(subId: Int, enabled: Boolean) = Unit
+        override suspend fun getMmsTransportMode()
+            = dev.bipinnatus.messaging.core.domain.MmsTransportPreference.AUTO
+        override suspend fun setMmsTransportMode(
+            mode: dev.bipinnatus.messaging.core.domain.MmsTransportPreference,
+        ) = Unit
+        override suspend fun setSendSound(enabled: Boolean) = Unit
+    }
 
     @Before
     fun setUp() {
         Dispatchers.setMain(UnconfinedTestDispatcher())
         repository = FakeConversationRepository()
+        settingsRepository = FakeSettingsRepository()
         viewModel = ConversationListViewModel(
             repository,
             // 首同步标志替身:恒已完成(本类只测交互语义;占位文案归 ScreenTest 面)。
@@ -73,6 +106,7 @@ class ConversationListViewModelTest {
                 override suspend fun hasFirstSyncCompleted() = false
                 override suspend fun resetLastSyncTimestamps() = Unit
             },
+            settingsRepository,
         )
     }
 
@@ -180,6 +214,38 @@ class ConversationListViewModelTest {
             repository.blockedCalls,
         )
         assertTrue(viewModel.selectedIds.value.isEmpty())
+    }
+
+    @Test
+    fun swipeArchive_undoSwipeArchive_delegateToRepository() = runTest {
+        // S10/T10.6:单行滑动归档 + undo(撤销走 unarchive 同一委托面)。
+        viewModel.archiveSwiped(testItem("a1", 100L, archived = false))
+        testScheduler.advanceUntilIdle()
+        assertEquals(listOf("a1"), repository.archived)
+        viewModel.undoArchiveSwiped("a1")
+        testScheduler.advanceUntilIdle()
+        assertEquals(listOf("a1"), repository.unarchived)
+    }
+
+    @Test
+    fun swipeDelete_usesRowTimestampAsCutoff() = runTest {
+        // 滑动删除 cutoff = 行 timestamp(同多选删除口径,零漂移锚点)。
+        viewModel.deleteSwiped(testItem("a2", 200L, archived = false))
+        testScheduler.advanceUntilIdle()
+        assertEquals(
+            listOf(dev.bipinnatus.messaging.core.domain.ConversationDeletion("a2", 200L)),
+            repository.deleted,
+        )
+    }
+
+    @Test
+    fun swipeToDeleteFollowsSettingsFlow() = runTest {
+        viewModel.swipeToDelete.test {
+            assertEquals(false, awaitItem())
+            settingsRepository.swipeFlow.value = true
+            assertEquals(true, awaitItem())
+            cancelAndIgnoreRemainingEvents()
+        }
     }
 
     @Test

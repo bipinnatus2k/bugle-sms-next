@@ -70,6 +70,12 @@ enum class MmsTransportPreference {
 interface SettingsRepository {
     suspend fun getGeneralSettings(): GeneralSettings
 
+    /**
+     * 右滑删除偏好的活流(S10/T10.6):会话列表按此切换滑动手势语义(默认双滑 = 归档;
+     * 开启 → 右滑 = 删除,左滑仍归档)。DataStore 活流,设置页切换即时生效。
+     */
+    fun observeSwipeToDelete(): Flow<Boolean>
+
     suspend fun setSendSound(enabled: Boolean)
 
     suspend fun setSwipeToDelete(enabled: Boolean)

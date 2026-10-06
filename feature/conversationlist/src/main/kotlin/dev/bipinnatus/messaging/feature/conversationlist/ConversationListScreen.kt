@@ -17,6 +17,7 @@ package dev.bipinnatus.messaging.feature.conversationlist
 
 import android.text.format.DateUtils
 import androidx.compose.foundation.background
+import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -55,7 +56,11 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.SwipeToDismissBox
+import androidx.compose.material3.SwipeToDismissBoxValue
+import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
@@ -67,6 +72,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -78,6 +84,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import dev.bipinnatus.messaging.core.domain.ArchiveMode
 import dev.bipinnatus.messaging.core.domain.ArchiveMode.*
 import dev.bipinnatus.messaging.core.domain.ConversationListItem
+import kotlinx.coroutines.launch
 
 /**
  * 会话列表屏(U1;U2-U6 的 Screen 模式样板:**无状态 + 全回调**——数据经 [state] 进,
@@ -121,6 +128,12 @@ fun ConversationListScreen(
     onAddContactSelection: (String) -> Unit = {},
     /** 单选会话的拉黑/加联系人目的地(选中快照;null = 非单选或行无目的地 → 动作灰置)。 */
     singleSelectedDestination: String? = null,
+    /** 右滑删除偏好(S10/T10.6;默认双滑 = 归档,开启 → 右滑 = 删除)。 */
+    swipeToDelete: Boolean = false,
+    /** 单行滑动手势(已绕过 selectionMode 门):归档 / 删除 / 归档撤销。 */
+    onSwipeArchive: (ConversationListItem) -> Unit = {},
+    onSwipeDelete: (ConversationListItem) -> Unit = {},
+    onUndoSwipeArchive: (String) -> Unit = {},
     /** 列表是否停在最新(旧 ConversationListData.setScrolledToNewestConversation;S4 对齐修复)。 */
     onScrolledToNewestChanged: (Boolean) -> Unit = {},
 ) {
@@ -137,8 +150,14 @@ fun ConversationListScreen(
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
+    // S10/T10.6:滑动归档的 undo snackbar(旧 SwipeConversationUndo 的
+    // SnackbarManager 语义,Material3 Snackbar 承载)。
+    val snackbarHostState = androidx.compose.material3.SnackbarHostState()
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val swipeContext = LocalContext.current
     Scaffold(
         modifier = modifier.testTag("conversation_list_root"),
+        snackbarHost = { androidx.compose.material3.SnackbarHost(snackbarHostState) },
         topBar = {
             // S10/T10.5:补上被注释的选择模式 guard——多选态 = 选择工具条(归档/删除/
             // 拉黑/加联系人,旧 res/menu/conversation_list_fragment_select_menu.xml 的
@@ -214,6 +233,25 @@ fun ConversationListScreen(
                             item = item,
                             selected = item.id in state.selectedIds,
                             selectionMode = state.selectionMode,
+                            swipeToDelete = swipeToDelete,
+                            onSwipeArchive = { swiped ->
+                                onSwipeArchive(swiped)
+                                scope.launch {
+                                    val result = snackbarHostState.showSnackbar(
+                                        message = swipeContext.getString(
+                                            R.string.conversation_list_swipe_archived,
+                                        ),
+                                        actionLabel = swipeContext.getString(
+                                            R.string.conversation_list_action_undo,
+                                        ),
+                                        duration = SnackbarDuration.Short,
+                                    )
+                                    if (result == SnackbarResult.ActionPerformed) {
+                                        onUndoSwipeArchive(swiped.id)
+                                    }
+                                }
+                            },
+                            onSwipeDelete = onSwipeDelete,
                             onClick = {
                                 // 点击路由语义照旧(AbstractConversationListActivity.java:229-252):
                                 // 多选态点击 = 翻选;否则 = 打开会话(回调导航,旧 UIIntents
@@ -379,15 +417,66 @@ private fun SelectionTopBar(
     )
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ConversationListEntry(
     item: ConversationListItem,
     selected: Boolean,
     selectionMode: Boolean,
+    swipeToDelete: Boolean,
+    onSwipeArchive: (ConversationListItem) -> Unit,
+    onSwipeDelete: (ConversationListItem) -> Unit,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
 ) {
-    //TODO: 使用SwipeToDismissBox重构以支持相关功能
+    // S10/T10.6:滑动行(旧 ConversationListItemView 的 swipe 手势,M3 SwipeToDismissBox
+    // 承载)。默认双滑 = 归档;swipeToDelete 偏好开启 → 右滑 = 删除、左滑仍归档(旧
+    // SwipeHelper 的 SetSwipeToDelete 语义)。多选态停用手势(与 selectMode 互斥)。
+    // confirmValueChange 触发动作后回弹(false)——行移除由列表数据失效驱动,归档有
+    // undo snackbar 窗口;不落 dismissed 位,避免与分页代际切换打架。
+    val dismissState = rememberSwipeToDismissBoxState(
+        confirmValueChange = { value ->
+            when (value) {
+                SwipeToDismissBoxValue.StartToEnd ->
+                    if (swipeToDelete) onSwipeDelete(item) else onSwipeArchive(item)
+
+                SwipeToDismissBoxValue.EndToStart -> onSwipeArchive(item)
+                SwipeToDismissBoxValue.Settled -> Unit
+            }
+            false
+        },
+    )
+    SwipeToDismissBox(
+        state = dismissState,
+        gesturesEnabled = !selectionMode,
+        backgroundContent = {
+            val swipeArchiveColor = MaterialTheme.colorScheme.secondaryContainer
+            val (color, icon, alignment) =
+                when (dismissState.dismissDirection) {
+                    SwipeToDismissBoxValue.StartToEnd ->
+                        if (swipeToDelete) {
+                            Triple(
+                                MaterialTheme.colorScheme.errorContainer,
+                                Icons.Filled.Delete,
+                                Alignment.CenterStart,
+                            )
+                        } else {
+                            Triple(swipeArchiveColor, Icons.Filled.Archive, Alignment.CenterStart)
+                        }
+
+                    else -> Triple(swipeArchiveColor, Icons.Filled.Archive, Alignment.CenterEnd)
+                }
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(color)
+                    .padding(horizontal = 24.dp),
+                contentAlignment = alignment,
+            ) {
+                Icon(icon, contentDescription = null)
+            }
+        },
+    ) {
     Card(
         modifier = Modifier
             .fillMaxWidth()
@@ -476,6 +565,7 @@ private fun ConversationListEntry(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
+    }
     }
 }
 

@@ -26,6 +26,10 @@ import org.junit.Test
 class SettingsViewModelTest {
 
     private class FakeSettingsRepository : SettingsRepository {
+        // S10/T10.6 补接口新成员(滑动偏好活流;本测试不触达)。
+        override fun observeSwipeToDelete(): kotlinx.coroutines.flow.Flow<Boolean> =
+            kotlinx.coroutines.flow.flowOf(false)
+
         var general = GeneralSettings(
             isDefaultSmsApp = true, defaultSmsAppLabel = "Messaging",
             sendSound = true, swipeToDelete = false,

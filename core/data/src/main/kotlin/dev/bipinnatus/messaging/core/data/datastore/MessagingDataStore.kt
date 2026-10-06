@@ -92,6 +92,10 @@ class MessagingDataStore private constructor(
         dataStore.edit { prefs -> prefs[KEY_SWIPE_DELETE] = value }
     }
 
+    /** 滑动删除偏好的活流(S10/T10.6:会话列表按此切换右滑语义)。 */
+    fun observeSwipeToDelete(default: Boolean = false): Flow<Boolean> =
+        dataStore.data.map { prefs -> prefs[KEY_SWIPE_DELETE] ?: default }
+
     /** 偏好迁移版本(S7a/P6;0/缺 = 未迁移,1 = 已迁)。 */
     suspend fun getPrefsMigrationVersion(): Int =
         dataStore.data.first()[KEY_PREFS_MIGRATION_VERSION] ?: 0

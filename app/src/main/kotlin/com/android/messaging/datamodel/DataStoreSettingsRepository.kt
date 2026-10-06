@@ -66,6 +66,9 @@ class DataStoreSettingsRepositoryImpl @Inject constructor(
     @ApplicationContext private val context: Context,
 ) : SettingsRepository {
 
+    override fun observeSwipeToDelete(): Flow<Boolean> =
+        MessagingDataStore.create(context).observeSwipeToDelete()
+
     override suspend fun getGeneralSettings(): GeneralSettings = withContext(Dispatchers.IO) {
         val store = MessagingDataStore.create(context)
         val res = context.resources
