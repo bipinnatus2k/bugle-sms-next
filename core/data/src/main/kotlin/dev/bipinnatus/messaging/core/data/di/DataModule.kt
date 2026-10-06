@@ -347,14 +347,14 @@ object DataModule {
             SyncConversationOrchestrator(
                 database = database,
                 gateway = gw,
-                simCountryForSub = simCountrySource(context),
+                simCountryForSub = subscriptionCountrySource(context),
                 participantInitializer = refresher::refreshParticipant,
             )
         }
     }
 
-    /** 订阅 → SIM 国别源(号码规范化 SIM 优先语义;sync/接收/发送链同一实现)。 */
-    private fun simCountrySource(context: Context): (Int) -> String? = { subId ->
+    /** 订阅 → 订阅国别源(号码规范化订阅优先语义;sync/接收/发送链同一实现)。 */
+    private fun subscriptionCountrySource(context: Context): (Int) -> String? = { subId ->
         try {
             context.getSystemService(SubscriptionManager::class.java)
                 ?.getActiveSubscriptionInfo(subId)
@@ -366,12 +366,6 @@ object DataModule {
         }
     }
 
-    /**
-     * 会话仓库(U1,phase-5 列表翻转的供给点;:feature:conversationlist 的 ViewModel 经
-     * Hilt 注入此单例)。读路径 = Room Flow;写路径 = [LegacyConversationOperations] 委托缝
-     * (绑定在 :app 的 LegacyConversationModule,旧 Action 入口只能从 :app 触达,过渡态、
-     * Phase 7 随 DB 写路径统一撤除)。
-     */
     /**
      * 写路径编排器(S9/T3.1+T3.2:会话创建/消息生命周期的 Room 事务直写机械;单例——
      * 发送链旧无 ThreadInfoCache 缓存,单例缓存与库一致仅性能面)。
@@ -386,7 +380,7 @@ object DataModule {
     ): SyncConversationOrchestrator = SyncConversationOrchestrator(
         database = database,
         gateway = gateway,
-        simCountryForSub = simCountrySource(context),
+        simCountryForSub = subscriptionCountrySource(context),
         participantInitializer = refresher::refreshParticipant,
         normalizedSelfNumbers = refresher::normalizedSelfNumbers,
         isSecondaryUser = {
@@ -398,6 +392,12 @@ object DataModule {
         },
     )
 
+    /**
+     * 会话仓库(U1,phase-5 列表翻转的供给点;:feature:conversationlist 的 ViewModel 经
+     * Hilt 注入此单例)。读路径 = Room Flow;会话创建(S9/T3.1)经 [messagingWriteOps]
+     * 直写;其余列表写(归档/删除/已读/聚焦/拉黑)= [LegacyConversationOperations] 委托缝
+     * (过渡态,生命周期族已随 T3.2 收口、发送族归 T3.3)。
+     */
     @Provides
     @Singleton
     fun conversationRepository(

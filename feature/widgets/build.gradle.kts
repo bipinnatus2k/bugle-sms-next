@@ -11,10 +11,6 @@ plugins {
 
 android {
     namespace = "dev.bipinnatus.messaging.feature.widgets"
-
-    kotlinOptions {
-        jvmTarget = JavaVersion.VERSION_17.toString()
-    }
 }
 
 dependencies {
