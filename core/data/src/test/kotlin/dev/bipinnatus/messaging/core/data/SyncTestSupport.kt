@@ -95,6 +95,9 @@ internal class FakeTelephonyGateway : TelephonySmsGateway {
     override suspend fun getOrCreateThreadId(recipients: List<String>): Long =
         recipients.firstOrNull()?.let { getOrCreateThreadId(it) } ?: -1L
 
+    /** S9/T3.2 telephony 删行(fake 面无行可删)。 */
+    override suspend fun deleteTelephonyMessage(uri: String): Int = 0
+
     private fun inWindow(dateMillis: Long, fromMillis: Long, toMillis: Long): Boolean =
         (fromMillis <= 0 || dateMillis >= fromMillis) && (toMillis <= 0 || dateMillis < toMillis)
 

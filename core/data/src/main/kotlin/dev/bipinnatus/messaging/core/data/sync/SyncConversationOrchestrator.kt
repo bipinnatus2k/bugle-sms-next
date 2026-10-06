@@ -43,6 +43,13 @@ import java.util.Locale
  *  - ThreadInfoCache.getOrCreateConversation 的 customization 参数(库升级恢复归档态,
  *    SyncMessageBatch.java:147-148)恒为 false/无——现代栈无该恢复面。
  */
+// 旧 MessageData 状态常量(MessageData.kt:610-624;T3.2 消息生命周期面所需)。
+private const val OUTGOING_YET_TO_SEND = 4 // BUGLE_STATUS_OUTGOING_YET_TO_SEND
+private const val INCOMING_RETRYING_MANUAL_DOWNLOAD = 102 // BUGLE_STATUS_INCOMING_RETRYING_MANUAL_DOWNLOAD
+private const val OUTGOING_FAILED = 8 // BUGLE_STATUS_OUTGOING_FAILED
+private const val INCOMING_YET_TO_MANUAL_DOWNLOAD = 101 // BUGLE_STATUS_INCOMING_YET_TO_MANUAL_DOWNLOAD
+private const val INCOMING_DOWNLOAD_FAILED = 106 // BUGLE_STATUS_INCOMING_DOWNLOAD_FAILED
+
 class SyncConversationOrchestrator(
     private val database: BugleDatabase,
     private val gateway: TelephonySmsGateway,
@@ -76,6 +83,11 @@ class SyncConversationOrchestrator(
      * (sync/接收链无 sanitize 面)。
      */
     private val normalizedSelfNumbers: () -> Set<String> = { emptySet() },
+    /**
+     * 次用户判定(旧 OsUtil.isSecondaryUser,MessageData.canRedownloadMessage :288-292
+     * 的门:次用户不可手动下载彩信)。生产 = UserManager.isSystemUser 的反例;缺省恒否。
+     */
+    private val isSecondaryUser: () -> Boolean = { false },
 ) {
 
     private val db get() = database.openHelper.writableDatabase
@@ -270,6 +282,119 @@ class SyncConversationOrchestrator(
 
     /** 旧 isArchived(SyncManager.java:381-383)。 */
     fun isArchived(conversationId: Long): Boolean = archivedConversations.contains(conversationId)
+
+    // -------------------------------------------------------------------------
+    // 消息生命周期(S9/T3.2:旧 MessagingOpsDirect 删除/重发/重下载直连体的收口;
+    // 空会话删除/元数据刷新机械与 sync/接收链共用)
+    // -------------------------------------------------------------------------
+
+    /** 生命周期所需消息行(旧 readMessage 的本面列;isMms = 旧 getIsMms :314-317)。 */
+    private class LifecycleRow(
+        val conversationId: Long,
+        val status: Int,
+        val isMms: Boolean,
+        val smsMessageUri: String?,
+        val selfId: Long?,
+    )
+
+    private fun readLifecycleRow(messageId: Long): LifecycleRow? {
+        db.query(
+            "SELECT conversation_id, message_status, message_protocol, sms_message_uri, self_id " +
+                "FROM messages WHERE _id=?",
+            arrayOf(messageId.toString()),
+        ).use { cursor ->
+            if (!cursor.moveToFirst()) return null
+            val protocol = cursor.getInt(2)
+            return LifecycleRow(
+                conversationId = cursor.getLong(0),
+                status = cursor.getInt(1),
+                isMms = protocol == 1 || protocol == 2,
+                smsMessageUri = if (cursor.isNull(3)) null else cursor.getString(3),
+                selfId = if (cursor.isNull(4)) null else cursor.getLong(4),
+            )
+        }
+    }
+
+    /** 旧 BugleDatabaseOperations.getSelfSubscriptionId :928-937(self 行缺失 = 默认订阅)。 */
+    private fun selfSubscriptionId(selfId: Long?): Int {
+        if (selfId == null) return SyncParticipant.DEFAULT_SELF_SUB_ID
+        db.query(
+            "SELECT sub_id FROM participants WHERE _id=?",
+            arrayOf(selfId.toString()),
+        ).use { cursor ->
+            if (cursor.moveToFirst()) return cursor.getInt(0)
+        }
+        return SyncParticipant.DEFAULT_SELF_SUB_ID
+    }
+
+    /**
+     * 删除一条消息(S9/T3.2:旧 MessagingOpsDirect.deleteMessage = DeleteMessageAction 体
+     * 收口):事务内本地删(BugleDatabaseOperations.deleteMessage :1163-1189:读行定位会话
+     * → 删行(parts 外键级联)→ 空会话级联删或元数据刷新,auto-switch 关、不保归档),事务后
+     * 按 sms_message_uri 删 telephony 行(旧 :85-100;缺 uri = 本地消息,跳过)。通知刷新:
+     * 旧直连体无此腿,列表刷新由 Room 失效承载;telephony 删行数日志不搬(无 LogUtil)。
+     */
+    suspend fun deleteMessage(messageId: Long) {
+        var telephonyUri: String? = null
+        database.withTransaction {
+            val row = readLifecycleRow(messageId) ?: return@withTransaction
+            telephonyUri = row.smsMessageUri
+            val count = db.delete("messages", "_id=?", arrayOf(messageId.toString()))
+            if (count > 0) {
+                if (!deleteConversationIfEmptyInTransaction(row.conversationId)) {
+                    refreshConversationMetadataInTransaction(
+                        row.conversationId,
+                        shouldAutoSwitchSelfId = false,
+                        keepArchived = false,
+                    )
+                }
+            }
+        }
+        telephonyUri?.let { uri -> gateway.deleteTelephonyMessage(uri) }
+    }
+
+    /**
+     * 重发(S9/T3.2:旧 MessagingOpsDirect.resendMessage = ResendMessageAction
+     * .executeAction :54-90):仅 OUTGOING_FAILED(8)态生效(旧 canResendMessage
+     * :299-302);状态回 YET_TO_SEND(4)+ retry_start=now(MMS 取整秒,旧 :476-479)。
+     * 返回 poke 所需 subId(不触发 = null);默认短信应用门与
+     * QueueEngineAccess.pokeSendAndDownload 扳机在调用方(与旧 queueActions 同位)。
+     */
+    suspend fun resendMessage(messageId: Long): Int? {
+        val row = readLifecycleRow(messageId) ?: return null
+        if (row.status != OUTGOING_FAILED) return null
+        var timestamp = System.currentTimeMillis()
+        if (row.isMms) {
+            timestamp = 1000 * ((timestamp + 500) / 1000)
+        }
+        db.execSQL(
+            "UPDATE messages SET message_status=?, retry_start_timestamp=? WHERE _id=?",
+            arrayOf(OUTGOING_YET_TO_SEND, timestamp, messageId),
+        )
+        return selfSubscriptionId(row.selfId)
+    }
+
+    /**
+     * 手动重下载彩信(S9/T3.2:旧 MessagingOpsDirect.redownloadMessage =
+     * RedownloadMmsAction.executeAction :66-109):仅 DOWNLOAD_FAILED(106)/
+     * YET_TO_MANUAL_DOWNLOAD(101)态生效(旧 canRedownloadMessage :287-298;次用户门 =
+     * [isSecondaryUser]);状态回 RETRYING_MANUAL_DOWNLOAD(102)+ retry_start=now。
+     * 返回 poke 所需 subId(不触发 = null);通知刷新在调用方(成功失败都刷,清 heads-up)。
+     */
+    suspend fun redownloadMms(messageId: Long): Int? {
+        val row = readLifecycleRow(messageId) ?: return null
+        if (isSecondaryUser()) return null
+        if (row.status != INCOMING_DOWNLOAD_FAILED &&
+            row.status != INCOMING_YET_TO_MANUAL_DOWNLOAD
+        ) {
+            return null
+        }
+        db.execSQL(
+            "UPDATE messages SET message_status=?, retry_start_timestamp=? WHERE _id=?",
+            arrayOf(INCOMING_RETRYING_MANUAL_DOWNLOAD, System.currentTimeMillis(), messageId),
+        )
+        return selfSubscriptionId(row.selfId)
+    }
 
     /**
      * 他人参与者壳构造(ParticipantData.getFromRawPhoneBySimLocale,ParticipantData.java:

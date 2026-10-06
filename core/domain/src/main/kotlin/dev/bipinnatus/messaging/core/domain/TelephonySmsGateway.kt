@@ -220,6 +220,12 @@ interface TelephonySmsGateway {
     suspend fun getOrCreateThreadId(recipients: List<String>): Long
 
     /**
+     * 删 telephony 消息行(S9/T3.2:旧 MmsUtils.deleteMessage,MmsUtils.kt:771-774;
+     * content://sms|content://mms 行地址直删)。返回删除行数。
+     */
+    suspend fun deleteTelephonyMessage(uri: String): Int
+
+    /**
      * telephony 侧 SMS 行的最小领域记录(X4 扫描所需列;旧行模型 =
      * `DatabaseMessages.SmsMessage`,src/com/android/messaging/sms/DatabaseMessages.java)。
      *

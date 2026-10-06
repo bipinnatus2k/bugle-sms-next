@@ -184,6 +184,9 @@ class SendQueueEngineTest {
 
         // S9/T3.1 多收件人形态(fake 面不产群发线程语义)。
         override suspend fun getOrCreateThreadId(recipients: List<String>): Long = -1L
+
+        // S9/T3.2 telephony 删行(fake 面无行可删)。
+        override suspend fun deleteTelephonyMessage(uri: String): Int = 0
     }
 
     /**

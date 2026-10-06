@@ -433,6 +433,11 @@ class TelephonySmsGatewayImpl(
             }
         }
 
+    override suspend fun deleteTelephonyMessage(uri: String): Int = withContext(ioDispatcher) {
+        // S9/T3.2:旧 MmsUtils.deleteMessage(MmsUtils.kt:771-774)。
+        appContext.contentResolver.delete(Uri.parse(uri), null, null)
+    }
+
     /**
      * 远端同步选择子(SyncCursorPair.java:92-97 的拼装规则):
      * 类型过滤(REMOTE_SMS_SELECTION,MmsUtils.java:146-154,排除草稿)+

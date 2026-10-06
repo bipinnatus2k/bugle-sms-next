@@ -110,4 +110,38 @@ NoConfirmationSmsSendService.kt:98/110、NotificationReceiver.kt:44 → UseCase�
 - **门**:assembleDebug 绿;:core:data + :app + :core:domain + :core:mms-protocol +
   :feature:conversation/conversationlist 单测全绿(含新裁判 4 例)。
 
+### T3.2 发送后生命周期族 ✓(8 点:删 2 + 重发 3 + 重下载 3)
+
+**复用裁定(同 T3.1 路数)**:sync 移植体已备空会话删除
+(deleteConversationIfEmptyInTransaction)与会话元数据刷新
+(refreshConversationMetadataInTransaction / maybeRefresh*)——删除腿不重写,只补
+生命周期入口差量。新增于 SyncConversationOrchestrator(写机械同体):
+- readLifecycleRow(旧 readMessage 的本面列:conversation_id/message_status/
+  message_protocol/sms_message_uri/self_id;isMms = protocol ∈ {MMS, PUSH},
+  旧 getIsMms :314-317);
+- selfSubscriptionId(旧 BDO.getSelfSubscriptionId :928-937,self 行缺失 = 默认订阅);
+- deleteMessage(事务内删行(parts 外键级联)→ 空会话级联删或元数据刷新
+  (auto-switch 关、不保归档)→ 事务后按 sms_message_uri telephony 删行;通知刷新
+  旧直连体无此腿,列表刷新由 Room 失效承载);
+- resendMessage(仅 OUTGOING_FAILED(8)态 → YET_TO_SEND(4)+ retry_start=now,
+  MMS 取整秒;返回 poke 所需 subId,门与扳机在调用方);
+- redownloadMms(仅 DOWNLOAD_FAILED(106)/YET_TO_MANUAL_DOWNLOAD(101)态 →
+  RETRYING_MANUAL_DOWNLOAD(102);次用户门 = isSecondaryUser 注入
+  (UserManager.isSystemUser 反例,旧 OsUtil.isSecondaryUser)));
+- 状态常量 4/8/101/102/106 以 file-private const 登记(MessageData.kt:610-624 锚)。
+
+**翻转面**:RoomMessageRepository.deleteMessage/resendMessage/redownloadMms 改核心
+直写(IO 调度域保持);重下载的通知刷新 = notifier.updateMessages + updateErrors 两面
+重建(旧 BugleNotifications.update(false, UPDATE_ALL) 的 core 侧等价,成功失败都刷以清
+heads-up);重发/重下载的扳机经注入的 queuePoke lambda(DataModule 侧 = 默认短信应用门
+(Telephony.Sms.getDefaultSmsPackage)+ QueueEngineAccess.pokeSendAndDownload,与旧
+queueActions 同位)。gateway +1 方法 deleteTelephonyMessage(旧 MmsUtils.deleteMessage:
+771-774,4 fake 各补一行)。
+
+**裁判**:新增 RoomMessageLifecycleTest(6 例:重发翻转+subId 解析/重发门槛 noop/
+重下载翻转/删行保会话/末消息级联删会话/telephony uri 删前行捕获)。工程坑:fixture 的
+last_insert_rowid() 跨 Room 连接语义不可靠,insert() 返回值直取。
+
+**门**:全仓 testDebugUnitTest + test 全绿(后台全量门通过后回填);assembleDebug 绿。
+
 (执行时逐条销账)

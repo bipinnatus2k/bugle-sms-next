@@ -4,6 +4,8 @@ import android.content.Context
 import android.os.Build
 import android.telephony.PhoneNumberUtils
 import android.telephony.SmsManager
+import android.provider.Telephony
+import android.os.UserManager
 import android.telephony.SubscriptionManager
 import android.util.Log
 import dagger.Module
@@ -370,28 +372,45 @@ object DataModule {
      * (绑定在 :app 的 LegacyConversationModule,旧 Action 入口只能从 :app 触达,过渡态、
      * Phase 7 随 DB 写路径统一撤除)。
      */
+    /**
+     * 写路径编排器(S9/T3.1+T3.2:会话创建/消息生命周期的 Room 事务直写机械;单例——
+     * 发送链旧无 ThreadInfoCache 缓存,单例缓存与库一致仅性能面)。
+     */
+    @Provides
+    @Singleton
+    fun messagingWriteOps(
+        @ApplicationContext context: Context,
+        database: BugleDatabase,
+        gateway: TelephonySmsGateway,
+        refresher: ParticipantRefresher,
+    ): SyncConversationOrchestrator = SyncConversationOrchestrator(
+        database = database,
+        gateway = gateway,
+        simCountryForSub = simCountrySource(context),
+        participantInitializer = refresher::refreshParticipant,
+        normalizedSelfNumbers = refresher::normalizedSelfNumbers,
+        isSecondaryUser = {
+            try {
+                context.getSystemService(UserManager::class.java)?.isSystemUser == false
+            } catch (_: Exception) {
+                false
+            }
+        },
+    )
+
     @Provides
     @Singleton
     fun conversationRepository(
-        @ApplicationContext context: Context,
         database: BugleDatabase,
         legacy: LegacyConversationOperations,
         activeSubscriptions: dev.bipinnatus.messaging.core.data.subscription.ActiveSubscriptionsSource,
-        gateway: TelephonySmsGateway,
-        refresher: ParticipantRefresher,
+        ops: SyncConversationOrchestrator,
     ): ConversationRepository = RoomConversationRepository(
         database = database,
         legacy = legacy,
         activeSubscriptions = activeSubscriptions,
-        // S9/T3.1:发送链会话创建的编排器(单例;写机械与 sync/接收链同一移植体,
-        // ThreadInfoCache 缓存与库一致仅性能面)。
-        conversationCreator = SyncConversationOrchestrator(
-            database = database,
-            gateway = gateway,
-            simCountryForSub = simCountrySource(context),
-            participantInitializer = refresher::refreshParticipant,
-            normalizedSelfNumbers = refresher::normalizedSelfNumbers,
-        ),
+        // S9/T3.1:会话创建编排器(见 messagingWriteOps)。
+        conversationCreator = ops,
     )
 
     /** D1:调试检查器 DAO(仅调试工具消费)。 */
@@ -423,17 +442,31 @@ object DataModule {
     ): dev.bipinnatus.messaging.core.data.subscription.ActiveSubscriptionsSource = impl
 
     /**
-     * 消息仓库(U2,phase-5 会话页发送/草稿的供给点)。写路径 = LegacyMessagingOperations
+     * 消息仓库(U2,phase-5 会话页发送/草稿的供给点)。发送/草稿 = LegacyMessagingOperations
      * 委托缝(绑定在 :app 的 LegacyMessagingModule → InsertNewMessageAction/
-     * WriteDraftMessageAction,过渡态,Phase 7 随 DB 写路径统一撤除)。
+     * WriteDraftMessageAction,过渡态,T3.3 随发送状态机翻转撤除);生命周期族
+     * (删除/重发/重下载)= S9/T3.2 核心直写。
      */
     @Provides
     @Singleton
     fun messageRepository(
+        @ApplicationContext context: Context,
         database: BugleDatabase,
         legacy: dev.bipinnatus.messaging.core.domain.LegacyMessagingOperations,
-    ): dev.bipinnatus.messaging.core.domain.MessageRepository =
-        RoomMessageRepository(database.conversationDao(), legacy)
+        ops: SyncConversationOrchestrator,
+        notifier: dev.bipinnatus.messaging.core.domain.MessagingNotifier,
+    ): dev.bipinnatus.messaging.core.domain.MessageRepository = RoomMessageRepository(
+        database.conversationDao(),
+        legacy,
+        ops,
+        notifier,
+        queuePoke = { subId ->
+            // 旧 queueActions 的默认短信应用门(与扳机同位,QueueEngineAccess KDoc)。
+            if (Telephony.Sms.getDefaultSmsPackage(context) == context.packageName) {
+                QueueEngineAccess.pokeSendAndDownload(context, subId)
+            }
+        },
+    )
 
 
     /** telephony mms 表镜像网关(Z2;无状态可共享,引擎通道与接收用例共用)。 */
