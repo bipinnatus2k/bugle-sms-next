@@ -32,11 +32,13 @@ ISSUE-001:开放,不阻塞任何票(等真机复现 + D1 诊断;3 天年龄上�
   (ConversationOpsDirect/MessagingOpsDirect 两直连体删除),ADR-0001 写路径绞杀收官。
   范围外遗留:会话列表写族(归档/删除/已读/聚焦/拉黑,LegacyConversationOperations)
   仍委托 :app,另案。
-- **S10 TODO 全景清账**(docs/tickets/s10-todo-sweep.md,2026-10-07 立案):全仓 55 处
+- **S10 TODO 全景清账**(docs/tickets/s10-todo-sweep.md,2026-10-07 立案,同日 T10.1-T10.7
+  实施完成:1abe916a / 41504150 / 253aae22 / 7794e4f6 / 4cd522f8 / 81592c44 / 7f6577d9;
+  s8-polish #2/#10-13/#18/#19 同步销账):全仓 55 处
   TODO 注释五类盘点后拍板(grilling Q1-Q15)。实施:A 类 8 项(paging 家族 + ChipTextField
   + 多选菜单对照 + SwipeToDismissBox,即 s8-polish #2/#10-13/#18/#19 的实施载体)+
   C 类 Y3 FGS 最小收口。登记:B 类 W2 存疑点 3 项用户拍板先不做(TODO 原样保留,
-  不排期);D 类 ~35 处 legacy AOSP TODO 下一会话另票逐条审修;Y3 豁免面增强(Q12-b:
+  不排期);D 类 ~34 处 legacy AOSP TODO 下一会话另票逐条审修;Y3 豁免面增强(Q12-b:
   ①排水协程持续持有 WorkManager expedited worker 的豁免上下文——当前
   tryStartForeground 已按窗口缺失降级兜底,功能不缺、属加固面;②QueuePokeWorker
   的 expedited 策略复核)遗留;E 类散文/资源注释不动。
