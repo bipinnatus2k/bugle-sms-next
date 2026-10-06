@@ -285,6 +285,23 @@ class ParticipantRefresher(
     }
 
     /**
+     * 本机号码集(旧 PhoneUtils.getNormalizedSelfNumbers,PhoneUtils.kt:286-292):
+     * 活动订阅逐卡 [canonicalForSelf](per-sub 覆盖偏好优先 + SubscriptionInfo 号码,
+     * SIM 国别规范化);S9/T3.1 发送链 sanitize 的 self 剔除源。订阅信息不可达 = 空集。
+     */
+    internal fun normalizedSelfNumbers(): Set<String> {
+        val subIds = try {
+            context.getSystemService(android.telephony.SubscriptionManager::class.java)
+                ?.activeSubscriptionInfoList.orEmpty().map { it.subscriptionId }
+        } catch (_: SecurityException) {
+            emptyList()
+        }
+        return subIds.mapNotNull { subId ->
+            canonicalForSelf(subId).takeIf { it.isNotEmpty() }
+        }.toSet()
+    }
+
+    /**
      * 联系人 primary 名的 given name(旧 ContactUtil.lookupFirstName :434-446):企业
      * contactId 返回 null;StructName 查询(CONTacts/<id>/data,MIMETYPE 过滤 + 主显示名
      * 相等联接,ContactUtil.java:397-425)取 GIVEN_NAME。

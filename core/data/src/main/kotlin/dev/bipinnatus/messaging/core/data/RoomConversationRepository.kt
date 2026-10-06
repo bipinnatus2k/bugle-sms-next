@@ -18,9 +18,12 @@ import dev.bipinnatus.messaging.core.domain.Message
 import dev.bipinnatus.messaging.core.domain.Participant
 import dev.bipinnatus.messaging.core.domain.SelfSubscription
 import dev.bipinnatus.messaging.core.data.subscription.ActiveSubscriptionsSource
+import dev.bipinnatus.messaging.core.data.sync.SyncConversationOrchestrator
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.withContext
 
 /**
  * [ConversationRepository] 的 Room 实现(X3 读 + phase-5 U1 列表写委托)。
@@ -44,6 +47,11 @@ class RoomConversationRepository(
     private val database: BugleDatabase,
     private val legacy: LegacyConversationOperations,
     private val activeSubscriptions: ActiveSubscriptionsSource,
+    /**
+     * S9/T3.1:发送链会话创建的编排器(写机械与 sync/接收链同一移植体;单例——发送链
+     * 旧无 ThreadInfoCache 缓存,单例缓存与库一致,仅性能面)。
+     */
+    private val conversationCreator: SyncConversationOrchestrator,
 ) : ConversationRepository {
 
     private val dao: ConversationDao = database.conversationDao()
@@ -130,7 +138,15 @@ class RoomConversationRepository(
         }
 
     override suspend fun getOrCreateConversation(recipients: List<String>): String =
-        legacy.getOrCreateConversation(recipients)
+        // S9/T3.1:写侧收口——会话创建经 [SyncConversationOrchestrator
+        // .getOrCreateConversationFromRecipients] 的 Room 事务直写,不再委托 legacy。
+        // IO 调度域保持(旧 ActionService 工作线程语义;LegacyConversationOperationsImpl
+        // 原有的 IO 协程腿同形)。threadId 建失败抛 IllegalStateException(与旧 monitor
+        // 失败回调对齐,LegacyConversationModule 同款)。
+        withContext(Dispatchers.IO) {
+            conversationCreator.getOrCreateConversationFromRecipients(recipients)?.toString()
+                ?: throw IllegalStateException("getOrCreateConversation failed")
+        }
 
     override suspend fun setConversationFocus(conversationId: String) {
         legacy.setConversationFocus(conversationId)

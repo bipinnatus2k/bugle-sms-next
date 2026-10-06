@@ -343,6 +343,9 @@ class ReceiveSmsUseCaseTest {
             throw UnsupportedOperationException()
 
         override suspend fun getOrCreateThreadId(recipient: String): Long = 42L
+
+        // S9/T3.1 多收件人形态(fake 面不产群发线程语义)。
+        override suspend fun getOrCreateThreadId(recipients: List<String>): Long = -1L
     }
 
     private class FakeLegacyOperations : LegacySmsReceiveOperations {

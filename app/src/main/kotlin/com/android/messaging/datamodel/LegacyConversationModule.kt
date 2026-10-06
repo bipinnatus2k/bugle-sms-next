@@ -205,13 +205,9 @@ class LegacyConversationOperationsImpl @Inject constructor(
         DataModel.get().setFocusedConversation(null)
     }
 
-    override suspend fun getOrCreateConversation(recipients: List<String>): String =
-        withContext(Dispatchers.IO) {
-            // 直连体(旧 GetOrCreateConversationAction.executeAction;共享核心在
-            // ConversationOpsDirect,LaunchConversationData 的绑定回调流同源)。
-            ConversationOpsDirect.getOrCreateConversationByRecipients(recipients)
-                ?: throw IllegalStateException("getOrCreateConversation failed")
-        }
+    // S9/T3.1:getOrCreateConversation 移出本缝——会话创建经 ConversationRepository →
+    // :core:data SyncConversationOrchestrator 的 Room 事务直写,ConversationOpsDirect
+    // 直连体删除(LaunchConversationData 同步改走 domain 仓库)。
 
     override suspend fun setDestinationBlocked(
         destination: String,

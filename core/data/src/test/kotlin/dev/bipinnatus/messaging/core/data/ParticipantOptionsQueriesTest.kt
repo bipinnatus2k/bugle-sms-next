@@ -15,6 +15,8 @@
  */
 package dev.bipinnatus.messaging.core.data
 
+import dev.bipinnatus.messaging.core.data.sync.SyncConversationOrchestrator
+
 import android.content.Context
 import dev.bipinnatus.messaging.core.domain.ConversationRepository
 import kotlinx.coroutines.flow.first
@@ -60,6 +62,13 @@ class ParticipantOptionsQueriesTest {
             object : dev.bipinnatus.messaging.core.data.subscription.ActiveSubscriptionsSource {
                 override fun activeSubIds(): Set<Int> = emptySet()
             },
+            // S9/T3.1 新参:会话创建编排器(本测试不触达,惰性实例)。
+            SyncConversationOrchestrator(
+                database = db,
+                gateway = object :
+                        dev.bipinnatus.messaging.core.domain.TelephonySmsGateway by FakeTelephonyGateway() {},
+                simCountryForSub = { null },
+            ),
         )
     }
 

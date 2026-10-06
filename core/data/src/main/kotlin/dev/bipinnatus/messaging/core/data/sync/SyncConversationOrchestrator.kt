@@ -6,6 +6,7 @@ import android.database.sqlite.SQLiteDatabase
 import android.net.Uri
 import android.provider.ContactsContract
 import android.telephony.SmsManager
+import androidx.room.withTransaction
 import com.google.i18n.phonenumbers.NumberParseException
 import com.google.i18n.phonenumbers.PhoneNumberUtil
 import com.google.i18n.phonenumbers.PhoneNumberUtil.PhoneNumberFormat
@@ -67,6 +68,14 @@ class SyncConversationOrchestrator(
      * 联系人匹配);缺省恒等(sync 路径 C2 形态,刷新闭合计入 C5)。
      */
     private val participantInitializer: (SyncParticipant) -> SyncParticipant = { it },
+    /**
+     * 本机(各活动订阅)规范化号码集(旧 PhoneUtils.getNormalizedSelfNumbers,
+     * PhoneUtils.kt:286-292;S9/T3.1 发送链 sanitize 的 self 剔除源)。生产 =
+     * ParticipantRefresher.normalizedSelfNumbers(per-sub 覆盖偏好优先 +
+     * SubscriptionInfo 号码,canonicalForSelf 同一规范化);缺省空集 = 不剔除
+     * (sync/接收链无 sanitize 面)。
+     */
+    private val normalizedSelfNumbers: () -> Set<String> = { emptySet() },
 ) {
 
     private val db get() = database.openHelper.writableDatabase
@@ -187,6 +196,76 @@ class SyncConversationOrchestrator(
         val participants = listOf(SyncParticipant.fromRawPhoneBySimLocale(recipient, refSubId, phone))
         return getOrCreateConversation(threadId, refSubId, archived, participants)
             ?: throw IllegalStateException("Failed to create conversation for thread $threadId")
+    }
+
+    /**
+     * 发送链会话 get-or-create(S9/T3.1:旧 ConversationOpsDirect
+     * .getOrCreateConversationByRecipients 收口,即旧 GetOrCreateConversationAction
+     * .executeAction 语义;写机械与 sync/接收链共用 [getOrCreateConversation] 私有形态):
+     *  1) raw 收件人 → 参与者壳(系统 locale 规范化,trim + 空跳过,旧 ConversationOpsDirect
+     *     :51-60;日志噪音不搬,:core:data 无 LogUtil,空收件人静默跳过);
+     *  2) sanitize(去重 + 群发去 self,旧 BugleDatabaseOperations.kt:98-135);
+     *  3) sendDestination 串 → telephony 多收件人 threadId(旧 MmsUtils.getOrCreateThreadId);
+     *  4) threadId < 0 → null(旧 :66-71 建失败腿,调用方失败回调);
+     *  5) 事务内 get-or-create(旧 BDO.getOrCreateConversation :231-242 的事务包裹,
+     *     archived = false;内部 ThreadInfoCache 写入与库一致,仅性能面)。
+     */
+    suspend fun getOrCreateConversationFromRecipients(recipients: List<String>): Long? {
+        val participants = ArrayList<SyncParticipant>()
+        for (recipient in recipients) {
+            val trimmed = recipient.trim()
+            if (trimmed.isNotEmpty()) {
+                participants.add(SyncParticipant.fromRawPhoneBySystemLocale(trimmed, phone))
+            }
+        }
+        sanitizeConversationParticipants(participants)
+        val sendDestinations = participants.map { it.sendDestination!! }
+        val threadId = gateway.getOrCreateThreadId(sendDestinations)
+        if (threadId < 0) {
+            return null
+        }
+        return database.withTransaction {
+            getOrCreateConversation(
+                threadId,
+                SyncParticipant.DEFAULT_SELF_SUB_ID,
+                /* archived = */ false,
+                participants,
+            )
+        }
+    }
+
+    /**
+     * 旧 sanitizeConversationParticipants(BugleDatabaseOperations.kt:98-135):按
+     * normalizedDestination 去重(倒序扫描保留首个;null 可入集,Java HashSet 语义);
+     * 群发(>1)剔除 self 号码——除非全员 self(那是用户本意,原样保留)。
+     */
+    private fun sanitizeConversationParticipants(participants: ArrayList<SyncParticipant>) {
+        if (participants.isEmpty()) return
+        val seen = HashSet<String?>()
+        for (i in participants.indices.reversed()) {
+            val normalized = participants[i].normalizedDestination
+            if (!seen.contains(normalized)) {
+                seen.add(normalized)
+            } else {
+                participants.removeAt(i)
+            }
+        }
+        if (participants.size > 1) {
+            val selfNumbers = normalizedSelfNumbers()
+            var removed = 0
+            for (p in participants) {
+                if (selfNumbers.contains(p.normalizedDestination)) {
+                    removed++
+                }
+            }
+            if (removed < participants.size) {
+                for (i in participants.indices.reversed()) {
+                    if (selfNumbers.contains(participants[i].normalizedDestination)) {
+                        participants.removeAt(i)
+                    }
+                }
+            }
+        }
     }
 
     /** 旧 isArchived(SyncManager.java:381-383)。 */
@@ -983,6 +1062,32 @@ class SyncParticipant private constructor(
             val normalized =
                 if (isEmail) sendDestination else codec.canonicalBySimLocale(sendDestination, subId)
             val display = if (isEmail) normalized else codec.formatForDisplay(normalized)
+            return rawPhoneParticipant(sendDestination, normalized, display)
+        }
+
+        /**
+         * 他人行(发送链形态,ParticipantData.getFromRawPhoneBySystemLocale :481-495;
+         * S9/T3.1):与 [fromRawPhoneBySimLocale] 同一构造,规范化**恒走系统 locale 国别**
+         * ——旧发送入口不用 SIM 国别(收件人归属未知,系统 locale 是用户心智)。
+         */
+        fun fromRawPhoneBySystemLocale(
+            phoneNumber: String,
+            codec: SyncPhoneCodec,
+        ): SyncParticipant {
+            val sendDestination = SyncPhoneCodec.replaceUnicodeDigits(phoneNumber)
+            val isEmail = SyncPhoneCodec.isEmailAddress(sendDestination)
+            val normalized =
+                if (isEmail) sendDestination else codec.canonicalBySystemLocale(sendDestination)
+            val display = if (isEmail) normalized else codec.formatForDisplay(normalized)
+            return rawPhoneParticipant(sendDestination, normalized, display)
+        }
+
+        /** 两个 raw 工厂共用的构造尾(行构造 + maybeSetupUnknownSender :313-321 复位)。 */
+        private fun rawPhoneParticipant(
+            sendDestination: String,
+            normalized: String,
+            display: String,
+        ): SyncParticipant {
             val participant = SyncParticipant(
                 isSelf = false,
                 subId = OTHER_THAN_SELF_SUB_ID,
@@ -1071,6 +1176,19 @@ class SyncPhoneCodec(
     /** 旧 getCanonicalBySimLocale(getCanonicalByCountry :505-520):E164 或原串,带缓存。 */
     fun canonicalBySimLocale(phoneText: String, subId: Int): String {
         val country = simOrDefaultLocaleCountry(subId)
+        val key = phoneText to country
+        canonicalCache[key]?.let { return it }
+        val canonical = validE164(phoneText, country) ?: phoneText
+        canonicalCache[key] = canonical
+        return canonical
+    }
+
+    /**
+     * 系统国别规范化(旧 getCanonicalBySystemLocale,PhoneUtils.kt;S9/T3.1 发送链入口):
+     * 恒走系统 locale 国别,不用 SIM 国别——发送时收件人归属未知,系统 locale 是用户心智。
+     */
+    fun canonicalBySystemLocale(phoneText: String): String {
+        val country = systemCountry()
         val key = phoneText to country
         canonicalCache[key]?.let { return it }
         val canonical = validE164(phoneText, country) ?: phoneText

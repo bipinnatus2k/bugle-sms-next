@@ -340,25 +340,27 @@ object DataModule {
         context: Context,
         database: BugleDatabase,
     ): (TelephonySmsGateway) -> SyncConversationOrchestrator {
-        val simCountryForSub = { subId: Int ->
-            try {
-                context.getSystemService(SubscriptionManager::class.java)
-                    ?.getActiveSubscriptionInfo(subId)
-                    ?.countryIso
-                    ?.uppercase()
-                    ?.takeIf { it.isNotEmpty() }
-            } catch (_: SecurityException) {
-                null
-            }
-        }
         val refresher = participantRefresher(context)
         return { gw ->
             SyncConversationOrchestrator(
                 database = database,
                 gateway = gw,
-                simCountryForSub = simCountryForSub,
+                simCountryForSub = simCountrySource(context),
                 participantInitializer = refresher::refreshParticipant,
             )
+        }
+    }
+
+    /** 订阅 → SIM 国别源(号码规范化 SIM 优先语义;sync/接收/发送链同一实现)。 */
+    private fun simCountrySource(context: Context): (Int) -> String? = { subId ->
+        try {
+            context.getSystemService(SubscriptionManager::class.java)
+                ?.getActiveSubscriptionInfo(subId)
+                ?.countryIso
+                ?.uppercase()
+                ?.takeIf { it.isNotEmpty() }
+        } catch (_: SecurityException) {
+            null
         }
     }
 
@@ -371,10 +373,26 @@ object DataModule {
     @Provides
     @Singleton
     fun conversationRepository(
+        @ApplicationContext context: Context,
         database: BugleDatabase,
         legacy: LegacyConversationOperations,
         activeSubscriptions: dev.bipinnatus.messaging.core.data.subscription.ActiveSubscriptionsSource,
-    ): ConversationRepository = RoomConversationRepository(database, legacy, activeSubscriptions)
+        gateway: TelephonySmsGateway,
+        refresher: ParticipantRefresher,
+    ): ConversationRepository = RoomConversationRepository(
+        database = database,
+        legacy = legacy,
+        activeSubscriptions = activeSubscriptions,
+        // S9/T3.1:发送链会话创建的编排器(单例;写机械与 sync/接收链同一移植体,
+        // ThreadInfoCache 缓存与库一致仅性能面)。
+        conversationCreator = SyncConversationOrchestrator(
+            database = database,
+            gateway = gateway,
+            simCountryForSub = simCountrySource(context),
+            participantInitializer = refresher::refreshParticipant,
+            normalizedSelfNumbers = refresher::normalizedSelfNumbers,
+        ),
+    )
 
     /** D1:调试检查器 DAO(仅调试工具消费)。 */
     @Provides

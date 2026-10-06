@@ -1,6 +1,7 @@
 package dev.bipinnatus.messaging.core.data
 
 import android.content.Context
+import dev.bipinnatus.messaging.core.data.sync.SyncConversationOrchestrator
 import dev.bipinnatus.messaging.core.domain.ArchiveMode
 import dev.bipinnatus.messaging.core.domain.ConversationDeletion
 import dev.bipinnatus.messaging.core.domain.ConversationRepository
@@ -52,6 +53,13 @@ class ConversationDaoTest {
             db,
             FailingLegacyConversationOperations(),
             activeSubscriptions,
+            // S9/T3.1 新参:会话创建编排器(本测试不触达,惰性实例)。
+            SyncConversationOrchestrator(
+                database = db,
+                gateway = object :
+                        dev.bipinnatus.messaging.core.domain.TelephonySmsGateway by FakeTelephonyGateway() {},
+                simCountryForSub = { null },
+            ),
         )
     }
 

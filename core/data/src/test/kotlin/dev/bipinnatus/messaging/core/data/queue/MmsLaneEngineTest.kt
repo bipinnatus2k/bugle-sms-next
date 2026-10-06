@@ -136,6 +136,9 @@ class MmsLaneEngineTest {
 
         override suspend fun getOrCreateThreadId(recipient: String): Long =
             throw UnsupportedOperationException()
+
+        // S9/T3.1 多收件人形态(fake 面不产群发线程语义)。
+        override suspend fun getOrCreateThreadId(recipients: List<String>): Long = -1L
     }
 
     private object NoopSmsTransport : SmsTransport {

@@ -212,6 +212,14 @@ interface TelephonySmsGateway {
     suspend fun getOrCreateThreadId(recipient: String): Long
 
     /**
+     * 多收件人线程 id(S9/T3.1:旧 MmsUtils.getOrCreateThreadId(context, recipientList)
+     * 的网关面;content://mms-sms/threadID 逐收件人 recipient 查询参数)。失败(提供者
+     * 不可达/空收件人)按旧返回 -1(发送链的 threadId<0 失败腿;与单收件人重载的抛
+     * IAE 接收链语义各自保形)。
+     */
+    suspend fun getOrCreateThreadId(recipients: List<String>): Long
+
+    /**
      * telephony 侧 SMS 行的最小领域记录(X4 扫描所需列;旧行模型 =
      * `DatabaseMessages.SmsMessage`,src/com/android/messaging/sms/DatabaseMessages.java)。
      *

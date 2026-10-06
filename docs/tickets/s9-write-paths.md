@@ -69,4 +69,45 @@ NoConfirmationSmsSendService.kt:98/110、NotificationReceiver.kt:44 → UseCase�
 
 ## 回写
 
+### T3.0 + T3.1(2026-10-06 完成)
+
+**T3.0 裁判清单(四项 parity 语义的在案裁判)**:
+1. **事务边界/多表写形态**:InsertNewMessageActionCharacterizationTest(662 行,
+   发送族全链)+ SendMessageActionCharacterizationTest(411 行,SendChainTestSupport
+   直调 BugleDatabaseOperations.getOrCreateConversation:205-237);
+2. **QueueEngine 扳机**:SendMessageActionCharacterizationTest + SendQueueEngineTest;
+3. **通知刷新**:MessagingNotifierImplTest;
+4. **Room invalidation**:OwnershipHandoverTest(Room Flow vs legacy 写 parity);
+   新增 RoomConversationRepositoryGetOrCreateTest(会话创建族专用裁判:行形状/
+   幂等/sanitize 去重,4 例)。
+
+**T3.1 会话创建族 ✓(3 点,ConversationOpsDirect 删除)**:
+- **复用裁定**:S6 sync 移植体 SyncConversationOrchestrator 的私有 getOrCreateConversation
+  (threadId, refSubId, archived, participants)就是旧 BDO.getOrCreateConversation 的忠实
+  移植(事务自持由接收链验证过)——T3.1 不重写写机械,只补发送链**入口语义**差量:
+  - SyncPhoneCodec.canonicalBySystemLocale(旧 getCanonicalBySystemLocale:恒走系统
+    locale 国别,不用 SIM 国别)+ SyncParticipant.fromRawPhoneBySystemLocale
+    (ParticipantData.getFromRawPhoneBySystemLocale:481-495;与 SimLocale 工厂共用
+    rawPhoneParticipant 构造尾);
+  - sanitizeConversationParticipants(旧 BDO.kt:98-135:normalizedDestination 去重 +
+    群发去 self 除非全员 self);self 号码源 = ParticipantRefresher.normalizedSelfNumbers
+    (旧 PhoneUtils.getNormalizedSelfNumbers:per-sub 覆盖偏好 + SubscriptionInfo 号码);
+  - gateway.getOrCreateThreadId(recipients: List<String>)(旧 MmsUtils.getOrCreateThreadId
+    多收件人形态;失败 -1 与单收件人抛 IAE 的接收链语义各自保形);
+  - getOrCreateConversationFromRecipients(recipients):Long? 入口(事务包
+    database.withTransaction,archived=false,threadId<0 → null)。
+- **翻转面**:RoomConversationRepository.getOrCreateConversation 改
+  withContext(IO) { orchestrator… }(:app 委托腿删除;IO 调度域保持);DataModule
+  的 conversationRepository 供编排器单例(simCountrySource 提为共用私有);domain
+  LegacyConversationOperations 删 getOrCreateConversation(:app LegacyConversationModule
+  委托腿删);LaunchConversationData 直调体改 EntryPoint 取 ConversationRepository
+  (runBlocking 于专用工作线程,主线程 post 时序保留)。
+- **删除**:ConversationOpsDirect.kt(101 行整文件)。
+- **测试涟漪**:TelephonySmsGateway 接口 +1 方法(getOrCreateThreadId 多收件人),
+  4 个 fake 各补一行;RoomConversationRepository 构造 +1 参(ConversationDaoTest/
+  ParticipantOptionsQueriesTest/DelegationTest 补惰性编排器);DelegationTest 删
+  getOrCreateConversation 透传例(被新裁判测试取代)。
+- **门**:assembleDebug 绿;:core:data + :app + :core:domain + :core:mms-protocol +
+  :feature:conversation/conversationlist 单测全绿(含新裁判 4 例)。
+
 (执行时逐条销账)

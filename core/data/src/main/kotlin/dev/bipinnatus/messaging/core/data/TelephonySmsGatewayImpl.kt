@@ -411,6 +411,28 @@ class TelephonySmsGatewayImpl(
         threadId ?: throw IllegalArgumentException("Unable to find or allocate a thread ID.")
     }
 
+    override suspend fun getOrCreateThreadId(recipients: List<String>): Long =
+        withContext(ioDispatcher) {
+            // S9/T3.1:多收件人形态(旧 MmsUtils.getOrCreateThreadId(context, recipientList);
+            // content://mms-sms/threadID 逐收件人 recipient 参数)。失败按旧返回 -1
+            // (发送链的 threadId<0 腿;单收件人重载抛 IAE 是接收链语义,两形态各自保形)。
+            if (recipients.isEmpty()) return@withContext -1L
+            val uri = Uri.parse("content://mms-sms/threadID").buildUpon().apply {
+                recipients.forEach { appendQueryParameter("recipient", it) }
+            }.build()
+            try {
+                appContext.contentResolver.query(
+                    uri,
+                    arrayOf("_id"),
+                    null, null, null,
+                )?.use { cursor -> if (cursor.moveToFirst()) cursor.getLong(0) else -1L } ?: -1L
+            } catch (_: SQLiteException) {
+                -1L
+            } catch (_: IllegalArgumentException) {
+                -1L
+            }
+        }
+
     /**
      * 远端同步选择子(SyncCursorPair.java:92-97 的拼装规则):
      * 类型过滤(REMOTE_SMS_SELECTION,MmsUtils.java:146-154,排除草稿)+

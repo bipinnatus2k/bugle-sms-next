@@ -20,9 +20,9 @@ package dev.bipinnatus.messaging.core.domain
  *  3. **标记已读**(原 `MarkAsReadAction.executeAction`):telephony 已读回写
  *     (`MmsUtils.updateSmsReadStatus`)→ 本地 READ/SEEN 置 1 → `BugleNotifications.update`
  *     刷通知。
- *  4. **取/建会话**(原 `GetOrCreateConversationAction.executeAction`):sanitize →
- *     recipients → `MmsUtils.getOrCreateThreadId` → `BugleDatabaseOperations
- *     .getOrCreateConversation`(幂等)。
+ *  4. **取/建会话**(原 `GetOrCreateConversationAction.executeAction`)——S9/T3.1 起移出
+ *     本缝:会话创建经 ConversationRepository → :core:data SyncConversationOrchestrator
+ *     的 Room 事务直写(getOrCreateConversationFromRecipients),不再委托 legacy。
  *  5. **屏蔽/解屏蔽**(原 `UpdateDestinationBlockedAction.executeAction`):
  *     `updateDestination` 全行置位 → 会话联动归档/取消归档;toast 反馈主线程 post
  *     (原 ActionMonitor 主线程回调同形)。
@@ -65,13 +65,6 @@ interface LegacyConversationOperations {
 
     /** 离开会话页解除聚焦(旧 onPause unsetFocus)。 */
     suspend fun unsetConversationFocus()
-
-    /**
-     * 按收件人取/建会话(S2/U3;原 `GetOrCreateConversationAction.executeAction` 语义:
-     * sanitize/threadId/幂等取旧)。threadId 创建失败抛 [IllegalStateException](与旧
-     * monitor 失败回调对齐)。
-     */
-    suspend fun getOrCreateConversation(recipients: List<String>): String
 
     /**
      * 屏蔽/解除屏蔽一个目的地(S7a P3/P4;原

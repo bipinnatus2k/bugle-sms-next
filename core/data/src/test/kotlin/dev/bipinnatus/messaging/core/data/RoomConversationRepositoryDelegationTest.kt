@@ -1,6 +1,7 @@
 package dev.bipinnatus.messaging.core.data
 
 import android.content.Context
+import dev.bipinnatus.messaging.core.data.sync.SyncConversationOrchestrator
 import dev.bipinnatus.messaging.core.domain.ArchiveMode
 import dev.bipinnatus.messaging.core.domain.ConversationDeletion
 import dev.bipinnatus.messaging.core.domain.LegacyConversationOperations
@@ -37,20 +38,22 @@ class RoomConversationRepositoryDelegationTest {
         // 写路径测试不触库:bugle_db 用一次性内存名兜底(测试不发起任何 SQL)。
         val context = RuntimeEnvironment.getApplication() as Context
         legacy = RecordingLegacyOperations()
+        val database = BugleDatabase.create(context, "u1-delegate-test-${System.nanoTime()}")
         repository = RoomConversationRepository(
-            BugleDatabase.create(context, "u1-delegate-test-${System.nanoTime()}"),
+            database,
             legacy,
             object : dev.bipinnatus.messaging.core.data.subscription.ActiveSubscriptionsSource {
                 override fun activeSubIds(): Set<Int> = emptySet()
             },
+            // S9/T3.1:会话创建已翻转为核心直写(见 RoomConversationRepositoryGetOrCreateTest
+            // 裁判);本测试只验其余委托面,编排器给惰性实例(不触达)。
+            SyncConversationOrchestrator(
+                database = database,
+                gateway = object :
+                        dev.bipinnatus.messaging.core.domain.TelephonySmsGateway by FakeTelephonyGateway() {},
+                simCountryForSub = { null },
+            ),
         )
-    }
-
-    @Test
-    fun getOrCreateConversationPassesRecipientsThrough() = runTest {
-        val id = repository.getOrCreateConversation(listOf("+8610001", " a@b.c "))
-        assertEquals(listOf(listOf("+8610001", " a@b.c ")), legacy.created)
-        assertEquals("conv-created-1", id)
     }
 
     @Test
@@ -111,12 +114,6 @@ class RoomConversationRepositoryDelegationTest {
 
 /** 记录型委托面(断言参数,不触任何真栈)。 */
 private class RecordingLegacyOperations : LegacyConversationOperations {
-    val created = mutableListOf<List<String>>()
-    override suspend fun getOrCreateConversation(recipients: List<String>): String {
-        created += recipients
-        return "conv-created-${created.size}"
-    }
-
     val archived = mutableListOf<String>()
     val unarchived = mutableListOf<String>()
     val deleted = mutableListOf<Pair<String, Long>>()
