@@ -144,4 +144,19 @@ last_insert_rowid() 跨 Room 连接语义不可靠,insert() 返回值直取。
 
 **门**:全仓 testDebugUnitTest + test 全绿(后台全量门通过后回填);assembleDebug 绿。
 
+### T3.3 开工注记(2026-10-06,T3.2 收口时的调查沉淀)
+
+- **可复用面**:`updateConversationMetadataInTransaction`(T3.1 会话创建已在用)、
+  snippet/preview 装配(addSnippetTextAndPreviewToContentValues)、
+  selfSubscriptionId/readLifecycleRow(T3.2);
+- **须独立移植面**:insertNewMessageInTransaction(发送态消息落库与接收态语义不同:
+  状态机初值 YET_TO_SEND/SENDING、双库事务、conversation 不存在时的**另一分支**——
+  发送链会话已由 T3.1 保证存在,但 insertNewMessage 的 getExistingConversation 缺席分支
+  仍须保形)、清草稿三态(writeDraftMessageData 的 CLEAR 语义,T3.3 与草稿族同票)、
+  broadcast SMS 的限流/分帧腿、MMS 占位写(插入前 ParticipantData 组装);
+- **扳机面**:insertNewMessage 全链尾部 QueueEngineAccess.pokeSendAndDownload 已由
+  T3.2 的 queuePoke 注入形态覆盖(默认短信应用门同位);
+- **切分预案**:仍偏大时按 broadcast SMS / 单发 SMS / MMS 占位三票切,草稿族
+  (writeDraftMessage,1 点)随单发 SMS 走。
+
 (执行时逐条销账)
