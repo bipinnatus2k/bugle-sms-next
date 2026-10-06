@@ -26,11 +26,16 @@ dependencies {
     // S3a:气泡内图片附件缩略图。
     implementation(libs.coil3)
     implementation(libs.coil3.compose)
+    // S10/T10.2: 消息流分页(compose 面)+ LazyColumn 快滚条。
+    implementation(libs.androidx.paging.compose)
+    implementation(libs.fastscroller.core)
+    implementation(libs.fastscroller.material3)
 
     testImplementation(libs.junit4)
     testImplementation(libs.robolectric)
     testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(libs.turbine)
+    testImplementation(libs.androidx.paging.testing)
     testImplementation(libs.androidx.compose.ui.test.junit4)
     testImplementation(libs.androidx.compose.ui.test.manifest)
 }

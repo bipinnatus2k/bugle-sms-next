@@ -2,6 +2,10 @@ package dev.bipinnatus.messaging.feature.conversation
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import androidx.paging.PagingData
+import androidx.paging.cachedIn
+import androidx.paging.insertSeparators
+import androidx.paging.map
 import dev.bipinnatus.messaging.core.domain.ConversationDeletion
 import dev.bipinnatus.messaging.core.domain.ConversationOptions
 import dev.bipinnatus.messaging.core.domain.ConversationRepository
@@ -11,6 +15,7 @@ import dev.bipinnatus.messaging.core.domain.OutgoingAttachment
 import dev.bipinnatus.messaging.core.domain.OutgoingMessage
 import dev.bipinnatus.messaging.core.domain.Participant
 import dev.bipinnatus.messaging.core.domain.SelfSubscription
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -31,15 +36,26 @@ class ConversationViewModel(
 ) : ViewModel() {
 
     /**
-     * 消息流:**新→旧原样**输出(DB 契约 received_timestamp DESC,ConversationMessageData
-     * .java:791-794)。屏幕的 LazyColumn 用 reverseLayout=true——index 0 停靠底部,故
-     * 最新消息必须在 index 0,列表保持 DESC 直喂(B1 修复:此前 VM 又做了一次 asReversed
-     * 旧→新,双重翻转导致最旧消息在底部、整体颠倒)。旧码的游标翻转
-     * (ConversationMessageData.java:789-790)由 reverseLayout 承载同一语义。
+     * 消息流行(S10/T10.2):分页读面 → 会话行派生(消息行 + 跨日日期分隔行)。
+     *
+     * 数据契约为 DESC(messages 表 received_timestamp DESC 新→旧,ConversationMessageData
+     * .java:791-794),屏幕的 LazyColumn 用 reverseLayout=true——index 0 停靠底部,故
+     * 最新消息必须在 index 0,分页流保持 DESC 直喂(B1 修复:不得再翻转;旧码的游标
+     * 翻转 ConversationMessageData.java:789-790 由 reverseLayout 承载同一语义)。
+     * 跨日分隔行经 PagingData.insertSeparators 派生,判定与 deriveConversationRows
+     * 共用 [dateSeparatorBetween](单一语义源:before=null 流首不插,after=null 流尾
+     * 锚最旧一组);cachedIn 把分页代际定驻 VM 作用域(配置变更/重组不重载)。
      */
-    val messages: StateFlow<List<Message>> =
-        conversationRepository.observeMessages(conversationId)
-            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    internal val pagedRows: Flow<PagingData<ConversationRow>> =
+        conversationRepository.observeMessagesPaged(conversationId)
+            .map { data ->
+                data
+                    .map { ConversationRow.MessageRow(it) }
+                    .insertSeparators { before, after ->
+                        dateSeparatorBetween(before?.message, after?.message)
+                    }
+            }
+            .cachedIn(viewModelScope)
 
     /**
      * 会话标题(参与者名三级回退 fullName→display→normalized,群聊逗号拼接;

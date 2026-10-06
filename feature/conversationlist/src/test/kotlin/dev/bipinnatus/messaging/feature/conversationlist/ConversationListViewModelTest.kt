@@ -209,6 +209,13 @@ private class FakeConversationRepository : ConversationRepository {
         archiveMode: ArchiveMode,
     ): Flow<PagingData<ConversationListItem>> = staticPagedFlow(rowsFor(archiveMode))
 
+    // S10/T10.2 补接口新成员(消息流分页读面;非分页测试 fake 发空 PagingData)。
+    override fun observeMessagesPaged(
+        conversationId: String,
+    ): kotlinx.coroutines.flow.Flow<androidx.paging.PagingData<dev.bipinnatus.messaging.core.domain.Message>> =
+        kotlinx.coroutines.flow.flowOf(androidx.paging.PagingData.empty())
+
+
     override fun observeMessages(conversationId: String): Flow<List<Message>> =
         flowOf(emptyList())
 

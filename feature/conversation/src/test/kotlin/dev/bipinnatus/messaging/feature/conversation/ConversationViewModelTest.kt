@@ -1,6 +1,7 @@
 package dev.bipinnatus.messaging.feature.conversation
 
 import androidx.paging.PagingData
+import androidx.paging.testing.asSnapshot
 import app.cash.turbine.test
 import dev.bipinnatus.messaging.core.domain.ArchiveMode
 import dev.bipinnatus.messaging.core.domain.Conversation
@@ -64,6 +65,13 @@ class ConversationViewModelTest {
         archiveMode: dev.bipinnatus.messaging.core.domain.ArchiveMode,
     ): kotlinx.coroutines.flow.Flow<PagingData<dev.bipinnatus.messaging.core.domain.ConversationListItem>> =
         kotlinx.coroutines.flow.flowOf(PagingData.empty())
+
+    // S10/T10.2 补接口新成员(消息流分页读面;与 messagesFlow 同源,本测试要真行)。
+    override fun observeMessagesPaged(
+        conversationId: String,
+    ): kotlinx.coroutines.flow.Flow<androidx.paging.PagingData<dev.bipinnatus.messaging.core.domain.Message>> =
+        staticPagedFlow(messagesFlow.value)
+
 
     override fun observeMessages(conversationId: String): kotlinx.coroutines.flow.Flow<List<Message>> = messagesFlow
         override fun observeConversationListItems(archiveMode: ArchiveMode): kotlinx.coroutines.flow.Flow<List<ConversationListItem>> = flowOf(emptyList())
@@ -184,8 +192,9 @@ class ConversationViewModelTest {
     }
 
     @Test
-    fun messages_preserveRepositoryDescOrder_noDoubleReversal() = runTest(dispatcher) {
-        // B1 修复回归锁:VM 不得再翻转(reverseLayout 列表需要 index 0 = 最新)。
+    fun pagedRows_preserveRepositoryDescOrder_noDoubleReversal() = runTest(dispatcher) {
+        // B1 修复回归锁的分页版(S10/T10.2):VM 不得翻转(reverseLayout 列表需要
+        // index 0 = 最新);同日消息(1970-01-01 同日)不插日期分隔。
         val newest = Message(
             id = "30", conversationId = "conv-1", senderParticipantId = null, selfId = null,
             state = dev.bipinnatus.messaging.core.domain.MessageState.INCOMING_COMPLETE,
@@ -200,11 +209,41 @@ class ConversationViewModelTest {
         )
         convRepo.messagesFlow.value = listOf(newest, oldest)
         val vm = viewModel()
-        vm.messages.test {
-            assertEquals("stateIn 初值", emptyList<Message>(), awaitItem())
-            assertEquals("上游当前值保持 DESC,不再翻转", listOf(newest, oldest), awaitItem())
-            cancelAndIgnoreRemainingEvents()
-        }
+        val snapshot = vm.pagedRows.asSnapshot()
+        assertEquals(
+            "上游当前值保持 DESC,不再翻转",
+            listOf(newest, oldest),
+            snapshot.filterIsInstance<ConversationRow.MessageRow>().map { it.message },
+        )
+        // 同日消息不插中间分隔;流尾仍对最旧一组补头部分隔(after=null 锚 before,
+        // 与 deriveConversationRows 的 sameDayMessages 用例同语义)。
+        assertEquals(listOf("30", "10", "sep-10"), snapshot.map { it.key })
+    }
+
+    @Test
+    fun pagedRows_insertsDateSeparators_onDayBoundaries() = runTest(dispatcher) {
+        // S10/T10.2:分页路径经 insertSeparators 派生,判定与 deriveConversationRows
+        // 共用 dateSeparatorBetween。36h 间距保证任意时区跨日;流首不插,流尾对最旧
+        // 一组补头部分隔(after=null 锚 before)。
+        val newer = Message(
+            id = "30", conversationId = "conv-1", senderParticipantId = null, selfId = null,
+            state = dev.bipinnatus.messaging.core.domain.MessageState.INCOMING_COMPLETE,
+            protocol = dev.bipinnatus.messaging.core.domain.Protocol.SMS,
+            text = "new", sentTimestamp = 1_700_000_000_000, receivedTimestamp = 1_700_000_000_000,
+        )
+        val older = Message(
+            id = "10", conversationId = "conv-1", senderParticipantId = null, selfId = null,
+            state = dev.bipinnatus.messaging.core.domain.MessageState.INCOMING_COMPLETE,
+            protocol = dev.bipinnatus.messaging.core.domain.Protocol.SMS,
+            text = "old", sentTimestamp = 1_699_870_400_000, receivedTimestamp = 1_699_870_400_000,
+        )
+        convRepo.messagesFlow.value = listOf(newer, older)
+        val vm = viewModel()
+        val snapshot = vm.pagedRows.asSnapshot()
+        assertEquals(
+            listOf("30", "sep-30", "10", "sep-10"),
+            snapshot.map { it.key },
+        )
     }
 
     @Test

@@ -90,4 +90,25 @@ class ConversationRowsTest {
     fun emptyMessages_yieldsEmptyRows() {
         assertEquals(emptyList<ConversationRow>(), deriveConversationRows(emptyList()))
     }
+
+    @Test
+    fun dateSeparatorBetween_sharedRules_forPagingInsertSeparators() {
+        // S10/T10.2:共享判定的边界,与 insertSeparators 语义逐条对应。
+        // 流首(before=null,最新一组之前)不插。
+        assertEquals(null, dateSeparatorBetween(null, msg("1", 100)))
+        // 同日(before/after 均非空)不插。
+        assertEquals(null, dateSeparatorBetween(msg("2", 200), msg("1", 100)))
+        // 跨日插,锚 before(较新一条)。
+        val todayTen = epochOf(LocalDate.now().atStartOfDay().plusHours(10))
+        val yesterdayTen = epochOf(LocalDate.now().minusDays(1).atStartOfDay().plusHours(10))
+        assertEquals(
+            ConversationRow.DateSeparator(todayTen, "2"),
+            dateSeparatorBetween(msg("2", todayTen), msg("1", yesterdayTen)),
+        )
+        // 流尾(after=null)对最旧一组也补分隔,锚 before。
+        assertEquals(
+            ConversationRow.DateSeparator(100, "1"),
+            dateSeparatorBetween(msg("1", 100), null),
+        )
+    }
 }

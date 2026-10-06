@@ -51,21 +51,41 @@ internal sealed class ConversationRow {
  * 头部分隔)。入参契约 = [dev.bipinnatus.messaging.core.domain.ConversationRepository]
  * .observeMessages 的 DESC 输出;输出保持同序,reverseLayout 的视觉翻转由 LazyColumn
  * 承载(分隔行出现在视觉上其日期组之上)。
+ *
+ * 跨日判定与分页路径(S10/T10.2 的 PagingData.insertSeparators)共用
+ * [dateSeparatorBetween],两路派生保持同一语义。
  */
 internal fun deriveConversationRows(messages: List<Message>): List<ConversationRow> {
     if (messages.isEmpty()) return emptyList()
     val rows = ArrayList<ConversationRow>(messages.size * 2)
     for ((index, message) in messages.withIndex()) {
         rows += ConversationRow.MessageRow(message)
-        val older = messages.getOrNull(index + 1)
-        if (older == null || dayOf(message.receivedTimestamp) != dayOf(older.receivedTimestamp)) {
-            rows += ConversationRow.DateSeparator(
-                dateTimestamp = message.receivedTimestamp,
-                anchorMessageId = message.id,
-            )
-        }
+        dateSeparatorBetween(message, messages.getOrNull(index + 1))?.let { rows += it }
     }
     return rows
+}
+
+/**
+ * 跨日分隔判定(S10/T10.2 从 [deriveConversationRows] 抽出的共享纯函数):展示序下
+ * [before](较新一条)与 [after](较旧一条)之间是否要插日期分隔行。
+ *
+ * 边界与 deriveConversationRows 的循环完全一致:before = null(流首,最新一组之前)
+ * 不插;after = null(流尾)对最旧一组也补头部分隔,锚定 [before](dateTimestamp /
+ * anchorMessageId 同取它)。分页路径里正好对应 PagingData.insertSeparators 的语义
+ * (before 为空→不生成;after 为空→分隔锚在 before 上)。
+ */
+internal fun dateSeparatorBetween(
+    before: Message?,
+    after: Message?,
+): ConversationRow.DateSeparator? {
+    if (before == null) return null
+    if (after == null || dayOf(before.receivedTimestamp) != dayOf(after.receivedTimestamp)) {
+        return ConversationRow.DateSeparator(
+            dateTimestamp = before.receivedTimestamp,
+            anchorMessageId = before.id,
+        )
+    }
+    return null
 }
 
 private fun dayOf(timestampMillis: Long): LocalDate =

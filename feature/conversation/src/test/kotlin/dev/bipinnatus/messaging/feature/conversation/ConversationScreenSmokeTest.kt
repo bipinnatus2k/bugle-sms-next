@@ -55,6 +55,13 @@ class ConversationScreenSmokeTest {
     ): kotlinx.coroutines.flow.Flow<PagingData<dev.bipinnatus.messaging.core.domain.ConversationListItem>> =
         kotlinx.coroutines.flow.flowOf(PagingData.empty())
 
+    // S10/T10.2 补接口新成员(消息流分页读面;与 messagesFlow 同源,本测试要真行)。
+    override fun observeMessagesPaged(
+        conversationId: String,
+    ): kotlinx.coroutines.flow.Flow<androidx.paging.PagingData<dev.bipinnatus.messaging.core.domain.Message>> =
+        staticPagedFlow(messagesFlow.value)
+
+
     override fun observeMessages(conversationId: String): Flow<List<Message>> = messagesFlow
 
         override fun observeDraft(conversationId: String): Flow<Draft?> = flowOf(null)

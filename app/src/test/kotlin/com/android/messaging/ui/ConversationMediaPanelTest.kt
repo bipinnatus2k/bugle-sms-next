@@ -79,6 +79,13 @@ class ConversationMediaPanelTest {
     ): kotlinx.coroutines.flow.Flow<PagingData<dev.bipinnatus.messaging.core.domain.ConversationListItem>> =
         kotlinx.coroutines.flow.flowOf(PagingData.empty())
 
+    // S10/T10.2 补接口新成员(消息流分页读面;非分页测试 fake 发空 PagingData)。
+    override fun observeMessagesPaged(
+        conversationId: String,
+    ): kotlinx.coroutines.flow.Flow<androidx.paging.PagingData<dev.bipinnatus.messaging.core.domain.Message>> =
+        kotlinx.coroutines.flow.flowOf(androidx.paging.PagingData.empty())
+
+
     override fun observeMessages(conversationId: String): Flow<List<Message>> = messagesFlow
         override fun observeConversations(archiveMode: ArchiveMode): Flow<List<Conversation>> =
             flowOf(emptyList())

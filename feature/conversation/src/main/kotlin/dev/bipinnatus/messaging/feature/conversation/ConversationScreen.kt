@@ -4,12 +4,13 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -52,8 +53,13 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.paging.compose.collectAsLazyPagingItems
+import androidx.paging.compose.itemKey
 import coil3.compose.AsyncImage
 import dev.bipinnatus.messaging.core.domain.Message
+import io.github.oikvpqya.compose.fastscroller.VerticalScrollbar
+import io.github.oikvpqya.compose.fastscroller.material3.defaultMaterialScrollbarStyle
+import io.github.oikvpqya.compose.fastscroller.rememberScrollbarAdapter
 import kotlinx.coroutines.launch
 
 /**
@@ -79,8 +85,10 @@ fun ConversationScreen(
     // U4 面板缝(hygiene T2.2):附件选择器 UI 由 :app 注入(见 MediaPickerPanelSlot)。
     mediaPickerPanel: MediaPickerPanelSlot,
 ) {
-    //TODO: 这里应该做paging懒加载+FastScroll
-    val messages by viewModel.messages.collectAsStateWithLifecycle()
+    // S10/T10.2:消息流分页读面(LazyPagingItems)——数据契约不变(DESC 新→旧,
+    // reverseLayout 承载视觉翻转),跨日分隔行在 VM 的 insertSeparators 派生;
+    // FastScroll 快滚条挂同列表状态(见下方消息流 Box)。
+    val rows = viewModel.pagedRows.collectAsLazyPagingItems()
     val draftText by viewModel.draftText.collectAsStateWithLifecycle()
     val attachments by viewModel.attachments.collectAsStateWithLifecycle()
     val title by viewModel.title.collectAsStateWithLifecycle()
@@ -101,7 +109,11 @@ fun ConversationScreen(
         androidx.compose.runtime.mutableStateOf<Set<String>>(emptySet())
     }
     val inSelectionMode = selectedIds.isNotEmpty()
-    val selectedMessages = messages.filter { it.id in selectedIds }
+    // 选中消息从分页快照取(多选必然先长按可见气泡,选中集 ⊆ 已装载页;跨页 id 集)。
+    val selectedMessages = rows.itemSnapshotList.items
+        .filterIsInstance<ConversationRow.MessageRow>()
+        .map { it.message }
+        .filter { it.id in selectedIds }
     val singleSelected = selectedMessages.singleOrNull()
     var detailsMessage by androidx.compose.runtime.remember {
         androidx.compose.runtime.mutableStateOf<Message?>(null)
@@ -209,42 +221,62 @@ fun ConversationScreen(
                     onSelect = viewModel::selectSubId,
                 )
             }
-            LazyColumn(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth(),
-                reverseLayout = true,
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(8.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                // S7a.5 P-D:跨日插居中日期分隔行(纯派生 ConversationRows;legacy 无
-                // 分隔行,用户 TODO 驱动的新增)。
-                val rows = deriveConversationRows(messages)
-                itemsIndexed(rows, key = { _, row -> row.key }) { index, row ->
-                    when (row) {
-                        is ConversationRow.MessageRow -> MessageBubble(
-                            row.message,
-                            onOpenAttachment,
-                            simName = simSubscriptionName(
-                                message = row.message,
-                                multiSim = selfSubs.size >= 2,
-                                selfParticipants = selfParticipants,
-                            ),
-                            // S7a.5 P-C:聚簇抑制(旧 getCanClusterWithNextMessage,
-                            // ConversationMessageData.java:142-165)——与展示序下一条
-                            // (更新一条,即 DESC 列表的前一位)同发件人/同方向/同卡且
-                            // 相差 ≤1 分钟时,时间行与卡号行都不显示(旧同)。
-                            showMeta = !clustersWithNext(rows, index),
-                            selected = row.message.id in selectedIds,
-                            selectionMode = inSelectionMode,
-                            onToggleSelection = { toggleSelection(row.message.id) },
-                        )
-                        is ConversationRow.DateSeparator -> DateSeparatorLabel(
-                            row.dateTimestamp,
-                            now = System.currentTimeMillis(),
-                        )
+            Box(modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()) {
+                val listState = rememberLazyListState()
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier.fillMaxSize(),
+                    reverseLayout = true,
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    // S7a.5 P-D:跨日插居中日期分隔行(S10/T10.2 起由 VM 的
+                    // insertSeparators 派生,判定与 deriveConversationRows 同源)。
+                    items(count = rows.itemCount, key = rows.itemKey { it.key }) { index ->
+                        val row = rows[index] ?: return@items
+                        when (row) {
+                            is ConversationRow.MessageRow -> MessageBubble(
+                                row.message,
+                                onOpenAttachment,
+                                simName = simSubscriptionName(
+                                    message = row.message,
+                                    multiSim = selfSubs.size >= 2,
+                                    selfParticipants = selfParticipants,
+                                ),
+                                // S7a.5 P-C:聚簇抑制(旧 getCanClusterWithNextMessage,
+                                // ConversationMessageData.java:142-165)——与展示序更一条
+                                // (更新一条,即 DESC 列表前一位;分页下邻居窥视)同发件人/
+                                // 同方向/同卡且相差 ≤1 分钟时,时间行与卡号行都不显示(旧同)。
+                                showMeta = !clustersWithNewer(
+                                    row.message,
+                                    newer = if (index > 0) {
+                                        rows[index - 1] as? ConversationRow.MessageRow
+                                    } else {
+                                        null
+                                    }?.message,
+                                ),
+                                selected = row.message.id in selectedIds,
+                                selectionMode = inSelectionMode,
+                                onToggleSelection = { toggleSelection(row.message.id) },
+                            )
+                            is ConversationRow.DateSeparator -> DateSeparatorLabel(
+                                row.dateTimestamp,
+                                now = System.currentTimeMillis(),
+                            )
+                        }
                     }
                 }
+                // S10/T10.2:FastScroll 快滚条(fastscroller 0.3.x;拖拽滚动,无
+                // press-to-scroll 跳转语义)。
+                VerticalScrollbar(
+                    modifier = Modifier
+                        .align(Alignment.CenterEnd)
+                        .fillMaxHeight(),
+                    adapter = rememberScrollbarAdapter(listState),
+                    style = defaultMaterialScrollbarStyle(),
+                )
             }
             if (showMediaPicker) {
                 // U4:附件面板开(面板替位附件 chips/输入区,legacy 输入切换语义);
@@ -651,19 +683,18 @@ private fun isDialableNumber(destination: String): Boolean =
 
 /**
  * 聚簇判定(S7a.5 P-C;旧 ConversationMessageData.canClusterWithMessage:142-165 的
- * 判定面):与展示序下一条消息(更新一条,DESC 列表前一位)同发件人、同方向、同
- * selfId 且 received_timestamp 相差 ≤ 1 分钟则聚簇——聚簇时不显示时间行/卡号行
- * (旧 ConversationMessageView.java:372/435-437 的抑制语义)。
+ * 判定面):[current] 与展示序更一条的 [newer](更新一条,DESC 列表前一位;分页
+ * 下为 LazyPagingItems 的邻居窥视)同发件人、同方向、同 selfId 且 received_timestamp
+ * 相差 ≤ 1 分钟则聚簇——聚簇时不显示时间行/卡号行(旧 ConversationMessageView.java
+ * :372/435-437 的抑制语义)。newer = null(流首/邻居未装载/是分隔行)不聚簇——
+ * 分隔行只在跨日边界出现,跨日必超 1 分钟窗,与旧判定同结果。
  */
-private fun clustersWithNext(rows: List<ConversationRow>, index: Int): Boolean {
-    val current = rows[index] as? ConversationRow.MessageRow ?: return false
-    val next = rows.getOrNull(index - 1) as? ConversationRow.MessageRow ?: return false
-    val a = current.message
-    val b = next.message
-    return a.senderParticipantId == b.senderParticipantId &&
-        a.state.isIncoming == b.state.isIncoming &&
-        a.selfId == b.selfId &&
-        kotlin.math.abs(a.receivedTimestamp - b.receivedTimestamp) <= CLUSTER_WINDOW_MILLIS
+private fun clustersWithNewer(current: Message, newer: Message?): Boolean {
+    newer ?: return false
+    return current.senderParticipantId == newer.senderParticipantId &&
+        current.state.isIncoming == newer.state.isIncoming &&
+        current.selfId == newer.selfId &&
+        kotlin.math.abs(current.receivedTimestamp - newer.receivedTimestamp) <= CLUSTER_WINDOW_MILLIS
 }
 
 @OptIn(ExperimentalFoundationApi::class)

@@ -4,7 +4,9 @@ import androidx.paging.PagingSource
 import androidx.room.Dao
 import androidx.room.Embedded
 import androidx.room.Query
+import androidx.room.Relation
 import dev.bipinnatus.messaging.core.data.entity.MessageEntity
+import dev.bipinnatus.messaging.core.data.entity.PartEntity
 import dev.bipinnatus.messaging.core.data.entity.ParticipantEntity
 import dev.bipinnatus.messaging.core.data.view.ConversationListView
 import dev.bipinnatus.messaging.core.data.view.DraftPartsView
@@ -87,6 +89,24 @@ interface ConversationDao {
             "ORDER BY messages.received_timestamp DESC",
     )
     fun observeMessageRows(conversationId: Long): Flow<List<MessageRowWithTextParts>>
+
+    /**
+     * 会话消息行的分页源(S10/T10.2):与 [observeMessageRows] 同一行集/过滤/排序
+     * (messages 表、`message_status <> 3` 剔除草稿、`received_timestamp DESC`,
+     * 见类 KDoc),仅返回形态换成 Room 生成的 [PagingSource](LIMIT/OFFSET 窗口化
+     * 由 room-paging 承担,失效走同一 InvalidationTracker 链)。
+     *
+     * 部件经 [MessageRowWithParts] 的 @Relation 页内二次装配(Room 只对页内消息
+     * IN 查 parts):文本/附件分类在 MessageStreamMapper,谓词与 Flow 版一致
+     * (文本三 MIME / uri 与 content_type 非空)。
+     */
+    @Query(
+        "SELECT * FROM messages " +
+            "WHERE conversation_id = :conversationId " +
+            "AND message_status <> 3 " +
+            "ORDER BY received_timestamp DESC",
+    )
+    fun pagingMessageRows(conversationId: Long): PagingSource<Int, MessageRowWithParts>
 
     /** 草稿的部件行(draft_parts_view 按 conversation_id 过滤;顺序不指定,与旧码一致)。 */
     @Query("SELECT * FROM draft_parts_view WHERE conversation_id = :conversationId")
@@ -233,4 +253,16 @@ data class MessageRowWithTextParts(
     @Embedded val message: MessageEntity,
     /** 文本部件聚合(quote('|') 编码);无文本部件 = null。 */
     val partsTexts: String?,
+)
+
+/**
+ * [ConversationDao.pagingMessageRows] 的行载体(S10/T10.2 分页流):messages 全列 +
+ * 该消息的**全部**部件行(@Relation 页内 IN 二查)。不做 SQL 聚合——parts 的
+ * uri 可含任意字符,group_concat 转义不安全(同 [ConversationDao.observeAttachmentPartRows]
+ * KDoc 的既有结论);文本/附件分类在 MessageStreamMapper 按行判定。
+ */
+data class MessageRowWithParts(
+    @Embedded val message: MessageEntity,
+    @Relation(parentColumn = "_id", entityColumn = "message_id")
+    val parts: List<PartEntity>,
 )

@@ -312,6 +312,80 @@ class ConversationDaoTest {
     }
 
     // ------------------------------------------------------------------
+    // 消息流分页(S10/T10.2):窗口化 / 草稿剔除 / 页内文本+附件装配
+    // ------------------------------------------------------------------
+
+    /**
+     * 直接驱动 PagingSource 的窗口化(同 conversationListPaging 版):received_timestamp
+     * DESC 切页,草稿(status=3)在 SQL 层剔除。
+     */
+    @Test
+    fun messageStreamPaging_pagesFollowSortDesc_andExcludesDrafts() = runBlocking {
+        insertConversation(70, 2000L, 0)
+        insertMessage(71, 70, 1, 500L)
+        insertMessage(72, 70, 1, 400L)
+        insertMessage(73, 70, 3, 300L)  // 草稿:剔除
+        insertMessage(74, 70, 1, 200L)
+        insertMessage(75, 70, 1, 100L)
+
+        val source = db.conversationDao().pagingMessageRows(70)
+
+        // 第 1 页:received_timestamp DESC → [71, 72],数据未尽 → nextKey=2。
+        val first = source.load(
+            PagingSource.LoadParams.Refresh(key = null, loadSize = 2, placeholdersEnabled = false),
+        ) as PagingSource.LoadResult.Page
+        assertEquals(listOf(71L, 72L), first.data.map { it.message.id })
+        assertEquals(2, first.nextKey)
+
+        // 第 2 页:[74, 75](草稿 73 不在行集);placeholders 关闭下 Room 知道总数
+        // → 数据耗尽 nextKey=null。
+        val second = source.load(
+            PagingSource.LoadParams.Append(key = first.nextKey!!, loadSize = 2, placeholdersEnabled = false),
+        ) as PagingSource.LoadResult.Page
+        assertEquals(listOf(74L, 75L), second.data.map { it.message.id })
+        assertNull(second.nextKey)
+    }
+
+    /**
+     * @Relation 页内装配(S10/T10.2):文本(多部件按行拼接)与附件(uri+类型)随行
+     * 返回,语义与 Flow 版 messageStream_aggregatesNonTextParts_asAttachments_andExcludesDrafts
+     * 完全一致;走仓库分页面(观察到 Pager → 映射全链)。
+     */
+    @Test
+    fun messageStreamPaging_assemblesTextAndAttachments_perPage() = runBlocking {
+        insertConversation(80, 3000L, 0)
+        insertMessage(81, 80, 1, 500L)
+        insertMessage(82, 80, 1, 400L)
+        insertTextPart(800, 81, 80, "look")
+        insertTextPart(801, 81, 80, "two")  // 多文本部件 → 按行拼接
+        insertAttachmentPart(802, 81, 80, "image/jpeg", "content://mms/part/802")
+        // 纯附件消息(无文本部件)
+        insertAttachmentPart(803, 82, 80, "video/mp4", "content://mms/part/803")
+
+        val snapshot = repository.observeMessagesPaged("80").asSnapshot()
+
+        assertEquals(listOf("81", "82"), snapshot.map { it.id })
+        assertEquals("look" + System.lineSeparator() + "two", snapshot[0].text)
+        assertEquals(
+            listOf(
+                dev.bipinnatus.messaging.core.domain.MessageAttachment(
+                    "content://mms/part/802", "image/jpeg",
+                ),
+            ),
+            snapshot[0].attachments,
+        )
+        assertNull("无文本部件 → null(同 getMessageText 空串语义)", snapshot[1].text)
+        assertEquals(
+            listOf(
+                dev.bipinnatus.messaging.core.domain.MessageAttachment(
+                    "content://mms/part/803", "video/mp4",
+                ),
+            ),
+            snapshot[1].attachments,
+        )
+    }
+
+    // ------------------------------------------------------------------
     // 消息流:新→旧排序 / 剔除草稿 / 文本聚合
     // ------------------------------------------------------------------
 

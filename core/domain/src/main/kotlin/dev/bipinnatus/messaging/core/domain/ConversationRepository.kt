@@ -37,6 +37,15 @@ interface ConversationRepository {
     fun observeMessages(conversationId: String): Flow<List<Message>>
 
     /**
+     * 观察一个会话的消息流**分页流**(S10/T10.2):与 [observeMessages] 同一行集与
+     * 契约(messages 表、`message_status <> 3` 剔除草稿、`received_timestamp DESC`
+     * 新→旧排序、文本部件聚合与附件归组同语义),以 PagingData 承载——长会话不再
+     * 整表入内存。领域面只持有不可变的懒流描述(PagingData);页大小/占位符策略与
+     * 附件装配方式(页内二次装配)是实现细节。
+     */
+    fun observeMessagesPaged(conversationId: String): Flow<PagingData<Message>>
+
+    /**
      * 观察一个会话的草稿(每会话至多一个:旧写路径先删后插,
      * BugleDatabaseOperations.java:1402-1409)。无草稿时发 [Draft] 的 null。
      */

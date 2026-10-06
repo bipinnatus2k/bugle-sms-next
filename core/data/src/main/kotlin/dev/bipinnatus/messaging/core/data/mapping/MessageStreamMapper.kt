@@ -1,9 +1,11 @@
 package dev.bipinnatus.messaging.core.data.mapping
 
+import dev.bipinnatus.messaging.core.data.dao.MessageRowWithParts
 import dev.bipinnatus.messaging.core.data.dao.MessageRowWithTextParts
 import dev.bipinnatus.messaging.core.data.view.DraftPartsView
 import dev.bipinnatus.messaging.core.domain.Draft
 import dev.bipinnatus.messaging.core.domain.Message
+import dev.bipinnatus.messaging.core.domain.MessageAttachment
 import dev.bipinnatus.messaging.core.domain.Part
 
 /**
@@ -36,6 +38,32 @@ private const val SIZE_UNSPECIFIED: Int = -1
 /** 消息行(含聚合文本列)→ [Message];部件级映射沿用 X1,不可入域的行返回 null。 */
 fun MessageRowWithTextParts.toMessage(): Message? =
     message.toMessage()?.copy(text = partsTexts?.let { concatenatedPartsToText(it) })
+
+/**
+ * 消息行(含全部件行,@Relation 页内装配)→ [Message];S10/T10.2 分页流映射,
+ * 语义与 [MessageRowWithTextParts.toMessage] + 仓库层附件归组(observeMessages 的
+ * combine)完全一致:
+ *  - 文本 = content_type 属文本三 MIME([TEXT_CONTENT_TYPES])的部件文本,逐件过滤
+ *    空串后按行拼接(等价旧 quote('|') 聚合再 splitQuotedString 的净结果);
+ *  - 附件 = uri 与 content_type 均非空的部件行(observeAttachmentPartRows 的
+ *    `uri IS NOT NULL AND content_type IS NOT NULL` 谓词)。
+ * 不可入域的行返回 null(W2 剔除约定同上)。
+ */
+fun MessageRowWithParts.toMessage(): Message? {
+    val base = message.toMessage() ?: return null
+    val text = parts.asSequence()
+        .filter { TEXT_CONTENT_TYPES.contains(it.contentType ?: "") }
+        .map { it.text.orEmpty() }
+        .filter { it.isNotEmpty() }
+        .joinToString(System.lineSeparator())
+        .ifEmpty { null }
+    val attachments = parts.mapNotNull { part ->
+        part.uri?.let { uri ->
+            part.contentType?.let { type -> MessageAttachment(uri = uri, contentType = type) }
+        }
+    }
+    return base.copy(text = text, attachments = attachments)
+}
 
 /**
  * 把 DAO 聚合列(`group_concat(quote(ifnull(text,'')), '|')`)解包并按行拼接。

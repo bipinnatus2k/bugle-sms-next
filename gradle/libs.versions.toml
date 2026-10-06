@@ -56,6 +56,8 @@ room = "2.8.5"          # androidx.room (local persistence)
 work = "2.12.0"         # androidx.work (WorkManager background work)
 datastore = "1.2.1"     # androidx.datastore (key-value / proto storage)
 paging = "3.5.1"        # androidx.paging (paging-runtime + paging-compose)
+fastscroller = "0.3.2"  # S10/T10.2: io.github.oikvpqya.compose.fastscroller(LazyColumn 快滚条)
+chiptextfield = "0.7.3" # S10/T10.4: io.github.dokar3 chiptextfield(收件人 chip 输入框)
 glance = "1.2.0"        # androidx.glance (app widgets, Glance + material3)
 camerax = "1.6.2"       # androidx.camera (CameraX line)
 # CEILING (justified downgrade from 2.11.0, ticket U1 — first real consumer):
@@ -166,6 +168,10 @@ androidx-room-paging = { group = "androidx.room", name = "room-paging", version.
 androidx-paging-testing = { group = "androidx.paging", name = "paging-testing", version.ref = "paging" }
 androidx-glance-appwidget = { group = "androidx.glance", name = "glance-appwidget", version.ref = "glance" }
 androidx-glance-material3 = { group = "androidx.glance", name = "glance-material3", version.ref = "glance" }
+# S10/T10.2: LazyColumn 快滚条(fastscroller KMP,Maven Central 最新线 0.3.x)。
+fastscroller-core = { group = "io.github.oikvpqya.compose.fastscroller", name = "fastscroller-core", version.ref = "fastscroller" }
+fastscroller-material3 = { group = "io.github.oikvpqya.compose.fastscroller", name = "fastscroller-material3", version.ref = "fastscroller" }
+chiptextfield-m3 = { group = "io.github.dokar3", name = "chiptextfield-m3", version.ref = "chiptextfield" }
 
 # ---- future UI / networking / navigation (Phase 1+) ------------------------
 coil3 = { group = "io.coil-kt.coil3", name = "coil", version.ref = "coil3" }
