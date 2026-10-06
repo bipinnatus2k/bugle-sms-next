@@ -117,7 +117,7 @@
             android:name=".ui.PermissionCheckActivity"
             android:configChanges="orientation|screenSize|keyboardHidden"
             android:exported="false"
-            android:screenOrientation="portrait" />
+        />
 
         <!-- Launches a conversation (ensures correct app name shown in recents) -->
         <activity
@@ -126,7 +126,6 @@
             android:documentLaunchMode="always"
             android:exported="true"
             android:noHistory="true"
-            android:screenOrientation="user"
             android:theme="@style/Invisible">
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
@@ -151,7 +150,6 @@
             android:configChanges="orientation|screenSize|keyboardHidden"
             android:exported="false"
             android:parentActivityName="com.android.messaging.ui.conversationlist.ConversationListActivity"
-            android:screenOrientation="user"
             android:theme="@style/BugleTheme.ConversationActivity"
             android:windowSoftInputMode="stateHidden|adjustResize" />
 
@@ -162,7 +160,6 @@
             android:exported="false"
             android:label="@string/blocked_contacts_title"
             android:parentActivityName="com.android.messaging.ui.conversationlist.ConversationListActivity"
-            android:screenOrientation="user"
             android:theme="@style/BugleTheme" />
 
         <!-- Full-screen photo viewer -->
@@ -171,7 +168,6 @@
             android:configChanges="orientation|screenSize|keyboardHidden"
             android:exported="false"
             android:label="@string/photo_view_activity_title"
-            android:screenOrientation="user"
             android:theme="@style/BuglePhotoViewTheme"
             />
 
@@ -182,7 +178,6 @@
             android:exported="false"
             android:label="@string/settings_activity_title"
             android:parentActivityName="com.android.messaging.ui.conversationlist.ConversationListActivity"
-            android:screenOrientation="user"
             android:theme="@style/BugleTheme.SettingsActivity" />
 
         <activity
@@ -191,7 +186,6 @@
             android:exported="false"
             android:label="@string/advanced_settings_activity_title"
             android:parentActivityName="com.android.messaging.ui.appsettings.SettingsActivity"
-            android:screenOrientation="user"
             android:theme="@style/BugleTheme.SettingsActivity" />
 
         <activity
@@ -200,7 +194,6 @@
             android:exported="true"
             android:label="@string/general_settings_activity_title"
             android:parentActivityName="com.android.messaging.ui.appsettings.SettingsActivity"
-            android:screenOrientation="user"
             android:theme="@style/BugleTheme.SettingsActivity">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -217,7 +210,6 @@
             android:documentLaunchMode="always"
             android:excludeFromRecents="true"
             android:exported="true"
-            android:screenOrientation="user"
             android:theme="@style/BugleTheme.DialogActivity">
             <intent-filter
                 android:label="@string/share_intent_label">
@@ -243,7 +235,6 @@
             android:exported="false"
             android:label="@string/people_and_options_activity_title"
             android:parentActivityName="com.android.messaging.ui.conversation.ConversationActivity"
-            android:screenOrientation="user"
             android:theme="@style/BugleTheme" />
 
         <!-- License -->
@@ -261,7 +252,6 @@
             android:configChanges="orientation|screenSize|keyboardHidden"
             android:exported="false"
             android:label="@string/forward_message_activity_title"
-            android:screenOrientation="user"
             android:theme="@style/BugleTheme.DialogActivity">
         </activity>
 
@@ -274,7 +264,6 @@
             android:name=".ui.RemoteInputEntrypointActivity"
             android:configChanges="orientation|screenSize|keyboardHidden"
             android:exported="false"
-            android:screenOrientation="user"
             android:theme="@style/Invisible">
         </activity>
 
@@ -307,7 +296,7 @@
         <activity
             android:name=".debug.DebugActivity"
             android:exported="false"
-            android:screenOrientation="user" />
+        />
 
         <!-- VCard details -->
         <activity
@@ -316,7 +305,6 @@
             android:exported="false"
             android:label="@string/vcard_detail_activity_title"
             android:parentActivityName="com.android.messaging.ui.conversation.ConversationActivity"
-            android:screenOrientation="user"
             android:theme="@style/BugleTheme" />
 
         <!-- S7b L1: ui/attachmentchooser 休眠面已删(AttachmentChooserActivity 无入口,
@@ -415,7 +403,6 @@
             android:exported="false"
             android:label="@string/class_0_message_activity"
             android:launchMode="singleTask"
-            android:screenOrientation="user"
             android:theme="@style/BugleTheme.DialogActivity">
         </activity>
 
