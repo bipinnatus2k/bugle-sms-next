@@ -44,6 +44,8 @@ dependencies {
     // Archive/Unarchive/ErrorOutline glyphs (extended set; core ships only ~50).
     implementation(libs.androidx.compose.material.icons.extended)
     implementation(libs.kotlinx.coroutines)
+    // S10/T10.5: 选择工具条的 PersonAdd/Block 图标(extended 集)。
+    implementation(libs.androidx.compose.material.icons.extended)
     implementation(libs.kotlinx.serialization.core)
 
     // ---- Robolectric + Compose smoke-test stack (versions in the catalog) ----

@@ -56,6 +56,8 @@ fun EntryProviderScope<NavKey>.conversationListEntries(
     onOpenSettings: () -> Unit,
     onOpenArchived: () -> Unit,
     onOpenBlocked: () -> Unit,
+    /** 给单选会话目的地加联系人(S10/T10.5;:app 经 UIIntents.launchAddContactActivity)。 */
+    onAddContact: (String) -> Unit = {},
     onScrolledToNewestChanged: (Boolean) -> Unit = {},
 ) {
     entry<ConversationListKey> {
@@ -78,6 +80,10 @@ fun EntryProviderScope<NavKey>.conversationListEntries(
             onArchiveSelection = viewModel::archiveSelected,
             onDeleteSelection = viewModel::deleteSelected,
             onClearSelection = viewModel::clearSelection,
+            onBlockSelection = viewModel::blockSelected,
+            onAddContactSelection = onAddContact,
+            singleSelectedDestination = state.selectedIds.singleOrNull()
+                ?.let { viewModel.selectedDestination(it) },
         )
     }
     entry<ArchivedConversationListKey> {
@@ -97,6 +103,10 @@ fun EntryProviderScope<NavKey>.conversationListEntries(
             onArchiveSelection = viewModel::archiveSelected,
             onDeleteSelection = viewModel::deleteSelected,
             onClearSelection = viewModel::clearSelection,
+            onBlockSelection = viewModel::blockSelected,
+            onAddContactSelection = onAddContact,
+            singleSelectedDestination = state.selectedIds.singleOrNull()
+                ?.let { viewModel.selectedDestination(it) },
         )
     }
 }

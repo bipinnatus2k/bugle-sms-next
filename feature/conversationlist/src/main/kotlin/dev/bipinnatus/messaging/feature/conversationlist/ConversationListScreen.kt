@@ -37,11 +37,13 @@ import androidx.paging.compose.LazyPagingItems
 import androidx.paging.compose.itemKey
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Archive
+import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Create
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Unarchive
 import androidx.compose.material3.Card
@@ -113,6 +115,12 @@ fun ConversationListScreen(
     onArchiveSelection: (Boolean) -> Unit,
     onDeleteSelection: () -> Unit,
     onClearSelection: () -> Unit,
+    /** 拉黑选中(S10/T10.5;单选门,VM blockSelected → setDestinationBlocked)。 */
+    onBlockSelection: () -> Unit = {},
+    /** 给单选会话的目的地加联系人(S10/T10.5;:app 经 UIIntents.launchAddContactActivity)。 */
+    onAddContactSelection: (String) -> Unit = {},
+    /** 单选会话的拉黑/加联系人目的地(选中快照;null = 非单选或行无目的地 → 动作灰置)。 */
+    singleSelectedDestination: String? = null,
     /** 列表是否停在最新(旧 ConversationListData.setScrolledToNewestConversation;S4 对齐修复)。 */
     onScrolledToNewestChanged: (Boolean) -> Unit = {},
 ) {
@@ -132,19 +140,28 @@ fun ConversationListScreen(
     Scaffold(
         modifier = modifier.testTag("conversation_list_root"),
         topBar = {
-            //TODO:参考 res/menu/conversation_list_fragment_select_menu.xml
-//            if (state.selectionMode) {
+            // S10/T10.5:补上被注释的选择模式 guard——多选态 = 选择工具条(归档/删除/
+            // 拉黑/加联系人,旧 res/menu/conversation_list_fragment_select_menu.xml 的
+            // action 全集);常态 = 标题 + 归档/屏蔽/设置溢出菜单。
+            if (state.selectionMode) {
                 SelectionTopBar(
-                    selectedCount = state.selectedIds.size,
                     archiveMode = archiveMode,
+                    selectedCount = state.selectedIds.size,
                     onArchive = onArchiveSelection,
                     onDelete = onDeleteSelection,
+                    onBlock = onBlockSelection,
+                    onAddContact = onAddContactSelection,
                     onClear = onClearSelection,
+                    singleSelectedDestination = singleSelectedDestination,
+                )
+            } else {
+                ListTopBar(
+                    archiveMode = archiveMode,
                     onOpenArchived = onOpenArchived,
                     onOpenBlocked = onOpenBlocked,
                     onOpenSettings = onOpenSettings,
                 )
-//            }
+            }
         },
         floatingActionButton = {
             if (archiveMode == ArchiveMode.ACTIVE && !state.selectionMode) {
@@ -218,68 +235,20 @@ fun ConversationListScreen(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun SelectionTopBar(
-    selectedCount: Int,
+private fun ListTopBar(
     archiveMode: ArchiveMode,
-    onArchive: (Boolean) -> Unit,
-    onDelete: () -> Unit,
-    onClear: () -> Unit,
-    onOpenSettings: () -> Unit,
     onOpenArchived: () -> Unit,
     onOpenBlocked: () -> Unit,
+    onOpenSettings: () -> Unit,
 ) {
     TopAppBar(
         title = {
-            if(selectedCount == 0) {
-                when(archiveMode) {
-                    ACTIVE -> Text("Messaging")
-                    ARCHIVED -> Text(stringResource(R.string.archived_list_title))
-                }
-            } else {
-                Text(stringResource(R.string.conversation_list_selection_title, selectedCount))
-            }
-
-        },
-        navigationIcon = {
-            if(selectedCount > 0 ) IconButton(onClick = onClear) {
-                Icon(
-                    Icons.Filled.Close,
-                    contentDescription = stringResource(R.string.conversation_list_action_clear_selection),
-                )
+            when(archiveMode) {
+                ACTIVE -> Text("Messaging")
+                ARCHIVED -> Text(stringResource(R.string.archived_list_title))
             }
         },
         actions = {
-            if(selectedCount > 0) {
-                IconButton(
-                    onClick = { onArchive(true) },
-                    modifier = Modifier.testTag("conversation_list_action_archive"),
-                ) {
-                    Icon(
-                        Icons.Filled.Archive,
-                        contentDescription = stringResource(R.string.conversation_list_action_archive),
-                    )
-                }
-                if (archiveMode == ArchiveMode.ARCHIVED) {
-                    IconButton(
-                        onClick = { onArchive(false) },
-                        modifier = Modifier.testTag("conversation_list_action_unarchive"),
-                    ) {
-                        Icon(
-                            Icons.Filled.Unarchive,
-                            contentDescription = stringResource(R.string.conversation_list_action_unarchive),
-                        )
-                    }
-                }
-                IconButton(
-                    onClick = onDelete,
-                    modifier = Modifier.testTag("conversation_list_action_delete"),
-                ) {
-                    Icon(
-                        Icons.Filled.Delete,
-                        contentDescription = stringResource(R.string.conversation_list_action_delete),
-                    )
-                }
-            }
             var menuOpen by remember { mutableStateOf(false) }
             IconButton(onClick = { menuOpen = true }) {
                 Icon(imageVector = Icons.Default.MoreVert, contentDescription = "更多选项")
@@ -316,7 +285,96 @@ private fun SelectionTopBar(
                     onClick = { menuOpen = false; onOpenSettings() },
                 )
             }
+        },
+    )
+}
 
+/**
+ * 多选态顶栏(S10/T10.5 对照旧 select_menu 全集):归档(ACTIVE)/取消归档(ARCHIVED)/
+ * 删除对任意选中集生效;拉黑/加联系人为**单选启用**(选中数 = 1 且行有目的地,旧
+ * MultiSelectActionModeCallback 的 onPrepareActionMode 同门槛)。
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SelectionTopBar(
+    archiveMode: ArchiveMode,
+    selectedCount: Int,
+    onArchive: (Boolean) -> Unit,
+    onDelete: () -> Unit,
+    onBlock: () -> Unit,
+    onAddContact: (String) -> Unit,
+    onClear: () -> Unit,
+    singleSelectedDestination: String?,
+) {
+    TopAppBar(
+        title = {
+            Text(stringResource(R.string.conversation_list_selection_title, selectedCount))
+        },
+        navigationIcon = {
+            IconButton(onClick = onClear) {
+                Icon(
+                    Icons.Filled.Close,
+                    contentDescription = stringResource(R.string.conversation_list_action_clear_selection),
+                )
+            }
+        },
+        actions = {
+            // 归档(ACTIVE)/取消归档(ARCHIVED)/删除:对任意选中集生效(旧
+            // onActionBarArchive/onActionBarDelete)。
+            if (archiveMode == ArchiveMode.ACTIVE) {
+                IconButton(
+                    onClick = { onArchive(true) },
+                    modifier = Modifier.testTag("conversation_list_action_archive"),
+                ) {
+                    Icon(
+                        Icons.Filled.Archive,
+                        contentDescription = stringResource(R.string.conversation_list_action_archive),
+                    )
+                }
+            } else {
+                IconButton(
+                    onClick = { onArchive(false) },
+                    modifier = Modifier.testTag("conversation_list_action_unarchive"),
+                ) {
+                    Icon(
+                        Icons.Filled.Unarchive,
+                        contentDescription = stringResource(R.string.conversation_list_action_unarchive),
+                    )
+                }
+            }
+            IconButton(
+                onClick = onDelete,
+                modifier = Modifier.testTag("conversation_list_action_delete"),
+            ) {
+                Icon(
+                    Icons.Filled.Delete,
+                    contentDescription = stringResource(R.string.conversation_list_action_delete),
+                )
+            }
+            // 单选启用(旧 select_menu action_add_contact / action_block;
+            // MultiSelectActionModeCallback 的"恰好一条"门槛,顶栏灰置同语义)。
+            IconButton(
+                onClick = {
+                    singleSelectedDestination?.let(onAddContact)
+                },
+                enabled = singleSelectedDestination != null,
+                modifier = Modifier.testTag("conversation_list_action_add_contact"),
+            ) {
+                Icon(
+                    Icons.Filled.PersonAdd,
+                    contentDescription = stringResource(R.string.conversation_list_action_add_contact),
+                )
+            }
+            IconButton(
+                onClick = onBlock,
+                enabled = singleSelectedDestination != null,
+                modifier = Modifier.testTag("conversation_list_action_block"),
+            ) {
+                Icon(
+                    Icons.Filled.Block,
+                    contentDescription = stringResource(R.string.conversation_list_action_block),
+                )
+            }
         }
     )
 }

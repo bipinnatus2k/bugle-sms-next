@@ -120,6 +120,11 @@ fun AppNavHost(activity: ComponentActivity) {
                     onOpenBlocked = {
                         UIIntents.get().launchBlockedParticipantsActivity(activity)
                     },
+                    // S10/T10.5:多选工具条的单选"加联系人"(旧 select_menu
+                    // action_add_contact → UIIntents.launchAddContactActivity)。
+                    onAddContact = { destination ->
+                        UIIntents.get().launchAddContactActivity(activity, destination)
+                    },
                     // S4 对齐修复:Compose 列表维护"停在最新"标志;置 true 时照旧
                     // handleMessagesSeen(ConversationListData.java:200-209 →
                     // BugleNotifications.markAllMessagesAsSeen + 取消副用户通知)。

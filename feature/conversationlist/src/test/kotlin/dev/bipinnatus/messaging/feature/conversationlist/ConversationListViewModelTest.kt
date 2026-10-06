@@ -163,6 +163,34 @@ class ConversationListViewModelTest {
 
         assertEquals("+8610001", viewModel.selectedDestination("a1"))
     }
+
+    @Test
+    fun blockSelected_delegatesSingleDestination_andClearsSelection() = runTest {
+        // S10/T10.5:单选拉黑走 setDestinationBlocked(→ :app LegacyConversationOperations
+        // 委托面),携带会话 id 作锚;消费后清空选中。
+        viewModel.toggleSelection(
+            testItem("a1", 100L, archived = false).copy(
+                otherParticipantNormalizedDestination = "+8610001",
+            ),
+        )
+        viewModel.blockSelected()
+        testScheduler.advanceUntilIdle()
+        assertEquals(
+            listOf(Triple("+8610001", true, "a1")),
+            repository.blockedCalls,
+        )
+        assertTrue(viewModel.selectedIds.value.isEmpty())
+    }
+
+    @Test
+    fun blockSelected_ignoredForMultiSelection() = runTest {
+        // 多选(选中数 ≠ 1)静默忽略:单选门在 VM 与顶栏(enabled)两侧一致。
+        viewModel.toggleSelection(testItem("a1", 100L, archived = false))
+        viewModel.toggleSelection(testItem("a2", 200L, archived = false))
+        viewModel.blockSelected()
+        testScheduler.advanceUntilIdle()
+        assertTrue(repository.blockedCalls.isEmpty())
+    }
 }
 
 /** 文件级测试行构造(供 fake 仓库使用;嵌套类不可见外部类实例成员,故提升到顶层)。 */

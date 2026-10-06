@@ -174,6 +174,24 @@ class ConversationListViewModel @Inject constructor(
     }
 
     /**
+     * 拉黑单选会话的目的地(S10/T10.5;旧 select_menu action_block 的多选工具条对应物):
+     * 走既有 setDestinationBlocked(→ :app LegacyConversationOperations 委托面,零漂移)。
+     * 仅单选生效(选中数 ≠ 1 静默忽略,单选门同时在顶栏灰置);消费后清空选中。
+     */
+    fun blockSelected() {
+        val single = _selectedRows.value.entries.singleOrNull() ?: return
+        val destination = single.value.destination ?: return
+        viewModelScope.launch {
+            repository.setDestinationBlocked(
+                destination = destination,
+                blocked = true,
+                conversationId = single.key,
+            )
+        }
+        _selectedRows.value = emptyMap()
+    }
+
+    /**
      * 删除选中会话。cutoff 逐条目取**选中时刻的 sort_timestamp**(旧
      * AbstractConversationListActivity.onActionBarDelete:132-140;零漂移锚点,见
      * [ConversationDeletion])——分页下取自选中快照而非列表全量。
