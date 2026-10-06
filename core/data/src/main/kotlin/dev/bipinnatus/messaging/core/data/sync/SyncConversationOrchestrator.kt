@@ -43,7 +43,9 @@ import java.util.Locale
  *  - ThreadInfoCache.getOrCreateConversation 的 customization 参数(库升级恢复归档态,
  *    SyncMessageBatch.java:147-148)恒为 false/无——现代栈无该恢复面。
  */
-// 旧 MessageData 状态常量(MessageData.kt:610-624;T3.2 消息生命周期面所需)。
+// 旧 MessageData 状态常量(MessageData.kt:610-624;T3.2/T3.3 消息写路径所需)。
+private const val OUTGOING_COMPLETE = 1 // BUGLE_STATUS_OUTGOING_COMPLETE
+private const val OUTGOING_DRAFT = 3 // BUGLE_STATUS_OUTGOING_DRAFT
 private const val OUTGOING_YET_TO_SEND = 4 // BUGLE_STATUS_OUTGOING_YET_TO_SEND
 private const val INCOMING_RETRYING_MANUAL_DOWNLOAD = 102 // BUGLE_STATUS_INCOMING_RETRYING_MANUAL_DOWNLOAD
 private const val OUTGOING_FAILED = 8 // BUGLE_STATUS_OUTGOING_FAILED
@@ -88,6 +90,17 @@ class SyncConversationOrchestrator(
      * 的门:次用户不可手动下载彩信)。生产 = UserManager.isSystemUser 的反例;缺省恒否。
      */
     private val isSecondaryUser: () -> Boolean = { false },
+    /**
+     * 新消息落库的同步脏标记(旧 SyncAccess.onNewMessageInserted;发送链广播/逐收件人行
+     * 落 telephony 后、本地事务前调用,旧 InsertNewMessageAction :228/:282 同位)。
+     * 缺省空实现(测试面)。
+     */
+    private val onNewMessageInserted: (Long) -> Unit = {},
+    /**
+     * 草稿孤儿附件文件回收(旧 MessagePartData.destroySync :333-339 = scratch uri
+     * contentResolver 删;T3.3 清草稿/写草稿的孤儿腿)。缺省空实现(测试面)。
+     */
+    private val deleteOrphanAttachments: (List<String>) -> Unit = {},
 ) {
 
     private val db get() = database.openHelper.writableDatabase
@@ -282,6 +295,545 @@ class SyncConversationOrchestrator(
 
     /** 旧 isArchived(SyncManager.java:381-383)。 */
     fun isArchived(conversationId: Long): Boolean = archivedConversations.contains(conversationId)
+
+    // -------------------------------------------------------------------------
+    // 发送链(S9/T3.3:旧 MessagingOpsDirect.insertNewMessage 全链 + writeDraftMessage
+    // 直连体的收口;参与者/元数据/空会话机械与 sync/接收/生命周期链共用)
+    // -------------------------------------------------------------------------
+
+    /**
+     * 发送(S9/T3.3:旧 InsertNewMessageAction.executeAction :122-194 全链):
+     *  1) self 绑定(旧 getSelf :127-167):requestedSubId 指定 → get-or-create;未指定
+     *     → 会话 current_self_id,unbound(-1)/NULL → 系统默认订阅;会话行缺失 → null 早退;
+     *  2) recipients = 会话参与者 send_destination(旧 getRecipientsForConversation
+     *     :876-890);空 → null 早退(旧 :79-82);
+     *  3) SMS 分流(旧 protocol==SMS;现代等价判据 = 附件空且主题空——覆盖 UI 附件驱动
+     *     与 NoConfirmation 主题驱动两条旧路径):>1 收件人 = broadcast(镜像行
+     *     status=COMPLETE @ts+1 + 逐收件人 1:1 发送行,1:1 会话按收件人 get-or-create,
+     *     旧 :90-101)→ 清草稿(无保留,旧 :104-105);单收件人单发送行;
+     *  4) MMS(占位行 protocol=1+subject+text/附件 parts @ts 取整秒,旧 :107-109)→
+     *     清草稿(附件由占位行承接,旧 :113-114);
+     *  5) 返回 poke 所需 subId(默认短信应用门与扳机在调用方,旧 :119-121)。
+     *  telephony 行经 [TelephonySmsGateway.insertSentMessage](旧 MmsUtils.insertSmsMessage
+     *  的网关面,引擎车道同源);行缺失(null)按旧"不落库返回 null"(:338-340)。
+     */
+    suspend fun sendMessage(
+        conversationId: Long,
+        body: String,
+        subject: String?,
+        attachments: List<dev.bipinnatus.messaging.core.domain.OutgoingAttachment>,
+        requestedSubId: Int,
+        forceMms: Boolean = false,
+    ): Int? {
+        val selfId = resolveSelfForSend(conversationId, requestedSubId) ?: return null
+        val timestamp = System.currentTimeMillis()
+        val recipients = recipientsForConversation(conversationId)
+        if (recipients.isEmpty()) {
+            return null
+        }
+        val subId = selfSubscriptionId(selfId)
+        // 旧 protocol 分流:VM 附件驱动(附件非空 = MMS)/ NoConfirmation 的 REQUIRES_MMS
+        // 直传(forceMms,主题可空)/ 主题驱动(subject 非空 = MMS)。
+        val isSms = !forceMms && attachments.isEmpty() && subject.isNullOrEmpty()
+        if (isSms) {
+            var sendingConversationId: Long? = conversationId
+            if (recipients.size > 1) {
+                // 旧 :90-96:broadcast SMS——镜像行先落,再逐收件人 1:1
+                insertBroadcastSmsRow(conversationId, selfId, subId, body, timestamp + 1, recipients)
+                sendingConversationId = null
+            }
+            for (recipient in recipients) {
+                insertSendingSmsRow(selfId, subId, recipient, body, timestamp, sendingConversationId)
+            }
+            clearDraftToEmpty(conversationId)
+        } else {
+            val timestampRoundedToSecond = 1000 * ((timestamp + 500) / 1000)
+            val placeholderId = insertSendingMmsRow(
+                conversationId, selfId, body, subject, attachments, timestampRoundedToSecond,
+            )
+            clearDraftToPlaceholder(
+                conversationId, placeholderId, selfId, body, subject, attachments,
+                timestampRoundedToSecond,
+            )
+        }
+        return subId
+    }
+
+    /**
+     * 按收件人串发送(S9/T3.3:旧四参静态入口 :382-391 + createMessage :170-212 的收口;
+     * NoConfirmationSmsSendService 快捷回复路径):raw 收件人 → 参与者(订阅 SIM 国别
+     * 规范化,旧 :179)→ sanitize(旧 :187)→ threadId(旧 :194)→ 会话 get-or-create
+     * (旧 :202-203)→ self get-or-create(旧 :205)→ [sendMessage]。Assert.fail 腿按
+     * null 早退(旧 :181-200)。
+     */
+    suspend fun sendMessageToRecipients(
+        recipientsJoined: String,
+        body: String,
+        subject: String?,
+        subId: Int,
+    ): Int? {
+        val participants = ArrayList<SyncParticipant>()
+        for (recipient in recipientsJoined.split(",")) {
+            if (recipient.isEmpty()) continue
+            participants.add(newOtherParticipant(recipient, subId))
+        }
+        if (participants.isEmpty()) {
+            return null
+        }
+        sanitizeConversationParticipants(participants)
+        val recipients = participants.mapNotNull { it.sendDestination }
+        if (recipients.isEmpty()) {
+            return null
+        }
+        val threadId = gateway.getOrCreateThreadId(recipients)
+        if (threadId < 0) {
+            return null
+        }
+        val conversationId = database.withTransaction {
+            getOrCreateConversation(threadId, subId, /* archived = */ false, participants)
+        } ?: return null
+        getOrCreateParticipant(SyncParticipant.selfParticipant(subId)) // 旧 :205
+        return sendMessage(conversationId, body, subject, emptyList(), SyncParticipant.DEFAULT_SELF_SUB_ID)
+    }
+
+    /** 旧 getSelf(:127-167)。 */
+    private fun resolveSelfForSend(conversationId: Long, requestedSubId: Int): Long? {
+        if (requestedSubId != SyncParticipant.DEFAULT_SELF_SUB_ID) {
+            return getOrCreateParticipant(SyncParticipant.selfParticipant(requestedSubId))
+        }
+        if (!conversationRowExists(conversationId)) {
+            return null // 旧 :148-153:会话先于发送被删 → abort
+        }
+        val conversationSelfId = queryConversationSelfId(conversationId)
+        // 旧 :156-164:self 未绑定(-1)→ 系统默认订阅;NULL current_self_id 的防御腿按
+        // 未绑定处理(旧 getExistingParticipant(null)!! 为 NPE 路径,现代流不可达)。
+        return if (conversationSelfId == null ||
+            selfSubscriptionId(conversationSelfId) == SyncParticipant.DEFAULT_SELF_SUB_ID
+        ) {
+            getOrCreateParticipant(SyncParticipant.selfParticipant(defaultSmsSubscriptionId()))
+        } else {
+            conversationSelfId
+        }
+    }
+
+    private fun conversationRowExists(conversationId: Long): Boolean {
+        db.query("SELECT 1 FROM conversations WHERE _id=?", arrayOf(conversationId.toString())).use {
+            return it.moveToFirst()
+        }
+    }
+
+    private fun queryConversationSelfId(conversationId: Long): Long? {
+        db.query(
+            "SELECT current_self_id FROM conversations WHERE _id=?",
+            arrayOf(conversationId.toString()),
+        ).use {
+            if (it.moveToFirst()) {
+                return if (it.isNull(0)) null else it.getLong(0)
+            }
+        }
+        return null
+    }
+
+    /** 旧 getRecipientsForConversation(:876-890):非 self 参与者的 send_destination。 */
+    private fun recipientsForConversation(conversationId: Long): List<String> =
+        getParticipantsForConversation(conversationId).mapNotNull { it.sendDestination }
+
+    /** 旧 BDO.getThreadId(:288-306):会话的 telephony 线程 id(NULL/缺失 = -1)。 */
+    private fun threadIdForConversation(conversationId: Long): Long {
+        db.query(
+            "SELECT sms_thread_id FROM conversations WHERE _id=?",
+            arrayOf(conversationId.toString()),
+        ).use {
+            if (it.moveToFirst()) {
+                return if (it.isNull(0)) -1L else it.getLong(0)
+            }
+        }
+        return -1L
+    }
+
+    /**
+     * 逐收件人发送行(旧 insertSendingSmsMessage :271-343):脏标记 → 1:1 会话解析
+     * (broadcast 扇出:单收件人线程 + 会话 get-or-create,旧 :289-294;失败 = 跳过该
+     * 收件人,旧同型异常在 ActionService 层吞)→ telephony 行 → 本地事务
+     * (status=YET_TO_SEND(4)+read/seen=1+received=sent=retry_start=ts;1:1 才刷会话
+     * 元数据,旧 :324-329)。返回消息行 _id(telephony 失败 = null)。
+     */
+    private suspend fun insertSendingSmsRow(
+        selfId: Long,
+        subId: Int,
+        recipient: String,
+        body: String,
+        timestamp: Long,
+        sendingConversationId: Long?,
+    ): Long? {
+        onNewMessageInserted(timestamp) // 旧 :282
+        val threadId: Long
+        val targetConversationId: Long
+        if (sendingConversationId == null) {
+            try {
+                threadId = gateway.getOrCreateThreadId(recipient)
+                targetConversationId = getOrCreateConversationFromRecipient(
+                    threadId, subId, /* archived = */ false, recipient,
+                )
+            } catch (_: IllegalArgumentException) {
+                return null // 旧 getOrCreateSmsThreadId 的 IAE 腿,扇出隔离
+            } catch (_: android.database.sqlite.SQLiteException) {
+                return null
+            }
+        } else {
+            threadId = threadIdForConversation(sendingConversationId)
+            targetConversationId = sendingConversationId
+        }
+        val uri = gateway.insertSentMessage(
+            TelephonySmsGateway.SentSmsInsert(
+                subId = subId,
+                destination = recipient,
+                text = body,
+                dateMillis = timestamp,
+                threadId = threadId.takeIf { it >= 0 },
+            ),
+        ) ?: return null
+        return database.withTransaction {
+            val messageId = insertOutgoingMessageRow(
+                conversationId = targetConversationId,
+                selfId = selfId,
+                body = body,
+                subject = null,
+                attachments = emptyList(),
+                protocol = 0, // PROTOCOL_SMS
+                smsMessageUri = uri,
+                status = OUTGOING_YET_TO_SEND,
+                timestamp = timestamp,
+            )
+            if (sendingConversationId != null) {
+                // 旧 :324-329:broadcast 扇出的自动 1:1 不刷会话元数据
+                updateConversationMetadataInTransaction(
+                    targetConversationId, messageId, timestamp,
+                    keepArchived = false, shouldAutoSwitchSelfId = false,
+                )
+            }
+            messageId
+        }
+    }
+
+    /**
+     * broadcast 镜像行(旧 insertBroadcastSmsMessage :215-268):脏标记 → 会话线程 →
+     * telephony 行(STATUS_COMPLETE)→ 本地事务(status=COMPLETE(1) 直落)+ 会话元数据。
+     * telephony 失败按旧忽略(:262-267)。
+     */
+    private suspend fun insertBroadcastSmsRow(
+        conversationId: Long,
+        selfId: Long,
+        subId: Int,
+        body: String,
+        laterTimestamp: Long,
+        recipients: List<String>,
+    ) {
+        onNewMessageInserted(laterTimestamp) // 旧 :228
+        val threadId = threadIdForConversation(conversationId)
+        val address = recipients.joinToString(" ") // 旧 :231 TextUtils.join(" ", recipients)
+        val uri = gateway.insertSentMessage(
+            TelephonySmsGateway.SentSmsInsert(
+                subId = subId,
+                destination = address,
+                text = body,
+                dateMillis = laterTimestamp,
+                threadId = threadId.takeIf { it >= 0 },
+                telephonyStatus = 0, // 旧 :242 Telephony.Sms.STATUS_COMPLETE
+            ),
+        ) ?: return
+        database.withTransaction {
+            val messageId = insertOutgoingMessageRow(
+                conversationId = conversationId,
+                selfId = selfId,
+                body = body,
+                subject = null,
+                attachments = emptyList(),
+                protocol = 0, // PROTOCOL_SMS
+                smsMessageUri = uri,
+                status = OUTGOING_COMPLETE,
+                timestamp = laterTimestamp,
+            )
+            updateConversationMetadataInTransaction(
+                conversationId, messageId, laterTimestamp,
+                keepArchived = false, shouldAutoSwitchSelfId = false,
+            )
+        }
+    }
+
+    /**
+     * MMS 占位行(旧 insertSendingMmsMessage :346-374):无 telephony 腿(无 uri 不做
+     * 脏标记,旧 :358)——本地事务内 status=YET_TO_SEND(4)+read/seen=1+ts 取整秒 +
+     * 会话元数据。返回占位消息行 _id。
+     */
+    private suspend fun insertSendingMmsRow(
+        conversationId: Long,
+        selfId: Long,
+        body: String,
+        subject: String?,
+        attachments: List<dev.bipinnatus.messaging.core.domain.OutgoingAttachment>,
+        timestamp: Long,
+    ): Long = database.withTransaction {
+        val messageId = insertOutgoingMessageRow(
+            conversationId = conversationId,
+            selfId = selfId,
+            body = body,
+            subject = subject,
+            attachments = attachments,
+            protocol = 1, // PROTOCOL_MMS
+            smsMessageUri = null,
+            status = OUTGOING_YET_TO_SEND,
+            timestamp = timestamp,
+        )
+        updateConversationMetadataInTransaction(
+            conversationId, messageId, timestamp,
+            keepArchived = false, shouldAutoSwitchSelfId = false,
+        )
+        messageId
+    }
+
+    /**
+     * 发送态消息行 + parts(旧 insertNewMessageInTransaction :1080-1100 的列集 + 
+     * updateSendingMessage :408-420 / markMessageSent :438-442 落列语义):read/seen=1、
+     * received=sent=retry_start=timestamp、participant_id=self_id=self、parts = 文本部件
+     * (SMS 恒有,旧 createDraftSmsMessage :704-717;MMS body 非空才有,旧 :730-734)+
+     * 附件部件(width/height = 0,旧 createMediaMessagePart 调用面)。返回消息行 _id。
+     */
+    private fun insertOutgoingMessageRow(
+        conversationId: Long,
+        selfId: Long,
+        body: String,
+        subject: String?,
+        attachments: List<dev.bipinnatus.messaging.core.domain.OutgoingAttachment>,
+        protocol: Int,
+        smsMessageUri: String?,
+        status: Int,
+        timestamp: Long,
+    ): Long {
+        val values = ContentValues()
+        values.put("conversation_id", conversationId)
+        // 旧 INSERT 列集的 participant_id 已被 Room 映射剪除(X1 死列清理;outgoing 行
+        // 旧值 = self id,与 self_id 同值零消费方);sender_id 出向行为 NULL(旧不写)。
+        values.put("self_id", selfId.toString()) // 旧 bindSelfId
+        values.put("sent_timestamp", timestamp)
+        values.put("received_timestamp", timestamp)
+        values.put("seen", 1)
+        values.put("read", 1)
+        values.put("message_protocol", protocol)
+        values.put("message_status", status)
+        values.put("sms_message_uri", smsMessageUri)
+        values.put("sms_priority", 0)
+        values.put("sms_message_size", 0L)
+        values.put("mms_subject", subject)
+        values.put("mms_transaction_id", null as String?)
+        values.put("mms_content_location", null as String?)
+        values.put("mms_expiry", 0L)
+        values.put("raw_status", 0)
+        values.put("retry_start_timestamp", timestamp)
+        val messageId = db.insert("messages", SQLiteDatabase.CONFLICT_NONE, values)
+        if (protocol == 0 || body.isNotEmpty()) {
+            insertPartRow(messageId, conversationId, text = body, uri = null,
+                contentType = "text/plain", width = -1, height = -1)
+        }
+        for (attachment in attachments) {
+            insertPartRow(messageId, conversationId, text = null, uri = attachment.uri,
+                contentType = attachment.contentType, width = 0, height = 0)
+        }
+        return messageId
+    }
+
+    /** 旧 MessagePartData.getInsertStatement 列集(:message_id/text/uri/content_type/width/height/conversation_id)。 */
+    private fun insertPartRow(
+        messageId: Long,
+        conversationId: Long,
+        text: String?,
+        uri: String?,
+        contentType: String,
+        width: Int,
+        height: Int,
+    ) {
+        val values = ContentValues()
+        values.put("message_id", messageId)
+        values.put("text", text)
+        values.put("uri", uri)
+        values.put("content_type", contentType)
+        values.put("width", width)
+        values.put("height", height)
+        values.put("conversation_id", conversationId)
+        db.insert("parts", SQLiteDatabase.CONFLICT_NONE, values)
+    }
+
+    /**
+     * 写草稿(S9/T3.3:旧 writeDraftMessage :397-422 = WriteDraftMessageAction 收口):
+     * 会话缺失 → null(旧 :412-417);self 取会话 current_self_id(现代流恒走该腿,
+     * 旧 :399-411);孤儿附件回收 → 删旧草稿行(级联 parts)→ body 非空写新草稿行
+     * (status=DRAFT(3),received=now,seen/read=0)+ 文本部件(旧 ADD_DRAFT+hasContent
+     * 腿 :1445-1454;空文本 = 旧 CLEAR 等价,不写行)→ 草稿 snippet/preview 列 +
+     * current_self_id 刷新(旧 :1448-1456)。返回草稿消息 _id(空内容 = null)。
+     */
+    suspend fun writeDraft(conversationId: Long, body: String): Long? {
+        if (!conversationRowExists(conversationId)) {
+            return null
+        }
+        val selfId = queryConversationSelfId(conversationId)
+        val now = System.currentTimeMillis()
+        return database.withTransaction {
+            // 旧 :1420-1438:孤儿附件 = 草稿视图附件全集(新草稿纯文本,无承接)
+            val orphans = db.query(
+                "SELECT uri FROM draft_parts_view WHERE conversation_id=? AND uri IS NOT NULL",
+                arrayOf(conversationId.toString()),
+            ).use { c -> buildList { while (c.moveToNext()) add(c.getString(0)) } }
+            if (orphans.isNotEmpty()) {
+                deleteOrphanAttachments(orphans)
+            }
+            // 旧 :1440-1443:删旧草稿行(级联 parts)
+            db.delete(
+                "messages", "message_status=? AND conversation_id=?",
+                arrayOf("3", conversationId.toString()),
+            )
+            var messageId: Long? = null
+            if (body.isNotEmpty()) {
+                val values = ContentValues()
+                values.put("conversation_id", conversationId)
+                values.put("self_id", selfId?.toString()) // 旧 bindSelfId
+                values.put("sent_timestamp", 0L) // 旧 MessageData 缺省
+                values.put("received_timestamp", now) // 旧 createDraftSmsMessage :716
+                values.put("seen", 0)
+                values.put("read", 0)
+                values.put("message_protocol", 0) // PROTOCOL_SMS
+                values.put("message_status", OUTGOING_DRAFT)
+                values.put("sms_priority", 0)
+                values.put("sms_message_size", 0L)
+                values.put("mms_expiry", 0L)
+                values.put("raw_status", 0)
+                values.put("retry_start_timestamp", 0L)
+                messageId = db.insert("messages", SQLiteDatabase.CONFLICT_NONE, values)
+                insertPartRow(messageId, conversationId, text = body, uri = null,
+                    contentType = "text/plain", width = -1, height = -1)
+                updateConversationDraftColumnsInTransaction(
+                    conversationId, draftBody = body, draftSubject = null,
+                    draftAttachments = emptyList(), draftTimestamp = now,
+                )
+            } else {
+                updateConversationDraftColumnsInTransaction(
+                    conversationId, draftBody = null, draftSubject = null,
+                    draftAttachments = emptyList(), draftTimestamp = null,
+                )
+            }
+            // 旧 :1452-1455:current_self_id 刷新(selfId 非空才刷;值来自会话,幂等)
+            if (selfId != null) {
+                db.update(
+                    "conversations", SQLiteDatabase.CONFLICT_NONE,
+                    ContentValues().apply { put("current_self_id", selfId.toString()) },
+                    "_id=?", arrayOf(conversationId.toString()),
+                )
+            }
+            messageId
+        }
+    }
+
+    /** SMS 送出后的清草稿(旧 :104-105:CLEAR + message=null)。 */
+    private suspend fun clearDraftToEmpty(conversationId: Long) {
+        database.withTransaction {
+            clearDraftRowsAndOrphans(conversationId, preservedUris = emptySet())
+            updateConversationDraftColumnsInTransaction(
+                conversationId, draftBody = null, draftSubject = null,
+                draftAttachments = emptyList(), draftTimestamp = null,
+            )
+        }
+    }
+
+    /**
+     * MMS 送出后的清草稿(旧 :113-114:CLEAR + message=占位行——占位行按 uri 承接附件,
+     * 旧 :1427-1434;snippet 走有内容分支 + current_self_id 刷新,旧 :1448-1456)。
+     */
+    private suspend fun clearDraftToPlaceholder(
+        conversationId: Long,
+        placeholderId: Long,
+        selfId: Long,
+        body: String,
+        subject: String?,
+        attachments: List<dev.bipinnatus.messaging.core.domain.OutgoingAttachment>,
+        timestamp: Long,
+    ) {
+        database.withTransaction {
+            val preservedUris = db.query(
+                "SELECT uri FROM parts WHERE message_id=? AND uri IS NOT NULL",
+                arrayOf(placeholderId.toString()),
+            ).use { c -> buildList { while (c.moveToNext()) add(c.getString(0)) } }.toSet()
+            clearDraftRowsAndOrphans(conversationId, preservedUris)
+            updateConversationDraftColumnsInTransaction(
+                conversationId, draftBody = body.ifEmpty { null }, draftSubject = subject,
+                draftAttachments = attachments, draftTimestamp = timestamp,
+            )
+            db.update(
+                "conversations", SQLiteDatabase.CONFLICT_NONE,
+                ContentValues().apply { put("current_self_id", selfId.toString()) },
+                "_id=?", arrayOf(conversationId.toString()),
+            )
+        }
+    }
+
+    /** 旧 updateDraftMessageData 的删行 + 孤儿回收腿(:1420-1443):孤儿 = 草稿视图附件 - 被承接 uri;行删级联 parts。 */
+    private fun clearDraftRowsAndOrphans(conversationId: Long, preservedUris: Set<String>) {
+        val orphans = db.query(
+            "SELECT uri FROM draft_parts_view WHERE conversation_id=? AND uri IS NOT NULL",
+            arrayOf(conversationId.toString()),
+        ).use { c -> buildList { while (c.moveToNext()) add(c.getString(0)) } }
+            .filterNot { it in preservedUris }
+        if (orphans.isNotEmpty()) {
+            deleteOrphanAttachments(orphans)
+        }
+        db.delete(
+            "messages", "message_status=? AND conversation_id=?",
+            arrayOf("3", conversationId.toString()),
+        )
+    }
+
+    /**
+     * 旧 updateConversationDraftSnippetAndPreviewInTransaction(:1313-1345):无内容 →
+     * show_draft=0 + 四列清空;有内容 → show_draft=1 + snippet/subject/preview(首个
+     * 可预览附件:audio/video/image/vcard)+ sort_timestamp = max(最新消息 ts, 草稿 ts)。
+     */
+    private fun updateConversationDraftColumnsInTransaction(
+        conversationId: Long,
+        draftBody: String?,
+        draftSubject: String?,
+        draftAttachments: List<dev.bipinnatus.messaging.core.domain.OutgoingAttachment>,
+        draftTimestamp: Long?,
+    ) {
+        val latest = db.query(
+            "SELECT received_timestamp FROM messages WHERE conversation_id=? " +
+                "ORDER BY received_timestamp DESC LIMIT 1",
+            arrayOf(conversationId.toString()),
+        ).use { c -> if (c.moveToFirst()) c.getLong(0) else 0L }
+        val values = ContentValues()
+        val hasContent = !draftSubject.isNullOrEmpty() || draftAttachments.isNotEmpty() ||
+            !draftBody.isNullOrEmpty()
+        if (!hasContent) {
+            values.put("show_draft", 0)
+            values.put("draft_snippet_text", "")
+            values.put("draft_subject_text", "")
+            values.put("draft_preview_content_type", "")
+            values.put("draft_preview_uri", "")
+            values.put("sort_timestamp", latest)
+        } else {
+            values.put("show_draft", 1)
+            values.put("draft_snippet_text", draftBody)
+            values.put("draft_subject_text", draftSubject)
+            val preview = draftAttachments.firstOrNull {
+                it.contentType.startsWith("image/") || it.contentType.startsWith("video/") ||
+                    it.contentType.startsWith("audio/") || it.contentType == "text/x-vcard"
+            }
+            values.put("draft_preview_content_type", preview?.contentType)
+            values.put("draft_preview_uri", preview?.uri)
+            values.put("sort_timestamp", maxOf(latest, draftTimestamp ?: 0L))
+        }
+        db.update(
+            "conversations", SQLiteDatabase.CONFLICT_NONE, values,
+            "_id=?", arrayOf(conversationId.toString()),
+        )
+    }
 
     // -------------------------------------------------------------------------
     // 消息生命周期(S9/T3.2:旧 MessagingOpsDirect 删除/重发/重下载直连体的收口;

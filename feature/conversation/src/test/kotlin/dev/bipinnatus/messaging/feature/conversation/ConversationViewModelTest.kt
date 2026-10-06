@@ -9,7 +9,6 @@ import dev.bipinnatus.messaging.core.domain.Message
 import dev.bipinnatus.messaging.core.domain.ConversationRepository
 import dev.bipinnatus.messaging.core.domain.Draft
 import dev.bipinnatus.messaging.core.domain.LegacyConversationOperations
-import dev.bipinnatus.messaging.core.domain.LegacyMessagingOperations
 import dev.bipinnatus.messaging.core.domain.MessageRepository
 import dev.bipinnatus.messaging.core.domain.OutgoingMessage
 import kotlinx.coroutines.Dispatchers
@@ -92,6 +91,13 @@ class ConversationViewModelTest {
         val resentMessages = mutableListOf<String>()
         val redownloadedMms = mutableListOf<String>()
         override suspend fun sendMessage(message: OutgoingMessage) { sent += message }
+        // S9/T3.4 接口新成员(本测试不触达)。
+        override suspend fun sendMessageToRecipients(
+            recipientsJoined: String,
+            body: String,
+            subject: String?,
+            subId: Int,
+        ) = Unit
         override suspend fun saveDraft(conversationId: String, text: String) { savedDrafts += conversationId to text }
 
         // S7a.5 P-B 补接口新成员。

@@ -383,6 +383,17 @@ object DataModule {
         simCountryForSub = subscriptionCountrySource(context),
         participantInitializer = refresher::refreshParticipant,
         normalizedSelfNumbers = refresher::normalizedSelfNumbers,
+        onNewMessageInserted = { timestamp ->
+            SyncAccess.onNewMessageInserted(context, timestamp)
+        },
+        deleteOrphanAttachments = { uris ->
+            // 旧 MessagePartData.destroySync(:333-339):scratch 附件文件 contentResolver 删。
+            uris.forEach { uri ->
+                runCatching {
+                    context.contentResolver.delete(android.net.Uri.parse(uri), null, null)
+                }
+            }
+        },
         isSecondaryUser = {
             try {
                 context.getSystemService(UserManager::class.java)?.isSystemUser == false
@@ -442,22 +453,16 @@ object DataModule {
     ): dev.bipinnatus.messaging.core.data.subscription.ActiveSubscriptionsSource = impl
 
     /**
-     * 消息仓库(U2,phase-5 会话页发送/草稿的供给点)。发送/草稿 = LegacyMessagingOperations
-     * 委托缝(绑定在 :app 的 LegacyMessagingModule → InsertNewMessageAction/
-     * WriteDraftMessageAction,过渡态,T3.3 随发送状态机翻转撤除);生命周期族
-     * (删除/重发/重下载)= S9/T3.2 核心直写。
+     * 消息仓库(U2,phase-5 会话页发送/草稿的供给点)。S9/T3.2+T3.3 起五方法全部核心
+     * 直写(SyncConversationOrchestrator;legacy 委托缝 LegacyMessagingOperations 删除)。
      */
     @Provides
     @Singleton
     fun messageRepository(
         @ApplicationContext context: Context,
-        database: BugleDatabase,
-        legacy: dev.bipinnatus.messaging.core.domain.LegacyMessagingOperations,
         ops: SyncConversationOrchestrator,
         notifier: dev.bipinnatus.messaging.core.domain.MessagingNotifier,
     ): dev.bipinnatus.messaging.core.domain.MessageRepository = RoomMessageRepository(
-        database.conversationDao(),
-        legacy,
         ops,
         notifier,
         queuePoke = { subId ->

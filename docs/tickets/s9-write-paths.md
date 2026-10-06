@@ -159,4 +159,52 @@ last_insert_rowid() 跨 Room 连接语义不可靠,insert() 返回值直取。
 - **切分预案**:仍偏大时按 broadcast SMS / 单发 SMS / MMS 占位三票切,草稿族
   (writeDraftMessage,1 点)随单发 SMS 走。
 
+### T3.3 发送+草稿状态机 ✓(20 点)
+
+**实现**(SyncConversationOrchestrator 发送链段,全部按开工注记的复用/独立划分):
+- `sendMessage`:self 绑定(旧 getSelf :127-167,requestedSubId 优先/会话 self/unbound →
+  默认订阅)→ recipients(旧 getRecipientsForConversation)→ 分流(判据 = 附件空且主题空
+  且非 forceMms,覆盖 VM 附件驱动与 REQUIRES_MMS 直传两条旧路径)→ SMS(broadcast
+  镜像行 status=COMPLETE @ts+1 + 逐收件人 1:1 发送行[单收件人线程 + 会话 get-or-create,
+  异常隔离跳过该收件人;源会话元数据只对 1:1 刷新,旧 :324-329])→ 清草稿(无保留);
+  MMS 占位行(protocol=1+subject+text/附件 parts @ts 取整秒)→ 清草稿(占位行按 uri
+  承接附件,孤儿回收);
+- `sendMessageToRecipients`(旧四参入口 + createMessage :170-212):收件人规范化(SIM
+  国别)→ sanitize → threadId → 会话 get-or-create → self → sendMessage;
+- `writeDraft`(旧 :397-422):会话缺失 abort;孤儿附件回收 → 删旧草稿行(级联)→
+  body 非空写草稿行(DRAFT(3),received=now,seen/read=0)+ 文本部件 → 草稿
+  snippet/preview + current_self_id 刷新(空文本 = CLEAR 等价);
+- 消息行/部件行按 Room 映射列集(**participant_id 已被 X1 死列清理剪除,legacy INSERT
+  列集不适用**);telephony 行经 gateway.insertSentMessage(引擎车道同源);清草稿孤儿
+  文件回收经注入 deleteOrphanAttachments(旧 MessagePartData.destroySync);脏标记经注入
+  onNewMessageInserted(旧 SyncAccess.onNewMessageInserted)。
+
+**翻转面**:RoomMessageRepository 五方法全部核心直写(构造去掉 legacy/dao);domain
+LegacyMessagingOperations 接口整体删除(五方法全翻) + :app LegacyMessagingModule 删除。
+
+**裁判**:RoomMessageSendTest 5 例接管退役 harness 的语义锁(单发翻转/广播镜像+逐收件人
+会话/MMS 占位+清草稿有内容分支/草稿写与空清/升级遗留孤儿附件回收)。
+
+### T3.4 :app 直调面翻转 ✓
+
+- NoConfirmationSmsSendService:EntryPoint 取 MessageRepository;recipients 腿 →
+  sendMessageToRecipients;conversation 腿 → sendMessage(forceMms = REQUIRES_MMS;
+  runBlocking 于 IntentService 工作线程,主线程零等待);
+- NotificationReceiver:重下载 → redownloadMms(旧单发执行器形态保留)。
+
+### T3.5 收尾 ✓
+
+- **MessagingOpsDirect.kt(551 行)整文件删除**——:app 对 BugleDatabaseOperations 的
+  Direct 直连清零(31/31 点);
+- legacy 发送 harness 退役(InsertNewMessageActionCharacterizationTest 662L +
+  SendMessageActionCharacterizationTest 411L + SendChainTestSupport——语义锁已迁移至
+  RoomMessageSendTest/GetOrCreateTest/LifecycleTest 三裁判);
+- BugleNotifications/NoConfirmationSmsSendService 注释指针更新。
+
+**门**:全仓 testDebugUnitTest + test 全绿(5m46s);assembleDebug 绿。
+
+**S9 范围外遗留(登记)**:会话列表写族(归档/取消归档/会话删除/已读/聚焦/拉黑)仍经
+LegacyConversationOperations 委托 :app(LegacyConversationModule → BDO)——不在本票 31
+点口径内,若收口另案(量级约 6 方法,机械与 T3.2/T3.3 同构)。
+
 (执行时逐条销账)

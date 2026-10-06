@@ -101,6 +101,13 @@ class ConversationScreenSmokeTest {
         ) = Unit
 
         override suspend fun sendMessage(message: OutgoingMessage) = Unit
+        // S9/T3.4 接口新成员(本测试不触达)。
+        override suspend fun sendMessageToRecipients(
+            recipientsJoined: String,
+            body: String,
+            subject: String?,
+            subId: Int,
+        ) = Unit
 
         override suspend fun saveDraft(conversationId: String, text: String) = Unit
 
