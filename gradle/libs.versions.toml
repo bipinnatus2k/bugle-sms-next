@@ -226,7 +226,7 @@ android-library = { id = "com.android.library", version.ref = "agp" }          #
 # ---- Kotlin plugins (single kotlin version ref) ----------------------------
 kotlin-android = { id = "org.jetbrains.kotlin.android", version.ref = "kotlin" }      # phase 0b: :app
 kotlin-serialization = { id = "org.jetbrains.kotlin.plugin.serialization", version.ref = "kotlin" }
-kotlin-jvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin" }              # phase V2a: :core:common/:core:domain
+kotlin-jvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin" }              # phase V2a: :core:domain
 kotlin-compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" } # version == kotlin; used by messaging.compose convention
 # ---- annotation processing --------------------------------------------------
 ksp = { id = "com.google.devtools.ksp", version.ref = "ksp" }                  # phase 0b: Hilt processing on :app

@@ -107,6 +107,13 @@ object DataModule {
     fun messagingDataStore(@ApplicationContext context: Context): MessagingDataStore =
         MessagingDataStore.create(context)
 
+    /** hygiene T2.3:widget 绑定读点的域缝(实现即 [MessagingDataStore])。 */
+    @Provides
+    @Singleton
+    fun conversationWidgetBindings(
+        store: MessagingDataStore,
+    ): dev.bipinnatus.messaging.core.domain.ConversationWidgetBindings = store
+
     /**
      * 队列引擎单例(ADR-0002 第 ② 层;Y3 发送链翻转的供给点)。依赖面与 y2-report §6.1
      * 接线清单一一对应;测试注入 testDispatcher 驱动的 scope 的形态见 SendQueueEngineTest。

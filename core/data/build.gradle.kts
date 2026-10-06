@@ -15,32 +15,6 @@ plugins {
 
 android {
     namespace = "dev.bipinnatus.messaging.core.data"
-
-    // Match the Java 17 target declared by the convention; without this the
-    // Kotlin plugin defaults to the running JDK (23) and breaks the JVM-target
-    // consistency check (same explicit setting as :app, which hit this first).
-    kotlinOptions {
-        jvmTarget = JavaVersion.VERSION_17.toString()
-    }
-
-    // X3: Robolectric tests (DAO Flow queries + TelephonySmsGatewayImpl). Config
-    // mirrors :app's testOptions (the only in-repo Robolectric precedent):
-    // merged resources are not strictly needed here but keep the modules
-    // symmetrical, and the JVM args keep Robolectric's temp dir / user.home /
-    // android-all cache on D: (this machine's C: drive is full).
-    testOptions {
-        unitTests {
-            isIncludeAndroidResources = true
-            all { test ->
-                test.maxHeapSize = "2g"
-                test.jvmArgs(
-                    "-Djava.io.tmpdir=D:/Android/gradle-home/tmp",
-                    "-Duser.home=D:/Android/gradle-home/test-user-home",
-                    "-Drobolectric.dependency.dir=D:/Android/gradle-home/robolectric-deps",
-                )
-            }
-        }
-    }
 }
 
 // Room schema export: the generated JSON under schemas/ is COMMITTED (ticket

@@ -1,9 +1,15 @@
-package dev.bipinnatus.messaging.feature.conversation
+package com.android.messaging.ui
 
+import android.content.ComponentName
+import android.content.Context
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.test.core.app.ApplicationProvider
+import com.android.messaging.CharacterizationTestApplication
 import dev.bipinnatus.messaging.core.domain.ArchiveMode
 import dev.bipinnatus.messaging.core.domain.Conversation
 import dev.bipinnatus.messaging.core.domain.ConversationDeletion
@@ -16,26 +22,53 @@ import dev.bipinnatus.messaging.core.domain.OutgoingMessage
 import dev.bipinnatus.messaging.core.domain.Participant
 import dev.bipinnatus.messaging.core.domain.SelfSubscription
 import dev.bipinnatus.messaging.core.domain.ConversationRepository
+import dev.bipinnatus.messaging.feature.conversation.ConversationScreen
+import dev.bipinnatus.messaging.feature.conversation.ConversationViewModel
+import dev.bipinnatus.messaging.feature.conversation.MediaPick
+import dev.bipinnatus.messaging.feature.conversation.MediaPickerPanelSlot
+import dev.bipinnatus.messaging.feature.mediapicker.MediaPickerItem
+import dev.bipinnatus.messaging.feature.mediapicker.MediaPickerPanel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.RuleChain
+import org.junit.rules.TestRule
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows
 import org.robolectric.annotation.Config
 
 /**
- * U4 对接冒烟:会话屏"附件"按钮 → mediapicker 面板;面板确认收起 → 附件 chips 回到
- * 输入区;选中集走既有 addAttachment/removeAttachment 链(U4-lite 启动器路径已替换)。
+ * U4 对接冒烟(hygiene T2.2 自 :feature:conversation 迁入):会话屏"附件"按钮 →
+ * :app 聚合层注入的 mediapicker 面板;面板确认收起 → 附件 chips 回到输入区;选中集
+ * 走既有 addAttachment/removeAttachment 链。面板缝装配在 :app,集成验证也归 :app。
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34])
+@Config(sdk = [34], application = CharacterizationTestApplication::class)
 class ConversationMediaPanelTest {
 
+    /**
+     * :app 本地测试 APK 打包生产 merged manifest,ui-test-manifest 空宿主不并入
+     * (PermissionCheckScreenSmokeTest 同款坑):createComposeRule 的宿主 Activity
+     * 运行时补登记,RuleChain 保证先于 compose 规则。
+     */
+    private val registerComposeHostActivity = TestRule { base, _ ->
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        Shadows.shadowOf(context.packageManager).addActivityIfNotPresent(
+            ComponentName(context.packageName, "androidx.activity.ComponentActivity"),
+        )
+        base
+    }
+
+    private val composeTestRule = createComposeRule()
+
     @get:Rule
-    val composeRule = createComposeRule()
+    val composeRule: TestRule = RuleChain
+        .outerRule(registerComposeHostActivity)
+        .around(composeTestRule)
 
     private class FakeRepos : ConversationRepository, MessageRepository {
         val messagesFlow = MutableStateFlow<List<Message>>(emptyList())
@@ -91,14 +124,31 @@ class ConversationMediaPanelTest {
         override suspend fun redownloadMms(messageId: String) = Unit
     }
 
+    /** 与 ConversationAccess.mediaPickerPanelSlot 同形的缝装配(联检映射面)。 */
+    private fun mediaPanelSlot(): MediaPickerPanelSlot =
+        { selected, onSelect, onUnselect, onConfirm, onDismiss ->
+            MediaPickerPanel(
+                selected = selected.map { MediaPickerItem(it.uri, it.contentType) },
+                onSelect = { onSelect(MediaPick(it.uri, it.contentType)) },
+                onUnselect = onUnselect,
+                onConfirm = onConfirm,
+                onDismiss = onDismiss,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+
     private fun render(repos: FakeRepos): ConversationViewModel {
         val viewModel = ConversationViewModel(
             conversationRepository = repos,
             messageRepository = repos,
             conversationId = "conv-mp",
         )
-        composeRule.setContent {
-            ConversationScreen(viewModel = viewModel, onBack = {})
+        composeTestRule.setContent {
+            ConversationScreen(
+                viewModel = viewModel,
+                onBack = {},
+                mediaPickerPanel = mediaPanelSlot(),
+            )
         }
         return viewModel
     }
@@ -109,11 +159,11 @@ class ConversationMediaPanelTest {
         render(repos)
 
         // 面板未开:点"添加附件"开面板(四页签入口)。
-        composeRule.onNodeWithContentDescription("添加附件").performClick()
-        composeRule.onNodeWithTag("mediapicker_panel").assertExists()
-        composeRule.onNodeWithTag("mediapicker_tab_document").performClick()
-        composeRule.onNodeWithTag("mediapicker_pick_documents").assertExists()
-        composeRule.onNodeWithTag("mediapicker_tab_gallery").performClick()
+        composeTestRule.onNodeWithContentDescription("添加附件").performClick()
+        composeTestRule.onNodeWithTag("mediapicker_panel").assertExists()
+        composeTestRule.onNodeWithTag("mediapicker_tab_document").performClick()
+        composeTestRule.onNodeWithTag("mediapicker_pick_documents").assertExists()
+        composeTestRule.onNodeWithTag("mediapicker_tab_gallery").performClick()
     }
 
     @Test
@@ -121,45 +171,43 @@ class ConversationMediaPanelTest {
         val repos = FakeRepos()
         val viewModel = render(repos)
 
-        composeRule.onNodeWithContentDescription("添加附件").performClick()
-        composeRule.onNodeWithTag("mediapicker_panel").assertExists()
+        composeTestRule.onNodeWithContentDescription("添加附件").performClick()
+        composeTestRule.onNodeWithTag("mediapicker_panel").assertExists()
 
         // 选中即入待发集(既有 addAttachment 链;图库/相机/录音共用同一回调)。
-        composeRule.runOnIdle {
+        composeTestRule.runOnIdle {
             viewModel.addAttachment("content://mp/1", "image/jpeg")
         }
-        composeRule.onNodeWithTag("mediapicker_confirm_bar").assertExists()
-        composeRule.onNodeWithTag("mediapicker_confirm").performClick()
+        composeTestRule.onNodeWithTag("mediapicker_confirm_bar").assertExists()
+        composeTestRule.onNodeWithTag("mediapicker_confirm").performClick()
 
         // 确认 = 收面板回输入区(resumeCompose 语义),附件 chips 显示在输入区。
-        composeRule.onNodeWithTag("mediapicker_panel").assertDoesNotExist()
-        composeRule.onNodeWithContentDescription("移除附件").assertExists()
+        composeTestRule.onNodeWithTag("mediapicker_panel").assertDoesNotExist()
+        composeTestRule.onNodeWithContentDescription("移除附件").assertExists()
     }
 
     @Test
     fun panelUnselect_removesFromViewModelAttachments() {
         val repos = FakeRepos()
         val viewModel = render(repos)
-        composeRule.runOnIdle {
+        composeTestRule.runOnIdle {
             viewModel.addAttachment("content://mp/1", "image/jpeg")
         }
 
-        composeRule.onNodeWithContentDescription("添加附件").performClick()
+        composeTestRule.onNodeWithContentDescription("添加附件").performClick()
         // 面板 onUnselect 回调 → removeAttachment(图库取消选择同链)。
-        composeRule.runOnIdle {
+        composeTestRule.runOnIdle {
             viewModel.removeAttachment("content://mp/1")
         }
-        composeRule.onNodeWithTag("mediapicker_confirm_bar").assertDoesNotExist()
-        composeRule.onNodeWithTag("mediapicker_panel").assertExists()
+        composeTestRule.onNodeWithTag("mediapicker_confirm_bar").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("mediapicker_panel").assertExists()
     }
 
-    /** 参数面联检(映射面:OutgoingAttachment ↔ MediaPickerItem 同形)。 */
+    /** 参数面联检(映射面:MediaPick ↔ MediaPickerItem 同形)。 */
     @Test
     fun panelItemMapping_matchesOutgoingAttachmentShape() {
-        val item = dev.bipinnatus.messaging.feature.mediapicker.MediaPickerItem(
-            "content://x",
-            "video/mp4",
-        )
+        val pick = MediaPick("content://x", "video/mp4")
+        val item = MediaPickerItem(pick.uri, pick.contentType)
         assertEquals("content://x", item.uri)
         assertEquals("video/mp4", item.contentType)
     }

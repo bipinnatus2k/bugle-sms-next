@@ -32,7 +32,11 @@ import kotlinx.coroutines.flow.map
  */
 class MessagingDataStore private constructor(
     private val dataStore: DataStore<Preferences>,
-) {
+) : dev.bipinnatus.messaging.core.domain.ConversationWidgetBindings {
+
+    /** [dev.bipinnatus.messaging.core.domain.ConversationWidgetBindings] 域缝(hygiene T2.3)。 */
+    override suspend fun widgetConversationId(appWidgetId: Int): String? =
+        getWidgetConversationId(appWidgetId)
 
     /** 上次同步时刻(毫秒)。旧默认 -1 = 从未同步(SyncManager.getHasFirstSyncCompleted 镜像)。 */
     val lastSyncTimestamp: Flow<Long> =

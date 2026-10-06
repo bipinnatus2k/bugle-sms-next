@@ -24,31 +24,6 @@ plugins {
 
 android {
     namespace = "dev.bipinnatus.messaging.core.mmsprotocol"
-
-    // Match the Java 17 target declared by the convention (same explicit setting
-    // as :core:data/:app — without it the Kotlin plugin defaults to the running
-    // JDK and breaks the JVM-target consistency check).
-    kotlinOptions {
-        jvmTarget = JavaVersion.VERSION_17.toString()
-    }
-
-    // Robolectric tests (Z1: PduFacade roundtrip / PlatformMmsTransport /
-    // MmsConfigStore). Config mirrors :core:data's testOptions (in-repo
-    // precedent): JVM args keep Robolectric's temp dir / user.home / android-all
-    // cache on D: (this machine's C: drive is full).
-    testOptions {
-        unitTests {
-            isIncludeAndroidResources = true
-            all { test ->
-                test.maxHeapSize = "2g"
-                test.jvmArgs(
-                    "-Djava.io.tmpdir=D:/Android/gradle-home/tmp",
-                    "-Duser.home=D:/Android/gradle-home/test-user-home",
-                    "-Drobolectric.dependency.dir=D:/Android/gradle-home/robolectric-deps",
-                )
-            }
-        }
-    }
 }
 
 // Z1:测试栈(mockwebserver3)传递依赖 `okhttp` 在 Android 工程选中 okhttp-android

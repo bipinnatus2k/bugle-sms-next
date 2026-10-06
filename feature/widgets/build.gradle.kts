@@ -19,8 +19,8 @@ android {
 
 dependencies {
     implementation(project(":core:domain"))
-    // S7a/P6: 单会话小部件绑定读点切 DataStore(MessagingDataStore 类型进本模块编译面)。
-    implementation(project(":core:data"))
+    // S7a/P6: 单会话小部件绑定读点 = ConversationWidgetBindings 域接口(hygiene
+    // T2.3 越层修复:DataStore 实现留在 :core:data,本模块只见 domain 契约)。
 
     implementation(libs.androidx.glance.appwidget)
     implementation(libs.androidx.glance.material3)

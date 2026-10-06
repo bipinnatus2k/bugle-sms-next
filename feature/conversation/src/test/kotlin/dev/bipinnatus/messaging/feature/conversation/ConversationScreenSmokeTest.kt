@@ -39,6 +39,9 @@ class ConversationScreenSmokeTest {
     @get:Rule
     val composeRule = createComposeRule()
 
+    // hygiene T2.2:附件面板缝由 :app 注入真面板;本冒烟只验会话屏自身,给空面板。
+    private val noMediaPicker: MediaPickerPanelSlot = { _, _, _, _, _ -> }
+
     private class FakeRepos : ConversationRepository, MessageRepository {
         override fun observeConversations(archiveMode: ArchiveMode): Flow<List<Conversation>> =
             flowOf(emptyList())
@@ -118,7 +121,11 @@ class ConversationScreenSmokeTest {
                 messageRepository = FakeRepos(),
                 conversationId = "conv-smoke",
             )
-            ConversationScreen(viewModel = viewModel, onBack = {})
+            ConversationScreen(
+                viewModel = viewModel,
+                onBack = {},
+                mediaPickerPanel = noMediaPicker,
+            )
         }
         composeRule.onNodeWithContentDescription("发送").assertExists()
         composeRule.onNodeWithText("输入消息").performTextInput("hi")
@@ -134,7 +141,11 @@ class ConversationScreenSmokeTest {
                 messageRepository = repos,
                 conversationId = "conv-smoke",
             )
-            ConversationScreen(viewModel = viewModel, onBack = {})
+            ConversationScreen(
+                viewModel = viewModel,
+                onBack = {},
+                mediaPickerPanel = noMediaPicker,
+            )
         }
         // 标题接仓库流(裸 id 修复)。
         composeRule.onNodeWithText("Alice").assertExists()
@@ -171,6 +182,7 @@ class ConversationScreenSmokeTest {
                 onBack = onBack,
                 onDial = onDial,
                 onAddContact = onAddContact,
+                mediaPickerPanel = noMediaPicker,
             )
         }
     }
@@ -293,7 +305,12 @@ class ConversationScreenSmokeTest {
                     messageRepository = repos,
                     conversationId = "conv-smoke",
                 )
-                ConversationScreen(viewModel = viewModel, onBack = {}, onForwardMessage = {})
+                ConversationScreen(
+                    viewModel = viewModel,
+                    onBack = {},
+                    onForwardMessage = {},
+                    mediaPickerPanel = noMediaPicker,
+                )
             }
         }
     }

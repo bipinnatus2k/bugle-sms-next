@@ -40,7 +40,7 @@ class GlanceConversationWidget : GlanceAppWidget() {
             ?: android.appwidget.AppWidgetManager.INVALID_APPWIDGET_ID
         // S7a/P6: 绑定真相源迁 DataStore(PrefsMigrator 迁入;WidgetPick 写点同步双写,
         // legacy "bugle_widgets" 文件仍由镜像保持至 S7b 删 WidgetConversationProvider)。
-        val conversationId = messagingDataStore(context).getWidgetConversationId(appWidgetId)
+        val conversationId = conversationWidgetBindings(context).widgetConversationId(appWidgetId)
         val repository = conversationRepository(context)
         if (conversationId == null) {
             provideContent { UnboundContent() }

@@ -18,31 +18,6 @@ plugins {
 
 android {
     namespace = "dev.bipinnatus.messaging.feature.conversationlist"
-
-    // Match the Java 17 target declared by the convention; without this the
-    // Kotlin plugin defaults to the running JDK (23) and breaks the JVM-target
-    // consistency check (same explicit setting as :app and :core:data).
-    kotlinOptions {
-        jvmTarget = JavaVersion.VERSION_17.toString()
-    }
-
-    // Robolectric Compose smoke tests. Config mirrors :app / :core:data (the
-    // in-repo Robolectric precedent): merged resources + the JVM args that keep
-    // Robolectric's temp dir / user.home / android-all cache on D: (this
-    // machine's C: drive is full).
-    testOptions {
-        unitTests {
-            isIncludeAndroidResources = true
-            all { test ->
-                test.maxHeapSize = "2g"
-                test.jvmArgs(
-                    "-Djava.io.tmpdir=D:/Android/gradle-home/tmp",
-                    "-Duser.home=D:/Android/gradle-home/test-user-home",
-                    "-Drobolectric.dependency.dir=D:/Android/gradle-home/robolectric-deps",
-                )
-            }
-        }
-    }
 }
 
 dependencies {

@@ -11,34 +11,13 @@ plugins {
 
 android {
     namespace = "dev.bipinnatus.messaging.feature.conversation"
-
-    // 与约定插件的 Java 17 对齐(同 :app/:core:data:Kotlin 缺省会跟运行 JDK 走到 23,
-    // 触发 JVM-target 一致性检查失败)。
-    kotlinOptions {
-        jvmTarget = JavaVersion.VERSION_17.toString()
-    }
-
-    testOptions {
-        unitTests {
-            isIncludeAndroidResources = true
-            all { test ->
-                test.maxHeapSize = "2g"
-                test.jvmArgs(
-                    "-Djava.io.tmpdir=D:/Android/gradle-home/tmp",
-                    "-Duser.home=D:/Android/gradle-home/test-user-home",
-                    "-Drobolectric.dependency.dir=D:/Android/gradle-home/robolectric-deps",
-                )
-            }
-        }
-    }
 }
 
 dependencies {
     implementation(project(":core:domain"))
     implementation(project(":core:designsystem"))
-    // U4:附件选择器面板(替代 U4-lite 的系统选择器启动器;mediapicker 以纯参数
-    // 回调接入,无反向依赖)。
-    implementation(project(":feature:mediapicker"))
+    // U4:附件选择器面板经 mediaPickerPanel 缝由 :app 注入(hygiene T2.2:feature 间
+    // 零依赖;面板与 MediaPickerItem 类型不再进本模块编译面,映射活在 :app 聚合层)。
 
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.androidx.lifecycle.viewmodel.compose)

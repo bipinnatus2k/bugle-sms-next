@@ -76,6 +76,8 @@ fun ConversationScreen(
     onDial: (destination: String) -> Unit = {},
     onAddContact: (destination: String) -> Unit = {},
     onForwardMessage: (message: Message) -> Unit = {},
+    // U4 面板缝(hygiene T2.2):附件选择器 UI 由 :app 注入(见 MediaPickerPanelSlot)。
+    mediaPickerPanel: MediaPickerPanelSlot,
 ) {
     //TODO: 这里应该做paging懒加载+FastScroll
     val messages by viewModel.messages.collectAsStateWithLifecycle()
@@ -245,19 +247,14 @@ fun ConversationScreen(
                 }
             }
             if (showMediaPicker) {
-                // U4:附件面板开(面板替位附件 chips/输入区,legacy 输入切换语义)。
-                dev.bipinnatus.messaging.feature.mediapicker.MediaPickerPanel(
-                    selected = attachments.map {
-                        dev.bipinnatus.messaging.feature.mediapicker.MediaPickerItem(
-                            it.uri,
-                            it.contentType,
-                        )
-                    },
-                    onSelect = { item -> viewModel.addAttachment(item.uri, item.contentType) },
-                    onUnselect = viewModel::removeAttachment,
-                    onConfirm = { showMediaPicker = false },
-                    onDismiss = { showMediaPicker = false },
-                    modifier = Modifier.fillMaxWidth(),
+                // U4:附件面板开(面板替位附件 chips/输入区,legacy 输入切换语义);
+                // 面板本体经 mediaPickerPanel 缝由 :app 注入(hygiene T2.2)。
+                mediaPickerPanel(
+                    attachments.map { MediaPick(it.uri, it.contentType) },
+                    { pick -> viewModel.addAttachment(pick.uri, pick.contentType) },
+                    { uri -> viewModel.removeAttachment(uri) },
+                    { showMediaPicker = false },
+                    { showMediaPicker = false },
                 )
             } else {
                 if (attachments.isNotEmpty()) {

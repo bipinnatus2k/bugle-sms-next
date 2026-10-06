@@ -12,25 +12,6 @@ plugins {
 
 android {
     namespace = "dev.bipinnatus.messaging.feature.contactpicker"
-
-    // 与约定插件的 Java 17 对齐(同 :app/:core:data)。
-    kotlinOptions {
-        jvmTarget = JavaVersion.VERSION_17.toString()
-    }
-
-    testOptions {
-        unitTests {
-            isIncludeAndroidResources = true
-            all { test ->
-                test.maxHeapSize = "2g"
-                test.jvmArgs(
-                    "-Djava.io.tmpdir=D:/Android/gradle-home/tmp",
-                    "-Duser.home=D:/Android/gradle-home/test-user-home",
-                    "-Drobolectric.dependency.dir=D:/Android/gradle-home/robolectric-deps",
-                )
-            }
-        }
-    }
 }
 
 dependencies {

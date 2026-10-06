@@ -18,8 +18,8 @@ dependencyResolutionManagement {
 
 rootProject.name = "messaging"
 include(":app")
-// Pure-Kotlin JVM core modules (phase-0b V2a).
-include(":core:common")
+// Pure-Kotlin JVM core module (phase-0b V2a; :core:common deleted 2026-10-06 —
+// AppDispatchers had zero consumers, hygiene-boundaries T2.1).
 include(":core:domain")
 // Compose design system (phase-0b V2b).
 include(":core:designsystem")

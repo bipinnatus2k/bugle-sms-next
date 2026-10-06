@@ -16,6 +16,8 @@
 package com.android.messaging.ui
 
 import androidx.activity.ComponentActivity
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -28,9 +30,13 @@ import dev.bipinnatus.messaging.core.designsystem.BugleTheme
 import dev.bipinnatus.messaging.core.domain.ConversationRepository
 import dev.bipinnatus.messaging.core.domain.MessageRepository
 import dev.bipinnatus.messaging.feature.conversation.ConversationScreen
+import dev.bipinnatus.messaging.feature.conversation.ConversationViewModel
+import dev.bipinnatus.messaging.feature.conversation.MediaPick
+import dev.bipinnatus.messaging.feature.conversation.MediaPickerPanelSlot
 import dev.bipinnatus.messaging.feature.contactpicker.ContactPickerScreen
 import dev.bipinnatus.messaging.feature.contactpicker.ContactPickerViewModel
-import dev.bipinnatus.messaging.feature.conversation.ConversationViewModel
+import dev.bipinnatus.messaging.feature.mediapicker.MediaPickerItem
+import dev.bipinnatus.messaging.feature.mediapicker.MediaPickerPanel
 
 /**
  * U2(phase-5)会话页翻转桥:legacy [ConversationActivity](无 @AndroidEntryPoint)通过
@@ -45,6 +51,22 @@ interface ConversationAccessEntryPoint {
     fun messageRepository(): MessageRepository
     fun contactRepository(): dev.bipinnatus.messaging.core.domain.ContactRepository
 }
+
+/**
+ * U4 面板缝装配(hygiene T2.2):MediaPick ↔ MediaPickerItem 同形映射 + 布局位
+ * (fillMaxWidth 与直挂版一致);两处绑定点共用。
+ */
+private val mediaPickerPanelSlot: MediaPickerPanelSlot =
+    { selected, onSelect, onUnselect, onConfirm, onDismiss ->
+        MediaPickerPanel(
+            selected = selected.map { MediaPickerItem(it.uri, it.contentType) },
+            onSelect = { onSelect(MediaPick(it.uri, it.contentType)) },
+            onUnselect = onUnselect,
+            onConfirm = onConfirm,
+            onDismiss = onDismiss,
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
 
 /** Java 侧翻转桥(仅 [ConversationActivity] 的 onCreate 一处调用,src/ 豁免申报)。 */
 fun ComposeView.bindConversationScreen(activity: ComponentActivity, conversationId: String) {
@@ -82,6 +104,7 @@ fun ComposeView.bindConversationScreen(activity: ComponentActivity, conversation
                 onDial = { destination -> startDial(activity, destination) },
                 onAddContact = { destination -> startAddContact(activity, destination) },
                 onForwardMessage = { message -> startForward(activity, message) },
+                mediaPickerPanel = mediaPickerPanelSlot,
             )
         }
     }
@@ -131,6 +154,7 @@ fun ComposeView.bindNewConversationScreen(activity: ComponentActivity) {
                                 onForwardMessage = { message ->
                                     startForward(activity, message)
                                 },
+                                mediaPickerPanel = mediaPickerPanelSlot,
                             )
                         }
                     }

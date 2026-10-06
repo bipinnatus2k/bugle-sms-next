@@ -1,5 +1,9 @@
 plugins {
-    alias(libs.plugins.android.application)
+    // messaging.android.application convention (build-logic) applies
+    // com.android.application and single-sources compileSdk / minSdk / Java 17 /
+    // lint / Kotlin JVM target / Robolectric testOptions (hygiene T2.4, closing
+    // the phase-0b "later ticket" note that used to sit below).
+    id("messaging.android.application")
     alias(libs.plugins.kotlin.compose)
     // Kotlin (Android) for the upcoming Kotlin migration of :app.
     alias(libs.plugins.kotlin.android)
@@ -10,15 +14,12 @@ plugins {
 
 android {
     namespace = "com.android.messaging"
-    // NOTE: compileSdk/minSdk/Java 17/lint are single-sourced in the
-    // messaging.android.library convention plugin, which cannot apply to an
-    // application module. :app repeats them here until a
-    // messaging.android.application convention is introduced (later ticket).
-    compileSdk = 36
+    // compileSdk / minSdk / Java 17 / lint / Kotlin JVM target / Robolectric
+    // testOptions are single-sourced in the messaging.android.application
+    // convention (hygiene T2.4).
 
     defaultConfig {
         applicationId = "dev.bipinnatus.messaging"
-        minSdk = 26
         targetSdk = 36
         versionCode = 10001040
         versionName = "1.0.001"
@@ -35,20 +36,8 @@ android {
         }
     }
 
-    compileOptions {
-        sourceCompatibility = JavaVersion.VERSION_17
-        targetCompatibility = JavaVersion.VERSION_17
-    }
-
-    // Match the Java target before the first .kt lands here; without this the
-    // Kotlin plugin defaults to the running JDK (23) and breaks the JVM-target
-    // consistency check against the Java 17 sources.
-    kotlinOptions {
-        jvmTarget = JavaVersion.VERSION_17.toString()
-    }
-
     lint {
-        abortOnError = false
+        // :app-only throttle (abortOnError lives in the application convention).
         checkReleaseBuilds = false
     }
 
@@ -59,27 +48,6 @@ android {
         compose = true
         // D1:调试工具入口的 debug 门(BuildConfig.DEBUG)。
         buildConfig = true
-    }
-
-    // W1a: Robolectric characterization tests (src/test only, src/** untouched).
-    // Robolectric needs the merged app resources to resolve R.string.database_version
-    // (DatabaseHelper DB version) and the notification dimens.
-    testOptions {
-        unitTests {
-            isIncludeAndroidResources = true
-            all { test ->
-                // Robolectric is memory hungry while instrumenting android-all.
-                test.maxHeapSize = "2g"
-                // This machine's C: drive is full; keep the test JVM's temp dir AND
-                // user.home (Robolectric caches the android-all jars under ~/.m2)
-                // on D:. Harmless on machines with free disk space.
-                test.jvmArgs(
-                    "-Djava.io.tmpdir=D:/Android/gradle-home/tmp",
-                    "-Duser.home=D:/Android/gradle-home/test-user-home",
-                    "-Drobolectric.dependency.dir=D:/Android/gradle-home/robolectric-deps"
-                )
-            }
-        }
     }
 
     buildTypes {
@@ -134,6 +102,9 @@ dependencies {
     implementation(project(":feature:contactpicker"))
     implementation(project(":feature:photoviewer"))
     implementation(project(":feature:widgets"))
+    // hygiene T2.2:附件面板缝装配 —— :app 聚合层把 :feature:mediapicker 面板注入
+    // 会话屏(feature 间互不依赖的代价:两端的映射活在宿主)。
+    implementation(project(":feature:mediapicker"))
     // :app 桥文件(AppNavHost/ConversationAccess)自身的 Compose 面:BOM + ui/runtime。
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.compose.ui)
