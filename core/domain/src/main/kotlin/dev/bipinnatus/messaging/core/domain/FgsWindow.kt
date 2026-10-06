@@ -7,9 +7,10 @@ package dev.bipinnatus.messaging.core.domain
  * 用户看见的前台生命周期里。
  *
  * API 分档(ADR-0002 决定 3,实现位于 :core:data):
- *  - API 34+:`shortService` 类型(≤3 分钟不可续 ⇒ 必须显式超时预算,[QueueEngineLimits.SEND_HARD_TIMEOUT_MS]
- *    与窗口预算的 clamp 决策在实现/接线注释登记);
- *  - API 26–33:`dataSync` 类型(ADB-0002 同款分档;Service 注册归 Y3/Y4 接线票)。
+ *  - API 34+:`shortService` 类型(≤3 分钟不可续 ⇒ 显式超时预算——生产装配已把
+ *    [QueueEngineLimits.SEND_HARD_TIMEOUT_MS] clamp 到 DataModule SHORT_SERVICE_SEND_TIMEOUT_MS
+ *    = 165s,S10/T10.7 定案);
+ *  - API 26–33:`dataSync` 类型(ADR-0002 同款分档;Service 注册已落地,S7b L4)。
  *
  * Zero-Android 接口:调用方(引擎)不感知 Service/Intent/Notification 细节;测试注入
  * 假窗口(记录进出、可直接执行 block)。

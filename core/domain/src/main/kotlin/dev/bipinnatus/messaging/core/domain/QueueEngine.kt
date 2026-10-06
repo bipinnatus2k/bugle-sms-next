@@ -210,8 +210,10 @@ object QueueEngineLimits {
      * (BugleGservicesKeys.java:50;旧 SmsSender.sendMessage 以该值 pendingResult.wait,
      * SmsSender.java:224-236——旧码同一常量,只是"无界隐患的护栏"变为引擎显式预算)。
      *
-     * ADR-0002 决定 3 注:API 34+ shortService 窗口 ≤3 分钟不可续,生产接线(Y3)应把
-     * 本值 clamp 到窗口预算内;此处保持旧常量为默认,由配置面决策,不静默改写。
+     * ADR-0002 决定 3 注(S10/T10.7 定案):API 34+ shortService 窗口 ≤3 分钟不可续,
+     * 生产装配已按平台分档 clamp——DataModule 的 SHORT_SERVICE_SEND_TIMEOUT_MS = **165s**
+     * (3min 预算留出状态落库/FGS 收尾余量);本常量保持旧码移植值(5min),仅作 API
+     * 26–33 dataSync 分档与配置面默认,不静默改写。
      */
     const val SEND_HARD_TIMEOUT_MS: Long = 5L * 60L * 1000L
 
@@ -233,7 +235,8 @@ object QueueEngineLimits {
 
 /**
  * 引擎可调参数(默认 = [QueueEngineLimits] 的旧码移植值;测试以小值注入;
- * Y3 接线时可对 shortService 3 分钟预算做 clamp 决策,见 [QueueEngineLimits.SEND_HARD_TIMEOUT_MS] 注)。
+ * shortService 3 分钟预算的 clamp 已在生产装配落地——DataModule SHORT_SERVICE_SEND_TIMEOUT_MS
+ * = 165s,见 [QueueEngineLimits.SEND_HARD_TIMEOUT_MS] 注的 S10/T10.7 定案)。
  *
  * @property sendTimeoutMs     单次发送硬超时(ADR-0002 决定 3)。
  * @property resendWindowMs    重发窗口(基准 retry_start_timestamp,决定 5/旧语义)。

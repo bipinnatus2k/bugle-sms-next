@@ -30,10 +30,9 @@ interface WindowSession {
  * [FgsWindow] 的实现(phase-3 Y2):按 API 分档选择窗口会话(ADR-0002 决定 3):
  *  - 两档共用 [SendWindowSession];FGS 类型(shortService/dataSync)在 SendWindowService.onStartCommand 按设备 API 分档。
  *
- * **Service 注册留接线票(Y3/Y4,票面注明)**:本票交付接口 + 实现类
- * (含 [SendWindowService] 类本体);AndroidManifest 的 `<service android:foregroundServiceType=.../>`
- * 声明与 Y3 的 DI 装配归接线票——未注册前生产会话不会真启 Service,功能等价于引擎
- * 直接执行 block(窗口语义由 Y3 注册后生效)。
+ * Service 注册已定案(S10/T10.7;原"留接线票"前提失效):AndroidManifest 的
+ * `<service android:foregroundServiceType=.../>` 已注册(S7b L4,提交 8f7b9b69),
+ * DI 装配见 DataModule(生产会话 = [WindowSessions.forDevice])。
  *
  * 测试注入构造参数 [session](FakeWindowSession,见 SendQueueEngineTest)。
  */
@@ -77,11 +76,12 @@ object WindowRegistry {
  * 预算约束(ADR-0002 后果条;QueueEngineLimits.SEND_HARD_TIMEOUT_MS 的接线 clamp 决策
  * 归 Y3)。
  *
- * TODO(Y3 接线票):Android 12+ 后台 FGS 启动限制——本会话只能从豁免上下文调用
- *  (WorkManager expedited 即豁免路径之一);引擎的 dispatch 协程目前运行在任意线程,
- *  Y3 翻转发送链时由 WorkManager 扳机路径持有豁免。manifest 未注册前 startForegroundService
- *  会抛 ActivityNotFoundException——Y2 阶段生产路径经 [WindowSessions.forDevice] 构造后
- *  仍需 Y3 注册方可实战;Y2 测试全部走 FakeWindowSession,不触达本类。
+ * Y3 定案(S10/T10.7;原 TODO 前提全部失效):manifest 已注册(S7b L4,提交 8f7b9b69)、
+ *  发送链已翻转合并(Y3)、真机已验收。豁免面是**运行时真实约束**:排水协程不总持有
+ *  WM expedited worker 的豁免上下文——[tryStartForeground] 已捕获 IllegalStateException
+ *  按"窗口缺失"降级(block 照跑、硬超时仍在生效),不让启动限制炸掉排水协程楔死队列;
+ *  豁免上下文的持续持有(排水协程上下文传递 / QueuePokeWorker expedited 策略)登记
+ *  roadmap 遗留(Q12-b),不实施。
  */
 /**
  * 发送窗口会话(单实现):窗口生命周期 = startForegroundService → awaitOpened → block →
@@ -143,7 +143,8 @@ object WindowSessions {
 }
 
 /**
- * 发送窗口前台服务(Y2 交付类本体;**manifest 注册属 Y3/Y4 接线票,票面注明**)。
+ * 发送窗口前台服务(Y2 交付类本体;manifest 已注册——S7b L4,提交 8f7b9b69,
+ * S10/T10.7 定案)。
  *
  * onStartCommand:确认窗口升起 —— API 34+ 以 `FOREGROUND_SERVICE_TYPE_SHORT_SERVICE`、
  * 26–33 以 `FOREGROUND_SERVICE_TYPE_DATA_SYNC` 调 startForeground(ADR-0002 决定 3 的
