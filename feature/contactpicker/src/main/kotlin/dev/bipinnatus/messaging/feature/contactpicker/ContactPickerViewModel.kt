@@ -2,16 +2,23 @@ package dev.bipinnatus.messaging.feature.contactpicker
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import androidx.paging.PagingData
+import androidx.paging.cachedIn
 import dev.bipinnatus.messaging.core.domain.ContactEntry
 import dev.bipinnatus.messaging.core.domain.ContactRepository
 import dev.bipinnatus.messaging.core.domain.ConversationRepository
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -32,12 +39,9 @@ sealed interface ContactPickerEvent {
 }
 
 
-//TODO: 性能优化，应该用paging懒加载
 data class ContactPickerUiState(
     val query: String = "",
     val frequent: List<ContactEntry> = emptyList(),
-    val all: List<ContactEntry> = emptyList(),
-    val searchResults: List<ContactEntry> = emptyList(),
     val chips: List<RecipientChip> = emptyList(),
     val creating: Boolean = false,
 )
@@ -69,6 +73,22 @@ class ContactPickerViewModel(
     private val _state = MutableStateFlow(ContactPickerUiState(chips = initialChips))
     val state: StateFlow<ContactPickerUiState> = _state.asStateFlow()
 
+    /**
+     * 联系人行分页面(S10/T10.3):query 空白 = 全表分页,非空 = 搜索分页。
+     * flatMapLatest 切代——新查询立即取消旧查询的装载,"结果只对当前 query 生效"
+     * (旧 chips 下拉同款语义)由代际切换承载;cachedIn 定驻 VM 作用域。
+     */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    internal val contactRows: Flow<PagingData<ContactEntry>> =
+        _state
+            .map { it.query }
+            .distinctUntilChanged()
+            .flatMapLatest { query ->
+                if (query.isBlank()) contacts.allContactsPaged()
+                else contacts.searchContactsPaged(query)
+            }
+            .cachedIn(viewModelScope)
+
     private val _events = MutableSharedFlow<ContactPickerEvent>(extraBufferCapacity = 8)
     val events: SharedFlow<ContactPickerEvent> = _events.asSharedFlow()
 
@@ -78,25 +98,14 @@ class ContactPickerViewModel(
 
     fun refresh() {
         viewModelScope.launch {
-            val frequent = contacts.frequentContacts()
-            val all = contacts.allContacts()
-            _state.update { it.copy(frequent = frequent, all = all) }
+            // frequent 是 strequent 小集合,保持全量读;全表/搜索走 [contactRows] 分页。
+            _state.update { it.copy(frequent = contacts.frequentContacts()) }
         }
     }
 
     fun onQueryChange(query: String) {
+        // 搜索结果经 [contactRows] 的 flatMapLatest 随 query 自动切代,无需手动装载。
         _state.update { it.copy(query = query) }
-        if (query.isBlank()) {
-            _state.update { it.copy(searchResults = emptyList()) }
-            return
-        }
-        viewModelScope.launch {
-            val results = contacts.searchContacts(query)
-            // 结果只对发起时的 query 生效(旧 chips 下拉同款:输入变化即作废)。
-            if (_state.value.query == query) {
-                _state.update { it.copy(searchResults = results) }
-            }
-        }
     }
 
     /** 点选联系人行(重复目的地幂等忽略;满员拒绝并提示,同旧 isTooManyParticipants)。 */
@@ -110,7 +119,7 @@ class ContactPickerViewModel(
         if (raw.isEmpty()) return
         if (contacts.isPossibleDestination(raw)) {
             addChip(RecipientChip(raw, raw))
-            _state.update { it.copy(query = "", searchResults = emptyList()) }
+            _state.update { it.copy(query = "") }
         } else {
             _events.tryEmit(ContactPickerEvent.InvalidDestination(raw))
         }

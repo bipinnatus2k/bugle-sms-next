@@ -56,10 +56,14 @@ class AddParticipantsPickerTest {
 
     private class FakeContacts : ContactRepository {
         override suspend fun frequentContacts(): List<ContactEntry> = emptyList()
-        override suspend fun allContacts(): List<ContactEntry> = listOf(
-            ContactEntry(1, "lk-1", "Alice", "+8610001", null),
-        )
-        override suspend fun searchContacts(query: String): List<ContactEntry> = emptyList()
+        // S10/T10.3 补接口新成员(联系人分页读面;fake 全量单页)。
+        override fun allContactsPaged(): kotlinx.coroutines.flow.Flow<PagingData<ContactEntry>> =
+            staticPagedFlow(
+                listOf(ContactEntry(1, "lk-1", "Alice", "+8610001", null)),
+            )
+
+        override fun searchContactsPaged(query: String): kotlinx.coroutines.flow.Flow<PagingData<ContactEntry>> =
+            staticPagedFlow(emptyList())
         override fun isPossibleDestination(raw: String): Boolean = raw.startsWith("+")
         override fun recipientLimit(): Int = 3
     }

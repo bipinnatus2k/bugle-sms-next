@@ -1,9 +1,15 @@
 package dev.bipinnatus.messaging.core.data.contacts
 
 import android.content.Context
+import android.net.Uri
 import android.provider.ContactsContract
 import android.telephony.TelephonyManager
 import androidx.core.content.ContextCompat
+import androidx.paging.Pager
+import androidx.paging.PagingConfig
+import androidx.paging.PagingData
+import androidx.paging.PagingSource
+import androidx.paging.PagingState
 import com.google.i18n.phonenumbers.PhoneNumberUtil
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.bipinnatus.messaging.core.domain.ContactEntry
@@ -12,6 +18,8 @@ import dev.bipinnatus.messaging.core.mmsprotocol.config.MmsConfigStore
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.withContext
 
 /**
@@ -40,28 +48,60 @@ class ContactsContractContactRepository @Inject constructor(
         }
     }
 
-    //TODO: paging+flow懒加载
-    override suspend fun allContacts(): List<ContactEntry> = withContext(Dispatchers.IO) {
-        if (!hasContactsPermission()) return@withContext emptyList()
-        queryAllContactRows()
+    /**
+     * 全联系人分页读面(S10/T10.3):与旧 allContacts 同行集/排序,窗口化由
+     * [ContactsPagingSource] 借 ContactsContract 的 LIMIT 参数("offset,count"
+     * 语法,提供方透传为 SQLite LIMIT)承担;排序锚 = SORT_KEY_PRIMARY(全序稳定,
+     * OFFSET 切页可重入)。无权限 → 空页(旧 getEmptyQueryData 语义)。
+     */
+    override fun allContactsPaged(): Flow<PagingData<ContactEntry>> = pagedContacts { offset, limit ->
+        ContactsContract.CommonDataKinds.Phone.CONTENT_URI.buildUpon()
+            .appendQueryParameter(
+                ContactsContract.DIRECTORY_PARAM_KEY,
+                ContactsContract.Directory.DEFAULT.toString(),
+            )
+            .appendQueryParameter(
+                ContactsContract.LIMIT_PARAM_KEY,
+                "$offset,$limit",
+            )
+            .build()
     }
 
-    //TODO: paging+flow懒加载
-    override suspend fun searchContacts(query: String): List<ContactEntry> =
-        withContext(Dispatchers.IO) {
-            if (!hasContactsPermission() || query.isBlank()) return@withContext emptyList()
-            val uri = ContactsContract.CommonDataKinds.Phone.CONTENT_FILTER_URI
+    /**
+     * 搜索分页读面(S10/T10.3):CONTENT_FILTER_URI 智能匹配 + 同款 LIMIT 窗口化;
+     * 空白 query = 空 PagingData(旧"空串即全部"语义由 VM 的 query 分流承载,本面
+     * 只收非空 query)。
+     */
+    override fun searchContactsPaged(query: String): Flow<PagingData<ContactEntry>> {
+        val trimmed = query.trim()
+        if (trimmed.isEmpty()) return flowOf(PagingData.empty())
+        return pagedContacts { offset, limit ->
+            ContactsContract.CommonDataKinds.Phone.CONTENT_FILTER_URI
                 .buildUpon()
                 .appendQueryParameter(
                     ContactsContract.DIRECTORY_PARAM_KEY,
                     ContactsContract.Directory.DEFAULT.toString(),
                 )
-                .appendEncodedPath(query.trim())
+                .appendEncodedPath(trimmed)
+                .appendQueryParameter(
+                    ContactsContract.LIMIT_PARAM_KEY,
+                    "$offset,$limit",
+                )
                 .build()
-            context.contentResolver.query(
-                uri, PHONE_PROJECTION, null, null, SORT_KEY,
-            )?.use(::mapPhoneRows) ?: emptyList()
         }
+    }
+
+    /** 共用 Pager 构造(S10/T10.3):窗口参数注入 uri,行查询/权限在仓库侧。 */
+    private fun pagedContacts(uriFor: (offset: Int, limit: Int) -> Uri): Flow<PagingData<ContactEntry>> =
+        Pager(
+            config = PagingConfig(pageSize = PAGE_SIZE, enablePlaceholders = false),
+            pagingSourceFactory = {
+                ContactsPagingSource { offset, limit ->
+                    if (!hasContactsPermission()) return@ContactsPagingSource emptyList()
+                    withContext(Dispatchers.IO) { queryPhoneRows(uriFor(offset, limit)) }
+                }
+            },
+        ).flow
 
     override fun isPossibleDestination(raw: String): Boolean {
         val trimmed = raw.trim()
@@ -90,17 +130,21 @@ class ContactsContractContactRepository @Inject constructor(
         return (tm?.networkCountryIso ?: tm?.simCountryIso ?: "").uppercase()
     }
 
-    private fun queryAllContactRows(): List<ContactEntry> {
-        val uri = ContactsContract.CommonDataKinds.Phone.CONTENT_URI.buildUpon()
-            .appendQueryParameter(
-                ContactsContract.DIRECTORY_PARAM_KEY,
-                ContactsContract.Directory.DEFAULT.toString(),
-            )
-            .build()
-        return context.contentResolver.query(
+    /** 全表行查询(常联系人补号码用;无窗口参数,小面全量)。 */
+    private fun queryAllContactRows(): List<ContactEntry> =
+        queryPhoneRows(
+            ContactsContract.CommonDataKinds.Phone.CONTENT_URI.buildUpon()
+                .appendQueryParameter(
+                    ContactsContract.DIRECTORY_PARAM_KEY,
+                    ContactsContract.Directory.DEFAULT.toString(),
+                )
+                .build(),
+        )
+
+    private fun queryPhoneRows(uri: Uri): List<ContactEntry> =
+        context.contentResolver.query(
             uri, PHONE_PROJECTION, null, null, SORT_KEY,
         )?.use(::mapPhoneRows) ?: emptyList()
-    }
 
     /** strequent 行只有联系人级字段(无号码),号码靠 lookup key 从全表补。 */
     private fun queryStrequentRows(): List<StrequentRow> {
@@ -142,6 +186,9 @@ class ContactsContractContactRepository @Inject constructor(
     private data class StrequentRow(val lookupKey: String?)
 
     private companion object {
+        /** 联系人分页页大小(S10/T10.3;与 [ContactsPagingSource] 的 refreshKey 对齐)。 */
+        const val PAGE_SIZE = 60
+
         private val SORT_KEY: String =
             ContactsContract.CommonDataKinds.Phone.SORT_KEY_PRIMARY
 
@@ -164,5 +211,34 @@ class ContactsContractContactRepository @Inject constructor(
             ContactsContract.Contacts.LOOKUP_KEY,
         )
 
+    }
+}
+
+/**
+ * 联系人行分页源(S10/T10.3):ContentResolver 无 Room 式 PagingSource 生成,自写
+ * 窗口推进——每页注入 [loadPage](仓库侧:LIMIT 参数 uri + 权限门 + 行映射),
+ * 满页才给 nextKey(短页 = 尽头)。getRefreshKey 回锚到 anchor 所在页的起点
+ * (与 PagingConfig(pageSize = 60) 对齐)。
+ */
+internal class ContactsPagingSource(
+    private val loadPage: suspend (offset: Int, limit: Int) -> List<ContactEntry>,
+) : PagingSource<Int, ContactEntry>() {
+    override suspend fun load(params: LoadParams<Int>): LoadResult<Int, ContactEntry> {
+        val offset = params.key ?: 0
+        val rows = loadPage(offset, params.loadSize)
+        return PagingSource.LoadResult.Page(
+            data = rows,
+            prevKey = if (offset == 0) null else offset,
+            nextKey = if (rows.size < params.loadSize) null else offset + rows.size,
+        )
+    }
+
+    override fun getRefreshKey(state: PagingState<Int, ContactEntry>): Int? =
+        state.anchorPosition?.let { anchor ->
+            (anchor / PAGE_SIZE).coerceAtLeast(0) * PAGE_SIZE
+        }
+
+    private companion object {
+        const val PAGE_SIZE = 60
     }
 }

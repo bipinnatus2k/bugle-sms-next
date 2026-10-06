@@ -31,12 +31,17 @@ class ContactPickerScreenSmokeTest {
             ContactEntry(1, "lk-1", "Alice", "+8610001", null),
         )
 
-        override suspend fun allContacts(): List<ContactEntry> = listOf(
-            ContactEntry(1, "lk-1", "Alice", "+8610001", null),
-            ContactEntry(2, "lk-2", "Bob", "+8610002", null),
-        )
+        // S10/T10.3 补接口新成员(联系人分页读面;fake 全量单页)。
+        override fun allContactsPaged(): kotlinx.coroutines.flow.Flow<PagingData<ContactEntry>> =
+            staticPagedFlow(
+                listOf(
+                    ContactEntry(1, "lk-1", "Alice", "+8610001", null),
+                    ContactEntry(2, "lk-2", "Bob", "+8610002", null),
+                ),
+            )
 
-        override suspend fun searchContacts(query: String): List<ContactEntry> = emptyList()
+        override fun searchContactsPaged(query: String): kotlinx.coroutines.flow.Flow<PagingData<ContactEntry>> =
+            staticPagedFlow(emptyList())
         override fun isPossibleDestination(raw: String): Boolean = raw.startsWith("+")
         override fun recipientLimit(): Int = 20
     }

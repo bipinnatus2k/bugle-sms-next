@@ -1,5 +1,8 @@
 package dev.bipinnatus.messaging.core.domain
 
+import androidx.paging.PagingData
+import kotlinx.coroutines.flow.Flow
+
 /**
  * 联系人选人域契约(S2/U3):新建会话的联系人数据 + 原始号码校验 + 收件人数上限。
  *
@@ -28,14 +31,24 @@ data class ContactEntry(
 
 interface ContactRepository {
 
-    /** 常联系人(加星/常联系,保序;已滤除无电话号码条目)。 */
+    /**
+     * 常联系人(加星/常联系,保序;已滤除无电话号码条目)。strequent 集合小,
+     * 保持全量读(S10/T10.3)。
+     */
     suspend fun frequentContacts(): List<ContactEntry>
 
-    /** 全联系人(每号码一行,按名字排序)。 */
-    suspend fun allContacts(): List<ContactEntry>
+    /**
+     * 全联系人的**分页流**(S10/T10.3):与旧 allContacts 同行集(每号码一行,
+     * SORT_KEY_PRIMARY 序),窗口化(LIMIT/OFFSET)由实现侧完成——长通讯录不再
+     * 整表入内存。领域面只持有不可变的懒流描述(PagingData)。无权限 → 空页。
+     */
+    fun allContactsPaged(): Flow<PagingData<ContactEntry>>
 
-    /** 按名字/号码搜索(联系提供方智能匹配;空串 = 全部)。 */
-    suspend fun searchContacts(query: String): List<ContactEntry>
+    /**
+     * 名字/号码搜索的**分页流**(S10/T10.3):联系提供方智能匹配(CONTENT_FILTER_URI)
+     * + 窗口化。空白 query = 空 PagingData。
+     */
+    fun searchContactsPaged(query: String): Flow<PagingData<ContactEntry>>
 
     /**
      * 原始输入是否可作为收件人(电话 = 可能号码;含 "@" 视为邮件地址——旧 chips 的

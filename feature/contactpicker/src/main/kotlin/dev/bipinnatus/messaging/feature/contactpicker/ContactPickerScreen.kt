@@ -2,14 +2,17 @@ package dev.bipinnatus.messaging.feature.contactpicker
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Send
@@ -33,7 +36,13 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.paging.compose.LazyPagingItems
+import androidx.paging.compose.collectAsLazyPagingItems
+import androidx.paging.compose.itemKey
 import dev.bipinnatus.messaging.core.domain.ContactEntry
+import io.github.oikvpqya.compose.fastscroller.VerticalScrollbar
+import io.github.oikvpqya.compose.fastscroller.material3.defaultMaterialScrollbarStyle
+import io.github.oikvpqya.compose.fastscroller.rememberScrollbarAdapter
 
 /**
  * 选人屏(S2/U3 新建会话;S7a P4 加参与者模式)。chips + 搜索/原始号码输入 +
@@ -53,6 +62,8 @@ fun ContactPickerScreen(
     confirmText: String? = null,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    // S10/T10.3:联系人行分页读面(全表/搜索随 query 分流,VM 承载)。
+    val contactRows = viewModel.contactRows.collectAsLazyPagingItems()
     val context = LocalContext.current
 
     // S7a.5 用户裁决:TooManyParticipants 不用 Toast → Snackbar(挂本 Scaffold 宿主)。
@@ -119,6 +130,7 @@ fun ContactPickerScreen(
             )
             ContactList(
                 state = state,
+                contactItems = contactRows,
                 onPick = viewModel::addContact,
                 modifier = Modifier.weight(1f),
             )
@@ -168,31 +180,51 @@ private fun ChipsRow(chips: List<RecipientChip>, onRemove: (String) -> Unit) {
 }
 
 
-//TODO: 性能优化：paging懒加载+FastScroll：https://github.com/oikvpqya/fastscroller-compose-multiplatform
 @Composable
 private fun ContactList(
     state: ContactPickerUiState,
+    contactItems: LazyPagingItems<ContactEntry>,
     onPick: (ContactEntry) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val searching = state.query.isNotBlank()
-    LazyColumn(modifier = modifier) {
-        if (searching) {
-            items(state.searchResults, key = { "search-${it.contactId}-${it.destination}" }) {
-                ContactRow(entry = it, onPick = onPick)
-            }
-        } else {
-            if (state.frequent.isNotEmpty()) {
-                item { SectionHeader(stringResource(R.string.frequent_contacts)) }
-                items(state.frequent, key = { "freq-${it.contactId}-${it.destination}" }) {
-                    ContactRow(entry = it, onPick = onPick)
+    // S10/T10.3:列表行走分页读面(query 空白 = 全表 / 非空 = 搜索,VM 已分流);
+    // frequent 仍是全量小节;FastScroll 快滚条挂同列表状态(fastscroller 0.3.x)。
+    Box(modifier = modifier) {
+        val listState = rememberLazyListState()
+        LazyColumn(state = listState, modifier = Modifier.fillMaxSize()) {
+            val searching = state.query.isNotBlank()
+            if (searching) {
+                items(
+                    count = contactItems.itemCount,
+                    key = contactItems.itemKey { "search-${it.contactId}-${it.destination}" },
+                ) { index ->
+                    val entry = contactItems[index] ?: return@items
+                    ContactRow(entry = entry, onPick = onPick)
+                }
+            } else {
+                if (state.frequent.isNotEmpty()) {
+                    item { SectionHeader(stringResource(R.string.frequent_contacts)) }
+                    items(state.frequent, key = { "freq-${it.contactId}-${it.destination}" }) {
+                        ContactRow(entry = it, onPick = onPick)
+                    }
+                }
+                item { SectionHeader(stringResource(R.string.all_contacts)) }
+                items(
+                    count = contactItems.itemCount,
+                    key = contactItems.itemKey { "all-${it.contactId}-${it.destination}" },
+                ) { index ->
+                    val entry = contactItems[index] ?: return@items
+                    ContactRow(entry = entry, onPick = onPick)
                 }
             }
-            item { SectionHeader(stringResource(R.string.all_contacts)) }
-            items(state.all, key = { "all-${it.contactId}-${it.destination}" }) {
-                ContactRow(entry = it, onPick = onPick)
-            }
         }
+        VerticalScrollbar(
+            modifier = Modifier
+                .align(Alignment.CenterEnd)
+                .fillMaxHeight(),
+            adapter = rememberScrollbarAdapter(listState),
+            style = defaultMaterialScrollbarStyle(),
+        )
     }
 }
 

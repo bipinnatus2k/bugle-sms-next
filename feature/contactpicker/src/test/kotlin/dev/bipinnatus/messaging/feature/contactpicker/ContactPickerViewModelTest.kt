@@ -1,6 +1,7 @@
 package dev.bipinnatus.messaging.feature.contactpicker
 
 import androidx.paging.PagingData
+import androidx.paging.testing.asSnapshot
 import app.cash.turbine.test
 import dev.bipinnatus.messaging.core.domain.ContactEntry
 import dev.bipinnatus.messaging.core.domain.ContactRepository
@@ -25,21 +26,28 @@ class ContactPickerViewModelTest {
     private class FakeContacts : ContactRepository {
         var limit = 20
         val possible = mutableSetOf<String>()
-        val searches = mutableListOf<String>()
 
         override suspend fun frequentContacts(): List<ContactEntry> = listOf(
             entry(1, "Alice", "+8610001"),
         )
 
-        override suspend fun allContacts(): List<ContactEntry> = listOf(
+        // S10/T10.3 补接口新成员(联系人分页读面;fake 全量单页)。
+        val allRows = listOf(
             entry(1, "Alice", "+8610001"),
             entry(2, "Bob", "+8610002"),
         )
 
-        override suspend fun searchContacts(query: String): List<ContactEntry> {
-            searches += query
-            return allContacts().filter { it.displayName.contains(query, ignoreCase = true) }
-        }
+        override fun allContactsPaged(): kotlinx.coroutines.flow.Flow<PagingData<ContactEntry>> =
+            staticPagedFlow(allRows)
+
+        override fun searchContactsPaged(query: String): kotlinx.coroutines.flow.Flow<PagingData<ContactEntry>> =
+            staticPagedFlow(
+                if (query.isBlank()) {
+                    emptyList()
+                } else {
+                    allRows.filter { it.displayName.contains(query, ignoreCase = true) }
+                },
+            )
 
         override fun isPossibleDestination(raw: String): Boolean = raw in possible
 
@@ -126,11 +134,13 @@ class ContactPickerViewModelTest {
     private fun viewModel() = ContactPickerViewModel(contacts, conversations)
 
     @Test
-    fun init_loadsFrequentAndAll() = runTest(dispatcher) {
+    fun init_loadsFrequent_andPagedAllRows() = runTest(dispatcher) {
         val vm = viewModel()
         runCurrent()
         assertEquals(listOf("+8610001"), vm.state.value.frequent.map { it.destination })
-        assertEquals(2, vm.state.value.all.size)
+        // 全表行走分页读面(S10/T10.3):快照 = 全量行(SORT 序,fake 保序)。
+        val snapshot = vm.contactRows.asSnapshot()
+        assertEquals(listOf("+8610001", "+8610002"), snapshot.map { it.destination })
     }
 
     @Test
@@ -179,12 +189,13 @@ class ContactPickerViewModelTest {
     }
 
     @Test
-    fun search_resultsScopedToQueryAtLaunch() = runTest(dispatcher) {
+    fun search_pagedResultsFollowQuery() = runTest(dispatcher) {
+        // 搜索走分页读面(S10/T10.3):query 变化 → flatMapLatest 切代,快照只含
+        // 当前 query 的结果(旧"结果只对发起 query 生效"语义的分页承载)。
         val vm = viewModel()
         vm.onQueryChange("Al")
-        runCurrent()
-        assertEquals(listOf("Al"), contacts.searches)
-        assertEquals(1, vm.state.value.searchResults.size)
+        val snapshot = vm.contactRows.asSnapshot()
+        assertEquals(listOf("+8610001"), snapshot.map { it.destination })
     }
 
     @Test
