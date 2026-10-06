@@ -26,10 +26,12 @@ ISSUE-001:开放,不阻塞任何票(等真机复现 + D1 诊断;3 天年龄上�
 
 ## 追加轨道(2026-10-06 架构评审立案)
 
-- **S9 写路径收口**(新开,docs/tickets/s9-write-paths.md):S6 只收口了 sync/接收/
-  参与者/送达报告;发送/草稿/删除/重发/重下载/会话创建仍经 MessagingOpsDirect/
-  ConversationOpsDirect 直写 bugle_db(31 调用点)。用户拍板:做,遵循 Clean
-  Architecture,逐步推进;前置 hygiene-boundaries(构建收口)。
+- **S9 写路径收口**(✅ 2026-10-06 完成,docs/tickets/s9-write-paths.md):S6 只收口了
+  sync/接收/参与者/送达报告;发送/草稿/删除/重发/重下载/会话创建六族 31 调用点已全部
+  经 SyncConversationOrchestrator/RoomMessageRepository/RoomConversationRepository 直写
+  (ConversationOpsDirect/MessagingOpsDirect 两直连体删除),ADR-0001 写路径绞杀收官。
+  范围外遗留:会话列表写族(归档/删除/已读/聚焦/拉黑,LegacyConversationOperations)
+  仍委托 :app,另案。
 - **hygiene-boundaries**(docs/tickets/hygiene-boundaries.md)::core:common 死模块、
   跨 feature 依赖、widgets 越层、构建脚本收口、平台构建四件套删除。
 - **上帝类拆分(登记不排期,稳定期候选)**:RoomSyncService(1058 行)+
