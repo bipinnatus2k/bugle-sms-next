@@ -26,8 +26,8 @@ interface MessagingNotifier {
     suspend fun updateErrors(silent: Boolean)
 
     /**
-     * 会话全部消息标已读后刷新通知(旧 markMessagesAsRead 的通知面;DB/telephony 写
-     * 由调用侧 legacy Action 负责,此处只取消/重建)。
+     * 会话全部消息标已读后刷新通知(旧 markMessagesAsRead 的通知面;DB/telephony 写由
+     * 调用方负责——S12 起为 RoomConversationRepository 的 Room 直写链,此处只取消/重建)。
      */
     suspend fun refreshAfterMarkRead(conversationId: String)
 

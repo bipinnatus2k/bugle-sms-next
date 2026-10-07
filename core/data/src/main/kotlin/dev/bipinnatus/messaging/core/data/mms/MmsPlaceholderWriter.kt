@@ -196,22 +196,25 @@ class MmsPlaceholderWriter(
         if (params.autoDownload) {
             val messageId = params.messageId.toLongOrNull()
             if (messageId != null) {
-                // 旧 readMessageData(:992-1006 的 _id 形态)的最小投影(toast 三面)。
-                database.openHelper.writableDatabase.query(
-                    "SELECT _id, conversation_id, sender_id FROM messages WHERE _id=?",
-                    arrayOf(messageId.toString()),
-                ).use { cursor ->
-                    if (cursor.moveToFirst()) {
-                        val rowId = cursor.getLong(0)
-                        val conversationId = cursor.getLong(1)
-                        val senderParticipantId = cursor.getLong(2)
-                        val senderRow = orchestrator.getParticipantRow(senderParticipantId)
-                        autoToast = MmsReceiveToastPayload(
-                            conversationId = conversationId.toString(),
-                            senderDisplayName = senderRow?.displayName(preferFullName = false),
-                            messageText = joinedMmsMessageText(partsOfMessage(rowId, conversationId)),
-                        )
-                    }
+                // 旧 readMessageData(:992-1006 的 _id 形态)的最小投影(toast 三面;
+                // 读面走 SyncDao,同编排器族风格)。
+                val row = syncDao.messageToastRow(messageId)
+                if (row != null) {
+                    val senderRow = orchestrator.getParticipantRow(row.senderId)
+                    autoToast = MmsReceiveToastPayload(
+                        conversationId = row.conversationId.toString(),
+                        senderDisplayName = senderRow?.displayName(preferFullName = false),
+                        messageText = joinedMmsMessageText(
+                            syncDao.partTextUriRows(messageId).map {
+                                PartEntity(
+                                    messageId = messageId,
+                                    text = it.text,
+                                    uri = it.uri,
+                                    conversationId = row.conversationId,
+                                )
+                            },
+                        ),
+                    )
                 }
             }
         }
@@ -223,27 +226,5 @@ class MmsPlaceholderWriter(
             )
         }
         return MmsFailureUi(autoToast)
-    }
-
-    /** 消息的部件行读回(toast 文本拼接输入;旧 MessageData 的 parts 绑定等价面)。 */
-    private fun partsOfMessage(messageId: Long, conversationId: Long): List<PartEntity> {
-        val rows = ArrayList<PartEntity>()
-        database.openHelper.writableDatabase.query(
-            "SELECT text, uri, content_type FROM parts WHERE message_id=?",
-            arrayOf(messageId.toString()),
-        ).use { cursor ->
-            while (cursor.moveToNext()) {
-                rows.add(
-                    PartEntity(
-                        messageId = messageId,
-                        text = if (cursor.isNull(0)) null else cursor.getString(0),
-                        uri = if (cursor.isNull(1)) null else cursor.getString(1),
-                        contentType = if (cursor.isNull(2)) null else cursor.getString(2),
-                        conversationId = conversationId,
-                    ),
-                )
-            }
-        }
-        return rows
     }
 }

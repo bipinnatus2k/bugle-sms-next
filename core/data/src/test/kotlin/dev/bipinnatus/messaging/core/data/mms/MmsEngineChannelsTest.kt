@@ -7,6 +7,7 @@ import android.provider.Telephony.Mms
 import android.support.v7.mms.pdu.PduHeaders
 import android.support.v7.mms.pdu.SendReq
 import dev.bipinnatus.messaging.core.data.BugleDatabase
+import dev.bipinnatus.messaging.core.data.RecordingSyncService
 import dev.bipinnatus.messaging.core.data.FakeTelephonyGateway
 import dev.bipinnatus.messaging.core.data.di.SyncAccess
 import dev.bipinnatus.messaging.core.data.sync.SyncConversationOrchestrator
@@ -597,20 +598,5 @@ class MmsEngineChannelsTest {
     }
 
     /** SyncAccess 打桩(S12 起下载成功段直连 SyncAccess;无 Hilt 图环境必须 override)。 */
-    private class RecordingSyncService : SyncService {
-        override fun startSyncBatch(upperBoundTimestamp: Long) = Unit
-        override fun onNewMessageInserted(timestamp: Long) = Unit
-        override fun isBatchDirty(lowerBoundTimestamp: Long): Boolean = false
-        override suspend fun shouldSync(full: Boolean, startTimestamp: Long): Boolean = false
-        override fun complete() = Unit
-        override fun isSyncing(): Boolean = false
-        override fun isSyncing(upperBoundTimestamp: Long): Boolean = false
-        override suspend fun delayUntilFullSync(startTimestamp: Long): Long = 0L
-        override suspend fun hasFirstSyncCompleted(): Boolean = true
-        override suspend fun resetLastSyncTimestamps() = Unit
-        override fun observeInitialSyncPending(): kotlinx.coroutines.flow.Flow<Boolean> =
-            kotlinx.coroutines.flow.flowOf(false)
-        override suspend fun sync(full: Boolean, startTimestamp: Long) =
-            dev.bipinnatus.messaging.core.domain.SyncResult(started = false)
-    }
+
 }

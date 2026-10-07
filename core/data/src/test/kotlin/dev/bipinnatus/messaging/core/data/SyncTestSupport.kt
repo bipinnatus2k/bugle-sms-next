@@ -1,5 +1,6 @@
 package dev.bipinnatus.messaging.core.data
 
+import dev.bipinnatus.messaging.core.domain.SyncService
 import dev.bipinnatus.messaging.core.domain.TelephonySmsGateway
 import dev.bipinnatus.messaging.core.domain.TelephonySmsGateway.IncomingSms
 import dev.bipinnatus.messaging.core.domain.TelephonySmsGateway.SentSmsInsert
@@ -133,4 +134,28 @@ internal class FakeTelephonyGateway : TelephonySmsGateway {
 
         const val TYPE_INBOX: Int = 1
     }
+}
+
+/**
+ * SyncAccess 打桩用记录替身(S12 起 MMS 接收/通道/占位测试共用;无 Hilt 图环境必须
+ * testOverride,纪律同 [SyncAccess] KDoc)。需要时间戳断言的用例读 [insertedTimestamps]。
+ */
+internal class RecordingSyncService : SyncService {
+    val insertedTimestamps = mutableListOf<Long>()
+    override fun startSyncBatch(upperBoundTimestamp: Long) = Unit
+    override fun onNewMessageInserted(timestamp: Long) {
+        insertedTimestamps.add(timestamp)
+    }
+    override fun isBatchDirty(lowerBoundTimestamp: Long): Boolean = false
+    override suspend fun shouldSync(full: Boolean, startTimestamp: Long): Boolean = false
+    override fun complete() = Unit
+    override fun isSyncing(): Boolean = false
+    override fun isSyncing(upperBoundTimestamp: Long): Boolean = false
+    override suspend fun delayUntilFullSync(startTimestamp: Long): Long = 0L
+    override suspend fun hasFirstSyncCompleted(): Boolean = true
+    override suspend fun resetLastSyncTimestamps() = Unit
+    override fun observeInitialSyncPending(): kotlinx.coroutines.flow.Flow<Boolean> =
+        kotlinx.coroutines.flow.flowOf(false)
+    override suspend fun sync(full: Boolean, startTimestamp: Long) =
+        dev.bipinnatus.messaging.core.domain.SyncResult(started = false)
 }

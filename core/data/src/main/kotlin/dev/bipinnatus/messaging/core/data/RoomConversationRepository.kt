@@ -202,8 +202,10 @@ class RoomConversationRepository(
 
     override suspend fun markConversationRead(conversationId: String) {
         withContext(Dispatchers.IO) {
-            // 旧 MarkAsReadAction.executeAction :52-91 顺序零漂移:telephony 已读回写 →
-            // 本地 READ/SEEN 置 1 → 通知刷新(清已失效通知)。
+            // 旧 MarkAsReadAction.executeAction :52-91 顺序(DB/telephony 两腿零漂移);
+            // 通知腿为登记差异④:旧 BugleNotifications.update(false, UPDATE_ALL) →
+            // notifier.refreshAfterMarkRead(S4 现代等价面 = 单会话 cancel + 静默重建)。
+            // telephony 已读回写 → 本地 READ/SEEN 置 1 → 通知刷新(清已失效通知)。
             val rowId = conversationId.toLongOrNull() ?: return@withContext
             val threadId = ops.threadIdForConversation(rowId)
             if (threadId != -1L) {
@@ -290,9 +292,11 @@ class RoomConversationRepository(
         // 全行置位 → 会话联动归档/取消归档(archive 直写同形状);toast 主线程 post
         // (经 UiReads 缝,文案在 :app)。
         ops.setDestinationBlocked(destination, blocked)
-        val convId = conversationId
-            ?: ops.conversationFromOtherParticipantDestination(destination)?.toString()
-        convId?.toLongOrNull()?.let { ops.archiveConversation(it, blocked) }
+        val convRowId = when (conversationId) {
+            null -> ops.conversationFromOtherParticipantDestination(destination)
+            else -> conversationId.toLongOrNull()
+        }
+        convRowId?.let { ops.archiveConversation(it, blocked) }
         uiReads.showDestinationBlockedToast(blocked)
     }
 }

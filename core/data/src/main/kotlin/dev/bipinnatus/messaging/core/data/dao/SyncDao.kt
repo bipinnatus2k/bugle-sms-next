@@ -94,6 +94,21 @@ interface SyncDao {
     suspend fun countMessageRow(id: Long): Int
 
     /**
+     * 占位行失败收尾的 toast 载荷投影(S12 MmsPlaceholderWriter.settleDownloadFailure;
+     * 旧 readMessageData 的 _id 形态,BugleDatabaseOperations.java:992-1006 的最小面:
+     * 会话 + 发件人)。行缺失 = null(旧码同跳过 toast)。
+     */
+    @Query(
+        "SELECT conversation_id AS conversationId, sender_id AS senderId " +
+            "FROM messages WHERE _id = :messageId",
+    )
+    suspend fun messageToastRow(messageId: Long): MessageToastRow?
+
+    /** toast 文本的部件读面(文本/地址两列;旧 MessageData 的 parts 绑定等价面)。 */
+    @Query("SELECT text, uri FROM parts WHERE message_id = :messageId")
+    suspend fun partTextUriRows(messageId: Long): List<PartTextUriRow>
+
+    /**
      * 全列覆写既有行(旧 updateMessageInTransaction 的 `populate(values)` +
      * updateMessageRowIfExists,BugleDatabaseOperations.java:1076-1078;MMS finalize 以此
      * 覆写占位行,ProcessDownloadedMmsAction.java:492-494)。@Update 按主键写全部列
@@ -153,3 +168,15 @@ internal fun emptyTextPart(messageId: Long, conversationId: Long): PartEntity =
 
 /** parts 宽/高未指定哨兵(MessagingContentProvider.UNSPECIFIED_SIZE = -1)。 */
 internal const val UNSPECIFIED_SIZE: Int = -1
+
+/** [SyncDao.messageToastRow] 的行载体(S12 失败收尾 toast 面)。 */
+data class MessageToastRow(
+    val conversationId: Long,
+    val senderId: Long,
+)
+
+/** [SyncDao.partTextUriRows] 的行载体(文本/地址两列;文本判定同 buildMmsPartRows)。 */
+data class PartTextUriRow(
+    val text: String?,
+    val uri: String?,
+)

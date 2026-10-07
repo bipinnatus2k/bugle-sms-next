@@ -2,6 +2,7 @@ package dev.bipinnatus.messaging.core.data.mms
 
 import android.content.Context
 import dev.bipinnatus.messaging.core.data.BugleDatabase
+import dev.bipinnatus.messaging.core.data.RecordingSyncService
 import dev.bipinnatus.messaging.core.data.FakeTelephonyGateway
 import dev.bipinnatus.messaging.core.data.di.ConversationUiAccess
 import dev.bipinnatus.messaging.core.data.di.SyncAccess
@@ -50,23 +51,6 @@ class MmsPlaceholderWriterTest {
         }
         override fun setFocusedConversation(conversationId: String?) = Unit
         override fun showDestinationBlockedToast(blocked: Boolean) = Unit
-    }
-
-    private class RecordingSyncService : SyncService {
-        override fun startSyncBatch(upperBoundTimestamp: Long) = Unit
-        override fun onNewMessageInserted(timestamp: Long) = Unit
-        override fun isBatchDirty(lowerBoundTimestamp: Long): Boolean = false
-        override suspend fun shouldSync(full: Boolean, startTimestamp: Long): Boolean = false
-        override fun complete() = Unit
-        override fun isSyncing(): Boolean = false
-        override fun isSyncing(upperBoundTimestamp: Long): Boolean = false
-        override suspend fun delayUntilFullSync(startTimestamp: Long): Long = 0L
-        override suspend fun hasFirstSyncCompleted(): Boolean = true
-        override suspend fun resetLastSyncTimestamps() = Unit
-        override fun observeInitialSyncPending(): kotlinx.coroutines.flow.Flow<Boolean> =
-            kotlinx.coroutines.flow.flowOf(false)
-        override suspend fun sync(full: Boolean, startTimestamp: Long) =
-            dev.bipinnatus.messaging.core.domain.SyncResult(started = false)
     }
 
     private lateinit var context: Context

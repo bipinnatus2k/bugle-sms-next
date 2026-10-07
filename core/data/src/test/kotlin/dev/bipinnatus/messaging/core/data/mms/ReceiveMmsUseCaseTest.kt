@@ -6,6 +6,7 @@ import android.provider.Telephony.Mms
 import android.support.v7.mms.pdu.PduHeaders
 import dev.bipinnatus.messaging.core.mmsprotocol.pdu.PduPersisterBridge
 import dev.bipinnatus.messaging.core.data.BugleDatabase
+import dev.bipinnatus.messaging.core.data.RecordingSyncService
 import dev.bipinnatus.messaging.core.data.FakeTelephonyGateway
 import dev.bipinnatus.messaging.core.data.di.ConversationUiAccess
 import dev.bipinnatus.messaging.core.data.di.SyncAccess
@@ -141,26 +142,6 @@ class ReceiveMmsUseCaseTest {
     }
 
     /** 记录型 SyncService 替身(只暴露用例触达的 onNewMessageInserted)。 */
-    private class RecordingSyncService : SyncService {
-        val insertedTimestamps = mutableListOf<Long>()
-        override fun startSyncBatch(upperBoundTimestamp: Long) = Unit
-        override fun onNewMessageInserted(timestamp: Long) {
-            insertedTimestamps.add(timestamp)
-        }
-        override fun isBatchDirty(lowerBoundTimestamp: Long): Boolean = false
-        override suspend fun shouldSync(full: Boolean, startTimestamp: Long): Boolean = false
-        override fun complete() = Unit
-        override fun isSyncing(): Boolean = false
-        override fun isSyncing(upperBoundTimestamp: Long): Boolean = false
-        override suspend fun delayUntilFullSync(startTimestamp: Long): Long = 0L
-        override suspend fun hasFirstSyncCompleted(): Boolean = true
-        override suspend fun resetLastSyncTimestamps() = Unit
-        override fun observeInitialSyncPending(): kotlinx.coroutines.flow.Flow<Boolean> =
-            kotlinx.coroutines.flow.flowOf(false)
-        override suspend fun sync(full: Boolean, startTimestamp: Long) =
-            dev.bipinnatus.messaging.core.domain.SyncResult(started = false)
-    }
-
     private class RecordingUiReads : ConversationUiAccess.UiReads {
         val broadcasts = mutableListOf<Pair<String, String?>>()
         override fun isFocusedConversation(conversationId: String): Boolean = false

@@ -113,6 +113,9 @@ S11 之后收尾)与 src/ 基建本体(稳定期务实清理)。
 6. **不可解析会话 id 的早退**:旧空 id 走 LogUtil 噪音 + DB 空操作自然早退;新链
    toLongOrNull 早退(telephony/渠道腿同样不执行,与旧 false 早退同效;日志噪音不搬,
    T3.2 同理由)。
+7. **删除腿的通知面**:旧 BugleNotifications.update(true, null, UPDATE_MESSAGES) →
+   notifier.updateMessages(silent = true)(S4 现代等价面;A 族 KDoc"顺序零漂移"不含
+   通知腿替换,与 markRead 的登记差异④同性质)。
 
 ## 验收门
 
@@ -133,3 +136,8 @@ S11 之后收尾)与 src/ 基建本体(稳定期务实清理)。
   (refreshParticipant 钩子)——随 src/ 基建归稳定期务实清理。
 - **BDO 其余函数**:A/B 落地后生产调用仅剩通知栈一处(getSelfSubscriptionId)+
   src/ 内部互调;类级删除随通知栈收尾 + 终局清理。
+- **打磨池(S12 复审 judgement call,不扣功能)**:①ConversationUiAccess.UiReads 自
+  S12 增写面(setFocusedConversation/showDestinationBlockedToast)后名不副实,宜更名
+  UiBoundary/UiAccess(涉 3 模块 ~15 处,机械更名另窗);②MmsPlaceholderWriter 与
+  MmsReceiveFinalizer 的构造四元组(context/database/gateway/orchestratorFactory)在
+  DataModule 与 3 处测试装配点重复,可提共享工厂。
