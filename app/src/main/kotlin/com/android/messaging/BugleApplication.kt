@@ -37,6 +37,7 @@ import com.android.messaging.util.PhoneUtils
 import com.android.messaging.util.Trace
 import dagger.hilt.android.HiltAndroidApp
 import dev.bipinnatus.messaging.core.data.LegacyDatabaseBridge
+import dev.bipinnatus.messaging.core.data.debug.RingLog
 import dev.bipinnatus.messaging.core.data.di.MessagingCoreEntryPoint
 import dev.bipinnatus.messaging.core.data.di.QueueEngineAccess
 import java.lang.Thread.UncaughtExceptionHandler
@@ -68,6 +69,9 @@ class BugleApplication : Application(), UncaughtExceptionHandler {
     override fun onCreate() {
         Trace.beginSection("app.onCreate")
         super.onCreate()
+
+        // S11/T11.4:环形诊断日志挂存储(发送链/通知取证流;跨进程死亡的证据在文件)。
+        RingLog.attach(applicationContext)
 
         // X2 ownership handover (ADR-0001): Room is the sole opener/creator of bugle_db.
         // Bootstrap it before anything that could touch the database; the legacy

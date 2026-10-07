@@ -12,6 +12,7 @@ import android.telephony.SmsManager
 import android.telephony.SubscriptionManager
 import android.util.Log
 import androidx.core.content.ContextCompat
+import dev.bipinnatus.messaging.core.data.debug.RingLog
 import dev.bipinnatus.messaging.core.domain.SendOutcome
 import dev.bipinnatus.messaging.core.domain.SmsSendRequest
 import dev.bipinnatus.messaging.core.domain.SmsTransport
@@ -164,6 +165,10 @@ class PlatformSmsTransport(
 
             // 挂起等全部 part 回执(旧 pendingResult.wait 的协程形态;硬超时在引擎)。
             val results = partResults.map { it.await() }
+            RingLog.log(
+                "TRANSPORT",
+                "receipts msg=${request.messageId} uri=${request.smsMessageUri} codes=$results",
+            )
             return outcomeOf(results)
         } finally {
             // 取消(引擎超时/引擎停止)同样反注册;deferred 由取消路径抛弃。

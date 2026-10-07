@@ -10,6 +10,7 @@ import dev.bipinnatus.messaging.core.data.mms.MmsEngineChannels
 import dev.bipinnatus.messaging.core.data.mms.MmsSendResult
 import dev.bipinnatus.messaging.core.domain.MmsErrorKind
 import dev.bipinnatus.messaging.core.domain.EngineClock
+import dev.bipinnatus.messaging.core.data.debug.RingLog
 import dev.bipinnatus.messaging.core.domain.FgsWindow
 import dev.bipinnatus.messaging.core.domain.MessageState
 import dev.bipinnatus.messaging.core.domain.QueueEngine
@@ -344,6 +345,10 @@ class SendQueueEngine(
      */
     private suspend fun dispatch(row: QueueMessageRow, subId: Int): Boolean {
         val now = clock.nowMillis()
+        RingLog.log(
+            "SEND",
+            "dispatch msg=${row.id} sub=$subId from=${row.status} uri=${row.smsMessageUri}",
+        )
         val fromRetry = row.status == MessageState.OUTGOING_AWAITING_RETRY.toLegacyValue()
         val sendingState = if (fromRetry) {
             MessageState.OUTGOING_RESENDING
@@ -363,6 +368,7 @@ class SendQueueEngine(
         val telephonyOk = uri != null &&
             gateway.updateSmsSendingStatus(uri, sendingState, now)
         if (!telephonyOk) {
+            RingLog.log("SEND", "telephony-lost msg=${row.id} → FAILED(local)")
             dao.markTelephonyLostFailed(row.id, now)
             refreshNotification()
             return true
@@ -414,6 +420,7 @@ class SendQueueEngine(
 
     /** 成功终态:COMPLETE(旧 markMessageSent,MessageData.java:770-773;seen 不动)+ 计数清零(旧 setRetry(0),java:86)。 */
     private suspend fun settleSent(row: QueueMessageRow, subId: Int, now: Long) {
+        RingLog.log("SEND", "settle SENT msg=${row.id} sub=$subId")
         gateway.updateSmsSendingStatus(row.smsMessageUri!!, MessageState.OUTGOING_COMPLETE, now)
         dao.markComplete(row.id, now)
         retryCounter.reset(subId)
@@ -434,6 +441,7 @@ class SendQueueEngine(
         windowBase: Long,
     ): Boolean {
         val now = clock.nowMillis()
+        RingLog.log("SEND", "settle $outcome msg=${row.id} sub=$subId windowBase=$windowBase")
         val inWindow = now - windowBase < config.resendWindowMs
         val attempt = retryCounter.get(subId)
         val autoRetryable = outcome == SendOutcome.FAILED_RETRY || outcome == SendOutcome.TIMEOUT
@@ -790,6 +798,7 @@ class SendQueueEngine(
      */
     private suspend fun healNow() {
         val touched = LinkedHashSet<Int>()
+        RingLog.log("HEAL", "startup sweep begin")
         for (row in dao.staleSendingRows()) {
             val subId = row.subId
             if (subId == null) {
@@ -800,8 +809,10 @@ class SendQueueEngine(
             }
             val used = retryCounter.get(subId)
             if (used >= config.maxSendRetries) {
+                RingLog.log("HEAL", "msg=${row.id} sub=$subId used=$used → FAILED(budget)")
                 dao.healToFailed(row.id, MessageState.OUTGOING_FAILED.toLegacyValue())
             } else {
+                RingLog.log("HEAL", "msg=${row.id} sub=$subId used=$used → AWAITING_RETRY")
                 retryCounter.increment(subId)
                 dao.healToAwaitingRetry(row.id)
                 touched.add(subId)

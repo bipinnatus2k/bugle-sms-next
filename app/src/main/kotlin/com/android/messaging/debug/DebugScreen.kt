@@ -31,6 +31,7 @@ import dev.bipinnatus.messaging.core.data.dao.DebugMessageRow
 import dev.bipinnatus.messaging.core.data.dao.DebugParticipantRow
 import dev.bipinnatus.messaging.core.data.dao.DebugPendingRow
 import dev.bipinnatus.messaging.core.data.dao.NotificationDao
+import dev.bipinnatus.messaging.core.data.debug.RingLog
 import dev.bipinnatus.messaging.core.data.receive.ReceiveSmsUseCaseResult
 import dev.bipinnatus.messaging.core.domain.MessageState
 import kotlinx.coroutines.Dispatchers
@@ -68,6 +69,7 @@ fun DebugScreen(
     var notifs by remember { mutableStateOf("") }
     var mode by remember { mutableStateOf("") }
     var lastResult by remember { mutableStateOf("") }
+    var ringDump by remember { mutableStateOf("") }
 
     // 注入表单
     var sender by remember { mutableStateOf("+8613800138000") }
@@ -89,6 +91,7 @@ fun DebugScreen(
                 env = envInfo()
                 sync = syncStatus()
                 mode = transportMode()
+                ringDump = RingLog.dump()
             }
             notifs = activeNotifications()
         }
@@ -203,6 +206,22 @@ fun DebugScreen(
             }
 
             // ---- 检查:环境 ----
+            item {
+                DebugCard(title = "环形日志(发送状态机/回执/扳机/自愈取证)") {
+                    Mono(ringDump.ifEmpty { "(空)" })
+                    val context = androidx.compose.ui.platform.LocalContext.current
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(onClick = {
+                            val cm = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE)
+                                as android.content.ClipboardManager
+                            cm.setPrimaryClip(
+                                android.content.ClipData.newPlainText("ringlog", RingLog.dump()),
+                            )
+                        }) { Text("复制全文") }
+                        OutlinedButton(onClick = { RingLog.clear(); refresh() }) { Text("清空") }
+                    }
+                }
+            }
             item { DebugCard(title = "环境") { Mono(env) } }
 
             // ---- 检查:Sync 状态(S6/D1:引擎单飞 + 首启标志 + DataStore 水位)----

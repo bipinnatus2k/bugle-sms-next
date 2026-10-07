@@ -7,6 +7,7 @@ import android.content.pm.ServiceInfo
 import android.os.Build
 import android.util.Log
 import androidx.core.app.ServiceCompat
+import dev.bipinnatus.messaging.core.data.debug.RingLog
 import dev.bipinnatus.messaging.core.domain.FgsWindow
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.withTimeoutOrNull
@@ -100,6 +101,7 @@ class SendWindowSession(
         val context = context.applicationContext
         tryStartForeground(context, subId)
         try {
+            RingLog.log("FGS", "await window sub=$subId")
             if (!WindowRegistry.awaitOpened(subId, openConfirmTimeoutMillis)) {
                 // 窗口未能升起(启动限制/manifest 未注册):按可预期失败返回由引擎裁决——
                 // 语义 = 窗口缺失,block 不在 FGS 保护下执行(与 ADR"尽力窗口"一致,
@@ -109,6 +111,7 @@ class SendWindowSession(
             return block()
         } finally {
             WindowRegistry.close(subId)
+            RingLog.log("FGS", "close window sub=$subId")
             context.stopService(SendWindowService.intent(context, subId))
         }
     }
@@ -131,6 +134,10 @@ internal fun tryStartForeground(context: Context, subId: Int) {
         context.startForegroundService(SendWindowService.intent(context, subId))
     } catch (e: IllegalStateException) {
         Log.w(TAG, "SendWindowService start rejected (window-less send proceeds): $e")
+        dev.bipinnatus.messaging.core.data.debug.RingLog.log(
+            "FGS",
+            "start rejected sub=$subId (window-less proceeds): $e",
+        )
     }
 }
 

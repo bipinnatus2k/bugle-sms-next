@@ -33,6 +33,7 @@ import dagger.Module
 import dagger.Binds
 import dagger.hilt.InstallIn
 import dagger.hilt.android.qualifiers.ApplicationContext
+import dev.bipinnatus.messaging.core.data.debug.RingLog
 import dagger.hilt.components.SingletonComponent
 import dev.bipinnatus.messaging.core.data.dao.NotificationDao
 import dev.bipinnatus.messaging.core.data.mapping.concatenatedPartsToText
@@ -81,6 +82,10 @@ class MessagingNotifierImpl @Inject constructor(
                     .cancel(MESSAGES_TAG, convIdFor(conversationId))
             }
 
+            RingLog.log(
+                "NOTIFY",
+                "rebuild silent=$silent conv=${conversationId ?: "*"} unread=${rows.size}",
+            )
             val byConversation = rows.groupBy { it.conversationId }
             byConversation.forEach { (convId, messages) ->
                 val suppressed = isFocused(convId)
