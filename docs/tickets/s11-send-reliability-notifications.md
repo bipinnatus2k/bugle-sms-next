@@ -84,8 +84,14 @@ conversation 或手动已读"):
   ② 接收超 3 天的未读不再强提醒(ALERT_MAX_AGE_MS;陈年导入不弹,通知本体保留);
   ③ 通知头部时间 = 最新一条接收时间(setWhen;MessagingStyle 逐条时间本就取
   receivedTimestamp)。提醒门 = 纯函数 hasAlertableMessage(会话粒度,MessagingStyle
-  单通知的平台形态;有任一"未示且 3 天内"消息才响)。O+ 通道化后 defaults 不可观测,
-  posting 测试断言在场性/时间戳,门语义五例锁定。
+  单通知的平台形态)。O+ 通道化后 defaults 不可观测,posting 测试断言在场性/时间戳/
+  channelId,门语义单测锁定。
+  **真机复测修正(e2523d6a)**:①的"不再弹"实现成了静默重发(错误)——用户规格 =
+  根本不显示:unreadMessages 加 cutoffMillis(接收 ≥ now−3d,常量
+  NotificationDao.NOTIFICATION_MAX_AGE_MS),陈年未读不进行集;①的静默承载层错误
+  ——O+ 上 setDefaults 被忽略,响铃/横幅由渠道决定:改双渠道(响铃
+  MESSAGES_CHANNEL_ID 照旧 / 静默 MESSAGES_CHANNEL_SILENT_ID = DEFAULT 无声,
+  shade 原位更新),postConversationNotification 按 silent 选渠道。
 
 **T11.6 解锁前"显示数字"登记(#9)**
 - open-issues.md 开 ISSUE 条目(现象 + 候选根因 + 依赖 T11.4 取证);不实施。
