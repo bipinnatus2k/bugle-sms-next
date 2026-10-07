@@ -119,6 +119,22 @@ interface QueueDao {
     )
     suspend fun peekOldestPending(selfId: Long): QueueMessageRow?
 
+    /** telephony 行地址 → 队列行(S11/T11.1 回执结算的行定位;多行同 uri 取最新——重发沿用同 uri)。 */
+    @Query(
+        "SELECT _id AS id, conversation_id AS conversationId, sms_message_uri AS smsMessageUri, " +
+            "received_timestamp AS receivedTimestamp, retry_start_timestamp AS retryStartTimestamp, " +
+            "message_status AS status, message_protocol AS protocol " +
+            "FROM messages WHERE sms_message_uri = :uri AND message_protocol = 0 " +
+            "ORDER BY _id DESC LIMIT 1",
+    )
+    suspend fun findBySmsMessageUri(uri: String): QueueMessageRow?
+
+    /** 在途判定(S11/T11.1 结算幂等门):仅 SENDING/RESENDING(5/6)可结算。 */
+    @Query(
+        "SELECT EXISTS(SELECT 1 FROM messages WHERE _id = :messageId AND message_status IN (5, 6))",
+    )
+    suspend fun isSendingLike(messageId: Long): Boolean
+
     /**
      * 会话的发送目标列表(旧 getRecipientsForConversation 的投影等价物:
      * conversation_participants(不含 self)JOIN participants 取 send_destination,

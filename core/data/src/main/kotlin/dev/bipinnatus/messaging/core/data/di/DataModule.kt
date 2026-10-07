@@ -30,6 +30,8 @@ import dev.bipinnatus.messaging.core.data.queue.MmsRetryCounter
 import dev.bipinnatus.messaging.core.data.queue.PlatformSmsTransport
 import dev.bipinnatus.messaging.core.data.queue.QueueNotifierImpl
 import dev.bipinnatus.messaging.core.data.queue.SendFailureNotifier
+import dev.bipinnatus.messaging.core.data.queue.SendReceiptProcessor
+import dev.bipinnatus.messaging.core.data.queue.SendSettler
 import dev.bipinnatus.messaging.core.data.queue.SendQueueEngine
 import dev.bipinnatus.messaging.core.data.queue.SubscriptionRetryCounter
 import dev.bipinnatus.messaging.core.data.queue.WindowSessions
@@ -102,7 +104,11 @@ object DataModule {
     @Provides
     @Singleton
     fun bugleDatabase(@ApplicationContext context: Context): BugleDatabase =
-        BugleDatabase.create(context)
+        BugleDatabase.create(
+            context,
+            // S11/T11.1:回执台账两表(v2→v3;测试自空库建表无需迁移)。
+            migrations = listOf(BugleDatabase.MIGRATION_2_3),
+        )
 
     @Provides
     @Singleton
@@ -145,6 +151,19 @@ object DataModule {
             gateway = gateway,
             sendFailureNotifier = sendFailureNotifier,
         )
+        // S11/T11.1:回执台账(武装/结算/清扫)——manifest 接收器与引擎共用同一处理器;
+        // 结算器与引擎内实例同参同实现(无状态,双实例 = 双入口共用 DB 守卫)。
+        val receiptSettler = SendSettler(
+            database = database,
+            gateway = gateway,
+            retryCounter = SubscriptionRetryCounter(appContext),
+            trigger = WorkManagerQueueTrigger(appContext),
+            sendFailureNotifier = sendFailureNotifier,
+            resendWindowMs = QueueEngineConfig().resendWindowMs,
+            maxSendRetries = QueueEngineConfig().maxSendRetries,
+            isEmergencyNumber = { number -> PhoneNumberUtils.isEmergencyNumber(number) },
+        )
+        val receiptProcessor = SendReceiptProcessor(database, receiptSettler)
         return SendQueueEngine(
             database = database,
             gateway = gateway,
@@ -156,6 +175,10 @@ object DataModule {
                     deliveryReportScope.launch {
                         deliveryProcessor.process(uri, resultCode, subId, format)
                     }
+                },
+                // S11/T11.1:回执武装(持久化台账;manifest 接收器按它收齐结算)。
+                registerExpectation = { uri, partsTotal ->
+                    receiptProcessor.registerExpectation(uri, partsTotal)
                 },
             ),
             fgsWindow = FgsWindowImpl(WindowSessions.forDevice(appContext)),
@@ -172,6 +195,8 @@ object DataModule {
             // 旧 ProcessSentMessageAction.java:254-268 的 PhoneNumberUtils.isEmergencyNumber
             // 对应物(平台静态,默认国家区);紧急收件人 → FAILED_EMERGENCY_NUMBER 终态。
             isEmergencyNumber = { number -> PhoneNumberUtils.isEmergencyNumber(number) },
+            // S11/T11.1:自愈前死台账清扫(manifest 回执台账滞留面)。
+            sweepDeadReceipts = { receiptProcessor.sweepDead() },
             // S6/C6:每卡送达报告偏好(SmsSendRequest.deliveryReportRequired 的供给源)。
             // 引擎消费协程在 Dispatchers.IO 调用,BuglePrefs 同步读经 runBlocking 桥接与旧
             // 发送链的同步读同语义(主线程不触达;per-sub 语义 =

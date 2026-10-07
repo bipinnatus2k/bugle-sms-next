@@ -112,6 +112,11 @@ class SendQueueEngine(
      */
     private val isEmergencyNumber: (String) -> Boolean = { false },
     /**
+     * S11/T11.1:自愈期死台账清扫的注入缝(manifest 回执台账的滞留清理;生产 = 
+     * SendReceiptProcessor.sweepDead,测试缺省 no-op)。
+     */
+    private val sweepDeadReceipts: suspend () -> Unit = {},
+    /**
      * 每卡送达报告偏好的窄源(S6/C6):构造 [SmsSendRequest] 时喂入
      * `deliveryReportRequired`(旧发送链在 MmsUtils.sendSmsMessage →
      * isDeliveryReportRequired(subId) 读 BugleSubscriptionPrefs 的引擎对应物;票面
@@ -418,12 +423,24 @@ class SendQueueEngine(
         }
     }
 
-    /** 成功终态:COMPLETE(旧 markMessageSent,MessageData.java:770-773;seen 不动)+ 计数清零(旧 setRetry(0),java:86)。 */
+    /**
+     * SMS 结算器(S11/T11.1 抽出):成功/失败落库裁决的实现体迁往 [SendSettler]——
+     * 与 manifest 回执路径(SendReceiptReceiver)共用同一实现与状态守卫,单一写入面;
+     * 本类只保留薄委托(裁决时点由引擎的时钟/窗口基准供给)。
+     */
+    private val smsSettler = SendSettler(
+        database = database,
+        gateway = gateway,
+        retryCounter = retryCounter,
+        trigger = trigger,
+        sendFailureNotifier = sendFailureNotifier,
+        resendWindowMs = config.resendWindowMs,
+        maxSendRetries = config.maxSendRetries,
+        isEmergencyNumber = isEmergencyNumber,
+    )
+
     private suspend fun settleSent(row: QueueMessageRow, subId: Int, now: Long) {
-        RingLog.log("SEND", "settle SENT msg=${row.id} sub=$subId")
-        gateway.updateSmsSendingStatus(row.smsMessageUri!!, MessageState.OUTGOING_COMPLETE, now)
-        dao.markComplete(row.id, now)
-        retryCounter.reset(subId)
+        smsSettler.settleSent(row, subId, now)
     }
 
     /**
@@ -439,34 +456,13 @@ class SendQueueEngine(
         subId: Int,
         outcome: SendOutcome,
         windowBase: Long,
-    ): Boolean {
-        val now = clock.nowMillis()
-        RingLog.log("SEND", "settle $outcome msg=${row.id} sub=$subId windowBase=$windowBase")
-        val inWindow = now - windowBase < config.resendWindowMs
-        val attempt = retryCounter.get(subId)
-        val autoRetryable = outcome == SendOutcome.FAILED_RETRY || outcome == SendOutcome.TIMEOUT
-
-        val recipients = dao.findRecipientsForConversation(row.conversationId)
-        val emergency = recipients.any { it != null && isEmergencyNumber(it) }
-
-        if (autoRetryable && inWindow && attempt <= config.maxSendRetries && !emergency) {
-            // telephony 先行:AWAITING_RETRY → TYPE_SENT(SendMessageAction.java:339-342 映射)。
-            gateway.updateSmsSendingStatus(row.smsMessageUri!!, MessageState.OUTGOING_AWAITING_RETRY, now)
-            dao.markAwaitingRetry(row.id, now)
-            // 分钟级重试 = WM 一次性延迟任务(ADR-0002 决定 2;旧 AlarmManager 路径退役)。
-            trigger.pokeAfter(QueueEngineLimits.backoffDelayMs(attempt), subId)
-            return false
-        }
-        val state = if (emergency) {
-            MessageState.OUTGOING_FAILED_EMERGENCY_NUMBER
-        } else {
-            MessageState.OUTGOING_FAILED
-        }
-        gateway.updateSmsSendingStatus(row.smsMessageUri!!, state, now) // → TYPE_FAILED
-        dao.markFailed(row.id, state.toLegacyValue(), now)
-        sendFailureNotifier.onSendFailed(row.id, row.conversationId?.toString(), subId)
-        return true
-    }
+    ): Boolean = smsSettler.settleFailure(
+        row = row,
+        subId = subId,
+        outcome = outcome,
+        windowBase = windowBase,
+        now = clock.nowMillis(),
+    )
 
     // ---------------------------------------------------------------------------
     // MMS 发送车道(Z2,phase-4 发送翻转;协议守卫解封的派发面)
@@ -799,6 +795,7 @@ class SendQueueEngine(
     private suspend fun healNow() {
         val touched = LinkedHashSet<Int>()
         RingLog.log("HEAL", "startup sweep begin")
+        sweepDeadReceipts() // S11/T11.1:自愈前清死台账(挂账 uri 已无在途行)
         for (row in dao.staleSendingRows()) {
             val subId = row.subId
             if (subId == null) {

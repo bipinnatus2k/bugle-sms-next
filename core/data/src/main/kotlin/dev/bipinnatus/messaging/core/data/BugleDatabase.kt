@@ -52,13 +52,15 @@ import dev.bipinnatus.messaging.core.data.view.DraftPartsView
         PartEntity::class,
         ParticipantEntity::class,
         ConversationParticipantEntity::class,
+        dev.bipinnatus.messaging.core.data.entity.SendReceiptEntity::class,
+        dev.bipinnatus.messaging.core.data.entity.SendReceiptExpectationEntity::class,
     ],
     views = [
         ConversationListView::class,
         ConversationImagePartsView::class,
         DraftPartsView::class,
     ],
-    version = 2,
+    version = 3,
     exportSchema = true,
 )
 abstract class BugleDatabase : RoomDatabase() {
@@ -68,6 +70,12 @@ abstract class BugleDatabase : RoomDatabase() {
      * 语义与旧码对照集中在 [ConversationDao] KDoc。
      */
     abstract fun conversationDao(): ConversationDao
+
+    /**
+     * 发送回执台账 DAO(S11/T11.1):sent 回执的持久化聚合(运行期 + manifest 双路
+     * 写入),语义见 [SendReceiptDao] KDoc。
+     */
+    abstract fun sendReceiptDao(): dev.bipinnatus.messaging.core.data.dao.SendReceiptDao
 
     /**
      * 同步扫描 DAO(phase-2 X4 新增;X3 同款标准 Room 装配追加,不触实体/schema)。
@@ -90,6 +98,26 @@ abstract class BugleDatabase : RoomDatabase() {
     companion object {
         /** 与 legacy `DatabaseHelper.DATABASE_NAME` 同名(X2 接管同一文件)。 */
         const val DATABASE_NAME: String = "bugle_db"
+
+        /**
+         * S11/T11.1 schema:发送回执台账两表(见 SendReceiptEntity KDoc)。生产装配
+         * (DataModule)传入 [create] 的 migrations;测试自空库建表自然获得 v3。
+         */
+        val MIGRATION_2_3 = object : androidx.room.migration.Migration(2, 3) {
+            override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `send_receipts` (" +
+                        "`message_uri` TEXT NOT NULL, `part_id` INTEGER NOT NULL, " +
+                        "`result_code` INTEGER NOT NULL, `received_at` INTEGER NOT NULL, " +
+                        "PRIMARY KEY(`message_uri`, `part_id`))",
+                )
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `send_receipt_expectations` (" +
+                        "`message_uri` TEXT NOT NULL, `parts_total` INTEGER NOT NULL, " +
+                        "`armed_at` INTEGER NOT NULL, PRIMARY KEY(`message_uri`))",
+                )
+            }
+        }
 
         /** legacy 库的当前版本(res/values/versions.xml database_version)。 */
         const val DATABASE_VERSION: Int = 2

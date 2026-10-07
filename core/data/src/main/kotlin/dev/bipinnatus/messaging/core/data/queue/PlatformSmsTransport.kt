@@ -72,6 +72,12 @@ class PlatformSmsTransport(
      * (SmsSender 同型),收到即交 sink、立即返回。
      */
     private val deliveryReportSink: DeliveryReportSink = DeliveryReportSink { _, _, _, _ -> },
+    /**
+     * 回执武装登记(S11/T11.1):dispatch 前重置台账并登记 part 总数(持久化在
+     * send_receipts/expectations,进程死亡后 manifest 接收器仍可按它收齐结算)。
+     * 默认 no-op 保既有传输器测试零改;生产装配注入 SendReceiptProcessor。
+     */
+    private val registerExpectation: suspend (uri: String, partsTotal: Int) -> Unit = { _, _ -> },
 ) : SmsTransport {
 
     private val appContext: Context = context.applicationContext
@@ -139,6 +145,13 @@ class PlatformSmsTransport(
                 deliveryIntents.add(null)
             }
         }
+
+        // S11/T11.1:武装回执台账(必须在 send 分派前——回执可能先于本协程的下一步到达)。
+        registerExpectation(request.smsMessageUri, parts.size)
+        RingLog.log(
+            "TRANSPORT",
+            "arm msg=${request.messageId} uri=${request.smsMessageUri} parts=${parts.size}",
+        )
 
         val receiver = SentStatusReceiver(partResults, deliveryReportSink)
         val filter = IntentFilter(ACTION_SENT)

@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  S11/T11.1:发送回执的 manifest 声明接收器(进程死亡后系统拉活投递,结算与引擎
+  生命周期解耦)。exported=false:回执 PendingIntent 带 setPackage 定向本应用,
+  平台定向广播豁免隐式广播限制,可送达 manifest receiver。
+-->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <application>
+        <receiver
+            android:name="dev.bipinnatus.messaging.core.data.queue.SendReceiptReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="dev.bipinnatus.messaging.core.data.queue.PlatformSmsTransport.SENT" />
+                <action android:name="dev.bipinnatus.messaging.core.data.queue.PlatformSmsTransport.DELIVERED" />
+            </intent-filter>
+        </receiver>
+    </application>
+</manifest>
