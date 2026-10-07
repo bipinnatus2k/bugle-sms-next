@@ -398,9 +398,11 @@ class SendQueueEngineTest {
         val engine = newEngine(RecordingTransport(), testScope = this)
 
         suspend fun pokeSettled(): Boolean = true
-        // 空库:不 poke 任何订阅(留虚拟时间让 pokeRecoverable 的协程跑完再断言)。
+        // 空库:不 poke 任何订阅。pokeRecoverable 的 pendingSubIds 查询跑在 Room 真实
+        // 执行器(非虚拟调度),用真实墙钟等它完成——否则 tearDown 关库会把在途查询
+        // 变成漏进下一测试的未捕获异常。
         engine.pokeRecoverable()
-        testScheduler.advanceUntilIdle()
+        Thread.sleep(300)
         assertTrue(trigger.nowPokes.isEmpty())
 
         // 有一条 YET_TO_SEND(4)行 → 恢复扳机唤醒对应订阅并完成发送。

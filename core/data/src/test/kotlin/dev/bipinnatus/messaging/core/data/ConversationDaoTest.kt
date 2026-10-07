@@ -444,6 +444,9 @@ class ConversationDaoTest {
         val unread = dao.unreadMessages()
         assertEquals("seen=1 不排除(read 锚),新→旧", listOf(73L, 71L), unread.map { it.messageId })
         assertEquals(true, unread.first { it.messageId == 73L }.isManualDownloadNeeded)
+        // seen 列投影(S11/T11.5 复审裁决 ①:提醒门输入——71 已示、73 未示)。
+        assertEquals(true, unread.first { it.messageId == 71L }.seen)
+        assertEquals(false, unread.first { it.messageId == 73L }.seen)
         val failed = dao.failedMessages()
         assertEquals(listOf(81L), failed.map { it.messageId })
         assertEquals(true, failed.single().isSendFailure)

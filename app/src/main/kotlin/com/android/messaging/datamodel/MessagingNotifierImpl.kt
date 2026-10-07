@@ -87,10 +87,23 @@ class MessagingNotifierImpl @Inject constructor(
                 "rebuild silent=$silent conv=${conversationId ?: "*"} unread=${rows.size}",
             )
             val byConversation = rows.groupBy { it.conversationId }
+            val nowMillis = System.currentTimeMillis()
             byConversation.forEach { (convId, messages) ->
                 val suppressed = isFocused(convId)
+                // S11/T11.5 复审裁决(用户规格,会话粒度 = MessagingStyle 单通知的平台
+                // 提醒粒度):有任一"未示(seen=0)且 3 天内收到"的消息才强提醒——
+                //  - 列表已示过(全行 seen=1)→ 静默重发(不重复弹;未读状态与通知保留);
+                //  - 陈年未读(全部超 3 天,典型 = sync 导入历史)→ 静默(不再弹);
+                //  - 新到消息(seen=0、新鲜)→ 必响。
+                val hasAlertable = hasAlertableMessage(messages, nowMillis)
                 postConversationNotification(
-                    convId, messages, names[convId], silent = silent || suppressed,
+                    convId, messages, names[convId],
+                    silent = silent || suppressed || !hasAlertable,
+                )
+                RingLog.log(
+                    "NOTIFY",
+                    "conv=$convId rows=${messages.size} " +
+                        "alertable=$hasAlertable silent=${silent || suppressed || !hasAlertable}",
                 )
             }
             if (byConversation.size > 1) {
@@ -257,6 +270,9 @@ class MessagingNotifierImpl @Inject constructor(
         silent: Boolean,
     ) {
         val name = conversationName ?: convId.toString()
+        // S11/T11.5 复审裁决 ③:通知头部时间 = 最新一条的**接收时间**( MessagingStyle
+        // 展开面的逐条时间本来就取 receivedTimestamp;缺省 when = 通知构建时刻,重发
+        // 即漂移——真机批注"通知上显示的时间应是短信接收时间")。
         // rows 新→旧;MessagingStyle 按时间正序展示。
         val ordered = messages.asReversed().take(MAX_MESSAGES)
         val latest = messages.first()
@@ -283,6 +299,8 @@ class MessagingNotifierImpl @Inject constructor(
             .setContentTitle(name)
             .setSmallIcon(R.drawable.ic_sms_light)
             .setStyle(style)
+            .setWhen(latest.receivedTimestamp)
+            .setShowWhen(true)
             .setContentIntent(contentIntent)
             .setAutoCancel(true)
             // S11/T11.5:setOnlyAlertOnce 移除——用户规格"每条短信都强提醒"(旧行为
@@ -317,6 +335,7 @@ class MessagingNotifierImpl @Inject constructor(
         NotificationManagerCompat.from(context)
             .notify(MESSAGES_TAG, convId.toInt(), builder.build())
     }
+
 
     private fun displayText(
         row: dev.bipinnatus.messaging.core.data.dao.UnreadNotificationRow,
@@ -357,6 +376,12 @@ class MessagingNotifierImpl @Inject constructor(
     }
 
     companion object {
+        /**
+         * 提醒时效窗(S11/T11.5 复审裁决 ②,用户规格):接收超过 3 天的未读不再强提醒
+         * (典型 = sync 导入的历史消息;通知本体仍按 read 锚存活)。
+         */
+        internal val ALERT_MAX_AGE_MS: Long = 3L * 24L * 60L * 60L * 1000L
+
         const val MESSAGES_CHANNEL_ID = "messaging_channel" // 旧 NotificationsUtil.DEFAULT_CHANNEL_ID
         const val MESSAGES_TAG = ":sms:" // 旧 tag(BugleNotifications)
         const val ERROR_TAG = ":error:" // 旧 tag
@@ -392,4 +417,16 @@ object LegacyNotifierBridge {
             notifier.updateErrors(silent)
         }
     }
+}
+
+/**
+ * 提醒门纯函数(S11/T11.5 复审裁决 ①②,可单测):会话内存在任一"未示(seen=0)且
+ * 3 天内收到"的消息 → 强提醒。O+ 通道化后响铃由渠道承载,defaults 不可观测——门逻辑
+ * 在本函数,posting 测试只断言在场性与时间戳。
+ */
+internal fun hasAlertableMessage(
+    rows: List<dev.bipinnatus.messaging.core.data.dao.UnreadNotificationRow>,
+    nowMillis: Long,
+): Boolean = rows.any {
+    !it.seen && it.receivedTimestamp >= nowMillis - MessagingNotifierImpl.ALERT_MAX_AGE_MS
 }

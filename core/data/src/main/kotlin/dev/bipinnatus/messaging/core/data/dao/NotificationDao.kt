@@ -15,6 +15,9 @@ interface NotificationDao {
      * 未读入站消息(通知正文行)。status ∈ {100, 101} AND **read = 0**(S11/T11.5:
      * 通知存活锚从 seen 改 read——用户规格"进 conversation 或手动已读才清,列表进入
      * 不清";旧 seen 锚使列表进入即清全部通知),新→旧。
+     *
+     * `seen`(S11/T11.5 复审裁决 ①)= 是否已在列表/已读链路示过——提醒门输入:
+     * 全部已示的会话静默重发(不重复强提醒),未读状态与通知存活不受影响。
      * [isManualDownloadNeeded] = status = 101(旧 getIsMmsNotification:点按下载)。
      */
     @Query(
@@ -22,7 +25,8 @@ interface NotificationDao {
         "group_concat(quote(ifnull(parts.text, '')), '|') AS textParts, " +
         "participants.full_name AS senderFullName, participants.first_name AS senderFirstName, " +
         "messages.received_timestamp AS receivedTimestamp, " +
-        "(messages.message_status = 101) AS isManualDownloadNeeded " +
+        "(messages.message_status = 101) AS isManualDownloadNeeded, " +
+        "messages.seen AS seen " +
         "FROM messages LEFT JOIN parts ON parts.message_id = messages._id " +
         "LEFT JOIN participants ON participants._id = messages.sender_id " +
         "WHERE messages.message_status IN (100, 101) AND messages.read = 0 " +
@@ -56,6 +60,8 @@ data class UnreadNotificationRow(
     val senderFirstName: String?,
     val receivedTimestamp: Long,
     val isManualDownloadNeeded: Boolean,
+    /** 是否已示过(列表可见/已读链路置 seen=1;S11/T11.5 复审裁决 ① 的提醒门输入)。 */
+    val seen: Boolean = false,
 )
 
 /** 失败行(isSendFailure = 发送失败 8;false = 下载失败 106)。 */
