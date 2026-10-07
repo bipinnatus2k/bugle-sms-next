@@ -533,7 +533,7 @@ abstract class MessageNotificationState internal constructor(convList: Conversat
 
         private fun makeConversationIdSet(convList: ConversationInfoList?): ConversationIdSet? {
             var set: ConversationIdSet? = null
-            if (convList != null && convList.mConvInfos != null && convList.mConvInfos.size > 0) {
+            if (convList != null && convList.mConvInfos != null && convList.mConvInfos.isNotEmpty()) {
                 set = ConversationIdSet()
                 for (info in convList.mConvInfos) {
                     set.add(info.mConversationId)
