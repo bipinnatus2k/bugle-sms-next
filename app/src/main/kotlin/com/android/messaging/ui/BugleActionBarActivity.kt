@@ -19,6 +19,7 @@ package com.android.messaging.ui
 
 import android.graphics.drawable.ColorDrawable
 import android.os.Bundle
+import androidx.activity.enableEdgeToEdge
 import androidx.appcompat.app.ActionBar
 import androidx.appcompat.app.AppCompatActivity
 import com.android.messaging.R
@@ -46,6 +47,7 @@ import com.android.messaging.util.UiUtils
  */
 open class BugleActionBarActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
+        enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         if (UiUtils.redirectToPermissionCheckIfNeeded(this)) {
             return
@@ -53,7 +55,7 @@ open class BugleActionBarActivity : AppCompatActivity() {
 
         LogUtil.v(LogUtil.BUGLE_TAG, "$localClassName.onCreate")
 
-        window.statusBarColor = resources.getColor(R.color.action_bar_background_color, theme)
+//        window.statusBarColor = resources.getColor(R.color.action_bar_background_color, theme)
     }
 
     override fun onStart() {
@@ -82,17 +84,4 @@ open class BugleActionBarActivity : AppCompatActivity() {
         LogUtil.v(LogUtil.BUGLE_TAG, "$localClassName.onStop")
     }
 
-    /**
-     * Receives and handles action bar invalidation request from sub-components of this activity.
-     *
-     * (S7b L3a:原 ActionMode 分支随 CustomActionMode 删除;保留方法本身——子组件经它触发
-     * action bar 状态刷新,ConversationListActivity.onCreate 末尾调用。)
-     */
-    fun invalidateActionBar() {
-        updateActionBar(supportActionBar)
-    }
-
-    protected open fun updateActionBar(actionBar: ActionBar?) {
-        actionBar!!.setHomeAsUpIndicator(null)
-    }
 }

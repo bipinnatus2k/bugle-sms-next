@@ -41,14 +41,11 @@ import com.android.messaging.ui.conversationlist.ConversationListActivity
  * 回调(ConversationFragmentHost / ContactPickerFragmentHost)与 updateUiState 状态机
  * 仅被被删 Fragment 驱动,一并删除(删除性修剪,无行为新增)。
  */
-class ConversationActivity : AppCompatActivity() {
+class ConversationActivity : BugleActionBarActivity() {
     private var mConversationId: String? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        enableEdgeToEdge()
         super.onCreate(savedInstanceState)
-
-        val intent = intent
 
         // Widget "more conversations" fill-in intent only lands on a fresh (non-recreated)
         // activity; redirect straight to the conversation list.
