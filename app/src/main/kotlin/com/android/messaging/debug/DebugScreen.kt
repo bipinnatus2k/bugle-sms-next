@@ -82,7 +82,10 @@ fun DebugScreen(
         scope.launch {
             withContext(Dispatchers.IO) {
                 pending = debugDao.pendingMessages()
-                unreadCount = notificationDao.unreadMessages().size
+                unreadCount = notificationDao.unreadMessages(
+                    System.currentTimeMillis() -
+                        dev.bipinnatus.messaging.core.data.dao.NOTIFICATION_MAX_AGE_MS,
+                ).size
                 failedCount = notificationDao.failedMessages().size
                 conversations = debugDao.conversations()
                 messages = debugDao.recentMessages()

@@ -67,7 +67,12 @@ class MessagingNotifierImpl @Inject constructor(
     override suspend fun updateMessages(silent: Boolean, conversationId: String?) =
         withContext(Dispatchers.Default) {
             ensureChannel()
-            val rows = dao.unreadMessages()
+            // S11 复审补遗 ②:超 3 天的未读不进通知行集(陈年导入不弹;常量同源
+            // NotificationDao.NOTIFICATION_MAX_AGE_MS)。
+            val rows = dao.unreadMessages(
+                cutoffMillis = System.currentTimeMillis() -
+                    dev.bipinnatus.messaging.core.data.dao.NOTIFICATION_MAX_AGE_MS,
+            )
                 .filter { conversationId == null || it.conversationId.toString() == conversationId }
             fun isFocused(convId: Long): Boolean = dataModelOrNull()
                 ?.isFocusedConversation(convId.toString()) ?: false
@@ -87,15 +92,14 @@ class MessagingNotifierImpl @Inject constructor(
                 "rebuild silent=$silent conv=${conversationId ?: "*"} unread=${rows.size}",
             )
             val byConversation = rows.groupBy { it.conversationId }
-            val nowMillis = System.currentTimeMillis()
             byConversation.forEach { (convId, messages) ->
                 val suppressed = isFocused(convId)
                 // S11/T11.5 复审裁决(用户规格,会话粒度 = MessagingStyle 单通知的平台
-                // 提醒粒度):有任一"未示(seen=0)且 3 天内收到"的消息才强提醒——
-                //  - 列表已示过(全行 seen=1)→ 静默重发(不重复弹;未读状态与通知保留);
-                //  - 陈年未读(全部超 3 天,典型 = sync 导入历史)→ 静默(不再弹);
-                //  - 新到消息(seen=0、新鲜)→ 必响。
-                val hasAlertable = hasAlertableMessage(messages, nowMillis)
+                // 提醒粒度;3 天时效已下沉到 unreadMessages 查询,行集内必有新鲜行):
+                // 有任一未示(seen=0)消息 → 响铃渠道;全部已示(列表已见过)→ 静默渠道
+                // (shade 原位更新,不响铃不横幅——O+ 上 setDefaults 被忽略,静默必须走
+                // 渠道,真机残余"还是会重复弹"正是这一点)。
+                val hasAlertable = hasAlertableMessage(messages)
                 postConversationNotification(
                     convId, messages, names[convId],
                     silent = silent || suppressed || !hasAlertable,
@@ -294,7 +298,11 @@ class MessagingNotifierImpl @Inject constructor(
                 .setFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
-        val builder = NotificationCompat.Builder(context, MESSAGES_CHANNEL_ID)
+        val builder = NotificationCompat.Builder(
+            context,
+            // 静默重发(全部已示/suppressed/调用方 silent)走无声渠道;新消息走响铃渠道。
+            if (silent) MESSAGES_CHANNEL_SILENT_ID else MESSAGES_CHANNEL_ID,
+        )
             .setCategory(NotificationCompat.CATEGORY_MESSAGE)
             .setContentTitle(name)
             .setSmallIcon(R.drawable.ic_sms_light)
@@ -366,6 +374,9 @@ class MessagingNotifierImpl @Inject constructor(
     private fun ensureChannel() {
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE)
             as NotificationManager
+        // 双渠道(S11 复审补遗 ①,O+ 承载):O+ 上 setDefaults 被忽略,响铃/横幅由渠道
+        // 决定——响铃渠道照旧(IMPORTANCE_HIGH 默认声);静默渠道 DEFAULT 无声(不横幅
+        // 不响铃,shade 内原位更新,通知本体照常可见)。
         manager.createNotificationChannel(
             NotificationChannel(
                 MESSAGES_CHANNEL_ID,
@@ -373,16 +384,19 @@ class MessagingNotifierImpl @Inject constructor(
                 NotificationManager.IMPORTANCE_HIGH,
             ),
         )
+        val silent = NotificationChannel(
+            MESSAGES_CHANNEL_SILENT_ID,
+            context.getString(R.string.app_name),
+            NotificationManager.IMPORTANCE_DEFAULT,
+        ).apply { setSound(null, null) }
+        manager.createNotificationChannel(silent)
     }
 
     companion object {
-        /**
-         * 提醒时效窗(S11/T11.5 复审裁决 ②,用户规格):接收超过 3 天的未读不再强提醒
-         * (典型 = sync 导入的历史消息;通知本体仍按 read 锚存活)。
-         */
-        internal val ALERT_MAX_AGE_MS: Long = 3L * 24L * 60L * 60L * 1000L
-
         const val MESSAGES_CHANNEL_ID = "messaging_channel" // 旧 NotificationsUtil.DEFAULT_CHANNEL_ID
+
+        /** 静默重发渠道(S11 复审补遗 ①:O+ 静默必须走渠道;setDefaults 无效)。 */
+        const val MESSAGES_CHANNEL_SILENT_ID = "messaging_channel_silent"
         const val MESSAGES_TAG = ":sms:" // 旧 tag(BugleNotifications)
         const val ERROR_TAG = ":error:" // 旧 tag
         const val ERROR_ID = 1
@@ -426,7 +440,4 @@ object LegacyNotifierBridge {
  */
 internal fun hasAlertableMessage(
     rows: List<dev.bipinnatus.messaging.core.data.dao.UnreadNotificationRow>,
-    nowMillis: Long,
-): Boolean = rows.any {
-    !it.seen && it.receivedTimestamp >= nowMillis - MessagingNotifierImpl.ALERT_MAX_AGE_MS
-}
+): Boolean = rows.any { !it.seen }

@@ -137,74 +137,49 @@ class MessagingNotifierImplTest {
             "read, seen) VALUES (94, 93, 100, ${System.currentTimeMillis()}, 0, 1)")
         notifier.updateMessages(silent = false, conversationId = null)
 
-        // 静默 = 通知本体仍在(read 锚),只是不进提醒门(O+ 响铃在渠道侧,Robolectric
-        // 不可观测;门逻辑断言见下)。
-        assertTrue(manager.activeNotifications.any { it.id == 93 })
+        // 静默重发 = 通知本体仍在(read 锚),但走**无声渠道**(O+ 静默必须走渠道,
+        // setDefaults 被忽略——真机残余"已示还重复响"正是这一点)。
+        val posted = manager.activeNotifications.single { it.id == 93 }.notification
+        assertEquals(MessagingNotifierImpl.MESSAGES_CHANNEL_SILENT_ID, posted.channelId)
         val rows = dev.bipinnatus.messaging.core.data.dao.UnreadNotificationRow(
             messageId = 1, conversationId = 1, textParts = "x", senderFullName = null,
             senderFirstName = null, receivedTimestamp = System.currentTimeMillis(),
             isManualDownloadNeeded = false, seen = true,
         )
-        assertEquals(false, hasAlertableMessage(listOf(rows), System.currentTimeMillis()))
+        assertEquals(false, hasAlertableMessage(listOf(rows)))
     }
 
-    /** S11/T11.5 复审裁决 ②:接收超 3 天的未读不再强提醒(静默重发,通知保留)。 */
+    /** S11 复审补遗 ②:接收超 3 天的未读**根本不进通知行集**(不是静默,是无通知)。 */
     @Test
-    fun updateMessages_oldUnread_beyondAlertWindow_postsSilently() = runTest {
-        val received = System.currentTimeMillis() - MessagingNotifierImpl.ALERT_MAX_AGE_MS - 60_000L
+    fun updateMessages_oldUnread_beyondCutoff_noNotification() = runTest {
+        val received = System.currentTimeMillis() -
+            dev.bipinnatus.messaging.core.data.dao.NOTIFICATION_MAX_AGE_MS - 60_000L
         exec("INSERT INTO conversations (_id, sort_timestamp, archive_status, name) " +
             "VALUES (95, 1000, 0, 'Dave')")
         exec("INSERT INTO messages (_id, conversation_id, message_status, received_timestamp, " +
             "read, seen) VALUES (96, 95, 100, $received, 0, 0)")
         notifier.updateMessages(silent = false, conversationId = null)
 
-        // 通知本体仍在(存活锚 = read);头部时间 = 接收时间。
-        val posted = manager.activeNotifications.single { it.id == 95 }.notification
-        assertEquals("头部时间 = 接收时间", received, posted.`when`)
+        assertTrue(
+            "超 3 天未读无通知(也无汇总)",
+            manager.activeNotifications.none { it.tag == MessagingNotifierImpl.MESSAGES_TAG },
+        )
     }
 
-    /** S11/T11.5 复审裁决 ②:提醒门的窗口与已示语义(纯函数)。 */
+    /** S11 复审补遗 ①:提醒门 = 已示语义(纯函数;3 天时效已下沉查询)。 */
     @Test
-    fun hasAlertableMessage_windowAndSeenSemantics() {
-        val now = 1_000_000_000_000L
-        fun row(received: Long, seen: Boolean) =
+    fun hasAlertableMessage_seenSemantics() {
+        fun row(seen: Boolean) =
             dev.bipinnatus.messaging.core.data.dao.UnreadNotificationRow(
                 messageId = 1, conversationId = 1, textParts = "x", senderFullName = null,
-                senderFirstName = null, receivedTimestamp = received,
+                senderFirstName = null, receivedTimestamp = System.currentTimeMillis(),
                 isManualDownloadNeeded = false, seen = seen,
             )
 
-        // 新鲜未示 = 提醒。
-        assertEquals(true, hasAlertableMessage(listOf(row(now - 1_000L, seen = false)), now))
-        // 已示 = 不提醒(未读状态不受影响)。
-        assertEquals(false, hasAlertableMessage(listOf(row(now - 1_000L, seen = true)), now))
-        // 超 3 天窗口 = 不提醒。
-        assertEquals(
-            false,
-            hasAlertableMessage(
-                listOf(row(now - MessagingNotifierImpl.ALERT_MAX_AGE_MS - 1L, seen = false)),
-                now,
-            ),
-        )
-        // 窗口边界(恰好 3 天)= 仍提醒(>= 语义)。
-        assertEquals(
-            true,
-            hasAlertableMessage(
-                listOf(row(now - MessagingNotifierImpl.ALERT_MAX_AGE_MS, seen = false)),
-                now,
-            ),
-        )
-        // 混合会话:有任一可提醒行即提醒(平台粒度 = 会话单通知)。
-        assertEquals(
-            true,
-            hasAlertableMessage(
-                listOf(
-                    row(now - MessagingNotifierImpl.ALERT_MAX_AGE_MS - 1L, seen = false),
-                    row(now - 1_000L, seen = false),
-                ),
-                now,
-            ),
-        )
+        // 未示 = 提醒;已示 = 不提醒(未读状态不受影响);混合会话任一未示即提醒。
+        assertEquals(true, hasAlertableMessage(listOf(row(seen = false))))
+        assertEquals(false, hasAlertableMessage(listOf(row(seen = true))))
+        assertEquals(true, hasAlertableMessage(listOf(row(seen = true), row(seen = false))))
     }
 
     /** S11/T11.5 复审裁决 ③ + 门槛正例:新鲜未示强提醒,头部时间 = 接收时间。 */
@@ -218,7 +193,8 @@ class MessagingNotifierImplTest {
         notifier.updateMessages(silent = false, conversationId = null)
 
         val posted = manager.activeNotifications.single { it.id == 97 }.notification
-        // O+ 响铃在渠道侧不可观测;新鲜未示在场 + 头部时间 = 接收时间。
+        // 新鲜未示走响铃渠道(O+ 静默/响铃由渠道承载,channelId 可观测)+ 头部时间 = 接收时间。
+        assertEquals(MessagingNotifierImpl.MESSAGES_CHANNEL_ID, posted.channelId)
         assertEquals(
             "头部时间 = 接收时间(非构建时刻)",
             received,

@@ -14,10 +14,12 @@ interface NotificationDao {
     /**
      * 未读入站消息(通知正文行)。status ∈ {100, 101} AND **read = 0**(S11/T11.5:
      * 通知存活锚从 seen 改 read——用户规格"进 conversation 或手动已读才清,列表进入
-     * 不清";旧 seen 锚使列表进入即清全部通知),新→旧。
+     * 不清")AND **received_timestamp ≥ [cutoffMillis]**(S11 复审补遗裁决 ②,用户
+     * 规格"接收超 3 天的短信不再弹"——陈年未读根本不进通知行集,而非静默显示;调用方
+     * 传 now − [NOTIFICATION_MAX_AGE_MS]),新→旧。
      *
-     * `seen`(S11/T11.5 复审裁决 ①)= 是否已在列表/已读链路示过——提醒门输入:
-     * 全部已示的会话静默重发(不重复强提醒),未读状态与通知存活不受影响。
+     * `seen` = 是否已在列表/已读链路示过——提醒门输入:全部已示的会话走静默渠道
+     * 重发(不重复响铃/横幅),未读状态不受影响。
      * [isManualDownloadNeeded] = status = 101(旧 getIsMmsNotification:点按下载)。
      */
     @Query(
@@ -30,9 +32,10 @@ interface NotificationDao {
         "FROM messages LEFT JOIN parts ON parts.message_id = messages._id " +
         "LEFT JOIN participants ON participants._id = messages.sender_id " +
         "WHERE messages.message_status IN (100, 101) AND messages.read = 0 " +
+        "AND messages.received_timestamp >= :cutoffMillis " +
         "GROUP BY messages._id ORDER BY messages.received_timestamp DESC"
     )
-    suspend fun unreadMessages(): List<UnreadNotificationRow>
+    suspend fun unreadMessages(cutoffMillis: Long): List<UnreadNotificationRow>
 
     /** 失败消息(错误通知)。status ∈ {8, 106},旧序 = 会话 + sent_timestamp 升序。 */
     @Query(
@@ -52,6 +55,9 @@ interface NotificationDao {
 }
 
 /** 未读行(messageId/conversationId 为 Long 字面;文本为引号编码聚合)。 */
+/** 通知面年龄上限(S11 复审补遗,用户裁定):接收超 3 天的未读不进通知行集。 */
+const val NOTIFICATION_MAX_AGE_MS: Long = 3L * 24L * 60L * 60L * 1000L
+
 data class UnreadNotificationRow(
     val messageId: Long,
     val conversationId: Long,

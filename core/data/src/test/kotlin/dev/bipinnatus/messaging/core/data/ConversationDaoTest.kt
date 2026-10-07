@@ -429,20 +429,29 @@ class ConversationDaoTest {
         // S11/T11.5 语义变更(用户规格):通知存活锚 = read(进会话/手动已读才清,
         // 列表进入只置 seen 不清通知)。71 未读(read=0,seen=1 也在列);72 已读
         // (read=1,不进);73 手动下载待取(101,read=0);81 发送失败(8)。
+        // S11 复审补遗 ②:接收超 3 天不进通知行集——74 未读但 4 天前,被 cutoff 排除。
+        val now = System.currentTimeMillis()
         insertConversation(70, 1000L, 0, latestMessageId = 71)
         insertConversation(80, 2000L, 0, latestMessageId = 81)
-        insertMessage(71, 70, 100, 100L, read = 0)
-        insertMessage(72, 70, 100, 200L, read = 1)
-        insertMessage(73, 70, 101, 300L, read = 0)
-        insertMessage(81, 80, 8, 400L)
+        insertMessage(71, 70, 100, now - 100_000L, read = 0)
+        insertMessage(72, 70, 100, now - 200_000L, read = 1)
+        insertMessage(73, 70, 101, now - 300_000L, read = 0)
+        insertMessage(74, 70, 100, now - dev.bipinnatus.messaging.core.data.dao.NOTIFICATION_MAX_AGE_MS - 60_000L, read = 0)
+        insertMessage(81, 80, 8, now - 400_000L)
         db.openHelper.writableDatabase.execSQL(
             "UPDATE messages SET seen = 1 WHERE _id IN (71, 72)")
         db.openHelper.writableDatabase.execSQL(
             "UPDATE messages SET seen = 0 WHERE _id IN (73)")
         insertTextPart(700, 71, 70, "hello")
         val dao = db.notificationDao()
-        val unread = dao.unreadMessages()
-        assertEquals("seen=1 不排除(read 锚),新→旧", listOf(73L, 71L), unread.map { it.messageId })
+        val unread = dao.unreadMessages(
+            cutoffMillis = now - dev.bipinnatus.messaging.core.data.dao.NOTIFICATION_MAX_AGE_MS,
+        )
+        assertEquals(
+            "seen=1 不排除(read 锚)、超窗不进(cutoff),新→旧",
+            listOf(71L, 73L),
+            unread.map { it.messageId },
+        )
         assertEquals(true, unread.first { it.messageId == 73L }.isManualDownloadNeeded)
         // seen 列投影(S11/T11.5 复审裁决 ①:提醒门输入——71 已示、73 未示)。
         assertEquals(true, unread.first { it.messageId == 71L }.seen)
