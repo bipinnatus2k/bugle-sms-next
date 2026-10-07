@@ -70,6 +70,9 @@ object QueueEngineAccess {
     fun hookPokeWorker(engine: dev.bipinnatus.messaging.core.data.queue.SendQueueEngine) {
         QueuePokeWorker.onPoke = engine::poke
         QueuePokeWorker.onMmsPoke = engine::pokeDownload
+        // S11/T11.2:无线电恢复扳机(进程内回调 + WM 周期兜底共用同一引擎面)。
+        dev.bipinnatus.messaging.core.data.queue.RadioRecoveryWorker.onRecover =
+            engine::pokeRecoverable
     }
 
     /**

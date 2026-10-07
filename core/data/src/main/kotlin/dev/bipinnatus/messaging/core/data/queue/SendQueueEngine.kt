@@ -188,6 +188,21 @@ class SendQueueEngine(
      * QueueEngine 接口不声明本方法(WM 细节不进 domain),Y3 装配时以方法引用注入
      * `QueuePokeWorker.onPoke = engine::poke`。
      */
+    /**
+     * 无线电恢复扳机(S11/T11.2):飞行模式关闭/蜂窝网络恢复的唤醒面——库内存在可续发
+     * 行(4/7,per-subId pendingSubIds 的既有投影)才逐订阅 poke;无可续发行 no-op
+     * (空转成本 = 一次 DAO 查询)。FAILED(8) 不复活(legacy 终态语义,失败靠诚实
+     * 徽标 + 手动重发)。
+     */
+    fun pokeRecoverable() {
+        scope.launch {
+            val subs = dao.pendingSubIds()
+            if (subs.isEmpty()) return@launch
+            RingLog.log("TRIGGER", "radio recovery poke subs=$subs")
+            subs.forEach { poke(it) }
+        }
+    }
+
     fun poke(subId: Int) {
         scope.launch { channelOf(subId).trySend(Unit) }
     }

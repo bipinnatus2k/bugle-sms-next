@@ -393,6 +393,25 @@ class SendQueueEngineTest {
     // ------------------------------------------------------------------
 
     @Test
+    fun pokeRecoverable_drainsRecoverableRows_andNoOpsWhenEmpty() = runTest {
+        // S11/T11.2:无线电恢复扳机——库内有可续发行(4/7)时逐订阅排水;空库 no-op。
+        val engine = newEngine(RecordingTransport(), testScope = this)
+
+        suspend fun pokeSettled(): Boolean = true
+        // 空库:不 poke 任何订阅(无退避扳机、无发送)。
+        engine.pokeRecoverable()
+        awaitUntil { trigger.nowPokes.isNotEmpty() || pokeSettled() }
+        // 空库:任何 now poke 都不该发生(留一点虚拟时间让协程跑完)。
+        testScheduler.advanceUntilIdle()
+        assertTrue(trigger.nowPokes.isEmpty())
+
+        // 有一条 YET_TO_SEND(4)行 → 恢复扳机唤醒对应订阅并完成发送。
+        val seeded = seed(received = 1_000L, recipient = "555-0900")
+        engine.pokeRecoverable()
+        awaitUntil { statusOf(seeded.messageId) == 1 }
+    }
+
+    @Test
     fun sameSubId_sendsInReceivedOrder_withoutOverlap() = runTest {
         val first = seed(received = 1_000L, recipient = "555-0001")
         val second = seed(received = 2_000L, recipient = "555-0002")

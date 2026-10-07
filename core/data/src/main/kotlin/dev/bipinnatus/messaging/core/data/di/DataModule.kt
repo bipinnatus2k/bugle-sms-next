@@ -207,7 +207,14 @@ object DataModule {
             // Z2(phase-4):MMS 发送/下载车道(协议守卫解封 SMS|MMS;healDownloading
             // 随 QueueEngineConfig 默认解冻)。
             mms = mms,
-        )
+        ).also { engine ->
+            // S11/T11.2:无线电恢复扳机两腿(进程内蜂窝回调即时 + WM 周期兜底;回程钩子
+            // 在 QueueEngineAccess.hookPokeWorker 挂 engine::pokeRecoverable,引擎侧
+            // 自守卫空转)。注册在引擎装配处 = 进程生命周期单次。
+            dev.bipinnatus.messaging.core.data.queue.RadioRecoveryMonitor(appContext)
+                .start { engine.pokeRecoverable() }
+            dev.bipinnatus.messaging.core.data.queue.RadioRecoveryWorker.ensurePeriodic(appContext)
+        }
     }
 
     /** domain 面绑定(同一单例;src 与消费方依赖 [QueueEngine] 接口)。 */
