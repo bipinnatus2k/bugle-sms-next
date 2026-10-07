@@ -7,6 +7,7 @@ import android.support.v7.mms.pdu.InvalidHeaderValueException
 import android.support.v7.mms.pdu.PduHeaders
 import android.util.Log
 import dev.bipinnatus.messaging.core.data.dao.MmsPartRow
+import dev.bipinnatus.messaging.core.data.di.SyncAccess
 import dev.bipinnatus.messaging.core.data.dao.QueueDao
 import dev.bipinnatus.messaging.core.data.dao.QueueDownloadRow
 import dev.bipinnatus.messaging.core.data.dao.QueueMessageRow
@@ -65,6 +66,8 @@ open class MmsEngineChannels(
     private val config: MmsConfigStore,
     private val mmsGateway: MmsTelephonyGateway,
     protected val legacy: LegacyMmsOperations,
+    /** S12:下载失败收尾的 DB 半边(读 toast 载荷 + 会话元数据刷新;UI 面仍经缝)。 */
+    protected val placeholderWriter: MmsPlaceholderWriter,
     private val dao: QueueDao,
 ) {
 
@@ -210,8 +213,8 @@ open class MmsEngineChannels(
         mmsGateway.updateReceivedMmsMeta(
             inboxUri.toString(), receivedSeconds, row.transactionId, (row.expiry ?: 0L) / 1000L,
         )
-        // sync 通告(旧 ProcessDownloadedMmsAction.java:284-286)。
-        legacy.onNewMessageInserted(receivedSeconds * 1000L)
+        // sync 通告(旧 ProcessDownloadedMmsAction.java:284-286;S12 起直连 SyncAccess)。
+        SyncAccess.onNewMessageInserted(context, receivedSeconds * 1000L)
         // bugle 最终落行(旧 processResult mms != null 分支;false = 占位行被删等异常 →
         // 失败终态兜底)。
         val finalized = legacy.finalizeDownloadedMms(
@@ -243,9 +246,15 @@ open class MmsEngineChannels(
     open fun updateSendingStatus(uri: String?, box: Int?, timestampMillis: Long): Boolean =
         uri != null && box != null && mmsGateway.updateMmsSendingStatus(uri, box, timestampMillis)
 
-    /** 下载收尾的 legacy 交接(引擎的 onDownloadSettledFailure 路由面)。 */
-    open fun onDownloadSettledFailure(params: MmsDownloadFailureParams) =
-        legacy.onDownloadSettledFailure(params)
+    /**
+     * 下载收尾的 legacy 交接(引擎的 onDownloadSettledFailure 路由面;S12 两段式):DB
+     * 半边(读 toast 载荷 + 会话元数据刷新)经 [MmsPlaceholderWriter.settleDownloadFailure],
+     * toast/错误通知面经缝([LegacyMmsOperations.onDownloadSettledFailureUi])。
+     */
+    open suspend fun onDownloadSettledFailure(params: MmsDownloadFailureParams) {
+        val ui = placeholderWriter.settleDownloadFailure(params)
+        legacy.onDownloadSettledFailureUi(params, ui)
+    }
 
     /** 下载分派前的通知行 STATUS 清理(旧 clearMmsStatus;uri 为 null 时跳过)。 */
     open fun clearNotificationStatus(uri: String?) = mmsGateway.clearMmsStatus(uri)

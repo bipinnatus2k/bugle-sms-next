@@ -42,6 +42,7 @@ import dev.bipinnatus.messaging.core.data.mms.LegacyMmsOperations
 import dev.bipinnatus.messaging.core.data.mms.MmsEngineChannels
 import dev.bipinnatus.messaging.core.data.mms.MmsReceiveFinalizer
 import dev.bipinnatus.messaging.core.data.mms.MmsTelephonyGateway
+import dev.bipinnatus.messaging.core.data.mms.MmsPlaceholderWriter
 import dev.bipinnatus.messaging.core.data.mms.MmsTelephonyGatewayImpl
 import dev.bipinnatus.messaging.core.data.mms.ReceiveMmsUseCase
 import dev.bipinnatus.messaging.core.domain.MmsTransport
@@ -406,6 +407,23 @@ object DataModule {
     )
 
     /**
+     * MMS 占位行/失败收尾的落库半边(S12;消费方 = ReceiveMmsUseCase + MmsEngineChannels,
+     * :app 适配器只余 telephony/媒体/UI 面)。
+     */
+    @Provides
+    @Singleton
+    fun mmsPlaceholderWriter(
+        @ApplicationContext context: Context,
+        database: BugleDatabase,
+        gateway: TelephonySmsGateway,
+    ): MmsPlaceholderWriter = MmsPlaceholderWriter(
+        context = context,
+        database = database,
+        gateway = gateway,
+        orchestratorFactory = receiveOrchestratorFactory(context, database),
+    )
+
+    /**
      * 接收链编排器工厂(每次接收/落行新建一个;刷新钩子 = [ParticipantRefresher])。
      * SIM 国别源与 [syncService] 的编排器工厂同款(号码规范化 SIM 优先语义)。
      */
@@ -579,6 +597,7 @@ object DataModule {
         config: MmsConfigStore,
         mmsGateway: MmsTelephonyGateway,
         legacy: LegacyMmsOperations,
+        placeholderWriter: MmsPlaceholderWriter,
     ): MmsEngineChannels = MmsEngineChannels(
         context = context,
         pduFacade = pduFacade,
@@ -586,6 +605,7 @@ object DataModule {
         config = config,
         mmsGateway = mmsGateway,
         legacy = legacy,
+        placeholderWriter = placeholderWriter,
         dao = database.queueDao(),
     )
 
@@ -597,17 +617,21 @@ object DataModule {
     @Provides
     @Singleton
     fun receiveMmsUseCase(
+        @ApplicationContext context: Context,
         pduFacade: PduFacade,
         channels: MmsEngineChannels,
         config: MmsConfigStore,
         mmsGateway: MmsTelephonyGateway,
         legacy: LegacyMmsOperations,
+        placeholderWriter: MmsPlaceholderWriter,
     ): ReceiveMmsUseCase = ReceiveMmsUseCase(
+        context = context,
         pduFacade = pduFacade,
         channels = channels,
         config = config,
         mmsGateway = mmsGateway,
         legacy = legacy,
+        placeholderWriter = placeholderWriter,
         clock = SystemEngineClock,
     )
 

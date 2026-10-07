@@ -5,12 +5,11 @@ import android.net.Uri
 /**
  * legacy(:app)MMS 操作缝(Z2;Y4 `LegacySmsReceiveOperations` 的同款架构决策)。
  *
- * 约束:`:core:data` 编译上不可见 `com.android.messaging.*`(:app 旧栈),而 MMS 的
- * bugle 侧写路径(参与者/会话/消息行事务、loadMms、通知、toast)与媒体预处理
- * (ImageResizer/MediaMetadataRetriever)只存在于 legacy 代码。故按 Y4 的
- * "用例持编排权、legacy 持事务语义"分界:本接口只承载纯数据载荷,`:app` 侧 Kotlin
- * 适配器(`LegacyMmsModule`)逐行调用旧静态方法(行号逐条标注)。过渡态:Phase 5
- * DB 写路径统一时随用例的等价实现一起撤除(与 Y4 缝同命运)。
+ * **S12 收窄**:本缝的 bugle_db 半边(占位行事务/失败收尾的落库腿/getOrCreateSelf)已
+ * 下沉 `:core:data` 的 [MmsPlaceholderWriter](接口 KDoc 原承诺"DB 写路径统一时撤除 DB
+ * 面"的兑现),本接口只剩 :app 独占的非 DB 面——telephony 读取(loadMms)、媒体预处理
+ * (ImageResizer)、偏好读(allowMmsAutoRetrieve)与 UI 收尾(toast/通知,资源与
+ * BugleNotifications 在 :app)。发送侧两面不动。
  */
 interface LegacyMmsOperations {
 
@@ -42,56 +41,83 @@ interface LegacyMmsOperations {
     ): PreparedImagePart?
 
     // ------------------------------------------------------------------
-    // 接收侧(ReceiveMmsUseCase;锚 = ReceiveMmsMessageAction.executeAction)
+    // 接收侧(ReceiveMmsUseCase 编排 + MmsPlaceholderWriter 落库;S12 收窄后残余面)
     // ------------------------------------------------------------------
 
     /**
-     * self 参与者的归一化号码(旧 :71 `BugleDatabaseOperations.getOrCreateSelf(db, subId)
-     * .getNormalizedDestination()`)。**保留 getOrCreateSelf 的建行副作用**(接收链的
-     * self 参与者保证)。
+     * telephony 行读取(loadMms,MmsUtils.java:441-498;PDU/mmslib 资产在 :app)并投影为
+     * [FinalizedMmsRecord](load 段已完成主题解码与秒→毫秒换算、媒体部件已带修正类型)。
+     * null = 行读取失败(旧 loadMms 返 null → ReceiveMmsMessageAction :82 的跳过分支)。
      */
-    fun selfNormalizedDestination(subId: Int): String?
-
-    /** SyncManager.onNewMessageInserted(旧 :74-76;下载 finalize 段 :285-286 同源)。 */
-    fun onNewMessageInserted(timestampMillis: Long)
+    fun loadMmsRecord(notificationUri: String): FinalizedMmsRecord?
 
     /**
-     * bugle 侧占位行事务(旧 ReceiveMmsMessageAction.java:82-148 的**原样语句搬移**,
-     * 由 :app 适配器执行):recipients/from/rawSender/blocked/autoDownload(allowMmsAutoRetrieve)
-     * 判定 → getOrCreateConversationFromThreadId → 参与者两行 → createMmsMessage
-     * (auto → RETRYING_AUTO_DOWNLOAD=104 / manual → YET_TO_MANUAL_DOWNLOAD=101)→
-     * insertNewMessageInTransaction;manual 分支另含 updateConversationMetadata + toast +
-     * provider 播发 + BugleNotifications(旧 :121-147)。
-     *
-     * @param notificationUri telephony 通知行地址(persist 产物;适配器内 loadMms 取
-     *   threadId/字段落行)。
-     * @return 占位行结果;null = 事务失败(调用方按"跳过处理"处置,旧码同)。
+     * 自动下载决策的偏好面(旧 MmsUtils.allowMmsAutoRetrieve :1586-1603 原样留在 :app:
+     * auto_retrieve 偏好 + 漫游态;偏好镜像由 S7a/P6 的 DataStoreSettingsRepository 维持)。
      */
-    fun insertMmsPlaceholderInTransaction(notificationUri: String, subId: Int): MmsPlaceholderRow?
+    fun allowMmsAutoRetrieve(subId: Int): Boolean
 
     /**
-     * 下载成功的最终落行(旧 ProcessDownloadedMmsAction.processResult 的 mms != null
-     * 分支,:425-533 的原样搬移:删通知行 → loadMms → 参与者/会话 → createMmsMessage
-     * (INCOMING_COMPLETE=100)→ 覆写占位行(updateMessageInTransaction)→ 会话元数据
-     * 刷新 → telephony READ 回写(:541-547)→ 通知/toast)。@return 占位行是否被成功
-     * 覆写(false = 行被删等异常,调用方按失败终态兜底)。
+     * 下载成功的最终落行壳(旧 ProcessDownloadedMmsAction.processResult 的 mms != null
+     * 分支):telephony 侧职责(删通知行/loadMms 读取/mms 行 READ 回写)与 UI 面(toast/
+     * 通知)留在 :app;bugle 落库半边经 [MmsReceiveFinalizer](S6/C4 起)。false = 落库
+     * 失败(占位行被删等),调用方按失败终态兜底。
      */
     fun finalizeDownloadedMms(params: MmsDownloadFinalizeParams): Boolean
 
     /**
-     * 下载失败的收尾(旧 processResult else 分支 :512-534 + processBackgroundResponse
-     * 的 toast/错误通知段 :354-385):会话元数据刷新 + auto→onMessageReceived toast /
-     * manual→onSendMessageOrManualDownloadActionCompleted + 失败错误通知
-     * (BugleNotifications UPDATE_ERRORS)。
+     * manual 占位落库后的 UI 收尾(旧 ReceiveMmsMessageAction :141-147;载荷由落库半边
+     * 给出):接收 toast(BugleActionToasts.onMessageReceived 同文案,C4 收窄的共享实现)
+     * + BugleNotifications.update(false, conversationId, UPDATE_ALL)。auto 分支不调用。
      */
-    fun onDownloadSettledFailure(params: MmsDownloadFailureParams)
+    fun onPlaceholderManualSettled(outcome: MmsPlaceholderOutcome)
+
+    /**
+     * 下载失败收尾的 UI 面(旧 ProcessDownloadedMmsAction processBackgroundResponse
+     * :354-375 + :383-385;DB 半边已由 [MmsPlaceholderWriter.settleDownloadFailure] 完成
+     * ——toast 载荷/刷新在其内):auto → 接收 toast(载荷空 = 旧行缺失同跳过)/ manual →
+     * 动作完成 toast;失败错误通知(仅 DOWNLOAD_FAILED(106))。
+     */
+    fun onDownloadSettledFailureUi(params: MmsDownloadFailureParams, ui: MmsFailureUi)
 }
 
 /** [LegacyMmsOperations.prepareImagePart] 的产物(数据字节 + 可能被缩放改写的 contentType)。 */
 class PreparedImagePart(val data: ByteArray, val contentType: String)
 
 /**
- * [LegacyMmsOperations.insertMmsPlaceholderInTransaction] 的产物(编排所需的回传面)。
+ * 接收 toast 的过桥载荷(旧 BugleActionToasts.onMessageReceived 的输入三面:
+ * conversationId / 发件人显示名(preferFullName = false)/ 消息文本)。
+ */
+class MmsReceiveToastPayload(
+    val conversationId: String,
+    val senderDisplayName: String?,
+    val messageText: String,
+)
+
+/**
+ * [MmsPlaceholderWriter.insertPlaceholder] 的产物(调用方处置面)。
+ *
+ * @property row         占位行回执(messageId/conversationId/autoDownload;messageId 为
+ *                       enqueueDownload 的路由键)。
+ * @property manualToast manual 分支的接收 toast 载荷(非 null 当且仅当 !autoDownload);
+ *                       auto = null(:app 收尾面按 outcome.row.autoDownload 分流)。
+ */
+class MmsPlaceholderOutcome(
+    val row: MmsPlaceholderRow,
+    val manualToast: MmsReceiveToastPayload?,
+)
+
+/**
+ * [MmsPlaceholderWriter.settleDownloadFailure] 的产物(:app UI 收尾面输入)。
+ *
+ * @property autoToast auto 分支的接收 toast 载荷(null = 占位行缺失,旧码同样跳过 toast)。
+ */
+class MmsFailureUi(
+    val autoToast: MmsReceiveToastPayload?,
+)
+
+/**
+ * 占位行回执(编排所需的回传面;S12 前由 :app 适配器产出,现由落库半边产出)。
  *
  * @property messageId      占位行 bugle message id(十进制串;enqueueDownload 的路由键)。
  * @property conversationId 所属会话 id(通知/toast 用)。
@@ -104,8 +130,8 @@ class MmsPlaceholderRow(
 )
 
 /**
- * [LegacyMmsOperations.finalizeDownloadedMms] 的参数(纯数据;与旧 processResult 的
- * 局部变量一一对应)。
+ * [LegacyMmsOperations] 旧 DB 面(FinalizeDownloadedMms)的参数(纯数据;与旧 processResult
+ * 的局部变量一一对应)。
  *
  * @property messageId                    占位行 id(覆写目标)。
  * @property finalMmsUri                  persist(RetrieveConf)产出的 telephony 行地址
@@ -131,7 +157,7 @@ class MmsDownloadFinalizeParams(
 )
 
 /**
- * [LegacyMmsOperations.onDownloadSettledFailure] 的参数(纯数据)。
+ * 下载失败收尾的参数(纯数据)。
  *
  * @property messageId        占位行 id。
  * @property conversationId   通知占位时的会话 id(会话刷新/toast 兜底)。

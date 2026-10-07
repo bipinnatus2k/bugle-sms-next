@@ -214,7 +214,7 @@ class MmsReceiveFinalizer(
                     // (MessageData.java:361-366);finalize 恒 INCOMING_COMPLETE → 0。
                     retryStartTimestamp = 0L,
                 )
-                val parts = finalizePartRows(0L, conversationId, record.parts)
+                val parts = buildMmsPartRows(0L, conversationId, record.parts)
 
                 // 旧 :482-485:updateSizesForImageParts 只改内存尺寸(parts 表无尺寸列,落库
                 // 无差,不移植);sync 通告按消息的接收时刻原样保留(事务内时序照旧)。
@@ -284,92 +284,97 @@ class MmsReceiveFinalizer(
                     conversationId = conversationIdString,
                     messageInFocusedConversation = messageInFocusedConversation,
                     senderDisplayName = senderRow?.displayName(preferFullName = false),
-                    messageText = messageTextOf(storedParts),
+                    messageText = joinedMmsMessageText(storedParts),
                 )
             }
         }
-    }
-
-    /**
-     * 部件行构建(旧 MmsUtils.createMmsMessage + createMmsMessagePart,MmsUtils.java:
-     * 1523-1533/1538-1556 的行级等价;与 C2 同步链 storeMms 同款过滤:文本三型 → text part
-     * (截断 2000)、媒体四型 → media part、其余跳过;全空 → 补 empty part)。
-     * [messageId] 占位 0,由 [rebindParts] 按实际落行 id 回填。
-     */
-    private fun finalizePartRows(
-        messageId: Long,
-        conversationId: Long,
-        parts: List<FinalizedMmsPart>,
-    ): ArrayList<PartEntity> {
-        val rows = ArrayList<PartEntity>()
-        for (part in parts) {
-            val contentType = part.contentType ?: continue
-            when {
-                isMmsTextPartType(contentType) -> {
-                    var text = part.text ?: ""
-                    if (text.length > MMS_TEXT_LIMIT) {
-                        text = text.substring(0, MMS_TEXT_LIMIT) // 旧 :1543-1548
-                    }
-                    rows.add(messageTextPart(messageId, conversationId, text))
-                }
-
-                isMmsMediaPartType(contentType) -> {
-                    rows.add(
-                        PartEntity(
-                            messageId = messageId,
-                            text = null,
-                            contentType = contentType,
-                            uri = part.dataUri,
-                            width = UNSPECIFIED_SIZE,
-                            height = UNSPECIFIED_SIZE,
-                            conversationId = conversationId,
-                        ),
-                    )
-                }
-            }
-        }
-        if (rows.isEmpty()) {
-            rows.add(emptyTextPart(messageId, conversationId)) // 旧 :1531-1533
-        }
-        return rows
     }
 
     /** 部件行的 message_id 回填(落行 id 先于部件插入确定;旧 insertNewMessagePartInTransaction 的 updateMessageId 同型)。 */
     private fun rebindParts(parts: List<PartEntity>, messageId: Long): List<PartEntity> =
         parts.map { it.copy(messageId = messageId) }
 
-    /** 消息文本(旧 MessageData.getMessageText,MessageData.java:662-673:非附件非空文本按行分隔拼接)。 */
-    private fun messageTextOf(parts: List<PartEntity>): String {
-        val text = StringBuilder()
-        for (part in parts) {
-            if (part.uri == null && !part.text.isNullOrEmpty()) {
-                if (text.isNotEmpty()) text.append(System.lineSeparator())
-                text.append(part.text)
-            }
-        }
-        return text.toString()
-    }
-
-    /** 旧 MmsPart.isText(:741-745)= ContentType 三值。 */
-    private fun isMmsTextPartType(contentType: String): Boolean =
-        contentType == "text/plain" ||
-            contentType == "text/html" ||
-            contentType == "application/vnd.wap.xhtml+xml"
-
-    /** 旧 MmsPart.isMedia(:747-752)= image/video/audio 前缀 + vCard 精确。 */
-    private fun isMmsMediaPartType(contentType: String): Boolean =
-        contentType.startsWith("image/") ||
-            contentType.startsWith("video/") ||
-            contentType.startsWith("audio/") ||
-            contentType.equals("text/vCard", ignoreCase = true)
-
     private companion object {
         const val TAG = "MmsReceiveFinalizer"
-
-        /** MMS 文本部件上限(BugleGservicesKeys.MMS_TEXT_LIMIT_DEFAULT = 2000)。 */
-        const val MMS_TEXT_LIMIT: Int = 2000
-
-        /** parts 宽/高未指定哨兵(MessagingContentProvider.UNSPECIFIED_SIZE = -1)。 */
-        const val UNSPECIFIED_SIZE: Int = -1
     }
 }
+
+// ---------------------------------------------------------------------------
+// MMS 部件行装配(文件内共享;S12 起占位行(MmsPlaceholderWriter)与最终落行
+// (MmsReceiveFinalizer)同一套过滤/拼接,消除双写)
+// ---------------------------------------------------------------------------
+
+/**
+ * 部件行构建(旧 MmsUtils.createMmsMessage + createMmsMessagePart,MmsUtils.java:
+ * 1523-1533/1538-1556 的行级等价;与 C2 同步链 storeMms 同款过滤:文本三型 → text part
+ * (截断 2000)、媒体四型 → media part、其余跳过;全空 → 补 empty part)。
+ * [messageId] 占位 0,由调用方按实际落行 id 回填。
+ */
+internal fun buildMmsPartRows(
+    messageId: Long,
+    conversationId: Long,
+    parts: List<FinalizedMmsPart>,
+): ArrayList<PartEntity> {
+    val rows = ArrayList<PartEntity>()
+    for (part in parts) {
+        val contentType = part.contentType ?: continue
+        when {
+            isMmsTextPartType(contentType) -> {
+                var text = part.text ?: ""
+                if (text.length > MMS_TEXT_LIMIT) {
+                    text = text.substring(0, MMS_TEXT_LIMIT) // 旧 :1543-1548
+                }
+                rows.add(messageTextPart(messageId, conversationId, text))
+            }
+
+            isMmsMediaPartType(contentType) -> {
+                rows.add(
+                    PartEntity(
+                        messageId = messageId,
+                        text = null,
+                        contentType = contentType,
+                        uri = part.dataUri,
+                        width = UNSPECIFIED_SIZE,
+                        height = UNSPECIFIED_SIZE,
+                        conversationId = conversationId,
+                    ),
+                )
+            }
+        }
+    }
+    if (rows.isEmpty()) {
+        rows.add(emptyTextPart(messageId, conversationId)) // 旧 :1531-1533
+    }
+    return rows
+}
+
+/** 消息文本(旧 MessageData.getMessageText,MessageData.java:662-673:非附件非空文本按行分隔拼接)。 */
+internal fun joinedMmsMessageText(parts: List<PartEntity>): String {
+    val text = StringBuilder()
+    for (part in parts) {
+        if (part.uri == null && !part.text.isNullOrEmpty()) {
+            if (text.isNotEmpty()) text.append(System.lineSeparator())
+            text.append(part.text)
+        }
+    }
+    return text.toString()
+}
+
+/** 旧 MmsPart.isText(:741-745)= ContentType 三值。 */
+private fun isMmsTextPartType(contentType: String): Boolean =
+    contentType == "text/plain" ||
+        contentType == "text/html" ||
+        contentType == "application/vnd.wap.xhtml+xml"
+
+/** 旧 MmsPart.isMedia(:747-752)= image/video/audio 前缀 + vCard 精确。 */
+private fun isMmsMediaPartType(contentType: String): Boolean =
+    contentType.startsWith("image/") ||
+        contentType.startsWith("video/") ||
+        contentType.startsWith("audio/") ||
+        contentType.equals("text/vCard", ignoreCase = true)
+
+/** MMS 文本部件上限(BugleGservicesKeys.MMS_TEXT_LIMIT_DEFAULT = 2000)。 */
+private const val MMS_TEXT_LIMIT: Int = 2000
+
+/** parts 宽/高未指定哨兵(MessagingContentProvider.UNSPECIFIED_SIZE = -1)。 */
+private const val UNSPECIFIED_SIZE: Int = -1

@@ -46,8 +46,8 @@ import javax.inject.Singleton
  *    (BugleUserAgentInfoLoader = TelephonyManager 值优先 + "Bugle/<simpleVersionName>");
  *  - [MmsMediaDurationSourceImpl] → `MmsMediaDurationSource`:SMIL dur 的媒体时长
  *    (MediaMetadataRetriever,旧 getMediaDurationMs);
- *  - [LegacyMmsOperationsImpl] → `LegacyMmsOperations`:bugle 侧占位行事务/最终落行/
- *    媒体预处理(逐行调用旧静态方法,行号锚定)。
+ *  - [LegacyMmsOperationsImpl] → `LegacyMmsOperations`:S12 收窄后的残余面(telephony
+ *    读取/媒体预处理/偏好读/UI 收尾;bugle_db 半边已下沉 :core:data MmsPlaceholderWriter)。
  */
 @Module
 @InstallIn(SingletonComponent::class)

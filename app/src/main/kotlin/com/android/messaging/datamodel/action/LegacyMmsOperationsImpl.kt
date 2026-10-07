@@ -2,33 +2,26 @@ package com.android.messaging.datamodel.action
 
 import android.content.ContentValues
 import android.content.Context
-import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.provider.Telephony.Mms
 import android.support.v7.mms.pdu.ContentType
-import android.text.TextUtils
-import dev.bipinnatus.messaging.core.data.di.SyncAccess
-import com.android.messaging.datamodel.BugleDatabaseOperations
 import com.android.messaging.datamodel.BugleNotifications
-import com.android.messaging.datamodel.DataModel
 import com.android.messaging.datamodel.data.MessageData
-import com.android.messaging.datamodel.data.ParticipantData
 import com.android.messaging.mmslib.SqliteWrapper
 import com.android.messaging.sms.MmsUtils
 import com.android.messaging.datamodel.BugleNotifications.UPDATE_ALL
 import com.android.messaging.util.ImageUtils
 import com.android.messaging.util.ImageUtils.ImageResizer
 import com.android.messaging.util.LogUtil
-import com.android.messaging.util.MediaMetadataRetrieverWrapper
 import com.android.messaging.util.PhoneUtils
-import dev.bipinnatus.messaging.core.data.BugleDatabase
 import dev.bipinnatus.messaging.core.domain.TelephonySmsGateway
 import dev.bipinnatus.messaging.core.data.mms.FinalizedMmsPart
 import dev.bipinnatus.messaging.core.data.mms.FinalizedMmsRecord
 import dev.bipinnatus.messaging.core.data.mms.LegacyMmsOperations
 import dev.bipinnatus.messaging.core.data.mms.MmsDownloadFailureParams
 import dev.bipinnatus.messaging.core.data.mms.MmsDownloadFinalizeParams
-import dev.bipinnatus.messaging.core.data.mms.MmsPlaceholderRow
+import dev.bipinnatus.messaging.core.data.mms.MmsFailureUi
+import dev.bipinnatus.messaging.core.data.mms.MmsPlaceholderOutcome
 import dev.bipinnatus.messaging.core.data.mms.MmsReceiveFinalizer
 import dev.bipinnatus.messaging.core.data.mms.PreparedImagePart
 import dev.bipinnatus.messaging.core.data.receive.LegacySmsReceiveOperations
@@ -38,16 +31,16 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * legacy MMS 操作缝的 :app 适配器:方法体 = 旧静态方法链的**原样搬移**(行号逐条标注,
- * 语义零漂移;与 Y4 LegacySmsReceiveOperationsImpl 同款纪律)。S6/C4 起
- * [finalizeDownloadedMms] 的 bugle 落库半边改道 :core:data 的 [MmsReceiveFinalizer]
- * (编排器 + Room 事务),本类保留 telephony/通知/toast 侧职责。
+ * legacy MMS 操作缝的 :app 适配器。**S12 收窄**:bugle_db 半边(占位行事务/失败收尾的
+ * 落库腿/getOrCreateSelf)已下沉 `:core:data` 的 [MmsPlaceholderWriter],本类只剩 :app
+ * 独占的非 DB 面——telephony 读取(loadMms + 投影)、媒体预处理(ImageResizer)、偏好读
+ * (allowMmsAutoRetrieve)与 UI 收尾(toast/通知;通知状态机按票面"刻意不做"归 legacy)。
+ * 方法体 = 旧静态方法链的原样搬移(行号逐条标注)。
  */
 @Singleton
 class LegacyMmsOperationsImpl @Inject constructor(
     @ApplicationContext private val context: Context,
     /** C4:最终落行的 :core:data 承接者(DataModule 提供同一 BugleDatabase/网关单例)。 */
-    private val database: BugleDatabase,
     private val gateway: TelephonySmsGateway,
     private val finalizer: MmsReceiveFinalizer,
     /** 接收 toast 的共享实现(无障碍面;与 SMS 接收同一实现,单一事实源)。 */
@@ -114,93 +107,57 @@ class LegacyMmsOperationsImpl @Inject constructor(
     }
 
     // ------------------------------------------------------------------
-    // 接收侧(锚 = ReceiveMmsMessageAction.executeAction / ProcessDownloadedMmsAction)
+    // 接收侧(S12 收窄后:telephony 读取 + 偏好读 + UI 收尾)
     // ------------------------------------------------------------------
 
-    override fun selfNormalizedDestination(subId: Int): String? {
-        val db = DataModel.get().getDatabase()
-        val self = BugleDatabaseOperations.getOrCreateSelf(db, subId) // 旧 :71(getOrCreateSelf 副作用保留)
-        return self!!.getNormalizedDestination()
+    override fun loadMmsRecord(notificationUri: String): FinalizedMmsRecord? {
+        val mms = MmsUtils.loadMms(Uri.parse(notificationUri)) ?: return null
+        return projectLoadedMms(mms)
     }
 
-    override fun onNewMessageInserted(timestampMillis: Long) {
-        // S6/C3: moved to the Room sync service (was SyncManager).
-        SyncAccess.onNewMessageInserted(context, timestampMillis) // 旧 :75-76
-    }
+    override fun allowMmsAutoRetrieve(subId: Int): Boolean =
+        MmsUtils.allowMmsAutoRetrieve(subId) // 旧 :93 的偏好/漫游判定(原样留 :app)
 
-    /** 旧 ReceiveMmsMessageAction.executeAction :82-148 的原样搬移(占位行事务)。 */
-    override fun insertMmsPlaceholderInTransaction(
-        notificationUri: String,
-        subId: Int,
-    ): MmsPlaceholderRow? {
-        val db = DataModel.get().getDatabase()
-        val uri = Uri.parse(notificationUri)
-
-        val mms = MmsUtils.loadMms(uri) ?: return null
-        val recipients = MmsUtils.getRecipientsByThread(mms.mThreadId) // :83
-        var from = MmsUtils.getMmsSender(recipients, mms.getUri()) // :84
-        if (from == null) {
-            from = ParticipantData.getUnknownSenderDestination() // :85-88
-        }
-        val rawSender = ParticipantData.getFromRawPhoneBySimLocale(from, subId) // :89-90
-        val blocked = BugleDatabaseOperations.isBlockedDestination(
-            db, rawSender.getNormalizedDestination(),
-        ) // :91-92
-        val autoDownload = !blocked && MmsUtils.allowMmsAutoRetrieve(subId) // :93
-        val conversationId = BugleDatabaseOperations.getOrCreateConversationFromThreadId(
-            db, mms.mThreadId, blocked, subId,
-        ) // :94-96
-
-        val messageInFocusedConversation = DataModel.get().isFocusedConversation(conversationId) // :98-99
-        val messageInObservableConversation = DataModel.get().isNewMessageObservable(conversationId) // :100-101
-
-        mms.mRead = messageInFocusedConversation // :104
-        mms.mSeen = messageInObservableConversation || blocked // :105
-
-        var message: MessageData? = null
-        db.beginTransaction()
-        try {
-            val participantId = BugleDatabaseOperations.getOrCreateParticipantInTransaction(db, rawSender) // :110-111
-            val self = BugleDatabaseOperations.getOrCreateSelf(db, subId)
-            val selfId = BugleDatabaseOperations.getOrCreateParticipantInTransaction(db, self!!) // :112-113
-
-            message = MmsUtils.createMmsMessage( // :115-117
-                mms, conversationId, participantId, selfId,
-                if (autoDownload) {
-                    MessageData.BUGLE_STATUS_INCOMING_RETRYING_AUTO_DOWNLOAD
-                } else {
-                    MessageData.BUGLE_STATUS_INCOMING_YET_TO_MANUAL_DOWNLOAD
-                },
+    override fun onPlaceholderManualSettled(outcome: MmsPlaceholderOutcome) {
+        // 旧 :127(BugleActionToasts.onMessageReceived;C4 收窄的共享 toast 实现,载荷由
+        // 落库半边给出)+ :141-142 的通知刷新。auto 分支调用方不触达本面。
+        outcome.manualToast?.let { payload ->
+            receiveUiOperations.toastMessageReceived(
+                payload.conversationId,
+                payload.senderDisplayName,
+                payload.messageText,
             )
-            BugleDatabaseOperations.insertNewMessageInTransaction(db, message) // :119
+        }
+        BugleNotifications.update(false /*silent*/, outcome.row.conversationId, UPDATE_ALL)
+    }
 
-            if (!autoDownload) {
-                BugleDatabaseOperations.updateConversationMetadataInTransaction( // :122-124
-                    db, conversationId, message.getMessageId(), message.getReceivedTimeStamp(),
-                    blocked, true /* shouldAutoSwitchSelfId */,
+    override fun onDownloadSettledFailureUi(params: MmsDownloadFailureParams, ui: MmsFailureUi) {
+        // toast 段(旧 :354-375):auto → 宣告 wap push 消息到达(载荷空 = 旧行缺失同跳过);
+        // manual → 动作完成 toast。DB 半边(读载荷 + 元数据刷新)已由
+        // MmsPlaceholderWriter.settleDownloadFailure 完成。
+        if (params.autoDownload) {
+            ui.autoToast?.let { payload ->
+                receiveUiOperations.toastMessageReceived(
+                    payload.conversationId,
+                    payload.senderDisplayName,
+                    payload.messageText,
                 )
-                val sender = ParticipantData.getFromId(db, participantId) // :125-126
-                BugleActionToasts.onMessageReceived(conversationId, sender, message) // :127
             }
-            db.setTransactionSuccessful()
-        } finally {
-            db.endTransaction()
+        } else {
+            BugleActionToasts.onSendMessageOrManualDownloadActionCompleted( // :368-374
+                params.conversationId, false /*success*/,
+                MmsUtils.MMS_REQUEST_MANUAL_RETRY, false /*isSms*/, params.subId, false /*isSend*/,
+            )
         }
-
-        if (!autoDownload) {
-            // S7b L2.2: notifyMessagesChanged/notifyPartsChanged 删除(现代读者走 Room 失效桥)。
-            BugleNotifications.update(false /*silent*/, conversationId, UPDATE_ALL) // :141-142
+        if (params.bugleStatus == MessageData.BUGLE_STATUS_INCOMING_DOWNLOAD_FAILED) {
+            // 失败错误通知(旧 :383-385)
+            BugleNotifications.update(false, BugleNotifications.UPDATE_ERRORS)
         }
-        return MmsPlaceholderRow(
-            messageId = message!!.getMessageId()!!,
-            conversationId = conversationId!!,
-            autoDownload = autoDownload,
-        )
     }
 
     /**
      * 旧 ProcessDownloadedMmsAction.processResult 的 mms != null 分支(:425-533)+ toast 段
-     * (:354-375)原样搬移。S6/C4:bugle 落库半边(:443-511)改道 [MmsReceiveFinalizer]
+     * (:354-375)原样搬移。S6/C4 起 bugle 落库半边(:443-511)在 [MmsReceiveFinalizer]
      * (载荷 = [FinalizedMmsRecord],由 loadMms 已加载字段机械投影);本类保留 telephony 侧
      * (删通知行 :427-429、loadMms :432、mms 行 READ 回写 :541-547)与通知/toast 面。
      */
@@ -216,33 +173,7 @@ class LegacyMmsOperationsImpl @Inject constructor(
 
         // 落库半边(C4):参与者/会话/消息行/元数据刷新在 :core:data 的 Room 事务内;
         // 载荷映射 = 已加载字段的机械投影(主题已解码、时刻已 ×1000、尺寸已 processParts)。
-        val outcome = finalizer.finalizeDownloaded(
-            params,
-            FinalizedMmsRecord(
-                mmsId = mms.getId(), // getId()(部件 mid/addr 查询键)
-                uri = mms.getUri()!!, // getUri()(落 messages.sms_message_uri)
-                threadId = mms.mThreadId,
-                subId = mms.getSubId(), // getSubId()(行内 sub_id 的有效值映射,self 订阅)
-                pduMessageType = mms.mMmsMessageType,
-                subject = mms.mSubject,
-                size = mms.getSize(), // getSize()(m_size 直用,否则主题字节 + 部件尺寸和)
-                dateMillis = mms.mTimestampInMillis,
-                sentMillis = mms.mSentTimestampInMillis,
-                priority = mms.mPriority,
-                contentLocation = mms.mContentLocation,
-                transactionId = mms.mTransactionId,
-                expiryMillis = mms.mExpiryInMillis,
-                responseStatus = mms.mResponseStatus,
-                retrieveStatus = mms.mRetrieveStatus,
-                parts = mms.mParts.map { part ->
-                    FinalizedMmsPart(
-                        contentType = part.mContentType,
-                        text = part.mText,
-                        dataUri = part.getDataUri().toString(),
-                    )
-                },
-            ),
-        )
+        val outcome = finalizer.finalizeDownloaded(params, projectLoadedMms(mms))
 
         if (outcome.finalized) {
             // Update mms table with read status now we know the conversation id(:541-547)
@@ -265,35 +196,32 @@ class LegacyMmsOperationsImpl @Inject constructor(
         return outcome.finalized
     }
 
-    /** 旧 processResult else 分支(:512-534)+ processBackgroundResponse 的收尾段(:354-385)原样搬移。 */
-    override fun onDownloadSettledFailure(params: MmsDownloadFailureParams) {
-        val db = DataModel.get().getDatabase()
-        // toast 段(旧 :354-375):auto → 宣告 wap push 消息到达;manual → 动作完成 toast。
-        if (params.autoDownload) {
-            val toastMessage = BugleDatabaseOperations.readMessageData(db, params.messageId) // :357-360
-            if (toastMessage != null) {
-                val sender = ParticipantData.getFromId(db, toastMessage.getParticipantId())
-                BugleActionToasts.onMessageReceived(
-                    toastMessage.getConversationId(), sender, toastMessage,
+    /** loadMms 产物 → [FinalizedMmsRecord] 机械投影(C4 同款映射;S12 起两条读取腿共用)。 */
+    private fun projectLoadedMms(mms: com.android.messaging.sms.DatabaseMessages.MmsMessage): FinalizedMmsRecord =
+        FinalizedMmsRecord(
+            mmsId = mms.getId(), // getId()(部件 mid/addr 查询键)
+            uri = mms.getUri()!!, // getUri()(落 messages.sms_message_uri)
+            threadId = mms.mThreadId,
+            subId = mms.getSubId(), // getSubId()(行内 sub_id 的有效值映射,self 订阅)
+            pduMessageType = mms.mMmsMessageType,
+            subject = mms.mSubject,
+            size = mms.getSize(), // getSize()(m_size 直用,否则主题字节 + 部件尺寸和)
+            dateMillis = mms.mTimestampInMillis,
+            sentMillis = mms.mSentTimestampInMillis,
+            priority = mms.mPriority,
+            contentLocation = mms.mContentLocation,
+            transactionId = mms.mTransactionId,
+            expiryMillis = mms.mExpiryInMillis,
+            responseStatus = mms.mResponseStatus,
+            retrieveStatus = mms.mRetrieveStatus,
+            parts = mms.mParts.map { part ->
+                FinalizedMmsPart(
+                    contentType = part.mContentType,
+                    text = part.mText,
+                    dataUri = part.getDataUri().toString(),
                 )
-            }
-        } else {
-            BugleActionToasts.onSendMessageOrManualDownloadActionCompleted( // :368-374
-                params.conversationId, false /*success*/,
-                MmsUtils.MMS_REQUEST_MANUAL_RETRY, false /*isSms*/, params.subId, false /*isSend*/,
-            )
-        }
-        // Just in case this was the latest message update the summary data(:530-533)
-        if (params.conversationId != null) {
-            BugleDatabaseOperations.refreshConversationMetadataInTransaction(
-                db, params.conversationId, true /*shouldAutoSwitchSelfId*/, false /*keepArchived*/,
-            )
-        }
-        if (params.bugleStatus == MessageData.BUGLE_STATUS_INCOMING_DOWNLOAD_FAILED) {
-            // 失败错误通知(旧 :383-385)
-            BugleNotifications.update(false, BugleNotifications.UPDATE_ERRORS)
-        }
-    }
+            },
+        )
 
     /** 旧 MmsUtils.getDataLength(MmsUtils.java:584-605)的等价物(addPicturePart 的取长调用点)。 */
     private fun dataSizeOf(uri: Uri): Int {

@@ -3,6 +3,8 @@ package dev.bipinnatus.messaging.core.data.queue
 import android.content.ContentValues
 import android.content.Context
 import dev.bipinnatus.messaging.core.data.BugleDatabase
+import dev.bipinnatus.messaging.core.data.FakeTelephonyGateway
+import dev.bipinnatus.messaging.core.data.sync.SyncConversationOrchestrator
 import dev.bipinnatus.messaging.core.data.dao.QueueDao
 import dev.bipinnatus.messaging.core.data.dao.QueueDownloadRow
 import dev.bipinnatus.messaging.core.data.dao.QueueMessageRow
@@ -10,8 +12,12 @@ import dev.bipinnatus.messaging.core.data.mms.LegacyMmsOperations
 import dev.bipinnatus.messaging.core.data.mms.MmsDownloadFailureParams
 import dev.bipinnatus.messaging.core.data.mms.MmsDownloadFinalizeParams
 import dev.bipinnatus.messaging.core.data.mms.MmsDownloadResult
+import dev.bipinnatus.messaging.core.data.mms.FinalizedMmsRecord
 import dev.bipinnatus.messaging.core.data.mms.MmsEngineChannels
+import dev.bipinnatus.messaging.core.data.mms.MmsFailureUi
+import dev.bipinnatus.messaging.core.data.mms.MmsPlaceholderOutcome
 import dev.bipinnatus.messaging.core.data.mms.MmsPlaceholderRow
+import dev.bipinnatus.messaging.core.data.mms.MmsPlaceholderWriter
 import dev.bipinnatus.messaging.core.data.mms.MmsSendResult
 import dev.bipinnatus.messaging.core.data.mms.MmsTelephonyGateway
 import dev.bipinnatus.messaging.core.data.mms.PreparedImagePart
@@ -232,12 +238,10 @@ class MmsLaneEngineTest {
             heightLimit: Int,
             maxPartSize: Int,
         ): PreparedImagePart? = throw UnsupportedOperationException()
-        override fun selfNormalizedDestination(subId: Int): String? = "+15550001"
-        override fun onNewMessageInserted(timestampMillis: Long) = Unit
-        override fun insertMmsPlaceholderInTransaction(
-            notificationUri: String,
-            subId: Int,
-        ): MmsPlaceholderRow? = throw UnsupportedOperationException()
+        override fun loadMmsRecord(notificationUri: String): FinalizedMmsRecord =
+            throw UnsupportedOperationException()
+        override fun allowMmsAutoRetrieve(subId: Int): Boolean = false
+        override fun onPlaceholderManualSettled(outcome: MmsPlaceholderOutcome) = Unit
 
         override fun finalizeDownloadedMms(params: MmsDownloadFinalizeParams): Boolean {
             finalized.add(params)
@@ -249,7 +253,7 @@ class MmsLaneEngineTest {
             return true
         }
 
-        override fun onDownloadSettledFailure(params: MmsDownloadFailureParams) {
+        override fun onDownloadSettledFailureUi(params: MmsDownloadFailureParams, ui: MmsFailureUi) {
             failures.add(params)
         }
     }
@@ -260,6 +264,7 @@ class MmsLaneEngineTest {
         dao: QueueDao,
         gateway: FakeMmsGateway,
         legacy: FakeLegacy,
+        writer: MmsPlaceholderWriter,
     ) : MmsEngineChannels(
         context = context,
         pduFacade = PduFacade(context),
@@ -272,6 +277,7 @@ class MmsLaneEngineTest {
         config = MmsConfigStore(context),
         mmsGateway = gateway,
         legacy = legacy,
+        placeholderWriter = writer,
         dao = dao,
     ) {
         val sentRows = Collections.synchronizedList(mutableListOf<Long>())
@@ -282,6 +288,13 @@ class MmsLaneEngineTest {
         }
         var nextDownloadOutcome: (QueueDownloadRow) -> MmsDownloadResult = {
             MmsDownloadResult(MmsErrorKind.NONE, 0x80)
+        }
+
+        // S12:结算面在 lane 测试中记录即止——引擎的 BackgroundWork 作用域异步跑真 DB 腿
+        // 会与 tearDown 的 db.close() 竞态(真 writer 腿由 MmsPlaceholderWriterTest/
+        // MmsEngineChannelsTest 在同步上下文裁判)。
+        override suspend fun onDownloadSettledFailure(params: MmsDownloadFailureParams) {
+            legacy.onDownloadSettledFailureUi(params, MmsFailureUi(null))
         }
 
         override suspend fun sendMms(row: QueueMessageRow, subId: Int): MmsSendResult {
@@ -342,7 +355,24 @@ class MmsLaneEngineTest {
         trigger = FakeTrigger()
         mmsGateway = FakeMmsGateway()
         legacy = FakeLegacy(db)
-        channels = FakeChannels(context, db.queueDao(), mmsGateway, legacy)
+        channels = FakeChannels(
+            context,
+            db.queueDao(),
+            mmsGateway,
+            legacy,
+            MmsPlaceholderWriter(
+                context = context,
+                database = db,
+                gateway = FakeTelephonyGateway(),
+                orchestratorFactory = { gw ->
+                    SyncConversationOrchestrator(
+                        database = db,
+                        gateway = gw,
+                        simCountryForSub = { null },
+                    )
+                },
+            ),
+        )
     }
 
     @After

@@ -7,11 +7,15 @@ import android.provider.Telephony.Mms
 import android.support.v7.mms.pdu.PduHeaders
 import android.support.v7.mms.pdu.SendReq
 import dev.bipinnatus.messaging.core.data.BugleDatabase
+import dev.bipinnatus.messaging.core.data.FakeTelephonyGateway
+import dev.bipinnatus.messaging.core.data.di.SyncAccess
+import dev.bipinnatus.messaging.core.data.sync.SyncConversationOrchestrator
 import dev.bipinnatus.messaging.core.data.dao.QueueDownloadRow
 import dev.bipinnatus.messaging.core.data.dao.QueueMessageRow
 import dev.bipinnatus.messaging.core.domain.MmsErrorKind
 import dev.bipinnatus.messaging.core.domain.MmsResult
 import dev.bipinnatus.messaging.core.domain.MmsTransport
+import dev.bipinnatus.messaging.core.domain.SyncService
 import dev.bipinnatus.messaging.core.domain.SendOutcome
 import dev.bipinnatus.messaging.core.mmsprotocol.config.MmsConfigStore
 import dev.bipinnatus.messaging.core.mmsprotocol.pdu.PduFacade
@@ -184,21 +188,19 @@ class MmsEngineChannelsTest {
             maxPartSize: Int,
         ): PreparedImagePart? = preparedImage
 
-        override fun selfNormalizedDestination(subId: Int): String? = "+15550001"
+        override fun loadMmsRecord(notificationUri: String): FinalizedMmsRecord =
+            throw UnsupportedOperationException()
 
-        override fun onNewMessageInserted(timestampMillis: Long) = Unit
+        override fun allowMmsAutoRetrieve(subId: Int): Boolean = false
 
-        override fun insertMmsPlaceholderInTransaction(
-            notificationUri: String,
-            subId: Int,
-        ): MmsPlaceholderRow? = throw UnsupportedOperationException()
+        override fun onPlaceholderManualSettled(outcome: MmsPlaceholderOutcome) = Unit
 
         override fun finalizeDownloadedMms(params: MmsDownloadFinalizeParams): Boolean {
             finalized.add(params)
             return finalizeResult
         }
 
-        override fun onDownloadSettledFailure(params: MmsDownloadFailureParams) {
+        override fun onDownloadSettledFailureUi(params: MmsDownloadFailureParams, ui: MmsFailureUi) {
             failures.add(params)
         }
     }
@@ -225,6 +227,7 @@ class MmsEngineChannelsTest {
         gateway = FakeMmsGateway()
         bridge = FakeBridge()
         legacy = FakeLegacy()
+        SyncAccess.testOverride = RecordingSyncService()
         val pduFacade = PduFacade(
             context = context,
             supportMmsContentDisposition = { true },
@@ -237,13 +240,30 @@ class MmsEngineChannelsTest {
             config = MmsConfigStore(context),
             mmsGateway = gateway,
             legacy = legacy,
+            placeholderWriter = placeholderWriter(),
             dao = db.queueDao(),
         )
     }
 
+    /** S12:失败收尾 DB 半边的真 writer(内存名真库 + 哑网关;本套只测通道编排面)。 */
+    private fun placeholderWriter(): MmsPlaceholderWriter =
+        MmsPlaceholderWriter(
+            context = context,
+            database = db,
+            gateway = FakeTelephonyGateway(),
+            orchestratorFactory = { gw ->
+                SyncConversationOrchestrator(
+                    database = db,
+                    gateway = gw,
+                    simCountryForSub = { null },
+                )
+            },
+        )
+
     @After
     fun tearDown() {
         db.close()
+        SyncAccess.testOverride = null
     }
 
     private var notifSeed = 0
@@ -574,5 +594,23 @@ class MmsEngineChannelsTest {
         return readable.query(
             "SELECT sms_message_uri FROM messages WHERE _id = ?", arrayOf(messageId.toString()),
         ).use { c -> if (c.moveToFirst()) c.getString(0) else null }
+    }
+
+    /** SyncAccess 打桩(S12 起下载成功段直连 SyncAccess;无 Hilt 图环境必须 override)。 */
+    private class RecordingSyncService : SyncService {
+        override fun startSyncBatch(upperBoundTimestamp: Long) = Unit
+        override fun onNewMessageInserted(timestamp: Long) = Unit
+        override fun isBatchDirty(lowerBoundTimestamp: Long): Boolean = false
+        override suspend fun shouldSync(full: Boolean, startTimestamp: Long): Boolean = false
+        override fun complete() = Unit
+        override fun isSyncing(): Boolean = false
+        override fun isSyncing(upperBoundTimestamp: Long): Boolean = false
+        override suspend fun delayUntilFullSync(startTimestamp: Long): Long = 0L
+        override suspend fun hasFirstSyncCompleted(): Boolean = true
+        override suspend fun resetLastSyncTimestamps() = Unit
+        override fun observeInitialSyncPending(): kotlinx.coroutines.flow.Flow<Boolean> =
+            kotlinx.coroutines.flow.flowOf(false)
+        override suspend fun sync(full: Boolean, startTimestamp: Long) =
+            dev.bipinnatus.messaging.core.domain.SyncResult(started = false)
     }
 }
