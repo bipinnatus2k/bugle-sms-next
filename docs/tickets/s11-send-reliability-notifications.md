@@ -92,6 +92,12 @@ conversation 或手动已读"):
   ——O+ 上 setDefaults 被忽略,响铃/横幅由渠道决定:改双渠道(响铃
   MESSAGES_CHANNEL_ID 照旧 / 静默 MESSAGES_CHANNEL_SILENT_ID = DEFAULT 无声,
   shade 原位更新),postConversationNotification 按 silent 选渠道。
+  **二轮真机残余(7cf121e1)**:"每次进 app/进 conversation 频繁强弹 n条新消息,内容
+  通知反而不弹"——①汇总通知挂 HIGH 渠道,每次全量重建重发必横幅+响铃:汇总 = 被动
+  计数器恒走静默渠道(响铃语义只属于单会话内容通知);②进会话的已读刷新
+  (markConversationRead 尾部 update(false, UPDATE_ALL))使全量重建把其余未读会话
+  cancel+repost 以响铃渠道重新出场:已读转换 = 清理语义,改 silent=true(提醒只属于
+  新消息接收路径)。
 
 **T11.6 解锁前"显示数字"登记(#9)**
 - open-issues.md 开 ISSUE 条目(现象 + 候选根因 + 依赖 T11.4 取证);不实施。
