@@ -38,7 +38,11 @@ conversation 或手动已读"):
 ## 任务分解
 
 **T11.1 发送回执 manifest 化(结算与进程解耦;缺陷 #2)**
-- 新增 manifest 声明 receiver(`exported=false`,:core:data 自带 manifest 合并或 :app 承载,实施时择一):transport 的 sentIntent Intent 从隐式 action 改**显式 component** 指向它。
+- 新增 manifest 声明 receiver(`exported=false`,:core:data 自带 manifest 合并):sentIntent
+  Intent 保持 **action + setPackage 定向隐式**形态(实施裁决,S11 复审登记:票面原拟"显式
+  component"会把广播独占给 manifest receiver,进程内 transport 的运行期快路径 receiver
+  将收不到回执、引擎 deferred 等待退化为超时;setPackage 定向广播属 Android O+ 豁免面,
+  manifest receiver 可收、进程死亡可拉活,两路并行正是本设计的前提)。
 - 回执结算改为**持久化、幂等、不依赖引擎存活**:receiver 按 `smsMessageUri` 聚合 per-part resultCode(新表 `send_receipts(message_uri, part_id, code)` 或 queue_messages 聚合列,实施时择一),收齐即按 outcomeOf 同款裁决**直接结算**(bugle 行 + telephony updateSmsSendingStatus)+ 重试计数;引擎 dispatch 的挂起等待改为观察同一结算(DB 行/flow),前台快路径可保留 deferred 但**以 DB 结算为准**(双路径不得双写)。
 - 幂等门:重复回执/重启后迟到回执(实发 RESULT_OK 迟到)不得二次结算、不得对已 COMPLETE 行重发。
 - 特征测试:进程死亡模拟(receiver 直调)下 RADIO_OFF 结算 FAILED + telephony 回写;迟到 RESULT_OK 幂等。
@@ -47,6 +51,9 @@ conversation 或手动已读"):
 - 进程存活期:telephony `PhoneStateListener`/`ServiceState` 变更 + 连接回调 → 有 AWAITING_RETRY/可重试行时 poke(旧 listen_service_state 的对应物,锚点核查 legacy 是否有同款)。
 - 进程死亡兜底:WorkManager periodic(≥15min,仅当库内存在 7/4 态行时有效作业)→ poke;rebuild 后 heal/扳机链在日志中可验证。
 - FAILED 行不自动复活(legacy 终态语义),依赖 #1 的诚实失败 + 手动重发。
+- **W1b §6.4 偏差登记(S11/T11.3)**:非默认清算(failAllInFlight)无 telephony 回写——
+  非默认应用无 telephony 写权限,可写面只剩 bugle 库,回写不可行而非遗漏(引擎 healNow
+  KDoc 同注)。
 
 **T11.3 非默认短信应用禁发(拍板 Q2)**
 - 输入面:ConversationScreen ComposeBar/发送按钮按 `isDefaultSmsApp` 禁用 + 提示文案(legacy sendEnabledPreferences 语义;入口挂现有 DataStore/Settings 快照或 PhoneUtils 直查,实施时择一)。

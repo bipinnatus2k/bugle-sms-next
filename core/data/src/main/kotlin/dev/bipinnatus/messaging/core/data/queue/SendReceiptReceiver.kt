@@ -20,15 +20,11 @@ import android.content.Context
 import android.content.Intent
 import dev.bipinnatus.messaging.core.data.debug.RingLog
 import dagger.hilt.EntryPoint
-import dagger.hilt.android.AndroidEntryPoint
 import dagger.hilt.android.EntryPointAccessors
 import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
-
-/** 平台 format extra 键(旧 SendStatusReceiver.java:87 的字面量;transport 同值)。 */
-private const val EXTRA_FORMAT: String = "format"
 
 /**
  * 发送回执的 manifest 声明接收器(S11/T11.1):**进程死亡后系统拉活进程投递回执**——
@@ -47,7 +43,6 @@ private const val EXTRA_FORMAT: String = "format"
  * 结算是小事务(Room + telephony 回写),广播 10s 预算内,同步完成 = 拒绝"投递后进程
  * 再死"的窗口。
  */
-@AndroidEntryPoint
 class SendReceiptReceiver : BroadcastReceiver() {
 
     override fun onReceive(context: Context, intent: Intent) {
@@ -76,7 +71,7 @@ class SendReceiptReceiver : BroadcastReceiver() {
                                 uri,
                                 resultCode,
                                 subId,
-                                intent.getStringExtra(EXTRA_FORMAT),
+                                intent.getStringExtra(PlatformSmsTransport.EXTRA_FORMAT),
                             )
                         }
                 }

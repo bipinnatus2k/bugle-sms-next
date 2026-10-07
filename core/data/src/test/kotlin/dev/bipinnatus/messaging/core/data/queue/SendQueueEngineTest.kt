@@ -398,10 +398,8 @@ class SendQueueEngineTest {
         val engine = newEngine(RecordingTransport(), testScope = this)
 
         suspend fun pokeSettled(): Boolean = true
-        // 空库:不 poke 任何订阅(无退避扳机、无发送)。
+        // 空库:不 poke 任何订阅(留虚拟时间让 pokeRecoverable 的协程跑完再断言)。
         engine.pokeRecoverable()
-        awaitUntil { trigger.nowPokes.isNotEmpty() || pokeSettled() }
-        // 空库:任何 now poke 都不该发生(留一点虚拟时间让协程跑完)。
         testScheduler.advanceUntilIdle()
         assertTrue(trigger.nowPokes.isEmpty())
 

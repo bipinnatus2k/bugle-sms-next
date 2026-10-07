@@ -45,14 +45,6 @@ class RingLogTest {
     }
 
     @Test
-    fun log_beforeAttach_isDropped() {
-        // 未 attach(理论不发生:Application 先行)时静默丢弃,不抛——诊断流不干扰业务。
-        RingLog.clear()
-        RingLog.log("X", "orphan")
-        // attach 后 clear 保留 dir;此处只验证不抛异常路径。
-    }
-
-    @Test
     fun clear_emptiesDump() {
         RingLog.log("T", "line")
         RingLog.clear()

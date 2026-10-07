@@ -264,7 +264,7 @@ class PlatformSmsTransport(
         private const val NO_PART_ID: Int = -1
 
         /** 平台定义的协议 extra 键(无框架常量;旧 SendStatusReceiver.java:87 的字面量 "format")。 */
-        private const val EXTRA_FORMAT: String = "format"
+        internal const val EXTRA_FORMAT: String = "format"
 
         /** EXTRA_SUB_ID 缺省哨兵(ParticipantData.DEFAULT_SELF_SUB_ID = -1 的同值常量)。 */
         private const val NO_SUB_ID: Int = -1

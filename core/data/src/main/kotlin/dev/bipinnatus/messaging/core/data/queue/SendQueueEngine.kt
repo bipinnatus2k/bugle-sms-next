@@ -195,6 +195,10 @@ class SendQueueEngine(
      * QueueEngine 接口不声明本方法(WM 细节不进 domain),Y3 装配时以方法引用注入
      * `QueuePokeWorker.onPoke = engine::poke`。
      */
+    fun poke(subId: Int) {
+        scope.launch { channelOf(subId).trySend(Unit) }
+    }
+
     /**
      * 无线电恢复扳机(S11/T11.2):飞行模式关闭/蜂窝网络恢复的唤醒面——库内存在可续发
      * 行(4/7,per-subId pendingSubIds 的既有投影)才逐订阅 poke;无可续发行 no-op
@@ -208,10 +212,6 @@ class SendQueueEngine(
             RingLog.log("TRIGGER", "radio recovery poke subs=$subs")
             subs.forEach { poke(it) }
         }
-    }
-
-    fun poke(subId: Int) {
-        scope.launch { channelOf(subId).trySend(Unit) }
     }
 
     /** MMS 下载车道的 WM 回程扳机(Z2;`QueuePokeWorker.onMmsPoke = engine::pokeDownload`)。 */
@@ -817,15 +817,18 @@ class SendQueueEngine(
     private suspend fun healNow() {
         val touched = LinkedHashSet<Int>()
         RingLog.log("HEAL", "startup sweep begin")
-        sweepDeadReceipts() // S11/T11.1:自愈前清死台账(挂账 uri 已无在途行)
         if (!defaultSmsAppGate.isDefaultSmsApp()) {
             // 非默认禁发(S11/T11.3):在途行一次性 FAILED(诚实终态;恢复默认后用户
             // 手动重发——与 UI 禁发面同一策略,不再有"永不排水"的滞留行)。
+            // **W1b §6.4 偏差登记(S11 复审)**:此路无 telephony 回写——非默认应用
+            // 本就无 telephony 写权限,可写面只剩 bugle 库,回写不可行而非遗漏。
             RingLog.log("HEAL", "non-default sms app → fail all in-flight rows")
             dao.failAllInFlight()
             refreshNotification()
+            sweepDeadReceipts() // 被清算行的回执台账随之清
             return
         }
+        sweepDeadReceipts() // S11/T11.1:自愈前清死台账(挂账 uri 已无在途行)
         for (row in dao.staleSendingRows()) {
             val subId = row.subId
             if (subId == null) {

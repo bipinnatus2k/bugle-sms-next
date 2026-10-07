@@ -1,8 +1,6 @@
 package dev.bipinnatus.messaging.core.data.queue
 
 import dev.bipinnatus.messaging.core.data.BugleDatabase
-import javax.inject.Inject
-import javax.inject.Singleton
 import dev.bipinnatus.messaging.core.domain.EngineClock
 import dev.bipinnatus.messaging.core.domain.MessageState
 import dev.bipinnatus.messaging.core.domain.SystemEngineClock

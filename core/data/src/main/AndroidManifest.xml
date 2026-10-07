@@ -15,5 +15,15 @@
                 <action android:name="dev.bipinnatus.messaging.core.data.queue.PlatformSmsTransport.DELIVERED" />
             </intent-filter>
         </receiver>
+
+        <!-- S11/T11.4:环形日志 ADB 导出(仅 debuggable 构建生效,release no-op;
+             取证用法 adb shell am broadcast -a dev.bipinnatus.messaging.debug.RINGLOG_DUMP)。 -->
+        <receiver
+            android:name="dev.bipinnatus.messaging.core.data.debug.RingLogDumpReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="dev.bipinnatus.messaging.debug.RINGLOG_DUMP" />
+            </intent-filter>
+        </receiver>
     </application>
 </manifest>

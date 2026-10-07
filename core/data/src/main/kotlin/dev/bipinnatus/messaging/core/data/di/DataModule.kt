@@ -452,6 +452,8 @@ object DataModule {
         // S11/T11.3:非默认短信应用禁发门(:app 绑定 PhoneUtils;默认应用身份变更由
         // 各入口现查,无缓存)。
         defaultSmsAppGate: dev.bipinnatus.messaging.core.domain.DefaultSmsAppGate,
+        // S11/T11.5:sync 导入腿的通知合流重建(批量导入每行一调 → 尾部窗口单次)。
+        notificationRefresher: dev.bipinnatus.messaging.core.data.NotificationRefresher,
     ): SyncConversationOrchestrator = SyncConversationOrchestrator(
         database = database,
         gateway = gateway,
@@ -460,6 +462,9 @@ object DataModule {
         normalizedSelfNumbers = refresher::normalizedSelfNumbers,
         onNewMessageInserted = { timestamp ->
             SyncAccess.onNewMessageInserted(context, timestamp)
+            // S11/T11.5:导入落库 → 合流通知重建(接收单条的即时刷新在 ReceiveSmsUseCase;
+            // 本面兜 sync 批量导入,尾部窗口合并为单次静默 rebuild)。
+            notificationRefresher.schedule()
         },
         deleteOrphanAttachments = { uris ->
             // 旧 MessagePartData.destroySync(:333-339):scratch 附件文件 contentResolver 删。
