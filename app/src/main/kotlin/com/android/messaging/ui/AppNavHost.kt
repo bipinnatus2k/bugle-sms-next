@@ -65,22 +65,6 @@ fun AppNavHost(activity: ComponentActivity) {
     BugleTheme {
         val backStack = rememberNavBackStack(ConversationListKey)
 
-        // P2:归档目的地可见性 → 宿主 ActionBar 标题切换(旧 ArchivedConversationListActivity
-        // 的标题语义;不出栈即复位 app 名)。标题用 :feature:conversationlist 自持的
-        // archived_list_title(与旧 archived_activity_title 同值——S7b 删 :legacy res 后
-        // 由此串承接,S1 的"字符串归 feature 模块"纪律);Compose 顶栏不重复画
-        // ——列表屏在非多选态本就无 TopAppBar,标题仍由宿主 decor 承载。读 backStack 尾元素
-        // 是快照读,入栈/出栈都会重组复位。
-        val topIsArchived = backStack.lastOrNull() is ArchivedConversationListKey
-        (activity as? androidx.appcompat.app.AppCompatActivity)?.supportActionBar?.title =
-            activity.getString(
-                if (topIsArchived) {
-                    dev.bipinnatus.messaging.feature.conversationlist.R.string.archived_list_title
-                } else {
-                    com.android.messaging.R.string.app_name
-                },
-            )
-
         // Java 菜单桥的组合期挂载(见 AppNavDestination 注释);重复入栈守卫避免
         // 菜单连按压出同名目的地。
         DisposableEffect(Unit) {
@@ -107,6 +91,7 @@ fun AppNavHost(activity: ComponentActivity) {
                     onCreateConversation = {
                         UIIntents.get().launchCreateNewConversationActivity(activity, null)
                     },
+                    onBack = { activity.finish() },
                     onOpenSettings = {
                         UIIntents.get().launchSettingsActivity(activity)
                     },
@@ -141,19 +126,3 @@ fun AppNavHost(activity: ComponentActivity) {
         )
     }
 }
-
-/**
- * Java 侧翻转桥(仅 [ConversationListActivity].onCreate 一处调用;src/ 豁免申报见票 U1):
- * @Composable lambda 无法在 Java 构造,由本桥把 Nav3 宿主装进 ComposeView。
- * 组合销毁策略用 DisposeOnViewTreeLifecycleDestroyed(View 离开窗口即释放组合,翻转换页
- * 不泄漏);ViewTreeLifecycleOwner 由 ComponentActivity 安装在 decor view 上,此处无需手装。
- */
-fun ComposeView.bindAppNavHost(activity: ComponentActivity) {
-    setViewCompositionStrategy(
-        androidx.compose.ui.platform.ViewCompositionStrategy
-            .DisposeOnViewTreeLifecycleDestroyed,
-    )
-    setContent { AppNavHost(activity) }
-}
-
-// touch

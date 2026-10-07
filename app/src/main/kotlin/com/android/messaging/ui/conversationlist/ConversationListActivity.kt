@@ -18,10 +18,12 @@
 package com.android.messaging.ui.conversationlist
 
 import android.os.Bundle
+import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.ui.platform.ComposeView
-import com.android.messaging.ui.bindAppNavHost
+import androidx.compose.ui.platform.ViewCompositionStrategy
+import com.android.messaging.ui.AppNavHost
+import com.android.messaging.ui.BugleActionBarActivity
 import com.android.messaging.util.Trace
 import dagger.hilt.android.AndroidEntryPoint
 
@@ -31,17 +33,14 @@ import dagger.hilt.android.AndroidEntryPoint
  * 本壳直连 BugleActionBarActivity;列表面 = ComposeView 内的 AppNavHost。
  */
 @AndroidEntryPoint
-class ConversationListActivity : AppCompatActivity() {
+class ConversationListActivity : BugleActionBarActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         Trace.beginSection("ConversationListActivity.onCreate")
-        enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         // U1 flip (phase-5, exemption filed in ticket U1): the legacy fragment load below is
         // replaced by a ComposeView hosting the Nav3 scaffold (AppNavHost, in
         // app/src/main/kotlin).
-        val composeView = ComposeView(this)
-        composeView.bindAppNavHost(this)
-        setContentView(composeView)
+        setContent { AppNavHost(this) }
         Trace.endSection()
     }
 

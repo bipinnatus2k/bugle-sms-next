@@ -16,10 +16,12 @@
 package dev.bipinnatus.messaging.feature.conversationlist
 
 import android.text.format.DateUtils
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -46,6 +48,7 @@ import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Unarchive
+import androidx.compose.material3.Badge
 import androidx.compose.material3.Card
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -53,6 +56,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
@@ -118,6 +122,7 @@ fun ConversationListScreen(
     archiveMode: ArchiveMode,
     onConversationClick: (String) -> Unit,
     onCreateConversation: () -> Unit,
+    onBack: () -> Unit,
     onOpenSettings: () -> Unit = {},
     onOpenArchived: () -> Unit = {},
     onOpenBlocked: () -> Unit = {},
@@ -154,11 +159,18 @@ fun ConversationListScreen(
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
+    BackHandler {
+        if (state.selectionMode) {
+            onClearSelection.invoke()
+        } else {
+            onBack.invoke()
+        }
+    }
+
     // S10/T10.6:滑动归档的 undo snackbar(旧 SwipeConversationUndo 的
     // SnackbarManager 语义,Material3 Snackbar 承载)。
-    val snackbarHostState = SnackbarHostState()
-    val scope = rememberCoroutineScope()
-    val swipeContext = LocalContext.current
+    val snackbarHostState = remember { SnackbarHostState() }
+
     Scaffold(
         modifier = modifier.testTag("conversation_list_root"),
         snackbarHost = { SnackbarHost(snackbarHostState) },
@@ -206,6 +218,7 @@ fun ConversationListScreen(
                 initialSyncPending = state.initialSyncPending || refreshLoading,
                 modifier = Modifier.padding(padding),
             )
+
             else -> {
                 // S4 对齐修复:旧列表经 ConversationListData.setScrolledToNewestConversation
                 // (:200-209)持续维护"停在最新"标志(DESC 列表 index 0 可见 = 最新),
@@ -233,6 +246,9 @@ fun ConversationListScreen(
                     ) { index ->
                         // 占位符已关闭,行瞬时空窗(refresh 代际切换)时跳过渲染。
                         val item = listItems[index] ?: return@items
+                        val scope = rememberCoroutineScope()
+                        val swipe_archived_text = stringResource(R.string.conversation_list_swipe_archived)
+                        val undoText = stringResource(R.string.conversation_list_action_undo)
                         ConversationListEntry(
                             item = item,
                             selected = item.id in state.selectedIds,
@@ -242,12 +258,8 @@ fun ConversationListScreen(
                                 onSwipeArchive(swiped)
                                 scope.launch {
                                     val result = snackbarHostState.showSnackbar(
-                                        message = swipeContext.getString(
-                                            R.string.conversation_list_swipe_archived,
-                                        ),
-                                        actionLabel = swipeContext.getString(
-                                            R.string.conversation_list_action_undo,
-                                        ),
+                                        message = swipe_archived_text,
+                                        actionLabel = undoText,
                                         duration = SnackbarDuration.Short,
                                     )
                                     if (result == SnackbarResult.ActionPerformed) {
@@ -421,7 +433,6 @@ private fun SelectionTopBar(
     )
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ConversationListEntry(
     item: ConversationListItem,
@@ -438,21 +449,18 @@ private fun ConversationListEntry(
     // SwipeHelper 的 SetSwipeToDelete 语义)。多选态停用手势(与 selectMode 互斥)。
     // confirmValueChange 触发动作后回弹(false)——行移除由列表数据失效驱动,归档有
     // undo snackbar 窗口;不落 dismissed 位,避免与分页代际切换打架。
-    val dismissState = rememberSwipeToDismissBoxState(
-        confirmValueChange = { value ->
-            when (value) {
-                SwipeToDismissBoxValue.StartToEnd ->
-                    if (swipeToDelete) onSwipeDelete(item) else onSwipeArchive(item)
-
-                SwipeToDismissBoxValue.EndToStart -> onSwipeArchive(item)
-                SwipeToDismissBoxValue.Settled -> Unit
-            }
-            false
-        },
-    )
+    val dismissState = rememberSwipeToDismissBoxState()
     SwipeToDismissBox(
         state = dismissState,
         gesturesEnabled = !selectionMode,
+        onDismiss = { value ->
+            when (value) {
+                    SwipeToDismissBoxValue.StartToEnd ->
+                        if (swipeToDelete) onSwipeDelete(item) else onSwipeArchive(item)
+                    SwipeToDismissBoxValue.EndToStart -> onSwipeArchive(item)
+                    SwipeToDismissBoxValue.Settled -> Unit
+                }
+        },
         backgroundContent = {
             val swipeArchiveColor = MaterialTheme.colorScheme.secondaryContainer
             val (color, icon, alignment) =
@@ -480,97 +488,108 @@ private fun ConversationListEntry(
                 Icon(icon, contentDescription = null)
             }
         },
-    ) {
-    Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 8.dp, vertical = 4.dp)
-            .testTag("conversation_list_item_${item.id}")
-            .then(
-                if (selectionMode && selected) {
-                    Modifier.border(
-                        width = 2.dp,
-                        color = MaterialTheme.colorScheme.primary,
-                        shape = MaterialTheme.shapes.medium,
-                    )
-                } else {
-                    Modifier
-                },
-            ),
-    ) {
-        Row(
-            modifier = Modifier
-                .combinedClickable(onClick = onClick, onLongClick = onLongClick)
-                .padding(12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            dev.bipinnatus.messaging.core.designsystem.ContactAvatar(
-                name = item.name,
-                photoUri = item.icon,
-                modifier = Modifier.size(44.dp),
-            )
-            Spacer(modifier = Modifier.width(12.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = item.name ?: item.otherParticipantNormalizedDestination.orEmpty(),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = if (item.isRead) FontWeight.Normal else FontWeight.Bold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                item.displaySnippet?.let { snippet ->
-                    val text = if (item.showDraft) {
-                        stringResource(R.string.conversation_list_draft_prefix, snippet)
-                    } else {
-                        snippet
-                    }
-                    Text(
-                        text = text,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = if (item.showDraft) {
-                            MaterialTheme.colorScheme.primary
+        content = {
+            ListItem(
+                modifier = Modifier
+                    .fillMaxWidth()
+//                    .padding(horizontal = 8.dp, vertical = 4.dp)
+                    .then(
+                        if (selectionMode && selected) {
+                            Modifier.border(
+                                width = 2.dp,
+                                color = MaterialTheme.colorScheme.primary,
+                                shape = MaterialTheme.shapes.medium,
+                            )
                         } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
+                            Modifier
                         },
+                    )
+                    .combinedClickable(
+                        onClick = onClick,
+                        onLongClick = onLongClick,
+                        indication = null,
+                        interactionSource = remember { MutableInteractionSource() }
+                    )
+                    .testTag("conversation_list_item_${item.id}"),
+                leadingContent = {
+                    dev.bipinnatus.messaging.core.designsystem.ContactAvatar(
+                        name = item.name,
+                        photoUri = item.icon,
+                        modifier = Modifier.size(44.dp),
+                    )
+                },
+                headlineContent = {
+                    Text(
+                        text = item.name ?: item.otherParticipantNormalizedDestination.orEmpty(),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = if (item.isRead) FontWeight.Normal else FontWeight.Bold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
+                },
+                supportingContent = {
+                    item.displaySnippet?.let { snippet ->
+                        val text = if (item.showDraft) {
+                            stringResource(R.string.conversation_list_draft_prefix, snippet)
+                        } else {
+                            snippet
+                        }
+                        Text(
+                            text = text,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = if (item.showDraft) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                },
+                trailingContent = {
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text(
+                            text = DateUtils.getRelativeTimeSpanString(item.timestamp).toString(),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        if (item.isFailed) {
+                            Icon(
+                                Icons.Filled.ErrorOutline,
+                                contentDescription = stringResource(R.string.conversation_list_error_badge),
+                                tint = MaterialTheme.colorScheme.error,
+                                modifier = Modifier
+                                    .size(18.dp)
+                                    .testTag("conversation_list_error_${item.id}"),
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                        }
+                        if (!item.isRead && !item.showDraft) {
+                            Box(
+                                modifier = Modifier
+                                    .size(10.dp)
+                                    .testTag("conversation_list_unread_${item.id}")
+                                    .border(2.dp, Color.Transparent, CircleShape),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(8.dp)
+                                        .background(MaterialTheme.colorScheme.primary, CircleShape),
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(6.dp))
+                        }
+
+                    }
                 }
-            }
-            Spacer(modifier = Modifier.width(8.dp))
-            if (item.isFailed) {
-                Icon(
-                    Icons.Filled.ErrorOutline,
-                    contentDescription = stringResource(R.string.conversation_list_error_badge),
-                    tint = MaterialTheme.colorScheme.error,
-                    modifier = Modifier.size(18.dp).testTag("conversation_list_error_${item.id}"),
-                )
-                Spacer(modifier = Modifier.width(6.dp))
-            }
-            if (!item.isRead && !item.showDraft) {
-                Box(
-                    modifier = Modifier
-                        .size(10.dp)
-                        .testTag("conversation_list_unread_${item.id}")
-                        .border(2.dp, Color.Transparent, CircleShape),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(8.dp)
-                            .background(MaterialTheme.colorScheme.primary, CircleShape),
-                    )
-                }
-                Spacer(modifier = Modifier.width(6.dp))
-            }
-            Text(
-                text = DateUtils.getRelativeTimeSpanString(item.timestamp).toString(),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-        }
-    }
-    }
+        },
+    )
 }
 
 @Composable
