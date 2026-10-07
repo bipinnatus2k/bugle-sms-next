@@ -11,7 +11,7 @@
 | 5 | VCard 详情"添加到联系人" | s3b-entry-flips.md:16 | 无依赖 |
 | 6 | UIIntents 现代化收口 | s4 真机反馈二 | 与 S7b L3 自然汇合,可提前设计 |
 | 7 | 企业(ENTERPRISE)联系人目录支持 | s2-contactpicker.md:18 | 按需求反馈决定做不做 |
-| 8 | D1 增量:环形日志、MMS PDU 注入、时间偏移、ADB 广播驱动 | d1-debug.md:36-38 | 环形日志对 ISSUE-001 定位有用,可提前 |
+| 8 | ~~D1 增量:环形日志、MMS PDU 注入、时间偏移、ADB 广播驱动~~ | d1-debug.md:36-38 | **环形日志已销账(S11/T11.4,30a166cf)**;PDU 注入/时间偏移仍开放(d1-debug.md 票存) |
 | 9 | **ISSUE-001**:失败通知可观察守卫根因 | open-issues.md | 不排期:等真机复现 → D1 诊断定位树两腿排查;缓解已上线 |
 
 设备依赖项(ISSUE-001、widget 真机项)随真机反馈插队,不等票序。

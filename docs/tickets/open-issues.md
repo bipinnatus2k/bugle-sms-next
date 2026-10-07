@@ -44,3 +44,19 @@ DataModel 实例一致性)。
 **裁决**:代码命名暂不改(改名亦有语义代价——CONTEXT.md 对 Part 的定义本身含
 "或一个附件",附件作为类别词合法,争议仅在类型命名);待后续触碰相邻文件时顺手收敛。
 PduFacade 内局部变量属 PDU 协议层词汇,豁免。
+
+## ISSUE-003:锁屏前收到短信,解锁后通知只显示数字不显示内容(2026-10-07 开立)
+**状态**:待取证(依赖 T11.4 环形日志;不盲修)
+**现象**(用户真机批注,S10 后):开机解锁前收到短信,解锁后通知不显示该条的
+MessagingStyle 内容,而是只显示未读数字(汇总形态)。
+**候选根因**(未验证,按可能性排序):
+- Direct Boot/设备锁定态下 `unlockdForRequiredCryptoClass` 前的 notify 被+
+  系统降级为摘要(锁屏 publicVersion 语义);
+- 解锁前接收链的同步导入时序:telephony 推送行 → modern sync 导入发生在解锁后,
+  通知重建(runAtStartup/接收触发)与解锁竞态,重建时 unreadMessages 查询的
+  read/seen 值尚未被接收链落定 → 只剩后续汇总路径触发;
+- legacy BugleNotifications 与现代 rebuild 的双写时序(T11.5 后遗留面收窄,需复测)。
+**取证路径**:T11.4 环形日志(NOTIFY tag 的 rebuild 行 + unread 计数)复现
+"开机→锁屏收短信→解锁"三步,比对 rebuild 时刻的行集。
+**缓解已上线**:T11.5 的启动按未读重建覆盖"进程死亡/重启后未读通知恢复"的主干
+(解锁前场景仍待取证)。
