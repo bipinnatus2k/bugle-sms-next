@@ -78,6 +78,14 @@ conversation 或手动已读"):
 - 去 setOnlyAlertOnce(:280)。
 - 启动/同步完成触发 `updateMessages(false, null)`:挂接点 = DataModel 初始化完成 + SyncConversationOrchestrator 导入路径(与接收路径同调用面),核查既有调用点后补齐。
 - isFocused 抑制(会话前台不响)保留;快捷回复/细节不动。
+- **复审补遗(2026-10-07,用户三裁决,258ddb6b)**:
+  ① 列表见过 conversation = 已示(S4 的 seen 链已有)——全部已示的会话静默重发,不重复
+  强提醒;未读状态与通知存活不变(read 锚不动);
+  ② 接收超 3 天的未读不再强提醒(ALERT_MAX_AGE_MS;陈年导入不弹,通知本体保留);
+  ③ 通知头部时间 = 最新一条接收时间(setWhen;MessagingStyle 逐条时间本就取
+  receivedTimestamp)。提醒门 = 纯函数 hasAlertableMessage(会话粒度,MessagingStyle
+  单通知的平台形态;有任一"未示且 3 天内"消息才响)。O+ 通道化后 defaults 不可观测,
+  posting 测试断言在场性/时间戳,门语义五例锁定。
 
 **T11.6 解锁前"显示数字"登记(#9)**
 - open-issues.md 开 ISSUE 条目(现象 + 候选根因 + 依赖 T11.4 取证);不实施。
