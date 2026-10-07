@@ -533,6 +533,13 @@ object DataModule {
         database: BugleDatabase,
     ): dev.bipinnatus.messaging.core.data.dao.DebugDao = database.debugDao()
 
+    /** S12:会话域核心 DAO(:app 设置 hub 的 self 行查询消费)。 */
+    @Provides
+    @Singleton
+    fun conversationDao(
+        database: BugleDatabase,
+    ): dev.bipinnatus.messaging.core.data.dao.ConversationDao = database.conversationDao()
+
     /** S4:通知查询 DAO(消息/失败通知数据面)。 */
     @Provides
     @Singleton

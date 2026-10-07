@@ -216,6 +216,18 @@ interface ConversationDao {
      */
     @Query("SELECT * FROM conversation_list_view WHERE _id = :conversationId")
     fun observeConversationOptionsRow(conversationId: String): Flow<ConversationListView?>
+
+    /**
+     * 设置 hub 的 self 行(S12:旧 DataStoreSettingsRepository 的 rawQuery 直读收口;
+     * 投影/无 DISTINCT/`sub_id <> -2` 哨兵照旧 SettingsData.java:141-146,活动性过滤在
+     * 调用方以系统订阅集完成)。
+     */
+    @Query(
+        "SELECT sub_id AS subId, subscription_name AS subscriptionName, " +
+            "display_destination AS displayDestination FROM participants " +
+            "WHERE sub_id <> :otherThanSelfSubId",
+    )
+    suspend fun settingsSelfRows(otherThanSelfSubId: Int): List<SettingsHubSelfRow>
 }
 
 /**
@@ -265,4 +277,13 @@ data class MessageRowWithParts(
     @Embedded val message: MessageEntity,
     @Relation(parentColumn = "_id", entityColumn = "message_id")
     val parts: List<PartEntity>,
+)
+
+/**
+ * [ConversationDao.settingsSelfRows] 的行载体(S12 设置 hub;三列 = 旧 rawQuery 投影)。
+ */
+data class SettingsHubSelfRow(
+    val subId: Int,
+    val subscriptionName: String?,
+    val displayDestination: String?,
 )

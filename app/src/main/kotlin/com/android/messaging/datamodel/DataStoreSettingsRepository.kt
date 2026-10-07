@@ -64,6 +64,8 @@ abstract class DataStoreSettingsModule {
 
 class DataStoreSettingsRepositoryImpl @Inject constructor(
     @ApplicationContext private val context: Context,
+    /** S12:self 行查询改走 Room(X1 库;原 rawQuery 直读退役)。 */
+    private val conversationDao: dev.bipinnatus.messaging.core.data.dao.ConversationDao,
 ) : SettingsRepository {
 
     override fun observeSwipeToDelete(): Flow<Boolean> =
@@ -109,25 +111,11 @@ class DataStoreSettingsRepositoryImpl @Inject constructor(
         emit(withContext(Dispatchers.IO) { querySelfRows() })
     }.flowOn(Dispatchers.IO)
 
-    private fun querySelfRows(): List<SettingsSelfRow> {
-        // 旧 SettingsData loader:participants WHERE sub_id <> -2(SettingsData.java:141-146)。
-        data class Self(val subId: Int, val name: String?, val display: String?)
-
-        val selfs = mutableListOf<Self>()
-        DataModel.get().getDatabase().rawQuery(
-            "SELECT sub_id, subscription_name, display_destination FROM participants " +
-                "WHERE sub_id <> ?",
-            arrayOf(ParticipantData.OTHER_THAN_SELF_SUB_ID.toString()),
-        ).use { c ->
-            while (c.moveToNext()) {
-                val subIdIdx = c.getColumnIndexOrThrow("sub_id")
-                selfs += Self(
-                    subId = c.getInt(subIdIdx),
-                    name = c.getString(c.getColumnIndexOrThrow("subscription_name")),
-                    display = c.getString(c.getColumnIndexOrThrow("display_destination")),
-                )
-            }
-        }
+    private suspend fun querySelfRows(): List<SettingsSelfRow> {
+        // 旧 SettingsData loader:participants WHERE sub_id <> -2(SettingsData.java:141-146);
+        // S12 起同一投影走 ConversationDao.settingsSelfRows(Room 直读)。
+        val selfs = conversationDao
+            .settingsSelfRows(otherThanSelfSubId = ParticipantData.OTHER_THAN_SELF_SUB_ID)
         // 活动性以系统订阅列表为准(旧 ParticipantData.isActiveSubscription 的语义等价)。
         val activeSubIds = PhoneUtils.getDefault().getActiveSubscriptionInfoList()
             ?.map { it.subscriptionId }?.toSet() ?: emptySet()
@@ -138,8 +126,8 @@ class DataStoreSettingsRepositoryImpl @Inject constructor(
                 SettingsSelfRow(
                     subId = self.subId,
                     title = context.getString(
-                        R.string.sim_specific_settings, self.name.orEmpty()),
-                    detail = self.display?.takeIf { it.isNotEmpty() } ?: unknownNumber,
+                        R.string.sim_specific_settings, self.subscriptionName.orEmpty()),
+                    detail = self.displayDestination?.takeIf { it.isNotEmpty() } ?: unknownNumber,
                 )
             }
 
@@ -147,7 +135,7 @@ class DataStoreSettingsRepositoryImpl @Inject constructor(
                 SettingsSelfRow(
                     subId = activeNonDefault.single().subId,
                     title = context.getString(R.string.advanced_settings_activity_title),
-                    detail = activeNonDefault.single().display
+                    detail = activeNonDefault.single().displayDestination
                         ?.takeIf { it.isNotEmpty() } ?: unknownNumber,
                 ),
             )
@@ -216,8 +204,10 @@ class DataStoreSettingsRepositoryImpl @Inject constructor(
         // legacy 镜像(EnterSelfPhoneNumberDialog 等在岗读点)。
         val legacyPrefs = BuglePrefs.getSubscriptionPrefs(subId)
         if (cleared) legacyPrefs.remove(key) else legacyPrefs.putString(key, rawInput)
-        // 旧 onSharedPreferenceChanged:号码变化后刷新 self 参与者(UI 各处同步)。
-        ParticipantRefresh.refreshSelfParticipants()
+        // 旧 onSharedPreferenceChanged:号码变化后刷新 self 参与者(UI 各处同步);
+        // S12 起走现代栈入口(ParticipantRefreshAccess → ParticipantRefreshService)。
+        dev.bipinnatus.messaging.core.data.di.ParticipantRefreshAccess
+            .refreshSelfParticipants(context)
     }
 
     override suspend fun setAutoRetrieveMms(subId: Int, enabled: Boolean) {

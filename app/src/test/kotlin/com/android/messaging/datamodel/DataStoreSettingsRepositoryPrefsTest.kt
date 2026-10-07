@@ -44,7 +44,12 @@ class DataStoreSettingsRepositoryPrefsTest {
     @get:Rule
     public val rule = CharacterizationTestRule()
 
-    private fun repo() = DataStoreSettingsRepositoryImpl(RuntimeEnvironment.getApplication())
+    private fun repo() = DataStoreSettingsRepositoryImpl(
+        RuntimeEnvironment.getApplication(),
+        // S12:self 行查询的 DAO 入参(本套不触该路径;刷新腿经 ParticipantRefreshAccess
+        // 的 runCatching 兜底,无 Hilt 图环境安全)。
+        rule.getRoomDatabase().conversationDao(),
+    )
 
     private fun context() = RuntimeEnvironment.getApplication()
 

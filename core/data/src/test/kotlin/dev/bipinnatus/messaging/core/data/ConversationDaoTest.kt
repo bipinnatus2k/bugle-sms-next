@@ -568,6 +568,23 @@ class ConversationDaoTest {
     }
 
     @Test
+    fun settingsSelfRows_projectsHubColumns() = runBlocking {
+        // S12:设置 hub 的 self 行查询(旧 rawQuery 投影;`<> -2` 哨兵排除,
+        // SettingsData.java:141-146)。默认 self 行(onCreate 预置)在列,-2 排除。
+        execSql(
+            "INSERT INTO participants(sub_id, subscription_name, display_destination) " +
+                "VALUES(1, '卡一', '+86100')",
+        )
+        execSql("INSERT INTO participants(sub_id) VALUES(-2)")
+
+        val rows = db.conversationDao().settingsSelfRows(otherThanSelfSubId = -2)
+
+        val hub = rows.single { it.subId == 1 }
+        assertEquals("卡一", hub.subscriptionName)
+        assertEquals("+86100", hub.displayDestination)
+    }
+
+    @Test
     fun draft_absentDraftEmitsNull() = runBlocking {
         insertConversation(32, sortTimestamp = 800, archiveStatus = 0)
 
