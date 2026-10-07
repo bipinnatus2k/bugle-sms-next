@@ -132,6 +132,42 @@ object DataModule {
      *  - **DELIVERED 回执落点**(PlatformSmsTransport 的 sink → [DeliveryReportProcessor],
      *    双回写 telephony + bugle,ADR-0002 后果节"送达报告消费属引擎职责")。
      */
+    /**
+     * S11/T11.1:回执结算器(manifest 接收器路径的注入面;与引擎内实例同参同实现,
+     * 状态守卫在 DB 条件更新上,双实例 = 双入口共用同一守卫)。生产限额 =
+     * QueueEngineLimits 默认(引擎按 API 分档覆写的只有 sendTimeoutMs,结算面无涉)。
+     */
+    @Provides
+    @Singleton
+    fun sendSettler(
+        @ApplicationContext context: Context,
+        database: BugleDatabase,
+        gateway: TelephonySmsGateway,
+        sendFailureNotifier: SendFailureNotifier,
+    ): SendSettler = SendSettler(
+        database = database,
+        gateway = gateway,
+        retryCounter = SubscriptionRetryCounter(context.applicationContext),
+        trigger = WorkManagerQueueTrigger(context.applicationContext),
+        sendFailureNotifier = sendFailureNotifier,
+        resendWindowMs = QueueEngineConfig().resendWindowMs,
+        maxSendRetries = QueueEngineConfig().maxSendRetries,
+        isEmergencyNumber = { number -> PhoneNumberUtils.isEmergencyNumber(number) },
+    )
+
+    /** S11/T11.1:送达报告处理器(manifest 接收器与运行期 sink 共用同一实现)。 */
+    @Provides
+    @Singleton
+    fun deliveryReportProcessor(
+        database: BugleDatabase,
+        gateway: TelephonySmsGateway,
+        sendFailureNotifier: SendFailureNotifier,
+    ): DeliveryReportProcessor = DeliveryReportProcessor(
+        database = database,
+        gateway = gateway,
+        sendFailureNotifier = sendFailureNotifier,
+    )
+
     @Provides
     @Singleton
     fun sendQueueEngine(

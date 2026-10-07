@@ -224,7 +224,10 @@ class MessagingNotifierImpl @Inject constructor(
     }
 
     override suspend fun refreshAfterMarkAllSeen() {
-        cancelAllMessageNotifications()
+        // S11/T11.5:列表进入 = seen(SEEN=1),**不清通知**——通知存活锚 = read
+        // (NotificationDao unreadMessages 的 read=0 条件),seen 迁移只触发一次静默
+        // 重建(重建自然保留 read=0 的行,旧 cancelAll 与用户规格相悖)。
+        updateMessages(silent = true)
     }
 
     // ---- 内部 ----
@@ -282,7 +285,8 @@ class MessagingNotifierImpl @Inject constructor(
             .setStyle(style)
             .setContentIntent(contentIntent)
             .setAutoCancel(true)
-            .setOnlyAlertOnce(true)
+            // S11/T11.5:setOnlyAlertOnce 移除——用户规格"每条短信都强提醒"(旧行为
+            // 同会话第二条起静默,真机批注"有的有有的没有")。
         if (!silent) {
             builder.setDefaults(Notification.DEFAULT_ALL)
         }

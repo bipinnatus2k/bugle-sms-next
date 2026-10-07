@@ -425,21 +425,24 @@ class ConversationDaoTest {
     }
 
     @Test
-    fun notificationQueries_matchLegacyWhereSemantics() = runBlocking {
+    fun notificationQueries_matchReadAnchoredSemantics() = runBlocking {
+        // S11/T11.5 语义变更(用户规格):通知存活锚 = read(进会话/手动已读才清,
+        // 列表进入只置 seen 不清通知)。71 未读(read=0,seen=1 也在列);72 已读
+        // (read=1,不进);73 手动下载待取(101,read=0);81 发送失败(8)。
         insertConversation(70, 1000L, 0, latestMessageId = 71)
         insertConversation(80, 2000L, 0, latestMessageId = 81)
-        // 71 未读入站(seen=0, status=100);72 已见(不进);73 手动下载待取(101);81 发送失败(8)。
         insertMessage(71, 70, 100, 100L, read = 0)
-        insertMessage(72, 70, 100, 200L, read = 0)
+        insertMessage(72, 70, 100, 200L, read = 1)
         insertMessage(73, 70, 101, 300L, read = 0)
         insertMessage(81, 80, 8, 400L)
-        db.openHelper.writableDatabase.execSQL("UPDATE messages SET seen = 1 WHERE _id = 72")
         db.openHelper.writableDatabase.execSQL(
-            "UPDATE messages SET seen = 0 WHERE _id IN (71, 73)")
+            "UPDATE messages SET seen = 1 WHERE _id IN (71, 72)")
+        db.openHelper.writableDatabase.execSQL(
+            "UPDATE messages SET seen = 0 WHERE _id IN (73)")
         insertTextPart(700, 71, 70, "hello")
         val dao = db.notificationDao()
         val unread = dao.unreadMessages()
-        assertEquals(listOf(73L, 71L), unread.map { it.messageId })   // 新→旧,排除已见
+        assertEquals("seen=1 不排除(read 锚),新→旧", listOf(73L, 71L), unread.map { it.messageId })
         assertEquals(true, unread.first { it.messageId == 73L }.isManualDownloadNeeded)
         val failed = dao.failedMessages()
         assertEquals(listOf(81L), failed.map { it.messageId })

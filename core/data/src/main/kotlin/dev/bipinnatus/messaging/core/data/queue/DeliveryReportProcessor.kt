@@ -71,8 +71,7 @@ fun interface DeliveryReportSink {
  * 线程模型:process 为 suspend,调用方负责切离主线程(生产 sink 在 DataModule 甩
  * Dispatchers.IO);库访问走 Room 自身执行器。
  */
-@Singleton
-class DeliveryReportProcessor @Inject constructor(
+class DeliveryReportProcessor(
     private val database: BugleDatabase,
     private val gateway: TelephonySmsGateway,
     /** 终态失败通知(差异登记 2;默认 no-op 保无 :app 绑定的测试环境可用)。 */

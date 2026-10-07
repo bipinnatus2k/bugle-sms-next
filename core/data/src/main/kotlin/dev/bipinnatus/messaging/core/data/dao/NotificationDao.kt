@@ -12,7 +12,9 @@ import androidx.room.Query
 interface NotificationDao {
 
     /**
-     * 未读入站消息(通知正文行)。status ∈ {100, 101} AND seen = 0,新→旧。
+     * 未读入站消息(通知正文行)。status ∈ {100, 101} AND **read = 0**(S11/T11.5:
+     * 通知存活锚从 seen 改 read——用户规格"进 conversation 或手动已读才清,列表进入
+     * 不清";旧 seen 锚使列表进入即清全部通知),新→旧。
      * [isManualDownloadNeeded] = status = 101(旧 getIsMmsNotification:点按下载)。
      */
     @Query(
@@ -23,7 +25,7 @@ interface NotificationDao {
         "(messages.message_status = 101) AS isManualDownloadNeeded " +
         "FROM messages LEFT JOIN parts ON parts.message_id = messages._id " +
         "LEFT JOIN participants ON participants._id = messages.sender_id " +
-        "WHERE messages.message_status IN (100, 101) AND messages.seen = 0 " +
+        "WHERE messages.message_status IN (100, 101) AND messages.read = 0 " +
         "GROUP BY messages._id ORDER BY messages.received_timestamp DESC"
     )
     suspend fun unreadMessages(): List<UnreadNotificationRow>
