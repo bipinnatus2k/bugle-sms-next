@@ -194,7 +194,11 @@ class LegacyConversationOperationsImpl @Inject constructor(
             }
             // After marking messages as read, update the notifications. This will
             // clear the now stale notifications.
-            BugleNotifications.update(false /*silent*/, BugleNotifications.UPDATE_ALL)
+            // S11 复审(用户规格"每回进入 conversation 都弹强提醒"):已读转换的刷新
+            // 是**清理语义**,必须静默——旧值 silent=false 使全量重建把其余未读会话
+            // 以响铃渠道 cancel+repost(重新出场 = 横幅+响铃)。提醒只属于新消息
+            // (接收路径)。
+            BugleNotifications.update(true /* silent */, BugleNotifications.UPDATE_ALL)
         }
 
     override suspend fun setConversationFocus(conversationId: String) {

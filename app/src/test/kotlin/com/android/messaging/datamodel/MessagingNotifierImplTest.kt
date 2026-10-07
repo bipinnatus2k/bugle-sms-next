@@ -126,6 +126,11 @@ class MessagingNotifierImplTest {
             "summary posted: $tags",
             tags.contains(MessagingNotifierImpl.MESSAGES_TAG to MessagingNotifierImpl.SUMMARY_ID),
         )
+        // S11 复审:汇总是被动计数器,永不强提醒(恒走静默渠道——旧 HIGH 渠道使每次
+        // 全量重建重发都横幅+响铃,真机批注"频繁弹 n条新消息")。
+        val summary = manager.activeNotifications
+            .first { it.id == MessagingNotifierImpl.SUMMARY_ID }.notification
+        assertEquals(MessagingNotifierImpl.MESSAGES_CHANNEL_SILENT_ID, summary.channelId)
     }
 
     /** S11/T11.5 复审裁决 ①:列表已示过(seen=1)→ 无可提醒消息,静默重发(通知保留)。 */

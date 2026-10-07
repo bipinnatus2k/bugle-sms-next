@@ -356,7 +356,10 @@ class MessagingNotifierImpl @Inject constructor(
     }
 
     private fun postSummaryNotification(total: Int) {
-        val builder = NotificationCompat.Builder(context, MESSAGES_CHANNEL_ID)
+        // S11 复审(用户规格"频繁弹 n条新消息"):汇总是被动计数器,**永不强提醒**——
+        // 恒走静默渠道(响铃语义属于单会话的内容通知;旧实现挂 HIGH 渠道,每次全量
+        // 重建重发即横幅+响铃)。
+        val builder = NotificationCompat.Builder(context, MESSAGES_CHANNEL_SILENT_ID)
             .setCategory(NotificationCompat.CATEGORY_MESSAGE)
             .setContentTitle(context.getString(R.string.app_name))
             .setContentText(
