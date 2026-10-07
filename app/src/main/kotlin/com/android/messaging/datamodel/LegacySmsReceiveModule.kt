@@ -96,6 +96,29 @@ class LegacyConversationUiReadsImpl @Inject constructor() : ConversationUiAccess
             Factory.get().applicationContext, conversationId, selfId,
         )
     }
+
+    override fun setFocusedConversation(conversationId: String?) {
+        // 旧 ConversationFragment → DataModel.setFocusedConversation(DataModel.java:56-58):
+        // 内存抑制态,原样委托。
+        DataModel.get().setFocusedConversation(conversationId)
+    }
+
+    override fun showDestinationBlockedToast(blocked: Boolean) {
+        // 旧 UpdateDestinationBlockedAction 尾腿的主线程 post toast(BugleActionToasts
+        // .updateDestinationBlocked 同文案);应用上下文等价(单例图内,同
+        // LegacyConversationOperationsImpl 的 Context 取法)。
+        ThreadUtil.getMainThreadHandler().post {
+            Toast.makeText(
+                Factory.get().applicationContext,
+                if (blocked) {
+                    R.string.update_destination_blocked
+                } else {
+                    R.string.update_destination_unblocked
+                },
+                Toast.LENGTH_LONG,
+            ).show()
+        }
+    }
 }
 
 /**

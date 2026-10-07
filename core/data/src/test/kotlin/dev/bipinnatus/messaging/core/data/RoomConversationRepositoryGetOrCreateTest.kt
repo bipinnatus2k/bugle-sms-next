@@ -46,7 +46,6 @@ class RoomConversationRepositoryGetOrCreateTest {
         database = BugleDatabase.create(context, "s9-get-or-create-${System.nanoTime()}")
         repository = RoomConversationRepository(
             database,
-            FailingLegacyConversationOperations(),
             object : dev.bipinnatus.messaging.core.data.subscription.ActiveSubscriptionsSource {
                 override fun activeSubIds(): Set<Int> = emptySet()
             },
@@ -55,6 +54,9 @@ class RoomConversationRepositoryGetOrCreateTest {
                 gateway = gateway,
                 simCountryForSub = { null },
             ),
+            FailingWriteTelephonyGateway(),
+            FailingMessagingNotifier(),
+            FailingUiReads(),
         )
     }
 

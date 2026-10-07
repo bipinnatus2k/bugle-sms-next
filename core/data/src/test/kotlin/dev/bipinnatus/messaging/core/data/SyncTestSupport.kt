@@ -120,6 +120,9 @@ internal class FakeTelephonyGateway : TelephonySmsGateway {
     override suspend fun markThreadRead(threadId: Long, beforeTimestampMillis: Long): Int =
         throw UnsupportedOperationException("X4 engine tests do not write telephony")
 
+    override suspend fun deleteTelephonyThread(threadId: Long, cutoffTimestampMillis: Long): Int =
+        throw UnsupportedOperationException("X4 engine tests do not write telephony")
+
     private companion object {
         /** REMOTE_SMS_SELECTION 的类型集(MmsUtils.java:146-154)。 */
         val SYNCABLE_TYPES = setOf(1, 4, 6, 5, 2)

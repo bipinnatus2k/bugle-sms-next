@@ -112,6 +112,9 @@ class MmsLaneEngineTest {
         ) = throw UnsupportedOperationException()
         override suspend fun markThreadRead(threadId: Long, beforeTimestampMillis: Long): Int =
             throw UnsupportedOperationException()
+
+        override suspend fun deleteTelephonyThread(threadId: Long, cutoffTimestampMillis: Long): Int =
+            throw UnsupportedOperationException()
         override suspend fun querySmsInWindow(
             fromMillis: Long,
             toMillis: Long,

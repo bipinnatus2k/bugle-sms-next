@@ -247,6 +247,14 @@ class MessagingNotifierImpl @Inject constructor(
         updateMessages(silent = true)
     }
 
+    override suspend fun deleteConversationChannel(conversationId: String) =
+        withContext(Dispatchers.Default) {
+            // 旧 NotificationsUtil.deleteNotificationChannel(NotificationsUtil.kt:60-64)的
+            // 等价面:渠道 id = conversationId 原样(创建点 PeopleAndOptionsAccess 同约定);
+            // 渠道不存在时平台 no-op。
+            NotificationManagerCompat.from(context).deleteNotificationChannel(conversationId)
+        }
+
     // ---- 内部 ----
 
     /** Factory 未就绪环境(独立测试)返回 null,守卫按"无抑制"降级。 */

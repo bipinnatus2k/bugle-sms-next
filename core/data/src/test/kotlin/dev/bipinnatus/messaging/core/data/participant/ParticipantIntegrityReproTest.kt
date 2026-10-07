@@ -255,6 +255,8 @@ class ParticipantIntegrityReproTest {
         override fun isFocusedConversation(conversationId: String) = false
         override fun isNewMessageObservable(conversationId: String) = false
         override fun broadcastConversationSelfIdChange(conversationId: String, selfId: String?) = Unit
+        override fun setFocusedConversation(conversationId: String?) = Unit
+        override fun showDestinationBlockedToast(blocked: Boolean) = Unit
     }
 
     private class FakeLegacyOps : dev.bipinnatus.messaging.core.data.receive.LegacySmsReceiveOperations {

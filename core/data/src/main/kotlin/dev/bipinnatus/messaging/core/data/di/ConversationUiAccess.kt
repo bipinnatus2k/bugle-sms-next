@@ -37,6 +37,18 @@ object ConversationUiAccess {
 
         /** 旧 UIIntents.broadcastConversationSelfIdChange(UIIntentsImpl.java:321-327)。 */
         fun broadcastConversationSelfIdChange(conversationId: String, selfId: String?)
+
+        /**
+         * 会话页聚焦写入(S12 会话仓库翻转;旧 DataModel.setFocusedConversation,
+         * DataModel.java:56-58——内存抑制态,聚焦会话的新消息通知被过滤)。
+         */
+        fun setFocusedConversation(conversationId: String?)
+
+        /**
+         * 拉黑/解拉黑结果 toast(S12 会话仓库翻转;旧 UpdateDestinationBlockedAction 的
+         * 主线程 post toast,BugleActionToasts 同文案——字符串资源在 :app,经本缝触达)。
+         */
+        fun showDestinationBlockedToast(blocked: Boolean)
     }
 
     /** 接收链调用点用:`ConversationUiAccess.reads(context).isFocusedConversation(id)`。 */

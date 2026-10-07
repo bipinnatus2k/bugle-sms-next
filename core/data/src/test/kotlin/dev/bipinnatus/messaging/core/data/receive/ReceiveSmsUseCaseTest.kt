@@ -264,6 +264,8 @@ class ReceiveSmsUseCaseTest {
         override fun broadcastConversationSelfIdChange(conversationId: String, selfId: String?) {
             legacy.broadcasts.add(conversationId to selfId)
         }
+        override fun setFocusedConversation(conversationId: String?) = Unit
+        override fun showDestinationBlockedToast(blocked: Boolean) = Unit
     }
 
     /** 记录型 SyncService 替身(只暴露用例触达的 onNewMessageInserted)。 */
@@ -313,6 +315,11 @@ class ReceiveSmsUseCaseTest {
         override suspend fun markThreadRead(
             threadId: Long,
             beforeTimestampMillis: Long,
+        ): Int = throw UnsupportedOperationException()
+
+        override suspend fun deleteTelephonyThread(
+            threadId: Long,
+            cutoffTimestampMillis: Long,
         ): Int = throw UnsupportedOperationException()
 
         override suspend fun querySmsInWindow(

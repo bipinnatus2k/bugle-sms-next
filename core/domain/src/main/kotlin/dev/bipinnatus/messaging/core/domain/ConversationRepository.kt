@@ -6,8 +6,8 @@ import kotlinx.coroutines.flow.Flow
 /**
  * 会话仓库(X3 只读观察面 + phase-5 U1 列表写操作)。
  *
- * 读路径:Room Flow(X3);写路径(U1):**委托 legacy Action 入队**([LegacyConversationOperations]
- * 缝,事务/telephony 副作用/通知零漂移,Phase 7 DB 写路径统一时换实现)。
+ * 读路径:Room Flow(X3);写路径(S12 起 Room 直写收口——归档/删除/已读经编排器事务、
+ * telephony 副作用经 TelephonySmsGateway、通知经 [MessagingNotifier],legacy 委托缝已退役)。
  *
  * 排序与过滤语义**照旧**(语义来源,DAO 实现侧以行号标注):
  *  - 列表:`sort_timestamp DESC`(视图内建序,ConversationListItemData.java:350-351)+
@@ -73,8 +73,8 @@ interface ConversationRepository {
     fun observeConversationListItemsPaged(archiveMode: ArchiveMode): Flow<PagingData<ConversationListItem>>
 
     /**
-     * 归档一个会话(写路径,委托缝,见 [LegacyConversationOperations] 类注释;
-     * Phase 7 换 Room 直写实现)。挂起即完成入队,UI 由数据库流自动刷新。
+     * 归档一个会话(写路径,S12 起编排器 Room 直写)。挂起即落库完成,
+     * UI 由数据库流自动刷新。
      */
     suspend fun archiveConversation(conversationId: String)
 
@@ -90,7 +90,7 @@ interface ConversationRepository {
      */
     suspend fun deleteConversations(conversations: List<ConversationDeletion>)
 
-    /** 把一个会话的全部消息标记已读(写路径委托缝,同 [archiveConversation])。 */
+    /** 把一个会话的全部消息标记已读(写路径 Room 直写,同 [archiveConversation])。 */
     suspend fun markConversationRead(conversationId: String)
 
     /**
@@ -157,10 +157,9 @@ interface ConversationRepository {
     fun observeConversationOptions(conversationId: String): Flow<ConversationOptions?>
 
     /**
-     * 屏蔽/解除屏蔽一个目的地(S7a P3/P4;委托缝,见 [LegacyConversationOperations]
-     * .setDestinationBlocked——旧 UpdateDestinationBlockedAction 体含"拉黑同时归档/
-     * 解拉黑同时取消归档"的联动语义,零漂移保留在 legacy)。
-     * [conversationId] 可空:空时旧 action 体自行按目的地反查会话
+     * 屏蔽/解除屏蔽一个目的地(S7a P3/P4;S12 起直写——旧 UpdateDestinationBlockedAction
+     * 体含"拉黑同时归档/解拉黑同时取消归档"的联动语义,零漂移保留在实现侧)。
+     * [conversationId] 可空:空时按目的地反查会话
      * (UpdateDestinationBlockedAction.java:120-123,拉黑列表行就是这个形态)。
      */
     suspend fun setDestinationBlocked(destination: String, blocked: Boolean, conversationId: String?)

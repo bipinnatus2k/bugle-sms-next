@@ -200,7 +200,7 @@ class ConversationListViewModelTest {
 
     @Test
     fun blockSelected_delegatesSingleDestination_andClearsSelection() = runTest {
-        // S10/T10.5:单选拉黑走 setDestinationBlocked(→ :app LegacyConversationOperations
+        // S10/T10.5:单选拉黑走 setDestinationBlocked(S12 起仓库直写;原 :app LegacyConversationOperations
         // 委托面),携带会话 id 作锚;消费后清空选中。
         viewModel.toggleSelection(
             testItem("a1", 100L, archived = false).copy(

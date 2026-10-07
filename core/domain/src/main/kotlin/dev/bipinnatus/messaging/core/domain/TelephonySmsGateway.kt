@@ -81,11 +81,22 @@ interface TelephonySmsGateway {
      * 线程级已读:read=1 且 seen=1("If you read it you saw it",MmsUtils.java:1310),
      * 选择子 `thread_id=? AND date<=? AND read=0`(MmsUtils.java:1312-1320)。
      *
-     * 旧码同名操作同时更新 sms 与 mms 两表;本网关按票面只做 SMS 侧,MMS 侧留待彩信票。
+     * 旧 updateSmsReadStatus 同名操作**同时更新 sms 与 mms 两表**(MmsUtils.java:350-377,
+     * mms 侧 date 列为秒、入参毫秒/1000)——X3 首版按票面只做 SMS 侧,S12 会话级标已读
+     * 消费时补齐 MMS 腿收口。
      *
-     * @return telephony 侧被标记的行数(旧码忽略返回值,这里保留供测试与上层判定)。
+     * @return telephony **SMS 侧**被标记的行数(mms 侧行数旧码同样忽略;保留供测试)。
      */
     suspend fun markThreadRead(threadId: Long, beforeTimestampMillis: Long): Int
+
+    /**
+     * 删 telephony 线程(S12 会话删除的 telephony 腿;旧 MmsUtils.deleteThread,
+     * MmsUtils.kt:754-764):`Telephony.Threads.CONTENT_URI` 按 id 删,provider 级联
+     * sms/mms 行;cutoff < MAX_VALUE 时带 `date<=?` 选择子(只删截止前的消息)。
+     *
+     * @return 删除行数(旧码仅记日志,这里保留供测试与日志面)。
+     */
+    suspend fun deleteTelephonyThread(threadId: Long, cutoffTimestampMillis: Long): Int
 
     // ---------------------------------------------------------------------------
     // 读面(phase-2 X4 扩展;X3 后续票让位——X3 报告 §2 跨切决策末条明言

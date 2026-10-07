@@ -5,6 +5,7 @@ import androidx.paging.PagingConfig
 import androidx.paging.PagingData
 import androidx.paging.flatMap
 import dev.bipinnatus.messaging.core.data.dao.ConversationDao
+import dev.bipinnatus.messaging.core.data.di.ConversationUiAccess
 import dev.bipinnatus.messaging.core.data.mapping.toConversation
 import dev.bipinnatus.messaging.core.data.mapping.toConversationListItem
 import dev.bipinnatus.messaging.core.data.mapping.toDraft
@@ -17,10 +18,11 @@ import dev.bipinnatus.messaging.core.domain.ConversationListItem
 import dev.bipinnatus.messaging.core.domain.ConversationOptions
 import dev.bipinnatus.messaging.core.domain.ConversationRepository
 import dev.bipinnatus.messaging.core.domain.Draft
-import dev.bipinnatus.messaging.core.domain.LegacyConversationOperations
 import dev.bipinnatus.messaging.core.domain.Message
+import dev.bipinnatus.messaging.core.domain.MessagingNotifier
 import dev.bipinnatus.messaging.core.domain.Participant
 import dev.bipinnatus.messaging.core.domain.SelfSubscription
+import dev.bipinnatus.messaging.core.domain.TelephonySmsGateway
 import dev.bipinnatus.messaging.core.data.subscription.ActiveSubscriptionsSource
 import dev.bipinnatus.messaging.core.data.sync.SyncConversationOrchestrator
 import kotlinx.coroutines.Dispatchers
@@ -30,32 +32,34 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 
 /**
- * [ConversationRepository] 的 Room 实现(X3 读 + phase-5 U1 列表写委托)。
+ * [ConversationRepository] 的 Room 实现(X3 读 + S12 列表写族直写)。
  *
  * **读路径**:数据源 = X1 的 BugleDatabase(DAO 见 [ConversationDao],语义行号集中在 DAO
- * KDoc);Flow 冷流由 Room InvalidationTracker 驱动,写路径(旧 Action / 后续 X4 Sync)对
- * 表的任何提交都会重放查询,取代旧 MessagingContentProvider.notify* → ContentObserver
+ * KDoc);Flow 冷流由 Room InvalidationTracker 驱动,写路径(编排器直写)对表的任何提交
+ * 都会重放查询,取代旧 MessagingContentProvider.notify* → ContentObserver
  * → BoundCursorLoader 的通知链。排序/过滤契约在 DAO SQL 里完成(列表 sort_timestamp DESC +
  * 空会话过滤 + 归档过滤;消息流 received_timestamp DESC 新→旧 + 剔除草稿),本类只做映射
  * 与不可入域行的剔除(toMessage / toConversation / toConversationListItem / toDraft
  * 返回 null 的行直接跳过,不猜测、不降级——X1 约定)。
  *
- * **写路径(U1)**:四个列表操作**原样入队旧 Action**——委托 [LegacyConversationOperations]
- * (:core:domain 缝,:app 的 `LegacyConversationModule` 绑定实现,逐行调旧 Action 公开静态
- * 入口,行号锚在那边)。与旧 UI 完全同形态:AbstractConversationListActivity 在主线程直接
- * 调 `DeleteConversationAction.deleteConversation` 等入队入口(:132-157),实际事务在
- * ActionService 工作线程跑;本类保持同一异步语义,suspend 只为 Phase 7 换 Room 直写时
- * 调用面不变。列表刷新不靠本类——旧 action 的表提交天然触发上方 Flow 重放。
+ * **写路径(S12,ADR-0001 绞杀收官面)**:列表写族(归档/删除/已读/聚焦/拉黑)经
+ * [SyncConversationOrchestrator] 的 Room 直写 + [TelephonySmsGateway] 的 telephony 副
+ * 作用 + [MessagingNotifier] 的通知面——旧 `LegacyConversationOperations` 委托缝
+ * (:app LegacyConversationModule → BugleDatabaseOperations 原始 SQL)整体退役,与旧 UI
+ * 完全同形态:AbstractConversationListActivity 在主线程直接调 `DeleteConversationAction
+ * .deleteConversation` 等入队入口(:132-157),实际事务在工作线程跑;本类以
+ * withContext(Dispatchers.IO) 保持同一调度域。列表刷新不靠本类——写侧表提交天然触发
+ * 上方 Flow 重放。
  */
 class RoomConversationRepository(
     private val database: BugleDatabase,
-    private val legacy: LegacyConversationOperations,
     private val activeSubscriptions: ActiveSubscriptionsSource,
-    /**
-     * S9/T3.1:发送链会话创建的编排器(写机械与 sync/接收链同一移植体;单例——发送链
-     * 旧无 ThreadInfoCache 缓存,单例缓存与库一致,仅性能面)。
-     */
-    private val conversationCreator: SyncConversationOrchestrator,
+    /** 写路径编排器(S9/T3.1 会话创建 + S12 会话列表写族;单例,写机械同体)。 */
+    private val ops: SyncConversationOrchestrator,
+    private val gateway: TelephonySmsGateway,
+    private val notifier: MessagingNotifier,
+    /** 聚焦写入与拉黑 toast(:app UI 面;S12 增量,ConversationUiAccess 同款静态缝)。 */
+    private val uiReads: ConversationUiAccess.UiReads,
 ) : ConversationRepository {
 
     private val dao: ConversationDao = database.conversationDao()
@@ -140,23 +144,74 @@ class RoomConversationRepository(
     }
 
     override suspend fun archiveConversation(conversationId: String) {
-        legacy.archiveConversation(conversationId)
+        withContext(Dispatchers.IO) {
+            val rowId = conversationId.toLongOrNull() ?: return@withContext
+            ops.archiveConversation(rowId, archived = true)
+        }
     }
 
     override suspend fun unarchiveConversation(conversationId: String) {
-        legacy.unarchiveConversation(conversationId)
+        withContext(Dispatchers.IO) {
+            val rowId = conversationId.toLongOrNull() ?: return@withContext
+            ops.archiveConversation(rowId, archived = false)
+        }
     }
 
     override suspend fun deleteConversations(conversations: List<ConversationDeletion>) {
         // 旧多选删除就是逐会话入队(AbstractConversationListActivity.java:132-140 的
         // for 循环);顺序照旧,不并行、不合并。
-        conversations.forEach { deletion ->
-            legacy.deleteConversation(deletion.conversationId, deletion.cutoffTimestampMillis)
-        }
+        conversations.forEach { deletion -> deleteConversation(deletion) }
     }
 
+    /**
+     * 单会话删除(S12:旧 LegacyConversationOperationsImpl.deleteConversation =
+     * DeleteConversationAction.doBackgroundWork :58-160 收口,顺序零漂移):本地删
+     * ([SyncConversationOrchestrator.deleteConversation] 事务,含 cutoff/草稿语义)→
+     * 静默通知刷新 → telephony 删线程(无效 thread id 走逐消息删兜底)→ 删会话通知渠道。
+     * 小部件播发腿已随 L2.2 widget 四件套删除。
+     */
+    private suspend fun deleteConversation(deletion: ConversationDeletion) =
+        withContext(Dispatchers.IO) {
+            val conversationId = deletion.conversationId
+            // 不可解析的 id 无对应行:本地删必 false,与旧码同走"早退"腿(telephony/
+            // 渠道腿都不执行);空 id 的旧 LogUtil 噪音不搬(T3.2 同理由)。
+            val rowId = conversationId.toLongOrNull() ?: return@withContext
+
+            val threadId = ops.threadIdForConversation(rowId)
+
+            if (!ops.deleteConversation(rowId, deletion.cutoffTimestampMillis)) {
+                return@withContext
+            }
+            notifier.updateMessages(silent = true)
+
+            if (threadId >= 0) {
+                gateway.deleteTelephonyThread(threadId, deletion.cutoffTimestampMillis)
+            } else {
+                // 会话未关联有效 telephony 线程(Uncommon,如 Unknown Sender 会话):
+                // 逐消息删兜底(旧 deleteConversationMessagesFromTelephony :130-160)。
+                // **零漂移怪状**:旧兜底本就在本地删成功之后执行——此刻消息行已删,
+                // 读取恒空表,该腿实际 no-op(原 DeleteConversationAction 同序);腿形状
+                // 原样保留,修复属行为变更另票。
+                ops.conversationTelephonyMessageUris(rowId).forEach { uri ->
+                    gateway.deleteTelephonyMessage(uri)
+                }
+            }
+
+            notifier.deleteConversationChannel(conversationId)
+        }
+
     override suspend fun markConversationRead(conversationId: String) {
-        legacy.markConversationRead(conversationId)
+        withContext(Dispatchers.IO) {
+            // 旧 MarkAsReadAction.executeAction :52-91 顺序零漂移:telephony 已读回写 →
+            // 本地 READ/SEEN 置 1 → 通知刷新(清已失效通知)。
+            val rowId = conversationId.toLongOrNull() ?: return@withContext
+            val threadId = ops.threadIdForConversation(rowId)
+            if (threadId != -1L) {
+                gateway.markThreadRead(threadId, Long.MAX_VALUE)
+            }
+            ops.markConversationMessagesRead(rowId)
+            notifier.refreshAfterMarkRead(conversationId)
+        }
     }
 
     override fun observeConversationTitle(conversationId: String): Flow<String?> =
@@ -182,21 +237,21 @@ class RoomConversationRepository(
 
     override suspend fun getOrCreateConversation(recipients: List<String>): String =
         // S9/T3.1:写侧收口——会话创建经 [SyncConversationOrchestrator
-        // .getOrCreateConversationFromRecipients] 的 Room 事务直写,不再委托 legacy。
-        // IO 调度域保持(旧 ActionService 工作线程语义;LegacyConversationOperationsImpl
-        // 原有的 IO 协程腿同形)。threadId 建失败抛 IllegalStateException(与旧 monitor
-        // 失败回调对齐,LegacyConversationModule 同款)。
+        // .getOrCreateConversationFromRecipients] 的 Room 事务直写。IO 调度域保持
+        // (旧 ActionService 工作线程语义)。threadId 建失败抛 IllegalStateException
+        // (与旧 monitor 失败回调对齐)。
         withContext(Dispatchers.IO) {
-            conversationCreator.getOrCreateConversationFromRecipients(recipients)?.toString()
+            ops.getOrCreateConversationFromRecipients(recipients)?.toString()
                 ?: throw IllegalStateException("getOrCreateConversation failed")
         }
 
     override suspend fun setConversationFocus(conversationId: String) {
-        legacy.setConversationFocus(conversationId)
+        // S12:DataModel 内存抑制态(非 DB),经 UiReads 缝委托(旧 DataModel:56-58)。
+        uiReads.setFocusedConversation(conversationId)
     }
 
     override suspend fun unsetConversationFocus() {
-        legacy.unsetConversationFocus()
+        uiReads.setFocusedConversation(null)
     }
 
     override fun observeConversationParticipants(conversationId: String): Flow<List<Participant>> =
@@ -230,5 +285,14 @@ class RoomConversationRepository(
         destination: String,
         blocked: Boolean,
         conversationId: String?,
-    ) = legacy.setDestinationBlocked(destination, blocked, conversationId)
+    ) = withContext(Dispatchers.IO) {
+        // 旧 UpdateDestinationBlockedAction.executeAction :107-125 零漂移:participants
+        // 全行置位 → 会话联动归档/取消归档(archive 直写同形状);toast 主线程 post
+        // (经 UiReads 缝,文案在 :app)。
+        ops.setDestinationBlocked(destination, blocked)
+        val convId = conversationId
+            ?: ops.conversationFromOtherParticipantDestination(destination)?.toString()
+        convId?.toLongOrNull()?.let { ops.archiveConversation(it, blocked) }
+        uiReads.showDestinationBlockedToast(blocked)
+    }
 }

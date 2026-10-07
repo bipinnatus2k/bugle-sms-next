@@ -4,6 +4,7 @@ import android.content.ContentProvider
 import android.content.ContentValues
 import android.database.Cursor
 import android.net.Uri
+import android.provider.Telephony.Mms
 import android.provider.Telephony.Sms
 import dev.bipinnatus.messaging.core.domain.MessageState
 import dev.bipinnatus.messaging.core.domain.TelephonySmsGateway.IncomingSms
@@ -237,21 +238,31 @@ class TelephonySmsGatewayImplTest {
     }
 
     // ------------------------------------------------------------------
-    // markThreadRead(MmsUtils.updateSmsReadStatus,MmsUtils.java:1304-1327)
+    // markThreadRead(MmsUtils.updateSmsReadStatus,MmsUtils.java:1304-1327 / :350-377:
+    // S12 起双表——sms 毫秒 + mms 秒,见接口 KDoc)
     // ------------------------------------------------------------------
 
     @Test
     fun markThreadRead_updatesThreadScopedReadAndSeen() = runBlocking {
         val count = gateway.markThreadRead(threadId = 4L, beforeTimestampMillis = 1_000L)
 
-        val statement = shadowResolver.updateStatements.single()
-        assertEquals(Sms.CONTENT_URI, statement.uri)
+        // SMS 腿。
+        val smsStatement = shadowResolver.updateStatements.single {
+            Sms.CONTENT_URI == it.uri
+        }
         // 选择子逐字对照旧 String.format 拼接(MmsUtils.java:1312-1320)。
-        assertEquals("thread_id=4 AND date<=1000 AND read=0", statement.where)
-        assertNull(statement.selectionArgs)
-        assertEquals(1, statement.contentValues.getAsInteger("read"))
-        assertEquals(1, statement.contentValues.getAsInteger("seen"))
-        // shadow 未接管时 update 返 1(行数透传给调用方;旧码忽略该返回值)。
+        assertEquals("thread_id=4 AND date<=1000 AND read=0", smsStatement.where)
+        assertNull(smsStatement.selectionArgs)
+        assertEquals(1, smsStatement.contentValues.getAsInteger("read"))
+        assertEquals(1, smsStatement.contentValues.getAsInteger("seen"))
+        // MMS 同型腿(旧 :1322-1327;date 列为秒,入参毫秒/1000)。
+        val mmsStatement = shadowResolver.updateStatements.single {
+            Mms.CONTENT_URI == it.uri
+        }
+        assertEquals("thread_id=4 AND date<=1 AND read=0", mmsStatement.where)
+        assertEquals(1, mmsStatement.contentValues.getAsInteger("read"))
+        assertEquals(1, mmsStatement.contentValues.getAsInteger("seen"))
+        // shadow 未接管时 update 返 1(行数透传给调用方;返回值 = SMS 侧行数,接口 KDoc)。
         assertEquals(1, count)
     }
 }

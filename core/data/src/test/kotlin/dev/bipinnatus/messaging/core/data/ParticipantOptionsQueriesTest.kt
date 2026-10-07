@@ -58,17 +58,18 @@ class ParticipantOptionsQueriesTest {
         db = BugleDatabase.create(context, "s7a-test-${System.nanoTime()}")
         repository = RoomConversationRepository(
             db,
-            FailingLegacyConversationOperations(),
             object : dev.bipinnatus.messaging.core.data.subscription.ActiveSubscriptionsSource {
                 override fun activeSubIds(): Set<Int> = emptySet()
             },
-            // S9/T3.1 新参:会话创建编排器(本测试不触达,惰性实例)。
+            // S9/T3.1 编排器(本测试不触达,惰性实例);S12 起写面 = 三哨兵 fake。
             SyncConversationOrchestrator(
                 database = db,
-                gateway = object :
-                        dev.bipinnatus.messaging.core.domain.TelephonySmsGateway by FakeTelephonyGateway() {},
+                gateway = FailingWriteTelephonyGateway(),
                 simCountryForSub = { null },
             ),
+            FailingWriteTelephonyGateway(),
+            FailingMessagingNotifier(),
+            FailingUiReads(),
         )
     }
 

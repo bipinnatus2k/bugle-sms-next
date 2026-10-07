@@ -172,7 +172,30 @@ class TelephonySmsGatewayImpl(
             val selection = THREAD_ID + "=" + threadId +
                 " AND " + Sms.DATE + "<=" + beforeTimestampMillis +
                 " AND " + Sms.READ + "=0"
-            appContext.contentResolver.update(Sms.CONTENT_URI, values, selection, null)
+            val smsCount = appContext.contentResolver.update(Sms.CONTENT_URI, values, selection, null)
+            // MMS 同型腿(MmsUtils.java:1322-1327;date 列为秒):S12 会话级标已读消费,
+            // 旧 updateSmsReadStatus 本就双表——X3 按票面只做 SMS 侧,此处补齐收口。
+            val mmsSelection = Mms.THREAD_ID + "=" + threadId +
+                " AND " + Mms.DATE + "<=" + (beforeTimestampMillis / 1000L) +
+                " AND " + Mms.READ + "=0"
+            appContext.contentResolver.update(Mms.CONTENT_URI, values, mmsSelection, null)
+            smsCount
+        }
+
+    override suspend fun deleteTelephonyThread(threadId: Long, cutoffTimestampMillis: Long): Int =
+        withContext(ioDispatcher) {
+            val threadUri = ContentUris.withAppendedId(android.provider.Telephony.Threads.CONTENT_URI, threadId)
+            if (cutoffTimestampMillis < Long.MAX_VALUE) {
+                // 照旧 Sms.DATE 列名 + 占位符选择子(MmsUtils.java:759-762;Threads 删行走
+                // mms-sms 联合级联)。
+                appContext.contentResolver.delete(
+                    threadUri,
+                    Sms.DATE + "<=?",
+                    arrayOf(cutoffTimestampMillis.toString()),
+                )
+            } else {
+                appContext.contentResolver.delete(threadUri, null, null) // :763-765
+            }
         }
 
     // ---------------------------------------------------------------------------

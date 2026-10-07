@@ -10,7 +10,6 @@ import dev.bipinnatus.messaging.core.data.sync.SyncConversationOrchestrator
 import dev.bipinnatus.messaging.core.domain.ArchiveMode
 import dev.bipinnatus.messaging.core.domain.ConversationDeletion
 import dev.bipinnatus.messaging.core.domain.ConversationRepository
-import dev.bipinnatus.messaging.core.domain.LegacyConversationOperations
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -32,8 +31,8 @@ import org.robolectric.annotation.Config
  * SchemaParityTest 同款操作路径),断言列表排序/归档过滤/空会话隐藏、消息流排序/剔除
  * 草稿/文本聚合、草稿视图投影——每条语义的旧码锚点见 ConversationDao KDoc。
  *
- * U1 起 [RoomConversationRepository] 多带一个 legacy 委托缝参数;本类是纯读路径测试,
- * 传入"任何写入即炸"的 [FailingLegacyConversationOperations](读测试悄悄写库 = 测试 bug)。
+ * 本类是纯读路径测试,写面传入"任何调用即炸"的哨兵 fake(FailingConversationWriteFakes,
+ * 读测试悄悄写库 = 测试 bug)。
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
@@ -57,15 +56,17 @@ class ConversationDaoTest {
         db = BugleDatabase.create(context, "x3-dao-test-${System.nanoTime()}")
         repository = RoomConversationRepository(
             db,
-            FailingLegacyConversationOperations(),
             activeSubscriptions,
-            // S9/T3.1 新参:会话创建编排器(本测试不触达,惰性实例)。
+            // S9/T3.1 编排器(本测试不触达,惰性实例);S12 起写面 = gateway/notifier/
+            // uiReads 三哨兵(读测试悄悄写库 = 测试 bug,原 FailingLegacy 纪律的接续)。
             SyncConversationOrchestrator(
                 database = db,
-                gateway = object :
-                        dev.bipinnatus.messaging.core.domain.TelephonySmsGateway by FakeTelephonyGateway() {},
+                gateway = FailingWriteTelephonyGateway(),
                 simCountryForSub = { null },
             ),
+            FailingWriteTelephonyGateway(),
+            FailingMessagingNotifier(),
+            FailingUiReads(),
         )
     }
 

@@ -82,11 +82,12 @@ public class SmokeCharacterizationTest {
     }
 
     /**
-     * 2) A real Action runs against the real database and the telephony side effects show up in
-     * ShadowContentResolver. The mark-conversation-read direct implementation is used because
-     * it walks the whole chain (its MarkAsReadAction origin, deleted in S7b L2.3b):
+     * 2) A real chain runs against the real database and the telephony side effects show up in
+     * ShadowContentResolver. The repository mark-conversation-read path is used because
+     * it walks the whole chain (its MarkAsReadAction origin, deleted in S7b L2.3b; seam
+     * retired in S12 for the RoomConversationRepository direct chain):
      * bugle_db read (thread id lookup) -> telephony Sms/Mms update -> bugle_db update ->
-     * content change notification -> notification refresh.
+     * notification refresh.
      */
     @Test
     public void markAsReadActionExecutesAgainstRealDbAndTelephony() throws Exception {
@@ -106,17 +107,18 @@ public class SmokeCharacterizationTest {
             db.insert(DatabaseHelper.MESSAGES_TABLE, null, message);
         });
 
-        // S7b L2.3b harness note: MarkAsReadAction is deleted; the equivalent form of
-        // "synchronous direct execution bypassing ActionService" is a direct call of the seam's
-        // direct implementation (LegacyConversationOperationsImpl.markConversationRead - the
-        // action body relocated verbatim). The call runs via runBlocking on the rule worker
-        // thread; the implementation's internal withContext(IO) reproduces the action-thread
-        // execution. The db-state / telephony assertions below are unchanged.
-        final com.android.messaging.datamodel.LegacyConversationOperationsImpl ops =
-                new com.android.messaging.datamodel.LegacyConversationOperationsImpl(
-                        rule.getApplicationContext());
+        // S12 harness note: the LegacyConversationOperationsImpl seam is retired; the same
+        // "synchronous direct execution bypassing ActionService" form now runs the real
+        // RoomConversationRepository chain (Room direct write + real TelephonySmsGatewayImpl,
+        // notification/UI faces are bridge no-ops judged in core/data). The call runs via
+        // runBlocking on the rule worker thread; the repository's internal withContext(IO)
+        // reproduces the action-thread execution. The db-state / telephony assertions below
+        // are unchanged.
+        final dev.bipinnatus.messaging.core.domain.ConversationRepository repository =
+                SmokeTestCoroutinesBridgeKt.buildMarkReadChainForCharacterization(
+                        rule.getRoomDatabase(), rule.getApplicationContext());
         rule.runOffMainThread(() -> {
-            SmokeTestCoroutinesBridgeKt.runBlockingMarkConversationRead(ops, "1");
+            SmokeTestCoroutinesBridgeKt.runBlockingMarkConversationRead(repository, "1");
             return null;
         });
 

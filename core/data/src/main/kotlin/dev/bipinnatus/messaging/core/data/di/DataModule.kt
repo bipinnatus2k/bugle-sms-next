@@ -54,7 +54,6 @@ import dev.bipinnatus.messaging.core.domain.SyncService
 import dev.bipinnatus.messaging.core.domain.SystemEngineClock
 import dev.bipinnatus.messaging.core.domain.TelephonySmsGateway
 import dev.bipinnatus.messaging.core.domain.ConversationRepository
-import dev.bipinnatus.messaging.core.domain.LegacyConversationOperations
 import dev.bipinnatus.messaging.core.mmsprotocol.config.MmsConfigStore
 import dev.bipinnatus.messaging.core.mmsprotocol.pdu.PduFacade
 import dev.bipinnatus.messaging.core.mmsprotocol.pdu.PduPersisterBridge
@@ -485,24 +484,28 @@ object DataModule {
     )
 
     /**
-     * 会话仓库(U1,phase-5 列表翻转的供给点;:feature:conversationlist 的 ViewModel 经
-     * Hilt 注入此单例)。读路径 = Room Flow;会话创建(S9/T3.1)经 [messagingWriteOps]
-     * 直写;其余列表写(归档/删除/已读/聚焦/拉黑)= [LegacyConversationOperations] 委托缝
-     * (过渡态,生命周期族已随 T3.2 收口、发送族归 T3.3)。
+     * 会话仓库(U1 列表读 + S12 列表写族直写的供给点;:feature:conversationlist 的
+     * ViewModel 经 Hilt 注入此单例)。写路径(归档/删除/已读/聚焦/拉黑)全经编排器
+     * Room 直写 + telephony 网关 + 通知器——legacy 委托缝 LegacyConversationOperations
+     * 退役(ADR-0001 绞杀收官面);聚焦/toast 的 :app UI 面经 [ConversationUiAccess]
+     * .UiReads 绑定。
      */
     @Provides
     @Singleton
     fun conversationRepository(
         database: BugleDatabase,
-        legacy: LegacyConversationOperations,
         activeSubscriptions: dev.bipinnatus.messaging.core.data.subscription.ActiveSubscriptionsSource,
         ops: SyncConversationOrchestrator,
+        gateway: TelephonySmsGateway,
+        notifier: dev.bipinnatus.messaging.core.domain.MessagingNotifier,
+        uiReads: ConversationUiAccess.UiReads,
     ): ConversationRepository = RoomConversationRepository(
         database = database,
-        legacy = legacy,
         activeSubscriptions = activeSubscriptions,
-        // S9/T3.1:会话创建编排器(见 messagingWriteOps)。
-        conversationCreator = ops,
+        ops = ops,
+        gateway = gateway,
+        notifier = notifier,
+        uiReads = uiReads,
     )
 
     /** D1:调试检查器 DAO(仅调试工具消费)。 */

@@ -462,7 +462,7 @@ class SyncConversationOrchestrator(
         getParticipantsForConversation(conversationId).mapNotNull { it.sendDestination }
 
     /** 旧 BDO.getThreadId(:288-306):会话的 telephony 线程 id(NULL/缺失 = -1)。 */
-    private fun threadIdForConversation(conversationId: Long): Long {
+    internal fun threadIdForConversation(conversationId: Long): Long {
         db.query(
             "SELECT sms_thread_id FROM conversations WHERE _id=?",
             arrayOf(conversationId.toString()),
@@ -969,6 +969,143 @@ class SyncConversationOrchestrator(
             arrayOf(INCOMING_RETRYING_MANUAL_DOWNLOAD, System.currentTimeMillis(), messageId),
         )
         return selfSubscriptionId(row.selfId)
+    }
+
+    // ---------------------------------------------------------------------------
+    // 会话列表写族(S12:旧 LegacyConversationOperationsImpl 直连体的 Room 收口;语义锚 =
+    // 旧 UpdateConversationArchiveStatusAction / DeleteConversationAction / MarkAsReadAction
+    // / UpdateDestinationBlockedAction 体 + BugleDatabaseOperations 对应函数)
+    // ---------------------------------------------------------------------------
+
+    /**
+     * 归档/取消归档一个会话(旧 UpdateConversationArchiveStatusAction.executeAction :52-66
+     * 的事务体 = updateConversationArchiveStatusInTransaction,BugleDatabaseOperations.java:
+     * 594-602):archive_status 置位;行不存在时更新 0 行(旧 updateConversationRowIfExists
+     * 同效,静默)。
+     */
+    suspend fun archiveConversation(conversationId: Long, archived: Boolean) {
+        db.execSQL(
+            "UPDATE conversations SET archive_status=? WHERE _id=?",
+            arrayOf(if (archived) 1 else 0, conversationId.toString()),
+        )
+    }
+
+    /**
+     * 删除一个会话的本地数据(旧 BDO.deleteConversation :456-516 零漂移;单语句自动提交
+     * 升级为 Room 事务,提交原子性严格更优,S9/T3.2 deleteMessage 同型):事务内
+     *  - cutoff = MAX_VALUE → 全量删消息(旧 :462-467);
+     *  - 否则 → 删 `received_timestamp <= cutoff` 的消息 + **无条件删草稿**(草稿时刻可
+     *    大于 cutoff(发送中场景),而旧 b/20262204 要求"删光消息必删会话行",故草稿腿独立
+     *    于 cutoff,旧 :469-486)→ 计数判空;
+     *  - 消息删空才删会话行(parts 外键级联,同 T3.2),返回会话行是否被删。
+     * 「删后仍有消息」的诊断日志不搬(:core:data 无 LogUtil,T3.2 同理由)。
+     */
+    suspend fun deleteConversation(conversationId: Long, cutoffTimestampMillis: Long): Boolean =
+        database.withTransaction {
+            val allMessagesDeleted: Boolean
+            if (cutoffTimestampMillis == Long.MAX_VALUE) {
+                db.delete("messages", "conversation_id=?", arrayOf(conversationId.toString()))
+                allMessagesDeleted = true
+            } else {
+                db.delete(
+                    "messages",
+                    "conversation_id=? AND received_timestamp<=?",
+                    arrayOf(conversationId.toString(), cutoffTimestampMillis.toString()),
+                )
+                db.delete(
+                    "messages",
+                    "message_status=? AND conversation_id=?",
+                    arrayOf(OUTGOING_DRAFT.toString(), conversationId.toString()),
+                )
+                allMessagesDeleted = queryMessageCountOfConversation(conversationId) == 0L
+            }
+            if (allMessagesDeleted) {
+                db.delete("conversations", "_id=?", arrayOf(conversationId.toString())) > 0
+            } else {
+                false
+            }
+        }
+
+    /** 会话剩余消息计数(旧 :489-490 queryNumEntries 同义)。 */
+    private fun queryMessageCountOfConversation(conversationId: Long): Long {
+        db.query(
+            "SELECT COUNT(*) FROM messages WHERE conversation_id=?",
+            arrayOf(conversationId.toString()),
+        ).use { cursor ->
+            cursor.moveToFirst()
+            return cursor.getLong(0)
+        }
+    }
+
+    /**
+     * 会话全部消息置已读已见(旧 MarkAsReadAction.executeAction 的本地腿 :63-79):
+     * `(read != 1 OR seen != 1)` 谓词保形(只翻转未读行)。
+     */
+    suspend fun markConversationMessagesRead(conversationId: Long) {
+        db.execSQL(
+            "UPDATE messages SET read=1, seen=1 " +
+                "WHERE (read!=1 OR seen!=1) AND conversation_id=?",
+            arrayOf(conversationId.toString()),
+        )
+    }
+
+    /**
+     * 目的地拉黑/解拉黑(旧 BDO.updateDestination :1646-1656):participants.blocked 置位,
+     * 按 normalized_destination + sub_id = -2(非自身行)。
+     */
+    fun setDestinationBlocked(destination: String, blocked: Boolean) {
+        db.execSQL(
+            "UPDATE participants SET blocked=? WHERE normalized_destination=? AND sub_id=?",
+            arrayOf(
+                if (blocked) 1 else 0,
+                destination,
+                SyncParticipant.OTHER_THAN_SELF_SUB_ID.toString(),
+            ),
+        )
+    }
+
+    /**
+     * 按非自身参与者规范化地址反查会话(旧 BDO.getConversationFromOtherParticipantDestination
+     * :1660-1676)。**登记差异(列丢失等价改写)**:旧直查反规范化列
+     * `other_participant_normalized_destination`(仅在 fillParticipantData 的单参与者
+     * 分支写入,BugleDatabaseOperations.java:435-447)——该列不在 X1 Room 映射列集内,
+     * 改走 conversation_participants ⋈ participants 的等价 join,并以
+     * `participant_count = 1` 保住旧列"只有 1:1 会话才写入"的语义(调用场景 =
+     * 拉黑列表行的 1:1 反查);命中 0..1 行(旧 Assert.inRange 保形),无行 → null。
+     */
+    fun conversationFromOtherParticipantDestination(destination: String): Long? {
+        db.query(
+            "SELECT cp.conversation_id FROM conversation_participants cp " +
+                "INNER JOIN participants p ON p._id = cp.participant_id " +
+                "INNER JOIN conversations c ON c._id = cp.conversation_id " +
+                "WHERE p.normalized_destination=? AND p.sub_id=? AND c.participant_count=1",
+            arrayOf(destination, SyncParticipant.OTHER_THAN_SELF_SUB_ID.toString()),
+        ).use { cursor ->
+            check(cursor.count <= 1) // 旧 Assert.inRange(0, 1)
+            if (cursor.moveToFirst()) return cursor.getLong(0)
+        }
+        return null
+    }
+
+    /**
+     * 会话全部消息的 telephony 行地址(旧 DeleteConversationAction
+     * .deleteConversationMessagesFromTelephony :130-160 的读取腿;会话无有效 telephony
+     * 线程时逐消息删兜底的数据源)。旧按行 Uri.parse 失败逐条跳过的兜底不搬:列值由本应用
+     * 写入的 content://mms|sms 行地址,不可解析即坏库,telephony 删行面交网关原样处置。
+     */
+    fun conversationTelephonyMessageUris(conversationId: Long): List<String> {
+        val uris = ArrayList<String>()
+        db.query(
+            "SELECT sms_message_uri FROM messages WHERE conversation_id=?",
+            arrayOf(conversationId.toString()),
+        ).use { cursor ->
+            while (cursor.moveToNext()) {
+                if (!cursor.isNull(0)) {
+                    uris.add(cursor.getString(0))
+                }
+            }
+        }
+        return uris
     }
 
     /**
