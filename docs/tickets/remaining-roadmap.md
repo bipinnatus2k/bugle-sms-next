@@ -31,7 +31,7 @@ ISSUE-001:开放,不阻塞任何票(等真机复现 + D1 诊断;3 天年龄上�
   经 SyncConversationOrchestrator/RoomMessageRepository/RoomConversationRepository 直写
   (ConversationOpsDirect/MessagingOpsDirect 两直连体删除),ADR-0001 写路径绞杀收官。
   范围外遗留:会话列表写族(归档/删除/已读/聚焦/拉黑,LegacyConversationOperations)
-  仍委托 :app,另案。
+  仍委托 :app,另案——已由 S12 收口(见下)。
 - **S10 TODO 全景清账**(docs/tickets/s10-todo-sweep.md,2026-10-07 立案,同日 T10.1-T10.7
   实施完成:1abe916a / 41504150 / 253aae22 / 7794e4f6 / 4cd522f8 / 81592c44 / 7f6577d9;
   s8-polish #2/#10-13/#18/#19 同步销账):全仓 55 处
@@ -44,6 +44,14 @@ ISSUE-001:开放,不阻塞任何票(等真机复现 + D1 诊断;3 天年龄上�
   恢复扳机 + 非默认短信应用回归 legacy 禁发 + D1 环形日志(s8 #8 销账载体)+ 通知存活
   语义 seen→read(用户给定规格:进会话/手动已读才清);解锁前"显示数字"登记 open-issues
   待取证。Q1 结构性修复+环形日志 / Q2 禁发 / Q3 用户规格,已拍板。
+- **S12 legacy db 残余收口**(docs/tickets/s12-legacy-db-closeout.md,2026-10-08 立案并
+  实施完成:8e13e078 / f14516bc / 64937779):A 会话列表写族(归档/删除/已读/聚焦/拉黑)
+  Room 直写(编排器写族段 + markThreadRead 补 MMS 腿 + 渠道删除归 notifier + UiReads 缝
+  +2,LegacyConversationOperations 缝退役)+ B MMS 接收缝 DB 半边下沉(MmsPlaceholderWriter
+  承接占位事务/失败收尾,LegacyMmsOperations 收窄为 telephony/媒体/UI 面)+ C 设置页残余
+  (rawQuery→ConversationDao 直读,刷新走 ParticipantRefreshAccess)。ADR-0001 绞杀收官:
+  生产代码对 bugle_db 的 legacy 触点仅剩通知栈读库面(用户拍板 S11 之后收尾)+ src/
+  基建本体(终局清理);src/ParticipantRefresh 至此零外部调用者(死线随终局)。
 D 类 ~34 处 legacy AOSP TODO 下一会话另票逐条审修;Y3 豁免面增强(Q12-b:
   ①排水协程持续持有 WorkManager expedited worker 的豁免上下文——当前
   tryStartForeground 已按窗口缺失降级兜底,功能不缺、属加固面;②QueuePokeWorker
