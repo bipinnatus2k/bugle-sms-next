@@ -146,6 +146,9 @@ interface QueueDao {
             "WHERE cp.conversation_id = :conversationId " +
             "ORDER BY cp._id ASC",
     )
+    // KSP "nullable 元素无意义"警告为误报:生成代码对 send_destination NULL 行显式
+    // add(null)(QueueDao_Impl 实证),可空元素是诚实类型——调用方 filterNotNull/
+    // any{it != null} 守卫非死代码,与旧码 null 目的地行保形,勿改 List<String>。
     suspend fun findRecipientsForConversation(conversationId: Long?): List<String?>
 
     /**
@@ -470,7 +473,9 @@ interface QueueDao {
  */
 data class QueueMessageRow(
     val id: Long,
-    val subId: Int? = null,
+    // S12 复审注:曾带 `subId: Int? = null`——零查询投影该列(选取/回执定位两查询的
+    // 路由 subId 走 findSubIdForMessage/stale 行载体),生成代码恒填 null,KSP QUERY_MISMATCH
+    // 警告源,删除(引擎路由面见 findSubIdForMessage)。
     val conversationId: Long?,
     val smsMessageUri: String?,
     val receivedTimestamp: Long?,

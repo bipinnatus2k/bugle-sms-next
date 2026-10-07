@@ -23,6 +23,9 @@ import androidx.room.PrimaryKey
  */
 @Entity(
     tableName = "messages",
+    // FK 列(sender_id/self_id)不建索引:旧 DDL 索引全集(index_messages_sort/_status_seen,
+    // DatabaseHelper.java:614-622)无此二列——Room KSP 的 FK-index advisory 登记不采纳
+    // (schema parity 纪律,加索引 = schema 版本变更另票)。
     foreignKeys = [
         ForeignKey(
             entity = ConversationEntity::class,

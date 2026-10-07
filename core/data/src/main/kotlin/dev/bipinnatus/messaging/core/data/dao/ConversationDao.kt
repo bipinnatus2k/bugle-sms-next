@@ -5,6 +5,7 @@ import androidx.room.Dao
 import androidx.room.Embedded
 import androidx.room.Query
 import androidx.room.Relation
+import androidx.room.Transaction
 import dev.bipinnatus.messaging.core.data.entity.MessageEntity
 import dev.bipinnatus.messaging.core.data.entity.PartEntity
 import dev.bipinnatus.messaging.core.data.entity.ParticipantEntity
@@ -100,6 +101,7 @@ interface ConversationDao {
      * IN 查 parts):文本/附件分类在 MessageStreamMapper,谓词与 Flow 版一致
      * (文本三 MIME / uri 与 content_type 非空)。
      */
+    @Transaction
     @Query(
         "SELECT * FROM messages " +
             "WHERE conversation_id = :conversationId " +

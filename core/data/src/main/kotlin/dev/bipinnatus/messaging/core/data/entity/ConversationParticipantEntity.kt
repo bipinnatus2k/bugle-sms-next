@@ -20,6 +20,9 @@ import androidx.room.PrimaryKey
  */
 @Entity(
     tableName = "conversation_participants",
+    // FK 列(participant_id)不建索引:旧 DDL 索引全集仅 conversation_id 索引
+    // (DatabaseHelper.java:614-622)——Room KSP 的 FK-index advisory 登记不采纳
+    // (schema parity 纪律,加索引 = schema 版本变更另票)。
     foreignKeys = [
         ForeignKey(
             entity = ConversationEntity::class,
