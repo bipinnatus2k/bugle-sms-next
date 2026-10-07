@@ -67,6 +67,15 @@ enum class MmsTransportPreference {
     HTTP,
 }
 
+/**
+ * 默认短信应用门(S11/T11.3;旧 PhoneUtils.isDefaultSmsApp 的领域化):非默认时发送
+ * 面禁用(legacy ConversationInputManager 的 sendEnabledPreferences 同语义)——发送
+ * 入口禁用 + 编排器早退 + 在途行自愈清算,三面共用同一判定。
+ */
+fun interface DefaultSmsAppGate {
+    fun isDefaultSmsApp(): Boolean
+}
+
 interface SettingsRepository {
     suspend fun getGeneralSettings(): GeneralSettings
 

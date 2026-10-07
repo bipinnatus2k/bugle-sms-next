@@ -95,6 +95,8 @@ fun ConversationScreen(
     val selfSubs by viewModel.selfSubscriptions.collectAsStateWithLifecycle()
     val selectedSubId by viewModel.selectedSubId.collectAsStateWithLifecycle()
     val options by viewModel.options.collectAsStateWithLifecycle()
+    // S11/T11.3:发送面可用性(非默认短信应用禁发)。
+    val sendAllowed by viewModel.sendAllowed.collectAsStateWithLifecycle()
     val otherParticipant by viewModel.otherParticipant.collectAsStateWithLifecycle()
     val participants by viewModel.participants.collectAsStateWithLifecycle()
     val selfParticipants by viewModel.selfParticipants.collectAsStateWithLifecycle()
@@ -300,6 +302,13 @@ fun ConversationScreen(
                     onTextChange = viewModel::onDraftTextChange,
                     onSend = viewModel::send,
                     onAttach = { showMediaPicker = true },
+                    // S11/T11.3:非默认短信应用禁发(legacy sendEnabledPreferences 同语义)。
+                    enabled = sendAllowed,
+                    disabledHint = if (!sendAllowed) {
+                        stringResource(R.string.conversation_send_disabled_not_default)
+                    } else {
+                        null
+                    },
                 )
             }
         }
@@ -883,6 +892,8 @@ private fun ComposeBar(
     onTextChange: (String) -> Unit,
     onSend: () -> Unit,
     onAttach: () -> Unit,
+    enabled: Boolean = true,
+    disabledHint: String? = null,
 ) {
     Row(
         modifier = Modifier
@@ -900,10 +911,11 @@ private fun ComposeBar(
             value = text,
             onValueChange = onTextChange,
             modifier = Modifier.weight(1f),
-            placeholder = { Text("输入消息") },
+            placeholder = { Text(disabledHint ?: "输入消息") },
             maxLines = 4,
+            enabled = enabled,
         )
-        IconButton(onClick = onSend, enabled = text.isNotBlank()) {
+        IconButton(onClick = onSend, enabled = enabled && text.isNotBlank()) {
             Icon(imageVector = Icons.AutoMirrored.Filled.Send, contentDescription = "发送")
         }
     }

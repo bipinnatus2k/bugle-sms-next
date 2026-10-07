@@ -222,6 +222,13 @@ interface QueueDao {
     )
     suspend fun markExpiredFailed(messageId: Long): Int
 
+    /** 非默认短信应用的启动清算(S11/T11.3):待发/在途(4,5,6,7)→ FAILED(8)。 */
+    @Query(
+        "UPDATE messages SET message_status = 8, seen = 0 " +
+            "WHERE message_status IN (4, 5, 6, 7)",
+    )
+    suspend fun failAllInFlight(): Int
+
     /** telephony 行丢失时的兜底:待发/在途(4,5,6,7) → FAILED(8)(旧 queueAction 对
      *  telephony 更新失败的 markMessageFailed 分支,SendMessageAction.java:363-366)。 */
     @Query(

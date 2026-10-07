@@ -117,6 +117,13 @@ class SendQueueEngine(
      */
     private val sweepDeadReceipts: suspend () -> Unit = {},
     /**
+     * 默认短信应用门(S11/T11.3):非默认时启动自愈把全部在途行(4/5/6/7)一次性置
+     * FAILED——非默认态无排水路径(扳机门在调用方),滞留只会永远假"在途"。缺省恒
+     * true(既有测试零改)。
+     */
+    private val defaultSmsAppGate: dev.bipinnatus.messaging.core.domain.DefaultSmsAppGate =
+        dev.bipinnatus.messaging.core.domain.DefaultSmsAppGate { true },
+    /**
      * 每卡送达报告偏好的窄源(S6/C6):构造 [SmsSendRequest] 时喂入
      * `deliveryReportRequired`(旧发送链在 MmsUtils.sendSmsMessage →
      * isDeliveryReportRequired(subId) 读 BugleSubscriptionPrefs 的引擎对应物;票面
@@ -811,6 +818,14 @@ class SendQueueEngine(
         val touched = LinkedHashSet<Int>()
         RingLog.log("HEAL", "startup sweep begin")
         sweepDeadReceipts() // S11/T11.1:自愈前清死台账(挂账 uri 已无在途行)
+        if (!defaultSmsAppGate.isDefaultSmsApp()) {
+            // 非默认禁发(S11/T11.3):在途行一次性 FAILED(诚实终态;恢复默认后用户
+            // 手动重发——与 UI 禁发面同一策略,不再有"永不排水"的滞留行)。
+            RingLog.log("HEAL", "non-default sms app → fail all in-flight rows")
+            dao.failAllInFlight()
+            refreshNotification()
+            return
+        }
         for (row in dao.staleSendingRows()) {
             val subId = row.subId
             if (subId == null) {

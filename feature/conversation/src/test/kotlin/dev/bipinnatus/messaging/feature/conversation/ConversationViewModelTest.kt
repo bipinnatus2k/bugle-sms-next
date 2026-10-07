@@ -131,8 +131,12 @@ class ConversationViewModelTest {
     @After
     fun tearDown() { Dispatchers.resetMain() }
 
+    /** S11/T11.3 默认应用门替身(可变,验发送面可用性的现查跟随)。 */
+    private val gate = dev.bipinnatus.messaging.core.domain.DefaultSmsAppGate { defaultApp }
+    private var defaultApp = true
+
     private fun viewModel(conversationId: String = "conv-1") =
-        ConversationViewModel(convRepo, msgRepo, conversationId)
+        ConversationViewModel(convRepo, msgRepo, conversationId, gate)
 
     @Test
     fun send_sendsBodyToConversation_andClearsDraftText() = runTest(dispatcher) {
@@ -218,6 +222,18 @@ class ConversationViewModelTest {
         // 同日消息不插中间分隔;流尾仍对最旧一组补头部分隔(after=null 锚 before,
         // 与 deriveConversationRows 的 sameDayMessages 用例同语义)。
         assertEquals(listOf("30", "10", "sep-10"), snapshot.map { it.key })
+    }
+
+    @Test
+    fun sendAllowed_followsDefaultSmsAppGate_refreshedOnResume() = runTest(dispatcher) {
+        // S11/T11.3:发送面可用性 = 默认应用现查(init + onResumedUi 刷新)。
+        val vm = viewModel()
+        runCurrent()
+        assertTrue("默认 = 可发", vm.sendAllowed.value)
+        defaultApp = false
+        vm.onResumedUi()
+        runCurrent()
+        assertTrue("非默认 = 禁发", !vm.sendAllowed.value)
     }
 
     @Test

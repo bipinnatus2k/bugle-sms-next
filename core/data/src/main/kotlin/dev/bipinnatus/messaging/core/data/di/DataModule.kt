@@ -141,6 +141,8 @@ object DataModule {
         mms: MmsEngineChannels,
         sendFailureNotifier: SendFailureNotifier,
         settings: dev.bipinnatus.messaging.core.domain.SettingsRepository,
+        // S11/T11.3:非默认短信应用 → 启动自愈把在途行一次性 FAILED(无排水路径的滞留清算)。
+        defaultSmsAppGate: dev.bipinnatus.messaging.core.domain.DefaultSmsAppGate,
     ): SendQueueEngine {
         val appContext = context.applicationContext
         val sendTimeoutMs =
@@ -197,6 +199,8 @@ object DataModule {
             isEmergencyNumber = { number -> PhoneNumberUtils.isEmergencyNumber(number) },
             // S11/T11.1:自愈前死台账清扫(manifest 回执台账滞留面)。
             sweepDeadReceipts = { receiptProcessor.sweepDead() },
+            // S11/T11.3:非默认短信应用的在途清算门。
+            defaultSmsAppGate = defaultSmsAppGate,
             // S6/C6:每卡送达报告偏好(SmsSendRequest.deliveryReportRequired 的供给源)。
             // 引擎消费协程在 Dispatchers.IO 调用,BuglePrefs 同步读经 runBlocking 桥接与旧
             // 发送链的同步读同语义(主线程不触达;per-sub 语义 =
@@ -409,6 +413,9 @@ object DataModule {
         database: BugleDatabase,
         gateway: TelephonySmsGateway,
         refresher: ParticipantRefresher,
+        // S11/T11.3:非默认短信应用禁发门(:app 绑定 PhoneUtils;默认应用身份变更由
+        // 各入口现查,无缓存)。
+        defaultSmsAppGate: dev.bipinnatus.messaging.core.domain.DefaultSmsAppGate,
     ): SyncConversationOrchestrator = SyncConversationOrchestrator(
         database = database,
         gateway = gateway,
@@ -433,6 +440,7 @@ object DataModule {
                 false
             }
         },
+        defaultSmsAppGate = defaultSmsAppGate,
     )
 
     /**

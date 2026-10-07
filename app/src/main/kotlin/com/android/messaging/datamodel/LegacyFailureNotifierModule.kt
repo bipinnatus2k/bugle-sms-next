@@ -28,3 +28,28 @@ abstract class LegacyFailureNotifierModule {
     @Singleton
     abstract fun bindSendFailureNotifier(impl: LegacySendFailureNotifier): SendFailureNotifier
 }
+
+/**
+ * S11/T11.3:默认短信应用门的 :app 绑定(PhoneUtils 是 :app legacy 面,域接口在
+ * :core:domain)。无状态现查(每次调用读系统默认应用身份,无缓存——身份可在设置页
+ * 中途变更)。
+ */
+@Singleton
+class PhoneUtilsDefaultSmsAppGate @Inject constructor() :
+    dev.bipinnatus.messaging.core.domain.DefaultSmsAppGate {
+    override fun isDefaultSmsApp(): Boolean = try {
+        com.android.messaging.util.PhoneUtils.getDefault().isDefaultSmsApp()
+    } catch (_: Exception) {
+        false
+    }
+}
+
+@dagger.Module
+@dagger.hilt.InstallIn(dagger.hilt.components.SingletonComponent::class)
+abstract class DefaultSmsAppGateModule {
+    @dagger.Binds
+    @javax.inject.Singleton
+    abstract fun bindDefaultSmsAppGate(
+        impl: PhoneUtilsDefaultSmsAppGate,
+    ): dev.bipinnatus.messaging.core.domain.DefaultSmsAppGate
+}

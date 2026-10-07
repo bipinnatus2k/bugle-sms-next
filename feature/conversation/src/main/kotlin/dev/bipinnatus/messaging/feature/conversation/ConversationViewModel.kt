@@ -33,6 +33,12 @@ class ConversationViewModel(
     private val conversationRepository: ConversationRepository,
     private val messageRepository: MessageRepository,
     val conversationId: String,
+    /**
+     * 默认短信应用门(S11/T11.3):非默认 → 发送面禁用(legacy sendEnabledPreferences
+     * 同语义);onResume 现查(身份可在系统设置中途变更)。缺省恒 true(测试零改)。
+     */
+    private val defaultSmsAppGate: dev.bipinnatus.messaging.core.domain.DefaultSmsAppGate =
+        dev.bipinnatus.messaging.core.domain.DefaultSmsAppGate { true },
 ) : ViewModel() {
 
     /**
@@ -100,6 +106,16 @@ class ConversationViewModel(
         conversationRepository.observeConversationSelfParticipants(conversationId)
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
+    /** 发送面是否可用(默认应用现查;false = 输入区禁用 + 提示文案)。 */
+    private val _sendAllowed = MutableStateFlow(true)
+    val sendAllowed: StateFlow<Boolean> = _sendAllowed.asStateFlow()
+
+    private fun refreshSendAllowed() {
+        viewModelScope.launch {
+            _sendAllowed.value = runCatching { defaultSmsAppGate.isDefaultSmsApp() }.getOrDefault(true)
+        }
+    }
+
     /** 点选/取消 SIM chip(null = 回到自动)。 */
     fun selectSubId(subId: Int?) {
         _selectedSubId.value = subId
@@ -121,6 +137,7 @@ class ConversationViewModel(
             conversationRepository.setConversationFocus(conversationId)
             conversationRepository.markConversationRead(conversationId)
         }
+        refreshSendAllowed()
         viewModelScope.launch {
             conversationRepository.observeDraft(conversationId).collect { draft ->
                 if (!userEdited) _draftText.value = draft?.text.orEmpty()
@@ -131,6 +148,7 @@ class ConversationViewModel(
     /** 重回前台(旧 onWindowFocus → setConversationFocus:重入重标已读)。 */
     fun onResumedUi() {
         viewModelScope.launch { conversationRepository.markConversationRead(conversationId) }
+        refreshSendAllowed()
     }
 
     /** 转后台/离开(旧 onPause unsetFocus + flush draft)。 */

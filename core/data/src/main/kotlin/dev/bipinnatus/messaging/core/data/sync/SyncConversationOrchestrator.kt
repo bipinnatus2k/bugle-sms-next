@@ -91,6 +91,13 @@ class SyncConversationOrchestrator(
      */
     private val isSecondaryUser: () -> Boolean = { false },
     /**
+     * 默认短信应用门(S11/T11.3):非默认时发送早退不落行(旧行为 = UI 禁发,队列
+     * 扳机有默认应用门;本门兜住一切绕过 UI 的入口,消除"入队但永不排水"的滞留面)。
+     * 缺省恒 true(既有测试零改)。
+     */
+    private val defaultSmsAppGate: dev.bipinnatus.messaging.core.domain.DefaultSmsAppGate =
+        dev.bipinnatus.messaging.core.domain.DefaultSmsAppGate { true },
+    /**
      * 新消息落库的同步脏标记(旧 SyncAccess.onNewMessageInserted;发送链广播/逐收件人行
      * 落 telephony 后、本地事务前调用,旧 InsertNewMessageAction :228/:282 同位)。
      * 缺省空实现(测试面)。
@@ -325,6 +332,14 @@ class SyncConversationOrchestrator(
         requestedSubId: Int,
         forceMms: Boolean = false,
     ): Int? {
+        // 非默认短信应用禁发(S11/T11.3;早退不落行,消除"入队但永不排水"的滞留面)。
+        if (!defaultSmsAppGate.isDefaultSmsApp()) {
+            dev.bipinnatus.messaging.core.data.debug.RingLog.log(
+                "GATE",
+                "sendMessage blocked (non-default sms app) conv=$conversationId",
+            )
+            return null
+        }
         val selfId = resolveSelfForSend(conversationId, requestedSubId) ?: return null
         val timestamp = System.currentTimeMillis()
         val recipients = recipientsForConversation(conversationId)
@@ -372,6 +387,14 @@ class SyncConversationOrchestrator(
         subject: String?,
         subId: Int,
     ): Int? {
+        // 非默认短信应用禁发(S11/T11.3,同 sendMessage)。
+        if (!defaultSmsAppGate.isDefaultSmsApp()) {
+            dev.bipinnatus.messaging.core.data.debug.RingLog.log(
+                "GATE",
+                "sendMessageToRecipients blocked (non-default sms app)",
+            )
+            return null
+        }
         val participants = ArrayList<SyncParticipant>()
         for (recipient in recipientsJoined.split(",")) {
             if (recipient.isEmpty()) continue

@@ -70,6 +70,25 @@ class RoomMessageSendTest {
         )
     }
 
+    @Test
+    fun sendMessage_nonDefaultSmsApp_gateBlocksWithoutRows() = runTest {
+        // S11/T11.3:非默认短信应用禁发——编排器早退不落行(无 telephony 镜像、无会话行)。
+        val blocked = SyncConversationOrchestrator(
+            database = database,
+            gateway = object : TelephonySmsGateway by FakeTelephonyGateway() {},
+            simCountryForSub = { null },
+            defaultSmsAppGate = dev.bipinnatus.messaging.core.domain.DefaultSmsAppGate { false },
+        )
+        val conversationId = createConversation("+8610001")
+
+        val subId = blocked.sendMessage(conversationId, "hello", subject = null,
+            attachments = emptyList(), requestedSubId = -1)
+
+        assertNull(subId)
+        assertEquals(0, messageRows(conversationId).size)
+        assertTrue(sentTelephony.isEmpty())
+    }
+
     private suspend fun createConversation(vararg recipients: String): Long =
         ops.getOrCreateConversationFromRecipients(recipients.toList())!!
 
