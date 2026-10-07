@@ -19,4 +19,5 @@ dependencies {
     // S2.1 联系人头像:本地 content:// 缩略图(基础 coil 即可,无网络抓取器需求)。
     implementation(libs.coil3)
     implementation(libs.coil3.compose)
+    implementation(libs.androidx.compose.material.icons.extended)
 }

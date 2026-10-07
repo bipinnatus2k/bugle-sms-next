@@ -1,8 +1,15 @@
 package dev.bipinnatus.messaging.core.designsystem
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AccountCircle
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -11,6 +18,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
 import coil3.compose.SubcomposeAsyncImage
 
 /**
@@ -47,10 +55,21 @@ fun ContactAvatar(
 
 @Composable
 private fun AvatarInitial(name: String?) {
-    Text(
-        text = name?.trim()?.take(1)?.uppercase().orEmpty(),
-        style = MaterialTheme.typography.titleMedium,
-        fontWeight = FontWeight.Medium,
-        color = MaterialTheme.colorScheme.onSecondaryContainer,
-    )
+    if (name == null || name.matches("^(?:\\+[ \\t]*)?\\d(?:[ \\t]*\\d)*$".toRegex())) {
+        Icon(
+            imageVector = Icons.Filled.AccountCircle,
+            modifier = Modifier.size(24.dp),
+            contentDescription = null,
+//            tint = MaterialTheme.colorScheme.secondaryContainer,
+        )
+    } else {
+        Text(
+            modifier = Modifier.wrapContentSize(),
+            text = name.trim().take(1).uppercase(),
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Medium,
+            color = MaterialTheme.colorScheme.onSecondaryContainer,
+        )
+    }
+
 }
