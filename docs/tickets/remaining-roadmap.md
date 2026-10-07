@@ -38,7 +38,12 @@ ISSUE-001:开放,不阻塞任何票(等真机复现 + D1 诊断;3 天年龄上�
   TODO 注释五类盘点后拍板(grilling Q1-Q15)。实施:A 类 8 项(paging 家族 + ChipTextField
   + 多选菜单对照 + SwipeToDismissBox,即 s8-polish #2/#10-13/#18/#19 的实施载体)+
   C 类 Y3 FGS 最小收口。登记:B 类 W2 存疑点 3 项用户拍板先不做(TODO 原样保留,
-  不排期);D 类 ~34 处 legacy AOSP TODO 下一会话另票逐条审修;Y3 豁免面增强(Q12-b:
+  不排期);- **S11 发送链可靠性 + 通知语义重整**(docs/tickets/s11-send-reliability-notifications.md,
+  2026-10-07 立案,S10 后真机批注驱动):发送回执 manifest 化(进程死亡丢回执)+ 无线电
+  恢复扳机 + 非默认短信应用回归 legacy 禁发 + D1 环形日志(s8 #8 销账载体)+ 通知存活
+  语义 seen→read(用户给定规格:进会话/手动已读才清);解锁前"显示数字"登记 open-issues
+  待取证。Q1 结构性修复+环形日志 / Q2 禁发 / Q3 用户规格,已拍板。
+D 类 ~34 处 legacy AOSP TODO 下一会话另票逐条审修;Y3 豁免面增强(Q12-b:
   ①排水协程持续持有 WorkManager expedited worker 的豁免上下文——当前
   tryStartForeground 已按窗口缺失降级兜底,功能不缺、属加固面;②QueuePokeWorker
   的 expedited 策略复核)遗留;E 类散文/资源注释不动。
