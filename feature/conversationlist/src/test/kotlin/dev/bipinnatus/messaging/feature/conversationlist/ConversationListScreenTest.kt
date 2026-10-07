@@ -97,6 +97,7 @@ class ConversationListScreenTest {
                     archiveMode = archiveMode,
                     onConversationClick = onConversationClick,
                     onCreateConversation = onCreateConversation,
+                    onBack = {},
                     onToggleSelection = onToggleSelection,
                     onArchiveSelection = onArchiveSelection,
                     onDeleteSelection = onDeleteSelection,
