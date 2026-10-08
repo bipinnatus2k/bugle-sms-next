@@ -38,6 +38,7 @@ import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
 import dev.bipinnatus.messaging.core.domain.ArchiveMode
 import kotlinx.coroutines.flow.collectLatest
+import androidx.core.net.toUri
 
 /**
  * 会话列表小部件(S5,Glance;legacy BugleWidgetProvider 的现代替换面,对齐其
@@ -181,7 +182,7 @@ private data class WidgetRow(
 private fun loadAvatar(context: Context, photoUri: String?): Bitmap? {
     if (photoUri == null) return null
     return try {
-        context.contentResolver.openInputStream(Uri.parse(photoUri))?.use {
+        context.contentResolver.openInputStream(photoUri.toUri())?.use {
             BitmapFactory.decodeStream(it)
         }
     } catch (_: Exception) {
