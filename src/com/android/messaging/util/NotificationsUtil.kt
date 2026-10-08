@@ -20,6 +20,8 @@ import android.app.NotificationChannel
 import android.app.NotificationChannelGroup
 import android.app.NotificationManager
 import android.content.Context
+import android.os.Build
+import androidx.annotation.RequiresApi
 
 /**
  * S7b L3.4: Java -> Kotlin 忠实搬移(通道存在性早退/组归属分支原样)。
@@ -51,7 +53,7 @@ object NotificationsUtil {
         val newChannel = NotificationChannel(id, title, priority)
         newChannel.enableLights(true)
         if (groupId != null) {
-            newChannel.setGroup(groupId)
+            newChannel.group = groupId
         }
         manager.createNotificationChannel(newChannel)
     }
@@ -62,6 +64,7 @@ object NotificationsUtil {
         manager.deleteNotificationChannel(id)
     }
 
+    @RequiresApi(Build.VERSION_CODES.P)
     @JvmStatic
     fun createNotificationChannelGroup(context: Context, id: String, titleResId: Int) {
         val manager = context.getSystemService(NotificationManager::class.java)

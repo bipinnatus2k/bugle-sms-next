@@ -114,7 +114,7 @@ object BugleActionToasts {
                 conversationId)
             if (isFocusedConversation) {
                 val res: Resources = context.resources
-                val senderDisplayName = if (sender == null) res.getString(R.string.unknown_sender) else sender.getDisplayName(false)
+                val senderDisplayName = sender?.getDisplayName(false) ?: res.getString(R.string.unknown_sender)
                 val announcement = res.getString(
                     R.string.incoming_message_announcement, senderDisplayName,
                     message?.getMessageText() ?: "")
