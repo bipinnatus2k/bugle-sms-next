@@ -43,3 +43,4 @@ include(":feature:mediapicker")
 include(":feature:widgets")
 
 include(":mmslib")
+include(":core:components")
