@@ -16,6 +16,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.ui.draw.clip
@@ -65,7 +66,6 @@ import coil3.compose.AsyncImage
 import dev.bipinnatus.messaging.core.domain.Message
 import io.github.oikvpqya.compose.fastscroller.VerticalScrollbar
 import io.github.oikvpqya.compose.fastscroller.material3.defaultMaterialScrollbarStyle
-import io.github.oikvpqya.compose.fastscroller.rememberScrollbarAdapter
 import kotlinx.coroutines.launch
 
 /**
@@ -234,14 +234,25 @@ fun ConversationScreen(
                 LazyColumn(
                     state = listState,
                     modifier = Modifier.fillMaxSize(),
-//                    reverseLayout = true,
+                    // reverseLayout 必须保留:分页数据契约是 DESC 新→旧,index 0 停靠
+                    // 视觉底部 = 最新在底(旧码游标翻转语义由它承载)。此前为对齐快滚
+                    // 条方向去掉它,最新消息跑到顶部、显示错乱;正确解是快滚条适配器
+                    // 反向(ReverseScrollbarAdapter),列表方向不动。
+                    reverseLayout = true,
                     contentPadding = androidx.compose.foundation.layout.PaddingValues(8.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     // S7a.5 P-D:跨日插居中日期分隔行(S10/T10.2 起由 VM 的
                     // insertSeparators 派生,判定与 deriveConversationRows 同源)。
+                    // 快滚条适配:enablePlaceholders=true 后行数 = 全量,未装载行取到
+                    // null——渲染固定高度占位保持几何(滚动条按平均行高估算全量高度,
+                    // 空行会使其塌缩);远跳由 jumpThreshold 环绕落点装载。
                     items(count = rows.itemCount, key = rows.itemKey { it.key }) { index ->
-                        val row = rows[index] ?: return@items
+                        val row = rows[index]
+                        if (row == null) {
+                            Box(modifier = Modifier.fillMaxWidth().height(56.dp))
+                            return@items
+                        }
                         when (row) {
                             is ConversationRow.MessageRow -> MessageBubble(
                                 row.message,
@@ -275,12 +286,13 @@ fun ConversationScreen(
                     }
                 }
                 // S10/T10.2:FastScroll 快滚条(fastscroller 0.3.x;拖拽滚动,无
-                // press-to-scroll 跳转语义)。
+                // press-to-scroll 跳转语义)。reverseLayout 列表用反向适配器:进度轴
+                // 从顶(最旧端)度量,与视觉一致(见 ReverseScrollbarAdapter KDoc)。
                 VerticalScrollbar(
                     modifier = Modifier
                         .align(Alignment.TopEnd)
                         .fillMaxHeight(),
-                    adapter = rememberScrollbarAdapter(listState),
+                    adapter = rememberReverseScrollbarAdapter(listState),
                     style = defaultMaterialScrollbarStyle(),
                 )
             }

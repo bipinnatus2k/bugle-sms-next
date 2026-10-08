@@ -126,8 +126,17 @@ class RoomConversationRepository(
         val rowId = conversationId.toLongOrNull() ?: return flowOf(PagingData.empty())
         // S10/T10.2:同 observeMessages 的行集/契约,分页窗口化交给 room-paging;
         // 附件/文本经 @Relation 页内装配(DAO KDoc),flatMap 空丢不可入域行(同 T10.1)。
+        // 快滚条适配(fastscroll + paging):enablePlaceholders=true 让 LazyPagingItems
+        // 的行数 = 全量行数(Room 的 COUNT 填充 itemsBefore/After),滚动条 thumb 的
+        // 分母不再随分页加载进度增长(旧配置 thumb 逐页重算漂移);jumpThreshold 配合
+        // Room PagingSource 的 getRefreshKey——快滚条拖拽落点远超已装载窗口时,环绕
+        // 落点重开代际加载,而非从当前窗口逐页逼近。
         return Pager(
-            config = PagingConfig(pageSize = 60, enablePlaceholders = false),
+            config = PagingConfig(
+                pageSize = 60,
+                enablePlaceholders = true,
+                jumpThreshold = 5 * 60,
+            ),
             pagingSourceFactory = { dao.pagingMessageRows(rowId) },
         ).flow.map { data ->
             data.flatMap { row ->
