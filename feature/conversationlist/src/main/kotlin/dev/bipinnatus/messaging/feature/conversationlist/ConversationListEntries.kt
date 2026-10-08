@@ -105,9 +105,10 @@ fun EntryProviderScope<NavKey>.conversationListEntries(
             listItems = listItems,
             archiveMode = ArchiveMode.ARCHIVED,
             swipeToDelete = swipeToDelete,
-            onSwipeArchive = viewModel::archiveSwiped,
+            // 归档页滑动 = 取消归档(旧 SwipeHelper 在归档桶里即 unarchive),undo 反向。
+            onSwipeUnarchive = viewModel::unarchiveSwiped,
             onSwipeDelete = viewModel::deleteSwiped,
-            onUndoSwipeArchive = viewModel::undoArchiveSwiped,
+            onUndoSwipeUnarchive = viewModel::undoUnarchiveSwiped,
             onConversationClick = onConversationClick,
             // 归档页无新建 FAB(旧 ConversationListFragment.java:223-224 归档模式隐藏)。
             onCreateConversation = {},

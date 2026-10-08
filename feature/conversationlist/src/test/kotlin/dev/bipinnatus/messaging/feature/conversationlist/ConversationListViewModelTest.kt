@@ -228,6 +228,18 @@ class ConversationListViewModelTest {
     }
 
     @Test
+    fun swipeUnarchive_undoSwipeUnarchive_delegateToRepository() = runTest {
+        // 归档页滑动 = 取消归档(旧 SwipeHelper 在归档桶里即 unarchive),undo 反向
+        // 回归档桶。方向随 archiveMode 翻转由 Entries 接线,VM 只按委托面裁判。
+        viewModel.unarchiveSwiped(testItem("a1", 100L, archived = true))
+        testScheduler.advanceUntilIdle()
+        assertEquals(listOf("a1"), repository.unarchived)
+        viewModel.undoUnarchiveSwiped("a1")
+        testScheduler.advanceUntilIdle()
+        assertEquals(listOf("a1"), repository.archived)
+    }
+
+    @Test
     fun swipeDelete_usesRowTimestampAsCutoff() = runTest {
         // 滑动删除 cutoff = 行 timestamp(同多选删除口径,零漂移锚点)。
         viewModel.deleteSwiped(testItem("a2", 200L, archived = false))

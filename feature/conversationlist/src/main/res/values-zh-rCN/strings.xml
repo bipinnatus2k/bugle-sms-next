@@ -3,6 +3,8 @@
 <resources>
     <string name="conversation_list_first_sync_text">正在加载对话…</string>
     <string name="archived_list_title">已归档的对话</string>
+    <string name="conversation_list_swipe_unarchived">会话已取消归档</string>
+    <string name="conversation_list_action_back">返回</string>
     <string name="blocked_participants_title">屏蔽的联系人</string>
     <string name="blocked_participants_unblock">取消屏蔽</string>
     <string name="blocked_participants_empty">暂无屏蔽的联系人</string>

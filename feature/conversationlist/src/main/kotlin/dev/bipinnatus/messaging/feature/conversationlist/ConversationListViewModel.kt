@@ -211,6 +211,19 @@ class ConversationListViewModel @Inject constructor(
         viewModelScope.launch { repository.unarchiveConversation(conversationId) }
     }
 
+    /**
+     * 单会话滑动取消归档(归档页;滑动语义随归档桶翻转——旧 SwipeHelper 在归档桶里
+     * 即 unarchive,屏幕侧带 undo snackbar,撤销走 [undoUnarchiveSwiped])。
+     */
+    fun unarchiveSwiped(item: ConversationListItem) {
+        viewModelScope.launch { repository.unarchiveConversation(item.id) }
+    }
+
+    /** 滑动取消归档的撤销(undo snackbar 动作 → 旧 action_archive 同一委托面)。 */
+    fun undoUnarchiveSwiped(conversationId: String) {
+        viewModelScope.launch { repository.archiveConversation(conversationId) }
+    }
+
     /** 单会话滑动删除(S10/T10.6;cutoff = 行 timestamp,同多选删除口径)。 */
     fun deleteSwiped(item: ConversationListItem) {
         viewModelScope.launch {

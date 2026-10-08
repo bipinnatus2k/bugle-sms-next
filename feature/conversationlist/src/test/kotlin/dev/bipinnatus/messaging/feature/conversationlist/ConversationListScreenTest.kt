@@ -22,9 +22,11 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeLeft
 import androidx.paging.compose.collectAsLazyPagingItems
 import dev.bipinnatus.messaging.core.domain.ArchiveMode
 import dev.bipinnatus.messaging.core.domain.ConversationListItem
@@ -87,6 +89,8 @@ class ConversationListScreenTest {
         onDeleteSelection: () -> Unit = {},
         onClearSelection: () -> Unit = {},
         onScrolledToNewestChanged: (Boolean) -> Unit = {},
+        onSwipeArchive: (ConversationListItem) -> Unit = {},
+        onSwipeUnarchive: (ConversationListItem) -> Unit = {},
     ) {
         composeRule.setContent {
             MaterialTheme {
@@ -103,6 +107,8 @@ class ConversationListScreenTest {
                     onDeleteSelection = onDeleteSelection,
                     onClearSelection = onClearSelection,
                     onScrolledToNewestChanged = onScrolledToNewestChanged,
+                    onSwipeArchive = onSwipeArchive,
+                    onSwipeUnarchive = onSwipeUnarchive,
                 )
             }
         }
@@ -201,5 +207,44 @@ class ConversationListScreenTest {
         composeRule.onNodeWithTag("conversation_list_item_1").performTouchInput { longClick() }
 
         assertEquals("1", toggled)
+    }
+
+    @Test
+    fun archivedMode_hasBackArrowAndNoOverflowMenu() {
+        // 归档页是子屏:返回箭头承载 up 导航;查看归档/屏蔽/设置是主列表入口,不重复挂。
+        setContent(items = listOf(alice), archiveMode = ArchiveMode.ARCHIVED)
+
+        composeRule.onNodeWithTag("conversation_list_overflow_menu").assertDoesNotExist()
+        composeRule.onNodeWithContentDescription("Back").assertExists()
+    }
+
+    @Test
+    fun swipeLeftInActiveMode_invokesSwipeArchive() {
+        // 左滑过阈值即触发归档回调;confirmValueChange 恒回弹,行不落 dismissed 位
+        // (行移除由数据失效驱动,静态替身里行保留在列表)。
+        var archivedItem: ConversationListItem? = null
+        setContent(items = listOf(alice), onSwipeArchive = { archivedItem = it })
+
+        composeRule.onNodeWithTag("conversation_list_item_1").performTouchInput { swipeLeft() }
+        composeRule.waitUntil("swipe archive callback must fire") { archivedItem != null }
+
+        assertEquals("1", archivedItem?.id)
+    }
+
+    @Test
+    fun swipeInArchivedMode_invokesSwipeUnarchive() {
+        // 归档页滑动语义翻转:同为左滑,回调落取消归档(VM 委托面由
+        // ConversationListViewModelTest.swipeUnarchive_undoSwipeUnarchive 裁判)。
+        var unarchivedItem: ConversationListItem? = null
+        setContent(
+            items = listOf(alice),
+            archiveMode = ArchiveMode.ARCHIVED,
+            onSwipeUnarchive = { unarchivedItem = it },
+        )
+
+        composeRule.onNodeWithTag("conversation_list_item_1").performTouchInput { swipeLeft() }
+        composeRule.waitUntil("swipe unarchive callback must fire") { unarchivedItem != null }
+
+        assertEquals("1", unarchivedItem?.id)
     }
 }

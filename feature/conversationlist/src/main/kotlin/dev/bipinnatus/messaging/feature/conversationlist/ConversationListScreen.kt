@@ -36,6 +36,7 @@ import androidx.paging.LoadState
 import androidx.paging.compose.LazyPagingItems
 import androidx.paging.compose.itemKey
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Archive
 import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.Close
@@ -133,10 +134,14 @@ fun ConversationListScreen(
     singleSelectedDestination: String? = null,
     /** 右滑删除偏好(S10/T10.6;默认双滑 = 归档,开启 → 右滑 = 删除)。 */
     swipeToDelete: Boolean = false,
-    /** 单行滑动手势(已绕过 selectionMode 门):归档 / 删除 / 归档撤销。 */
+    /** 单行滑动手势(已绕过 selectionMode 门):归档 / 取消归档 / 删除 / 撤销。
+     * 归档对、取消归档对分别按 [archiveMode] 生效(ACTIVE 页滑 = 归档,ARCHIVED 页滑 =
+     * 取消归档,undo 反向);删除仅在 swipeToDelete 偏好开启的右滑生效。 */
     onSwipeArchive: (ConversationListItem) -> Unit = {},
+    onSwipeUnarchive: (ConversationListItem) -> Unit = {},
     onSwipeDelete: (ConversationListItem) -> Unit = {},
     onUndoSwipeArchive: (String) -> Unit = {},
+    onUndoSwipeUnarchive: (String) -> Unit = {},
     /** 列表是否停在最新(旧 ConversationListData.setScrolledToNewestConversation;S4 对齐修复)。 */
     onScrolledToNewestChanged: (Boolean) -> Unit = {},
 ) {
@@ -161,9 +166,31 @@ fun ConversationListScreen(
         }
     }
 
-    // S10/T10.6:滑动归档的 undo snackbar(旧 SwipeConversationUndo 的
-    // SnackbarManager 语义,Material3 Snackbar 承载)。
+    // S10/T10.6:滑动归档/取消归档的 undo snackbar(旧 SwipeConversationUndo 的
+    // SnackbarManager 语义,Material3 Snackbar 承载)。挂屏幕级 scope——归档后行会被
+    // 分页移除,行级 scope 随行销毁,undo 窗口会被连带取消。
     val snackbarHostState = remember { SnackbarHostState() }
+    val snackbarScope = rememberCoroutineScope()
+    val swipeArchivedText = stringResource(R.string.conversation_list_swipe_archived)
+    val swipeUnarchivedText = stringResource(R.string.conversation_list_swipe_unarchived)
+    val undoText = stringResource(R.string.conversation_list_action_undo)
+
+    fun showSwipeFeedback(
+        swiped: ConversationListItem,
+        message: String,
+        onUndo: (String) -> Unit,
+    ) {
+        snackbarScope.launch {
+            val result = snackbarHostState.showSnackbar(
+                message = message,
+                actionLabel = undoText,
+                duration = SnackbarDuration.Short,
+            )
+            if (result == SnackbarResult.ActionPerformed) {
+                onUndo(swiped.id)
+            }
+        }
+    }
 
     Scaffold(
         modifier = modifier.testTag("conversation_list_root"),
@@ -186,6 +213,7 @@ fun ConversationListScreen(
             } else {
                 ListTopBar(
                     archiveMode = archiveMode,
+                    onBack = onBack,
                     onOpenArchived = onOpenArchived,
                     onOpenBlocked = onOpenBlocked,
                     onOpenSettings = onOpenSettings,
@@ -240,26 +268,19 @@ fun ConversationListScreen(
                     ) { index ->
                         // 占位符已关闭,行瞬时空窗(refresh 代际切换)时跳过渲染。
                         val item = listItems[index] ?: return@items
-                        val scope = rememberCoroutineScope()
-                        val swipe_archived_text = stringResource(R.string.conversation_list_swipe_archived)
-                        val undoText = stringResource(R.string.conversation_list_action_undo)
                         ConversationListEntry(
                             item = item,
                             selected = item.id in state.selectedIds,
                             selectionMode = state.selectionMode,
+                            archiveMode = archiveMode,
                             swipeToDelete = swipeToDelete,
                             onSwipeArchive = { swiped ->
                                 onSwipeArchive(swiped)
-                                scope.launch {
-                                    val result = snackbarHostState.showSnackbar(
-                                        message = swipe_archived_text,
-                                        actionLabel = undoText,
-                                        duration = SnackbarDuration.Short,
-                                    )
-                                    if (result == SnackbarResult.ActionPerformed) {
-                                        onUndoSwipeArchive(swiped.id)
-                                    }
-                                }
+                                showSwipeFeedback(swiped, swipeArchivedText, onUndoSwipeArchive)
+                            },
+                            onSwipeUnarchive = { swiped ->
+                                onSwipeUnarchive(swiped)
+                                showSwipeFeedback(swiped, swipeUnarchivedText, onUndoSwipeUnarchive)
                             },
                             onSwipeDelete = onSwipeDelete,
                             onClick = {
@@ -285,6 +306,7 @@ fun ConversationListScreen(
 @Composable
 private fun ListTopBar(
     archiveMode: ArchiveMode,
+    onBack: () -> Unit,
     onOpenArchived: () -> Unit,
     onOpenBlocked: () -> Unit,
     onOpenSettings: () -> Unit,
@@ -296,42 +318,62 @@ private fun ListTopBar(
                 ARCHIVED -> Text(stringResource(R.string.archived_list_title))
             }
         },
-        actions = {
-            var menuOpen by remember { mutableStateOf(false) }
-            IconButton(onClick = { menuOpen = true }) {
-                Icon(imageVector = Icons.Default.MoreVert, contentDescription = "更多选项")
+        navigationIcon = {
+            // 归档页是子屏(旧 ArchivedConversationListFragment 有 up 导航):给返回箭头。
+            if (archiveMode == ARCHIVED) {
+                IconButton(onClick = onBack) {
+                    Icon(
+                        Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = stringResource(
+                            R.string.conversation_list_action_back,
+                        ),
+                    )
+                }
             }
-            DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                DropdownMenuItem(
-                    text = {
-                        Text(
-                            androidx.compose.ui.res.stringResource(
-                                R.string.conversation_list_action_show_archived,
+        },
+        actions = {
+            // 归档页无 action 菜单(查看归档/屏蔽/设置是主列表的入口,子屏不重复挂;
+            // 返回即回主列表)。
+            if (archiveMode == ACTIVE) {
+                var menuOpen by remember { mutableStateOf(false) }
+                IconButton(
+                    onClick = { menuOpen = true },
+                    modifier = Modifier.testTag("conversation_list_overflow_menu"),
+                ) {
+                    Icon(imageVector = Icons.Default.MoreVert, contentDescription = "更多选项")
+                }
+                DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                    DropdownMenuItem(
+                        text = {
+                            Text(
+                                androidx.compose.ui.res.stringResource(
+                                    R.string.conversation_list_action_show_archived,
+                                )
                             )
-                        )
-                    },
-                    onClick = { menuOpen = false; onOpenArchived() },
-                )
-                DropdownMenuItem(
-                    text = {
-                        Text(
-                            androidx.compose.ui.res.stringResource(
-                                R.string.conversation_list_action_show_blocked_contacts,
+                        },
+                        onClick = { menuOpen = false; onOpenArchived() },
+                    )
+                    DropdownMenuItem(
+                        text = {
+                            Text(
+                                androidx.compose.ui.res.stringResource(
+                                    R.string.conversation_list_action_show_blocked_contacts,
+                                )
                             )
-                        )
-                    },
-                    onClick = { menuOpen = false; onOpenBlocked() },
-                )
-                DropdownMenuItem(
-                    text = {
-                        Text(
-                            androidx.compose.ui.res.stringResource(
-                                R.string.conversation_list_action_settings,
+                        },
+                        onClick = { menuOpen = false; onOpenBlocked() },
+                    )
+                    DropdownMenuItem(
+                        text = {
+                            Text(
+                                androidx.compose.ui.res.stringResource(
+                                    R.string.conversation_list_action_settings,
+                                )
                             )
-                        )
-                    },
-                    onClick = { menuOpen = false; onOpenSettings() },
-                )
+                        },
+                        onClick = { menuOpen = false; onOpenSettings() },
+                    )
+                }
             }
         },
     )
@@ -432,8 +474,10 @@ private fun ConversationListEntry(
     item: ConversationListItem,
     selected: Boolean,
     selectionMode: Boolean,
+    archiveMode: ArchiveMode,
     swipeToDelete: Boolean,
     onSwipeArchive: (ConversationListItem) -> Unit,
+    onSwipeUnarchive: (ConversationListItem) -> Unit,
     onSwipeDelete: (ConversationListItem) -> Unit,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
@@ -441,36 +485,60 @@ private fun ConversationListEntry(
     // S10/T10.6:滑动行(旧 ConversationListItemView 的 swipe 手势,M3 SwipeToDismissBox
     // 承载)。默认双滑 = 归档;swipeToDelete 偏好开启 → 右滑 = 删除、左滑仍归档(旧
     // SwipeHelper 的 SetSwipeToDelete 语义)。多选态停用手势(与 selectMode 互斥)。
-    // confirmValueChange 触发动作后回弹(false)——行移除由列表数据失效驱动,归档有
-    // undo snackbar 窗口;不落 dismissed 位,避免与分页代际切换打架。
-    val dismissState = rememberSwipeToDismissBoxState()
+    // Bug 修复(滑动进度卡住):动作用 confirmValueChange 承载并**恒回 false**——旧写法
+    // (onDismiss)在 box 已 settle 到 dismissed 位后才触发,行保持"滑开"直到分页把行移除,
+    // Snackbar 一出整个滑动动画就冻住;改后动作在过阈值确认时触发,行立刻回弹,行移除
+    // 仍由列表数据失效驱动。
+    // 归档页滑动 = 取消归档(旧 SwipeHelper 在归档桶里即 unarchive 同语义),左滑右滑同效。
+    val dismissState = rememberSwipeToDismissBoxState(
+        confirmValueChange = { value ->
+            when (value) {
+                SwipeToDismissBoxValue.StartToEnd ->
+                    if (swipeToDelete) {
+                        onSwipeDelete(item)
+                    } else if (archiveMode == ArchiveMode.ARCHIVED) {
+                        onSwipeUnarchive(item)
+                    } else {
+                        onSwipeArchive(item)
+                    }
+
+                SwipeToDismissBoxValue.EndToStart ->
+                    if (archiveMode == ArchiveMode.ARCHIVED) onSwipeUnarchive(item) else onSwipeArchive(item)
+
+                SwipeToDismissBoxValue.Settled -> Unit
+            }
+            // 动作已发,不落 dismissed 位(回弹由行数据移除收尾,与分页代际切换不打架)。
+            false
+        },
+    )
     SwipeToDismissBox(
         state = dismissState,
         gesturesEnabled = !selectionMode,
-        onDismiss = { value ->
-            when (value) {
-                    SwipeToDismissBoxValue.StartToEnd ->
-                        if (swipeToDelete) onSwipeDelete(item) else onSwipeArchive(item)
-                    SwipeToDismissBoxValue.EndToStart -> onSwipeArchive(item)
-                    SwipeToDismissBoxValue.Settled -> Unit
-                }
-        },
         backgroundContent = {
             val swipeArchiveColor = MaterialTheme.colorScheme.secondaryContainer
             val (color, icon, alignment) =
                 when (dismissState.dismissDirection) {
                     SwipeToDismissBoxValue.StartToEnd ->
-                        if (swipeToDelete) {
-                            Triple(
+                        when {
+                            swipeToDelete -> Triple(
                                 MaterialTheme.colorScheme.errorContainer,
                                 Icons.Filled.Delete,
                                 Alignment.CenterStart,
                             )
-                        } else {
-                            Triple(swipeArchiveColor, Icons.Filled.Archive, Alignment.CenterStart)
+                            archiveMode == ArchiveMode.ARCHIVED -> Triple(
+                                swipeArchiveColor,
+                                Icons.Filled.Unarchive,
+                                Alignment.CenterStart,
+                            )
+                            else -> Triple(swipeArchiveColor, Icons.Filled.Archive, Alignment.CenterStart)
                         }
 
-                    else -> Triple(swipeArchiveColor, Icons.Filled.Archive, Alignment.CenterEnd)
+                    else ->
+                        if (archiveMode == ArchiveMode.ARCHIVED) {
+                            Triple(swipeArchiveColor, Icons.Filled.Unarchive, Alignment.CenterEnd)
+                        } else {
+                            Triple(swipeArchiveColor, Icons.Filled.Archive, Alignment.CenterEnd)
+                        }
                 }
             Box(
                 modifier = Modifier
