@@ -16,7 +16,6 @@
 package dev.bipinnatus.messaging.feature.conversationlist
 
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.Box
@@ -133,7 +132,7 @@ private fun BlockedParticipantRow(
             .testTag("blocked_participant_${participant.id}"),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        dev.bipinnatus.messaging.core.designsystem.ContactAvatar(
+        dev.bipinnatus.messaging.core.components.ContactAvatar(
             name = displayName,
             photoUri = participant.profilePhotoUri,
             modifier = Modifier.size(40.dp),

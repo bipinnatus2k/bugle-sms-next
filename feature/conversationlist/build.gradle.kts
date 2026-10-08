@@ -25,8 +25,9 @@ dependencies {
     // ArchiveMode / LegacyConversationOperations). :core:data is bound in the
     // app-level Hilt graph; the feature never sees Room.
     implementation(project(":core:domain"))
-    // S2.1 联系人头像组件(ContactAvatar)。
     implementation(project(":core:designsystem"))
+    // S2.1 联系人头像组件(ContactAvatar)。
+    implementation(project(":core:components"))
 
     // Nav3 runtime (typed NavKey + entryProvider DSL for the module's entries
     // aggregation; :app owns NavDisplay/backStack, so no navigation3-ui here).

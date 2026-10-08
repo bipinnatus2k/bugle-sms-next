@@ -1,14 +1,10 @@
 package dev.bipinnatus.messaging.feature.conversationlist
 
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
@@ -120,7 +116,7 @@ fun ConversationPickerScreen(
                         }
                     },
                     leadingContent = {
-                        dev.bipinnatus.messaging.core.designsystem.ContactAvatar(
+                        dev.bipinnatus.messaging.core.components.ContactAvatar(
                             name = row.name,
                             photoUri = row.icon,
                             modifier = Modifier.size(44.dp),

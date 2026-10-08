@@ -1,7 +1,6 @@
 package dev.bipinnatus.messaging.feature.contactpicker
 
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -23,7 +22,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
@@ -38,7 +36,6 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.paging.compose.LazyPagingItems
 import com.dokar.chiptextfield.Chip
-import com.dokar.chiptextfield.ChipTextFieldState
 import com.dokar.chiptextfield.m3.ChipTextField
 import com.dokar.chiptextfield.rememberChipTextFieldState
 import androidx.paging.compose.collectAsLazyPagingItems
@@ -199,8 +196,8 @@ private fun RecipientChipField(
         ),
         leadingIcon = { Icon(Icons.Default.PersonAdd, contentDescription = null) },
         chipLeadingIcon = { chip ->
-            (chip as? RecipientChipItem)?.let {
-                dev.bipinnatus.messaging.core.designsystem.ContactAvatar(
+            chip.let {
+                dev.bipinnatus.messaging.core.components.ContactAvatar(
                     name = it.recipient.displayName,
                     photoUri = it.recipient.photoUri,
                     modifier = Modifier.size(18.dp),
@@ -288,7 +285,7 @@ private fun ContactRow(entry: ContactEntry, onPick: (ContactEntry) -> Unit) {
             .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        dev.bipinnatus.messaging.core.designsystem.ContactAvatar(
+        dev.bipinnatus.messaging.core.components.ContactAvatar(
             name = entry.displayName,
             photoUri = entry.photoUri,
             modifier = Modifier.size(40.dp),

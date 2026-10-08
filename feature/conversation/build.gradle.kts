@@ -16,6 +16,7 @@ android {
 dependencies {
     implementation(project(":core:domain"))
     implementation(project(":core:designsystem"))
+    implementation(project(":core:components"))
     // U4:附件选择器面板经 mediaPickerPanel 缝由 :app 注入(hygiene T2.2:feature 间
     // 零依赖;面板与 MediaPickerItem 类型不再进本模块编译面,映射活在 :app 聚合层)。
 
