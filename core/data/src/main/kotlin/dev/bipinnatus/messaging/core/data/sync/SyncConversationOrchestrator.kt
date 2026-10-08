@@ -1676,31 +1676,48 @@ class SyncConversationOrchestrator(
     }
 
     /**
-     * 会话头像 URI(旧 AvatarUriUtil.createAvatarUri 的 sync 命中面:同步参与者无照片无
-     * 姓名时走 identifier 形态 messaging://avatar/d?i=<地址>;有姓名走 letter tile
-     * messaging://avatar/l?n=<名>&i=<lookupKey|名>;群发拼 messaging://avatar/g?p=<...>,
-     * 最多 4 人。AvatarUriUtil.java:92-135/156-176/241-264)。
+     * 会话头像 URI(旧 AvatarUriUtil.createAvatarUri 的 sync 命中面):单参与者先取
+     * **profile_photo_uri 真照片 URI**(旧 :176-190 的 `profilePhotoUri != null → 返回照片`
+     * 分支,android.resource:// 形态除外——Coil/Glance 都不能跨应用读资源 uri,走 tile
+     * 兜底,旧 fromLocalResourceWithFallback 同为 tile 语义);无照片时有姓名走 letter tile
+     * messaging://avatar/l?n=<名>&i=<lookupKey|名>,无姓名走 identifier 形态
+     * messaging://avatar/d?i=<地址>;群发拼 messaging://avatar/g?p=<...>,最多 4 人
+     * (AvatarUriUtil.java:92-135/156-176/241-264)。
+     *
+     * Bug 修复(列表头像恒 fallback):此前照片分支缺失,有照片的联系人也只写 tile uri,
+     * 而现代渲染面(Coil 的 ContactAvatar / Glance widget)解析不了 messaging:// tile 协议
+     * → 加载必败回退首字。tile 形态本身保留:它与 ContactAvatar 的首字兜底视觉等价,
+     * legacy 读面(若有)也仍可解析。
      */
     private fun createAvatarUri(participants: List<SyncParticipant>): Uri {
         fun individual(p: SyncParticipant): Uri {
-            val name = p.fullName
-            if (!name.isNullOrEmpty() && name[0].isLetter()) {
-                // fromName(:241-254):letter tile + identifier = lookupKey ?: name。
-                return Uri.Builder()
-                    .scheme("messaging")
-                    .authority("avatar")
-                    .appendPath("l")
-                    .appendQueryParameter("n", name)
-                    .appendQueryParameter("i", p.lookupKey ?: name)
-                    .build()
+            val tile: Uri = run {
+                val name = p.fullName
+                if (!name.isNullOrEmpty() && name[0].isLetter()) {
+                    // fromName(:241-254):letter tile + identifier = lookupKey ?: name。
+                    Uri.Builder()
+                        .scheme("messaging")
+                        .authority("avatar")
+                        .appendPath("l")
+                        .appendQueryParameter("n", name)
+                        .appendQueryParameter("i", p.lookupKey ?: name)
+                        .build()
+                } else {
+                    // fromIdentifier(:256-264)。
+                    Uri.Builder()
+                        .scheme("messaging")
+                        .authority("avatar")
+                        .appendPath("d")
+                        .appendQueryParameter("i", p.normalizedDestination ?: "")
+                        .build()
+                }
             }
-            // fromIdentifier(:256-264)。
-            return Uri.Builder()
-                .scheme("messaging")
-                .authority("avatar")
-                .appendPath("d")
-                .appendQueryParameter("i", p.normalizedDestination ?: "")
-                .build()
+            // 真照片优先(旧 :189-190):tile 仅作无照片/不可加载照片的兜底。
+            val photo = p.profilePhotoUri?.takeIf { it.isNotEmpty() }?.let(Uri::parse)
+            return when {
+                photo != null && photo.scheme != "android.resource" -> photo
+                else -> tile
+            }
         }
         if (participants.size == 1) return individual(participants[0])
         // joinAvatarUriToGroup(:114-136):最多 4 个参与者 uri 拼 g 型。
