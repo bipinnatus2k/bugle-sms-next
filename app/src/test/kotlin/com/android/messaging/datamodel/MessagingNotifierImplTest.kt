@@ -22,6 +22,8 @@ import dev.bipinnatus.messaging.core.data.BugleDatabase
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -169,6 +171,32 @@ class MessagingNotifierImplTest {
             "超 3 天未读无通知(也无汇总)",
             manager.activeNotifications.none { it.tag == MessagingNotifierImpl.MESSAGES_TAG },
         )
+    }
+
+    /**
+     * 2026-10-08 头像修复:会话有 icon → 通知挂 largeIcon。加载链路在
+     * [MessagingNotifierImpl.loadConversationAvatar] 处裁判(全 tile 协议串 → 字母瓦片
+     * 渲染,真照片 content:// → Coil——此处用 tile 形态锁定加载管线与降级语义;
+     * `notification.largeIcon` 字段在 Robolectric 不可观测——plain/inbox/messaging 实测
+     * 全丢,compat setLargeIcon 为标准 API,可见性以真机为准)。
+     */
+    @Test
+    fun updateMessages_conversationIcon_loadsAvatarAndStillPosts() = runTest {
+        exec("INSERT INTO conversations (_id, sort_timestamp, archive_status, name, icon) " +
+            "VALUES (94, 1000, 0, 'Carol', 'messaging://avatar/l?n=Carol&i=carol')")
+        exec("INSERT INTO messages (_id, conversation_id, message_status, received_timestamp, " +
+            "read, seen) VALUES (97, 94, 100, ${System.currentTimeMillis()}, 0, 0)")
+        exec("INSERT INTO parts (_id, message_id, conversation_id, text, content_type) " +
+            "VALUES (901, 97, 94, 'hi', 'text/plain')")
+        notifier.updateMessages(silent = true, conversationId = null)
+
+        // 通知本体照常落管(icon 加载不破坏通知)。
+        manager.activeNotifications.first { it.id == 94 }
+        // 加载管线:tile 协议串 → 字母瓦片位图;blank/null → null(降级为无头像)。
+        val app = RuntimeEnvironment.getApplication()
+        assertNotNull(notifier.loadConversationAvatar(app, "messaging://avatar/l?n=Carol&i=carol"))
+        assertNull(notifier.loadConversationAvatar(app, null))
+        assertNull(notifier.loadConversationAvatar(app, ""))
     }
 
     /** S11 复审补遗 ①:提醒门 = 已示语义(纯函数;3 天时效已下沉查询)。 */

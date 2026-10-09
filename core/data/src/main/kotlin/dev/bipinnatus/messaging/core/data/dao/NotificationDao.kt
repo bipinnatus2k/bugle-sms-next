@@ -49,8 +49,9 @@ interface NotificationDao {
     )
     suspend fun failedMessages(): List<FailedNotificationRow>
 
-    /** 会话显示名(1:1 由 upsert 算好落库的 name 列;通知标题来源)。 */
-    @Query("SELECT _id AS id, name FROM conversations WHERE _id IN (:conversationIds)")
+    /** 会话显示名(1:1 由 upsert 算好落库的 name 列;通知标题来源)+ icon(通知
+     * largeIcon 来源;2026-10-08 头像修复——旧 BugleNotifications 的头像位)。 */
+    @Query("SELECT _id AS id, name, icon FROM conversations WHERE _id IN (:conversationIds)")
     suspend fun conversationNames(conversationIds: List<Long>): List<ConversationNameRow>
 }
 
@@ -82,4 +83,6 @@ data class FailedNotificationRow(
 data class ConversationNameRow(
     val id: Long,
     val name: String?,
+    /** 会话头像 URI(content:// 照片或 legacy tile 协议串;渲染回退由 NotificationImages 承载)。 */
+    val icon: String? = null,
 )

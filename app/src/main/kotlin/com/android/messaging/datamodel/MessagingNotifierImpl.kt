@@ -25,6 +25,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.app.RemoteInput
 import com.android.messaging.R
+import com.android.messaging.util.NotificationImages
 import com.android.messaging.ui.UIIntents
 import com.android.messaging.ui.conversation.ConversationActivity
 import com.android.messaging.ui.conversationlist.ConversationListActivity
@@ -76,8 +77,8 @@ class MessagingNotifierImpl @Inject constructor(
                 .filter { conversationId == null || it.conversationId.toString() == conversationId }
             fun isFocused(convId: Long): Boolean = dataModelOrNull()
                 ?.isFocusedConversation(convId.toString()) ?: false
-            val names = dao.conversationNames(rows.map { it.conversationId }.distinct())
-                .associate { it.id to it.name }
+            val convInfos = dao.conversationNames(rows.map { it.conversationId }.distinct())
+                .associate { it.id to it }
 
             if (conversationId == null) {
                 // 全量重建:先清掉全部消息通知(汇总/残留),再按当前未读重发。
@@ -101,7 +102,7 @@ class MessagingNotifierImpl @Inject constructor(
                 // 渠道,真机残余"还是会重复弹"正是这一点)。
                 val hasAlertable = hasAlertableMessage(messages)
                 postConversationNotification(
-                    convId, messages, names[convId],
+                    convId, messages, convInfos[convId],
                     silent = silent || suppressed || !hasAlertable,
                 )
                 RingLog.log(
@@ -267,6 +268,31 @@ class MessagingNotifierImpl @Inject constructor(
     private fun convIdFor(conversationId: String): Int =
         conversationId.toIntOrNull() ?: 0
 
+    /**
+     * 会话 icon → 通知 largeIcon 位图(2026-10-08 头像修复):content:// 照片经 Coil
+     * 解码,legacy tile 协议串走字母瓦片渲染(尺寸 = 系统通知 largeIcon 规格,圆裁同旧
+     * BugleNotifications)。runCatching 收口:装载失败降级为无头像,不影响通知本体。
+     * internal 供测试裁判加载链路——`notification.largeIcon` 字段在 Robolectric 下不可
+     * 观测(plain/inbox/messaging 全丢,2026-10-09 实测;compat setLargeIcon 为标准 API,
+     * 可见性以真机为准)。
+     */
+    internal fun loadConversationAvatar(context: Context, icon: String?): android.graphics.Bitmap? =
+        icon?.takeIf { it.isNotBlank() }?.let { raw ->
+            runCatching {
+                NotificationImages.loadAvatarBlocking(
+                    context,
+                    android.net.Uri.parse(raw),
+                    context.resources.getDimensionPixelSize(
+                        android.R.dimen.notification_large_icon_width,
+                    ),
+                    context.resources.getDimensionPixelSize(
+                        android.R.dimen.notification_large_icon_height,
+                    ),
+                    cropToCircle = true,
+                )
+            }.getOrNull()
+        }
+
     private fun cancelAllMessageNotifications() {
         val manager = NotificationManagerCompat.from(context)
         manager.cancel(MESSAGES_TAG, SUMMARY_ID)
@@ -278,10 +304,10 @@ class MessagingNotifierImpl @Inject constructor(
     private fun postConversationNotification(
         convId: Long,
         messages: List<dev.bipinnatus.messaging.core.data.dao.UnreadNotificationRow>,
-        conversationName: String?,
+        conversation: dev.bipinnatus.messaging.core.data.dao.ConversationNameRow?,
         silent: Boolean,
     ) {
-        val name = conversationName ?: convId.toString()
+        val name = conversation?.name ?: convId.toString()
         // S11/T11.5 复审裁决 ③:通知头部时间 = 最新一条的**接收时间**( MessagingStyle
         // 展开面的逐条时间本来就取 receivedTimestamp;缺省 when = 通知构建时刻,重发
         // 即漂移——真机批注"通知上显示的时间应是短信接收时间")。
@@ -306,6 +332,11 @@ class MessagingNotifierImpl @Inject constructor(
                 .setFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
+        // 通知头像(2026-10-08 头像修复;旧 BugleNotifications 的 mParticipantAvatarsUris
+        // → NotificationImages.loadAvatarBlocking 头像位,Modern 通知器此前缺失该 leg):
+        // content:// 照片走 Coil 解码(allowHardware(false),可入通知/圆裁),legacy tile
+        // 协议串走字母瓦片渲染,失败/缺省回退默认人像;圆裁 cropToCircle 同旧。
+        val largeIconBitmap = loadConversationAvatar(context, conversation?.icon)
         val builder = NotificationCompat.Builder(
             context,
             // 静默重发(全部已示/suppressed/调用方 silent)走无声渠道;新消息走响铃渠道。
@@ -319,6 +350,9 @@ class MessagingNotifierImpl @Inject constructor(
             .setShowWhen(true)
             .setContentIntent(contentIntent)
             .setAutoCancel(true)
+        if (largeIconBitmap != null) {
+            builder.setLargeIcon(largeIconBitmap)
+        }
             // S11/T11.5:setOnlyAlertOnce 移除——用户规格"每条短信都强提醒"(旧行为
             // 同会话第二条起静默,真机批注"有的有有的没有")。
         if (!silent) {
