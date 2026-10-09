@@ -44,7 +44,6 @@ import androidx.paging.compose.itemKey
 import dev.bipinnatus.messaging.core.domain.ContactEntry
 import io.github.oikvpqya.compose.fastscroller.VerticalScrollbar
 import io.github.oikvpqya.compose.fastscroller.material3.defaultMaterialScrollbarStyle
-import io.github.oikvpqya.compose.fastscroller.rememberScrollbarAdapter
 
 /**
  * 选人屏(S2/U3 新建会话;S7a P4 加参与者模式)。chips + 搜索/原始号码输入 +
@@ -273,7 +272,10 @@ private fun ContactList(
             modifier = Modifier
                 .align(Alignment.CenterEnd)
                 .fillMaxHeight(),
-            adapter = rememberScrollbarAdapter(listState),
+            // 行号比例制适配器(2026-10-10 漂移修复):库默认适配器的"可见行平均高度"
+            // 估算在分节标题 + 变高行下反复重算导致 thumb 漂移;索引制三输入全为整数
+            // 计数,零漂移(见 IndexScrollbarAdapter KDoc)。
+            adapter = rememberIndexScrollbarAdapter(listState),
             style = defaultMaterialScrollbarStyle(),
         )
     }
