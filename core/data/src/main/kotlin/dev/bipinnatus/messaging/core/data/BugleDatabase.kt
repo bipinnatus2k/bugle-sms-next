@@ -60,7 +60,7 @@ import dev.bipinnatus.messaging.core.data.view.DraftPartsView
         ConversationImagePartsView::class,
         DraftPartsView::class,
     ],
-    version = 3,
+    version = 4,
     exportSchema = true,
 )
 abstract class BugleDatabase : RoomDatabase() {
@@ -115,6 +115,41 @@ abstract class BugleDatabase : RoomDatabase() {
                     "CREATE TABLE IF NOT EXISTS `send_receipt_expectations` (" +
                         "`message_uri` TEXT NOT NULL, `parts_total` INTEGER NOT NULL, " +
                         "`armed_at` INTEGER NOT NULL, PRIMARY KEY(`message_uri`))",
+                )
+            }
+        }
+
+        /**
+         * v3→v4 纯数据迁移(2026-10-08 头像修复的存量收口):createAvatarUri 补上
+         * profile_photo_uri 优先语义(旧 AvatarUriUtil.java:189-190)之前,1:1 会话的
+         * `icon` 列写的是 legacy messaging:// letter-tile 协议 URI——legacy AvatarView
+         * 能解析,现代渲染面(Coil ContactAvatar / NotificationImages)不能,列表头像
+         * 恒回退首字。本迁移把存量 tile URI(及 NULL)回填为参与者行的真照片
+         * `profile_photo_uri`(PhoneLookup.PHOTO_URI,content://);仅限单参与者会话
+         * (群发的 icon = 拼合 tile 语义,保留);已是照片 URI 的行不动。
+         * 之后的新写入面由 SyncConversationOrchestrator.createAvatarUri 承担。
+         */
+        val MIGRATION_3_4 = object : androidx.room.migration.Migration(3, 4) {
+            override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                // EXISTS 守卫必须有:标量子查询无命中行时返回 NULL,无守卫会把"参与者
+                // 无照片"的存量 tile icon 抹成 NULL(裁判测试
+                // IconBackfillMigrationTest.oneToOne_noParticipantPhoto_keepsTile 锁定)。
+                db.execSQL(
+                    "UPDATE conversations SET icon = (" +
+                        "SELECT p.profile_photo_uri " +
+                        "FROM conversation_participants cp " +
+                        "JOIN participants p ON p._id = cp.participant_id " +
+                        "WHERE cp.conversation_id = conversations._id " +
+                        "AND p.profile_photo_uri IS NOT NULL AND p.profile_photo_uri != '' " +
+                        "ORDER BY p._id LIMIT 1) " +
+                        "WHERE (SELECT COUNT(*) FROM conversation_participants cp2 " +
+                        "WHERE cp2.conversation_id = conversations._id) = 1 " +
+                        "AND (icon IS NULL OR icon LIKE 'messaging://%') " +
+                        "AND EXISTS (" +
+                        "SELECT 1 FROM conversation_participants cp3 " +
+                        "JOIN participants p3 ON p3._id = cp3.participant_id " +
+                        "WHERE cp3.conversation_id = conversations._id " +
+                        "AND p3.profile_photo_uri IS NOT NULL AND p3.profile_photo_uri != '')",
                 )
             }
         }

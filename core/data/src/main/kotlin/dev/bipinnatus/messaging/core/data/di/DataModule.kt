@@ -106,8 +106,9 @@ object DataModule {
     fun bugleDatabase(@ApplicationContext context: Context): BugleDatabase =
         BugleDatabase.create(
             context,
-            // S11/T11.1:回执台账两表(v2→v3;测试自空库建表无需迁移)。
-            migrations = listOf(BugleDatabase.MIGRATION_2_3),
+            // S11/T11.1:回执台账两表(v2→v3);v3→v4 = 会话 icon 存量 tile URI 回填
+            // 真照片(见 MIGRATION_3_4 KDoc)。测试自空库建表无需迁移。
+            migrations = listOf(BugleDatabase.MIGRATION_2_3, BugleDatabase.MIGRATION_3_4),
         )
 
     @Provides
