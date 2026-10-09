@@ -261,10 +261,17 @@ class ContactsContractContactRepository @Inject constructor(
  * 占位符元数据(快滚条 × paging,与消息流同解):itemsBefore = offset,
  * itemsAfter = total − offset − 行数——enablePlaceholders 下 presenter 由此还原
  * 全量行数,滚动条 thumb 分母恒定;跳转靠 jumpThreshold + [getRefreshKey]。
+ *
+ * **jumpingSupported 必须显式 true**:PagingConfig.jumpThreshold 的配套约束在
+ * PageFetcherSnapshot 收集期 require(缺 true 直接 IAE 崩,真机已踩);OFFSET 键 +
+ * getRefreshKey 回锚语义天然满足跳转装载。
  */
 internal class ContactsPagingSource(
     private val loadPage: suspend (offset: Int, limit: Int) -> ContactPage,
 ) : PagingSource<Int, ContactEntry>() {
+    override val jumpingSupported: Boolean
+        get() = true
+
     override suspend fun load(params: LoadParams<Int>): LoadResult<Int, ContactEntry> {
         val offset = params.key ?: 0
         val page = loadPage(offset, params.loadSize)

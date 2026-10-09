@@ -1,12 +1,15 @@
 package dev.bipinnatus.messaging.core.data.contacts
 
+import androidx.paging.Pager
 import androidx.paging.PagingConfig
 import androidx.paging.PagingSource
 import androidx.paging.PagingState
+import androidx.paging.testing.asSnapshot
 import dev.bipinnatus.messaging.core.domain.ContactEntry
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
@@ -113,5 +116,35 @@ class ContactsPagingSourceTest {
             leadingPlaceholderCount = 0,
         )
         assertNull(source.getRefreshKey(state))
+    }
+
+    @Test
+    fun jumpingSupported_trueForOffsetSource() {
+        // jumpThreshold 的配套契约(PagingSource.open val,缺 true 即收集期 IAE)。
+        assertTrue(sourceFor(rows(1)).jumpingSupported)
+    }
+
+    @Test
+    fun jumpThresholdConfig_collectsThroughPager_regressionForDeviceCrash() = runTest {
+        // 真机回归锚(d03c2a6b 引入 jumpThreshold 后选人页启动即 IAE 崩):
+        // PagingConfig.jumpThreshold 要求 PagingSource.jumpingSupported=true,该 require
+        // 在 PageFetcherSnapshot **收集期**才触发——直接调 load 的单测测不到,必须经
+        // Pager 全链路收集。消息流的 Room LimitOffsetPagingSource 自带 true(2.8.5),
+        // 本源是手写 OFFSET 源,必须显式声明。
+        val all = rows(30)
+        val flow = Pager(
+            config = PagingConfig(
+                pageSize = 10,
+                enablePlaceholders = true,
+                jumpThreshold = 5 * 10,
+            ),
+            pagingSourceFactory = { sourceFor(all) },
+        ).flow
+        val snapshot = flow.asSnapshot()
+        assertEquals(30, snapshot.size)
+    }
+
+    private fun sourceFor(all: List<ContactEntry>) = ContactsPagingSource { offset, limit ->
+        ContactPage(all.drop(offset).take(limit), total = all.size)
     }
 }
