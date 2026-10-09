@@ -485,21 +485,27 @@ private fun ConversationListEntry(
     // S10/T10.6:滑动行(旧 ConversationListItemView 的 swipe 手势,M3 SwipeToDismissBox
     // 承载)。默认双滑 = 归档;swipeToDelete 偏好开启 → 右滑 = 删除、左滑仍归档(旧
     // SwipeHelper 的 SetSwipeToDelete 语义)。多选态停用手势(与 selectMode 互斥)。
-    // Bug 修复(滑动进度卡住):动作用 confirmValueChange 承载并**恒回 false**——旧写法
-    // (onDismiss)在 box 已 settle 到 dismissed 位后才触发,行保持"滑开"直到分页把行移除,
-    // Snackbar 一出整个滑动动画就冻住;改后动作在过阈值确认时触发,行立刻回弹,行移除
-    // 仍由列表数据失效驱动。
-    // 归档页滑动 = 取消归档(旧 SwipeHelper 在归档桶里即 unarchive 同语义),左滑右滑同效。
-    val dismissState = rememberSwipeToDismissBoxState(
-        confirmValueChange = { value ->
+    // 归档页滑动 = 取消归档(旧 SwipeHelper 在归档桶里即 unarchive 同语义)。
+    //
+    // 触发方式迭代(m3 1.4.0 源码定案,勿回退):
+    //  - v1 onDismiss 后不重置 → 行停在滑开位等分页移除,观感"Snackbar 卡住滑动进度";
+    //  - v2 confirmValueChange 恒 false → 该构造在 1.4.0 已弃用,V2 anchored draggable
+    //    否决语义下动作不触发,且行 settle 在滑开位后 settledValue != Settled 会直接
+    //    禁用手势(SwipeToDismissBox 内 enabled 门)→ 真机"划不掉";
+    //  - v3(本版)= 官方组合:onDismiss(settle 即回调)+ 立即 reset() 动画回弹——
+    //    动作必发、行不滞留、回弹同时解除手势禁用。
+    val dismissState = rememberSwipeToDismissBoxState()
+    val swipeResetScope = rememberCoroutineScope()
+    SwipeToDismissBox(
+        state = dismissState,
+        gesturesEnabled = !selectionMode,
+        onDismiss = { value ->
             when (value) {
                 SwipeToDismissBoxValue.StartToEnd ->
-                    if (swipeToDelete) {
-                        onSwipeDelete(item)
-                    } else if (archiveMode == ArchiveMode.ARCHIVED) {
-                        onSwipeUnarchive(item)
-                    } else {
-                        onSwipeArchive(item)
+                    when {
+                        swipeToDelete -> onSwipeDelete(item)
+                        archiveMode == ArchiveMode.ARCHIVED -> onSwipeUnarchive(item)
+                        else -> onSwipeArchive(item)
                     }
 
                 SwipeToDismissBoxValue.EndToStart ->
@@ -507,13 +513,12 @@ private fun ConversationListEntry(
 
                 SwipeToDismissBoxValue.Settled -> Unit
             }
-            // 动作已发,不落 dismissed 位(回弹由行数据移除收尾,与分页代际切换不打架)。
-            false
+            if (value != SwipeToDismissBoxValue.Settled) {
+                // 动作已发,立即动画回弹;行移除仍由分页数据失效驱动。回弹结束
+                // (settledValue 归位 Settled)手势即恢复,连续滑动可用。
+                swipeResetScope.launch { dismissState.reset() }
+            }
         },
-    )
-    SwipeToDismissBox(
-        state = dismissState,
-        gesturesEnabled = !selectionMode,
         backgroundContent = {
             val swipeArchiveColor = MaterialTheme.colorScheme.secondaryContainer
             val (color, icon, alignment) =
