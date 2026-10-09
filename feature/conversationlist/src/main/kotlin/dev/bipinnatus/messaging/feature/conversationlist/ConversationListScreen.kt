@@ -16,10 +16,15 @@
 package dev.bipinnatus.messaging.feature.conversationlist
 
 import android.text.format.DateUtils
+import android.util.Log
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.AnimationVector1D
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -27,6 +32,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -59,9 +65,6 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarResult
-import androidx.compose.material3.SwipeToDismissBox
-import androidx.compose.material3.SwipeToDismissBoxValue
-import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
@@ -76,10 +79,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -88,6 +94,17 @@ import dev.bipinnatus.messaging.core.domain.ArchiveMode
 import dev.bipinnatus.messaging.core.domain.ArchiveMode.*
 import dev.bipinnatus.messaging.core.domain.ConversationListItem
 import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
+
+/** 滑动触发阈值(56dp;同 m3 SwipeToDismissBoxDefaults.positionalThreshold 的默认)。 */
+private val SwipeThreshold = 56.dp
+
+/** dispatchSwipe 方向哨兵:1 = 右滑(StartToEnd),-1 = 左滑(EndToStart)。 */
+private const val SwipeStartToEnd = 1
+private const val SwipeEndToStart = -1
+
+/** 滑动链路真机诊断日志 tag(`adb logcat -s ConvListSwipe`)。 */
+internal const val SwipeLogTag = "ConvListSwipe"
 
 /**
  * 会话列表屏(U1;U2-U6 的 Screen 模式样板:**无状态 + 全回调**——数据经 [state] 进,
@@ -106,7 +123,7 @@ import kotlinx.coroutines.launch
  *    S6 真机修复——首启大历史量下缺席该占位表现为无提示白屏)/归档/普通;
  *    S10/T10.1 起加载/空判定取分页 loadState(refresh Loading 且无行 = 加载位;
  *    refresh NotLoading 且无行 = 真空态——分页代际切换期间旧行持续可见,不闪空态)。
- *  - 滑动删除/归档手势(S10/T10.6 SwipeToDismissBox 重构,本票后段)。
+ *  - 滑动删除/归档手势(S10/T10.6;2026-10-10 起 hand-rolled 自绘,见 ConversationListEntry 注)。
  */
 @Composable
 fun ConversationListScreen(
@@ -482,102 +499,92 @@ private fun ConversationListEntry(
     onClick: () -> Unit,
     onLongClick: () -> Unit,
 ) {
-    // S10/T10.6:滑动行(旧 ConversationListItemView 的 swipe 手势,M3 SwipeToDismissBox
-    // 承载)。默认双滑 = 归档;swipeToDelete 偏好开启 → 右滑 = 删除、左滑仍归档(旧
-    // SwipeHelper 的 SetSwipeToDelete 语义)。多选态停用手势(与 selectMode 互斥)。
-    // 归档页滑动 = 取消归档(旧 SwipeHelper 在归档桶里即 unarchive 同语义)。
+    // S10/T10.6:滑动行(旧 ConversationListItemView 的 swipe 手势)。默认双滑 = 归档;
+    // swipeToDelete 偏好开启 → 右滑 = 删除、左滑仍归档(旧 SwipeHelper 的 SetSwipeToDelete
+    // 语义)。多选态停用手势(与 selectMode 互斥)。归档页滑动 = 取消归档(旧 SwipeHelper
+    // 在归档桶里即 unarchive 同语义)。
     //
-    // 触发方式迭代(m3 1.4.0 源码定案,勿回退):
-    //  - v1 onDismiss 后不重置 → 行停在滑开位等分页移除,观感"Snackbar 卡住滑动进度";
-    //  - v2 confirmValueChange 恒 false → 该构造在 1.4.0 已弃用,V2 anchored draggable
-    //    否决语义下动作不触发,且行 settle 在滑开位后 settledValue != Settled 会直接
-    //    禁用手势(SwipeToDismissBox 内 enabled 门)→ 真机"划不掉";
-    //  - v3(本版)= 官方组合:onDismiss(settle 即回调)+ 立即 reset() 动画回弹——
-    //    动作必发、行不滞留、回弹同时解除手势禁用。
-    val dismissState = rememberSwipeToDismissBoxState()
-    val swipeResetScope = rememberCoroutineScope()
-    SwipeToDismissBox(
-        state = dismissState,
-        gesturesEnabled = !selectionMode,
-        onDismiss = { value ->
-            when (value) {
-                SwipeToDismissBoxValue.StartToEnd ->
-                    when {
-                        swipeToDelete -> onSwipeDelete(item)
-                        archiveMode == ArchiveMode.ARCHIVED -> onSwipeUnarchive(item)
-                        else -> onSwipeArchive(item)
-                    }
-
-                SwipeToDismissBoxValue.EndToStart ->
-                    if (archiveMode == ArchiveMode.ARCHIVED) onSwipeUnarchive(item) else onSwipeArchive(item)
-
-                SwipeToDismissBoxValue.Settled -> Unit
-            }
-            if (value != SwipeToDismissBoxValue.Settled) {
-                // 动作已发,立即动画回弹;行移除仍由分页数据失效驱动。回弹结束
-                // (settledValue 归位 Settled)手势即恢复,连续滑动可用。
-                swipeResetScope.launch { dismissState.reset() }
-            }
-        },
-        backgroundContent = {
-            val swipeArchiveColor = MaterialTheme.colorScheme.secondaryContainer
-            val (color, icon, alignment) =
-                when (dismissState.dismissDirection) {
-                    SwipeToDismissBoxValue.StartToEnd ->
-                        when {
-                            swipeToDelete -> Triple(
-                                MaterialTheme.colorScheme.errorContainer,
-                                Icons.Filled.Delete,
-                                Alignment.CenterStart,
-                            )
-                            archiveMode == ArchiveMode.ARCHIVED -> Triple(
-                                swipeArchiveColor,
-                                Icons.Filled.Unarchive,
-                                Alignment.CenterStart,
-                            )
-                            else -> Triple(swipeArchiveColor, Icons.Filled.Archive, Alignment.CenterStart)
-                        }
-
-                    else ->
-                        if (archiveMode == ArchiveMode.ARCHIVED) {
-                            Triple(swipeArchiveColor, Icons.Filled.Unarchive, Alignment.CenterEnd)
-                        } else {
-                            Triple(swipeArchiveColor, Icons.Filled.Archive, Alignment.CenterEnd)
-                        }
+    // 触发方式迭代(m3 SwipeToDismissBox 三连败后 hand-rolled,勿回退):
+    //  - v1 SwipeToDismissBox onDismiss 不重置 → 行停在滑开位等分页移除,观感"卡住";
+    //  - v2 confirmValueChange 恒 false → 该构造 m3 1.4.0 已弃用,V2 anchored draggable
+    //    下动作不触发,且行 settle 在滑开位后 settledValue != Settled 直接禁手势(真机
+    //    "划不掉");v3 onDismiss + reset() 回弹仍真机复现。
+    //  - v4(本版)= Animatable + detectHorizontalDragGestures 自绘:跟手平移,松手过
+    //    阈值(56dp,同 m3 默认 positionalThreshold)即发动作并弹簧回弹。无 settle/
+    //    anchor 语义可失联,回调必发;横向手势不与列表纵滚打架。
+    val dragOffsetPx = remember { Animatable(0f) }
+    val swipeScope = rememberCoroutineScope()
+    val density = LocalDensity.current
+    val swipeThresholdPx = with(density) { SwipeThreshold.toPx() }
+    fun dispatchSwipe(direction: Int) {
+        Log.d(SwipeLogTag, "dispatch dir=$direction item=${item.id} archived=${archiveMode == ArchiveMode.ARCHIVED} delete=$swipeToDelete")
+        when (direction) {
+            SwipeStartToEnd ->
+                when {
+                    swipeToDelete -> onSwipeDelete(item)
+                    archiveMode == ArchiveMode.ARCHIVED -> onSwipeUnarchive(item)
+                    else -> onSwipeArchive(item)
                 }
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(color)
-                    .padding(horizontal = 24.dp),
-                contentAlignment = alignment,
-            ) {
-                Icon(icon, contentDescription = null)
-            }
-        },
-        content = {
-            ListItem(
-                modifier = Modifier
-                    .fillMaxWidth()
-//                    .padding(horizontal = 8.dp, vertical = 4.dp)
-                    .then(
-                        if (selectionMode && selected) {
-                            Modifier.border(
-                                width = 2.dp,
-                                color = MaterialTheme.colorScheme.primary,
-                                shape = MaterialTheme.shapes.medium,
-                            )
-                        } else {
-                            Modifier
-                        },
-                    )
-                    .combinedClickable(
-                        onClick = onClick,
-                        onLongClick = onLongClick,
-                        indication = null,
-                        interactionSource = remember { MutableInteractionSource() }
-                    )
-                    .testTag("conversation_list_item_${item.id}"),
+
+            SwipeEndToStart ->
+                if (archiveMode == ArchiveMode.ARCHIVED) onSwipeUnarchive(item) else onSwipeArchive(item)
+        }
+        // 动作已发,弹簧回弹;行移除仍由分页数据失效驱动。
+        swipeScope.launch { dragOffsetPx.animateTo(0f, spring()) }
+    }
+    Box {
+        SwipeActionBackground(
+            modifier = Modifier.matchParentSize(),
+            dragOffsetPx = dragOffsetPx,
+            swipeToDelete = swipeToDelete,
+            archivedMode = archiveMode == ArchiveMode.ARCHIVED,
+        )
+        ListItem(
+            modifier = Modifier
+                .fillMaxWidth()
+                .offset { IntOffset(dragOffsetPx.value.roundToInt(), 0) }
+                .pointerInput(!selectionMode) {
+                    if (!selectionMode) {
+                        detectHorizontalDragGestures(
+                            onHorizontalDrag = { change, dragAmount ->
+                                change.consume()
+                                swipeScope.launch {
+                                    dragOffsetPx.snapTo(dragOffsetPx.value + dragAmount)
+                                }
+                            },
+                            onDragEnd = {
+                                val direction = when {
+                                    dragOffsetPx.value >= swipeThresholdPx -> SwipeStartToEnd
+                                    dragOffsetPx.value <= -swipeThresholdPx -> SwipeEndToStart
+                                    else -> 0
+                                }
+                                if (direction != 0) dispatchSwipe(direction)
+                                else swipeScope.launch { dragOffsetPx.animateTo(0f, spring()) }
+                            },
+                            onDragCancel = {
+                                swipeScope.launch { dragOffsetPx.animateTo(0f, spring()) }
+                            },
+                        )
+                    }
+                }
+                .then(
+                    if (selectionMode && selected) {
+                        Modifier.border(
+                            width = 2.dp,
+                            color = MaterialTheme.colorScheme.primary,
+                            shape = MaterialTheme.shapes.medium,
+                        )
+                    } else {
+                        Modifier
+                    },
+                )
+                .combinedClickable(
+                    onClick = onClick,
+                    onLongClick = onLongClick,
+                    indication = null,
+                    interactionSource = remember { MutableInteractionSource() }
+                )
+                .testTag("conversation_list_item_${item.id}"),
                 leadingContent = {
                     dev.bipinnatus.messaging.core.components.ContactAvatar(
                         name = item.name,
@@ -616,7 +623,7 @@ private fun ConversationListEntry(
                 },
                 trailingContent = {
                     Column(
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier,
                         verticalArrangement = Arrangement.SpaceBetween,
                     ) {
                         Text(
@@ -655,8 +662,55 @@ private fun ConversationListEntry(
                     }
                 }
             )
-        },
-    )
+    }
+}
+
+/**
+ * 滑动背景(独立重组域:读 [dragOffsetPx] 的只有本函数,拖动逐帧只重组背景层):
+ * 方向 = 偏移符号——右滑(正)= 删除偏好开 → 删除底/否则归档或取消归档底,图标靠左;
+ * 左滑(负)= 归档或取消归档底,图标靠右。
+ */
+@Composable
+private fun SwipeActionBackground(
+    modifier: Modifier = Modifier,
+    dragOffsetPx: Animatable<Float, AnimationVector1D>,
+    swipeToDelete: Boolean,
+    archivedMode: Boolean,
+) {
+    val direction = when {
+        dragOffsetPx.value > 0f -> SwipeStartToEnd
+        dragOffsetPx.value < 0f -> SwipeEndToStart
+        else -> 0
+    }
+    if (direction == 0) return
+    val swipeArchiveColor = MaterialTheme.colorScheme.secondaryContainer
+    val (color, icon, alignment) = when (direction) {
+        SwipeStartToEnd ->
+            when {
+                swipeToDelete -> Triple(
+                    MaterialTheme.colorScheme.errorContainer,
+                    Icons.Filled.Delete,
+                    Alignment.CenterStart,
+                )
+                archivedMode -> Triple(swipeArchiveColor, Icons.Filled.Unarchive, Alignment.CenterStart)
+                else -> Triple(swipeArchiveColor, Icons.Filled.Archive, Alignment.CenterStart)
+            }
+
+        else ->
+            if (archivedMode) {
+                Triple(swipeArchiveColor, Icons.Filled.Unarchive, Alignment.CenterEnd)
+            } else {
+                Triple(swipeArchiveColor, Icons.Filled.Archive, Alignment.CenterEnd)
+            }
+    }
+    Box(
+        modifier = modifier
+            .background(color)
+            .padding(horizontal = 24.dp),
+        contentAlignment = alignment,
+    ) {
+        Icon(icon, contentDescription = null)
+    }
 }
 
 @Composable

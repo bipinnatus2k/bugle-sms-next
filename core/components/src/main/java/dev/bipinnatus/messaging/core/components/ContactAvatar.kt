@@ -47,9 +47,13 @@ import coil3.compose.rememberConstraintsSizeResolver
 import coil3.request.ImageRequest
 
 /**
- * 联系人头像(S2.1):照片( Coil 加载本地 content:// 缩略图)圆形裁剪;无照片/加载中/
+ * 联系人头像(S2.1):照片(Coil 加载本地 content:// 缩略图)**圆形裁剪**;无照片/加载中/
  * 加载失败一律回退首字母圆底(旧 AvatarView 的首字母兜底语义)。尺寸由调用方经
  * [modifier] 给出(列表行 44dp、chip 内 18dp 等)。
+ *
+ * 圆裁注记(2026-10-10):照片分支必须显式 clip——此前 icon 列恒为加载必败的
+ * legacy tile URI,只会走 loading/error 的首字母兜底(自带圆形),缺 clip 不可见;
+ * v3→v4 迁移回填真照片后裸方图暴露,故补 CircleShape。
  */
 @Composable
 fun ContactAvatar(
@@ -62,7 +66,7 @@ fun ContactAvatar(
             model = photoUri,
             contentDescription = null,
             contentScale = ContentScale.Crop,
-            modifier = modifier,
+            modifier = modifier.clip(CircleShape),
             loading = { AvatarInitial(modifier = modifier,name = name) },
             error = { AvatarInitial(modifier = modifier,name = name) },
         )
