@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -238,8 +239,14 @@ private fun ContactList(
                     count = contactItems.itemCount,
                     key = contactItems.itemKey { "search-${it.contactId}-${it.destination}" },
                 ) { index ->
-                    val entry = contactItems[index] ?: return@items
-                    ContactRow(entry = entry, onPick = onPick)
+                    val entry = contactItems[index]
+                    // 快滚条适配:enablePlaceholders 下未装载行取 null——渲染固定高度
+                    // 占位维持滚动几何(空行使快滚条按平均行高估算的全量高度塌缩)。
+                    if (entry == null) {
+                        Box(modifier = Modifier.fillMaxWidth().height(60.dp))
+                    } else {
+                        ContactRow(entry = entry, onPick = onPick)
+                    }
                 }
             } else {
                 if (state.frequent.isNotEmpty()) {
@@ -253,8 +260,12 @@ private fun ContactList(
                     count = contactItems.itemCount,
                     key = contactItems.itemKey { "all-${it.contactId}-${it.destination}" },
                 ) { index ->
-                    val entry = contactItems[index] ?: return@items
-                    ContactRow(entry = entry, onPick = onPick)
+                    val entry = contactItems[index]
+                    if (entry == null) {
+                        Box(modifier = Modifier.fillMaxWidth().height(60.dp))
+                    } else {
+                        ContactRow(entry = entry, onPick = onPick)
+                    }
                 }
             }
         }

@@ -94,14 +94,46 @@ class ContactsContractContactRepository @Inject constructor(
     /** 共用 Pager 构造(S10/T10.3):窗口参数注入 uri,行查询/权限在仓库侧。 */
     private fun pagedContacts(uriFor: (offset: Int, limit: Int) -> Uri): Flow<PagingData<ContactEntry>> =
         Pager(
-            config = PagingConfig(pageSize = PAGE_SIZE, enablePlaceholders = false),
+            // 快滚条适配(与消息流同解,fastscroll + paging):enablePlaceholders=true
+            // 让 LazyPagingItems 行数 = 全量行数(total 经 itemsBefore/After 元数据进
+            // presenter),滚动条 thumb 分母不随分页加载进度增长;jumpThreshold 配合
+            // [ContactsPagingSource.getRefreshKey](OFFSET 源任意键合法)——拖拽落点
+            // 远超已装载窗口时环绕落点重开代际。
+            config = PagingConfig(
+                pageSize = PAGE_SIZE,
+                enablePlaceholders = true,
+                jumpThreshold = 5 * PAGE_SIZE,
+            ),
             pagingSourceFactory = {
                 ContactsPagingSource { offset, limit ->
-                    if (!hasContactsPermission()) return@ContactsPagingSource emptyList()
-                    withContext(Dispatchers.IO) { queryPhoneRows(uriFor(offset, limit)) }
+                    if (!hasContactsPermission()) {
+                        return@ContactsPagingSource ContactPage(emptyList(), total = 0)
+                    }
+                    withContext(Dispatchers.IO) {
+                        val rows = queryPhoneRows(uriFor(offset, limit))
+                        // 满页才查全量行数(短页 = 尽头,total 由行数直接推得,省一次
+                        // provider 计数查询)。
+                        val total =
+                            if (rows.size < limit) offset + rows.size else countPhoneRows(uriFor)
+                        ContactPage(rows, total)
+                    }
                 }
             },
         ).flow
+
+    /**
+     * 全量行数(同 [uriFor] 的查询/排序;只取 cursor.count 不搬行——provider 侧执行,
+     * 传输仅首窗口)。占位符元数据的 itemsAfter 真值源,快滚条 thumb 稳定的分母。
+     */
+    private fun countPhoneRows(uriFor: (offset: Int, limit: Int) -> Uri): Int =
+        context.contentResolver.query(
+            // "0,<上限>" = 全量窗口(provider 透传 SQLite LIMIT,大数合法)。
+            uriFor(0, Int.MAX_VALUE),
+            arrayOf(ContactsContract.CommonDataKinds.Phone._ID),
+            null,
+            null,
+            SORT_KEY,
+        )?.use { it.count } ?: 0
 
     override fun isPossibleDestination(raw: String): Boolean {
         val trimmed = raw.trim()
@@ -225,20 +257,32 @@ class ContactsContractContactRepository @Inject constructor(
  *    滚动的重载统一走 refresh([getRefreshKey] 直接回锚 anchorPosition——OFFSET 源
  *    任意键都是合法起点,回锚即从该行起重开窗口,无缺口)。
  *  - nextKey = offset + rows.size,键随实际装载步进,不预设 pageSize 网格。
+ *
+ * 占位符元数据(快滚条 × paging,与消息流同解):itemsBefore = offset,
+ * itemsAfter = total − offset − 行数——enablePlaceholders 下 presenter 由此还原
+ * 全量行数,滚动条 thumb 分母恒定;跳转靠 jumpThreshold + [getRefreshKey]。
  */
 internal class ContactsPagingSource(
-    private val loadPage: suspend (offset: Int, limit: Int) -> List<ContactEntry>,
+    private val loadPage: suspend (offset: Int, limit: Int) -> ContactPage,
 ) : PagingSource<Int, ContactEntry>() {
     override suspend fun load(params: LoadParams<Int>): LoadResult<Int, ContactEntry> {
         val offset = params.key ?: 0
-        val rows = loadPage(offset, params.loadSize)
+        val page = loadPage(offset, params.loadSize)
         return PagingSource.LoadResult.Page(
-            data = rows,
+            data = page.rows,
             prevKey = null,
-            nextKey = if (rows.size < params.loadSize) null else offset + rows.size,
+            nextKey = if (page.rows.size < params.loadSize) null else offset + page.rows.size,
+            itemsBefore = offset,
+            itemsAfter = (page.total - offset - page.rows.size).coerceAtLeast(0),
         )
     }
 
     override fun getRefreshKey(state: PagingState<Int, ContactEntry>): Int? =
         state.anchorPosition
 }
+
+/** 单页装载结果:窗口行 + 同查询/同排序的全量行数(占位符元数据真值源)。 */
+internal class ContactPage(
+    val rows: List<ContactEntry>,
+    val total: Int,
+)
