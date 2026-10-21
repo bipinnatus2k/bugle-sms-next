@@ -4,6 +4,7 @@ import androidx.paging.Pager
 import androidx.paging.PagingConfig
 import androidx.paging.PagingData
 import androidx.paging.flatMap
+import androidx.room.withTransaction
 import dev.bipinnatus.messaging.core.data.dao.ConversationDao
 import dev.bipinnatus.messaging.core.data.di.ConversationUiAccess
 import dev.bipinnatus.messaging.core.data.mapping.toConversation
@@ -152,17 +153,23 @@ class RoomConversationRepository(
             .map { rows -> rows.toDraft(conversationId) }
     }
 
+    // S12 修复:归档写必须包在 Room 事务内。编排器是 `openHelper.writableDatabase`
+    // 的裸 `execSQL`(SyncConversationOrchestrator KDoc :23 的纪律:"全部方法要求运行在
+    // Room 事务内");而 Room 2.8 的 `InvalidationTracker.refreshVersionsAsync()` 只在
+    // `RoomDatabase.internalEndTransaction()` 里调用——裸 execSQL 不经过 begin/end 事务,
+    // 观察者不会被通知,会话列表 Flow/PagingSource 不会失效重放(实测:裸写后列表查询无
+    // 第二次发射)。包 `withTransaction` 后,提交即触发失效→`pagedItems` 重发→行移除。
     override suspend fun archiveConversation(conversationId: String) {
+        val rowId = conversationId.toLongOrNull() ?: return
         withContext(Dispatchers.IO) {
-            val rowId = conversationId.toLongOrNull() ?: return@withContext
-            ops.archiveConversation(rowId, archived = true)
+            database.withTransaction { ops.archiveConversation(rowId, archived = true) }
         }
     }
 
     override suspend fun unarchiveConversation(conversationId: String) {
+        val rowId = conversationId.toLongOrNull() ?: return
         withContext(Dispatchers.IO) {
-            val rowId = conversationId.toLongOrNull() ?: return@withContext
-            ops.archiveConversation(rowId, archived = false)
+            database.withTransaction { ops.archiveConversation(rowId, archived = false) }
         }
     }
 
@@ -220,7 +227,9 @@ class RoomConversationRepository(
             if (threadId != -1L) {
                 gateway.markThreadRead(threadId, Long.MAX_VALUE)
             }
-            ops.markConversationMessagesRead(rowId)
+            // 见 archiveConversation 注:裸 execSQL 不触发失效,包事务才会重放列表
+            // (read 投影来自 conversation_list_view 的 messages JOIN)。
+            database.withTransaction { ops.markConversationMessagesRead(rowId) }
             notifier.refreshAfterMarkRead(conversationId)
         }
     }
@@ -299,13 +308,16 @@ class RoomConversationRepository(
     ) = withContext(Dispatchers.IO) {
         // 旧 UpdateDestinationBlockedAction.executeAction :107-125 零漂移:participants
         // 全行置位 → 会话联动归档/取消归档(archive 直写同形状);toast 主线程 post
-        // (经 UiReads 缝,文案在 :app)。
-        ops.setDestinationBlocked(destination, blocked)
-        val convRowId = when (conversationId) {
-            null -> ops.conversationFromOtherParticipantDestination(destination)
-            else -> conversationId.toLongOrNull()
+        // (经 UiReads 缝,文案在 :app)。写机械同 archiveConversation:必须包 Room 事务
+        // 才会触发 Flow/PagingSource 失效重放。
+        database.withTransaction {
+            ops.setDestinationBlocked(destination, blocked)
+            val rowId = when (conversationId) {
+                null -> ops.conversationFromOtherParticipantDestination(destination)
+                else -> conversationId.toLongOrNull()
+            }
+            rowId?.let { ops.archiveConversation(it, blocked) }
         }
-        convRowId?.let { ops.archiveConversation(it, blocked) }
         uiReads.showDestinationBlockedToast(blocked)
     }
 }
