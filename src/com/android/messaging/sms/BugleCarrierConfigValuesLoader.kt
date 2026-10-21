@@ -167,8 +167,7 @@ class BugleCarrierConfigValuesLoader(private val mContext: Context) : CarrierCon
          * @param value the value
          */
         @JvmStatic
-        fun update(values: Bundle, type: String?, key: String?,
-            value: String?) {
+        fun update(values: Bundle, type: String?, key: String?, value: String?) {
             try {
                 if (KEY_TYPE_INT == type) {
                     values.putInt(key, Integer.parseInt(value))
