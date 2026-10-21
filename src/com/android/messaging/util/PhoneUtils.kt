@@ -21,6 +21,7 @@ import android.app.role.RoleManager
 import android.content.Context
 import android.content.Intent
 import android.database.Cursor
+import android.os.Build
 import android.provider.Settings
 import android.provider.Telephony
 import android.telephony.PhoneNumberUtils
@@ -29,6 +30,7 @@ import android.telephony.SubscriptionInfo
 import android.telephony.SubscriptionManager
 import android.telephony.TelephonyManager
 import android.text.TextUtils
+import androidx.annotation.RequiresApi
 import androidx.collection.ArrayMap
 import com.android.messaging.Factory
 import com.android.messaging.R
@@ -38,7 +40,6 @@ import com.google.i18n.phonenumbers.NumberParseException
 import com.google.i18n.phonenumbers.PhoneNumberUtil
 import com.google.i18n.phonenumbers.PhoneNumberUtil.PhoneNumberFormat
 import com.google.i18n.phonenumbers.Phonenumber.PhoneNumber
-import java.util.HashSet
 import java.util.Locale
 import java.util.Objects
 
@@ -60,11 +61,11 @@ import java.util.Objects
  * TestFactory 的 PhoneUtils::new 构造器引用随主构造器保留)。
  */
 open class PhoneUtils(val mSubId: Int) {
-    protected val mContext: Context = Factory.get().applicationContext
-    protected val mTelephonyManager: TelephonyManager =
+    private val mContext: Context = Factory.get().applicationContext
+    private val mTelephonyManager: TelephonyManager =
         mContext.getSystemService(Context.TELEPHONY_SERVICE) as TelephonyManager
     private val mSubscriptionManager: SubscriptionManager =
-        SubscriptionManager.from(Factory.get().applicationContext)
+        mContext.getSystemService(Context.TELEPHONY_SUBSCRIPTION_SERVICE) as SubscriptionManager
 
     /**
      * Get the SIM's country code
@@ -128,6 +129,28 @@ open class PhoneUtils(val mSubId: Int) {
         return intArrayOf(mcc, mnc)
     }
 
+    @RequiresApi(Build.VERSION_CODES.Q)
+    fun getMccMncStr(): Array<String?> {
+        var mcc: String? = null
+        var mnc: String? = null
+        val subInfo = getActiveSubscriptionInfo()
+        if (subInfo != null) {
+            mcc = subInfo.mccString
+            mnc = subInfo.mncString
+        }
+        return arrayOf(mcc, mnc)
+    }
+
+    fun getSimOperatorNumeric(): String {
+        // For L_MR1 we return the canonicalized (xxxxxx) string
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val (mcc,mnc) = getMccMncStr()
+            return canonicalizeMccMnc(mcc = mcc,mnc = mnc)
+        } else {
+            return getMccMncString(getMccMnc())
+        }
+    }
+
     /**
      * Get the SIM's self raw number, i.e. not canonicalized
      *
@@ -188,7 +211,13 @@ open class PhoneUtils(val mSubId: Int) {
      * @return the relevant SmsManager instance based on OS version and subId
      */
     fun getSmsManager(): SmsManager {
-        return SmsManager.getSmsManagerForSubscriptionId(mSubId)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            val smsManager = (mContext.getSystemService(SmsManager::class.java) as SmsManager)
+            return smsManager.createForSubscriptionId(mSubId)
+        } else{
+            return SmsManager.getSmsManagerForSubscriptionId(mSubId)
+        }
+
     }
 
     /**
@@ -230,7 +259,7 @@ open class PhoneUtils(val mSubId: Int) {
 
     private fun getEffectiveIncomingSubIdFromSystem(subId: Int): Int {
         if (subId < 0) {
-            if (mSubscriptionManager.getActiveSubscriptionInfoCount() > 1) {
+            if (getActiveSubscriptionCount() > 1) {
                 // For multi-SIM device, we can not decide which SIM to use if system
                 // does not know either. So just make it the invalid sub id.
                 return ParticipantData.DEFAULT_SELF_SUB_ID
@@ -343,7 +372,11 @@ open class PhoneUtils(val mSubId: Int) {
      * @return true if SMS is supported, false otherwise
      */
     fun isSmsCapable(): Boolean {
-        return mTelephonyManager.isSmsCapable
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
+            mTelephonyManager.isDeviceSmsCapable
+        } else {
+            mTelephonyManager.isSmsCapable
+        }
     }
 
     /**
@@ -352,7 +385,11 @@ open class PhoneUtils(val mSubId: Int) {
      * @return true if voice calling is supported, false otherwise
      */
     fun isVoiceCapable(): Boolean {
-        return mTelephonyManager.isVoiceCapable
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
+            mTelephonyManager.isDeviceVoiceCapable
+        } else {
+            mTelephonyManager.isVoiceCapable
+        }
     }
 
     /**
@@ -474,9 +511,14 @@ open class PhoneUtils(val mSubId: Int) {
      * - On JB (and below) this always returns true, since the setting was added in KLP.
      */
     fun isDefaultSmsApp(): Boolean {
-        val roleManager = mContext.getSystemService(RoleManager::class.java)
-        return roleManager.isRoleAvailable(RoleManager.ROLE_SMS) &&
-            roleManager.isRoleHeld(RoleManager.ROLE_SMS)
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val roleManager = mContext.getSystemService(RoleManager::class.java)
+            roleManager.isRoleAvailable(RoleManager.ROLE_SMS) &&
+                roleManager.isRoleHeld(RoleManager.ROLE_SMS)
+        } else {
+            val configuredApplication = getDefaultSmsApp()
+            mContext.packageName == configuredApplication
+        }
     }
 
     /**
@@ -502,13 +544,17 @@ open class PhoneUtils(val mSubId: Int) {
      * an error or there is no default app (e.g. JB and below).
      */
     fun getDefaultSmsAppLabel(): String {
-        val packageName = Telephony.Sms.getDefaultSmsPackage(mContext)
+        val packageName = getDefaultSmsApp()
         val pm = mContext.packageManager
         try {
             // Java 期 packageName 为 null 时 getApplicationInfo 处 NPE,!! 同位。
-            val appInfo = pm.getApplicationInfo(
-                packageName!!, android.content.pm.PackageManager.ApplicationInfoFlags.of(0)
-            )
+            val appInfo = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                pm.getApplicationInfo(
+                    packageName!!, android.content.pm.PackageManager.ApplicationInfoFlags.of(0)
+                )
+            } else {
+                pm.getApplicationInfo(packageName!!, 0);
+            }
             return pm.getApplicationLabel(appInfo).toString()
         } catch (e: android.content.pm.PackageManager.NameNotFoundException) {
             // Fall through and return empty string
