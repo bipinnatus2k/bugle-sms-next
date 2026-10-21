@@ -5,7 +5,8 @@
   平台定向广播豁免隐式广播限制,可送达 manifest receiver。
 -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-
+    
+    <uses-permission android:name="android.permission.READ_PHONE_STATE"/>
     <application>
         <receiver
             android:name="dev.bipinnatus.messaging.core.data.queue.SendReceiptReceiver"
