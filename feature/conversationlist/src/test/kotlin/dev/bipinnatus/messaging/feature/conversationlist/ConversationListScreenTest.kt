@@ -84,13 +84,14 @@ class ConversationListScreenTest {
         archiveMode: ArchiveMode = ArchiveMode.ACTIVE,
         onConversationClick: (String) -> Unit = {},
         onCreateConversation: () -> Unit = {},
-        onToggleSelection: (ConversationListItem) -> Unit = {},
+        onToggleSelection: (String, Long, String?) -> Unit = { _, _, _ -> },
         onArchiveSelection: (Boolean) -> Unit = {},
         onDeleteSelection: () -> Unit = {},
         onClearSelection: () -> Unit = {},
         onScrolledToNewestChanged: (Boolean) -> Unit = {},
-        onSwipeArchive: (ConversationListItem) -> Unit = {},
-        onSwipeUnarchive: (ConversationListItem) -> Unit = {},
+        onSwipeArchive: (String) -> Unit = {},
+        onSwipeUnarchive: (String) -> Unit = {},
+        onSwipeDelete: (String, Long) -> Unit = { _, _ -> },
     ) {
         composeRule.setContent {
             MaterialTheme {
@@ -109,6 +110,7 @@ class ConversationListScreenTest {
                     onScrolledToNewestChanged = onScrolledToNewestChanged,
                     onSwipeArchive = onSwipeArchive,
                     onSwipeUnarchive = onSwipeUnarchive,
+                    onSwipeDelete = onSwipeDelete,
                 )
             }
         }
@@ -180,7 +182,7 @@ class ConversationListScreenTest {
             state = ConversationListUiState(
                 selectedIds = setOf("1"), // 已处于多选态
             ),
-            onToggleSelection = { toggled = it.id },
+            onToggleSelection = { id, _, _ -> toggled = id },
             onArchiveSelection = { archived = it },
             onDeleteSelection = { deleted = true },
         )
@@ -201,7 +203,7 @@ class ConversationListScreenTest {
         var toggled: String? = null
         setContent(
             items = listOf(alice),
-            onToggleSelection = { toggled = it.id },
+            onToggleSelection = { id, _, _ -> toggled = id },
         )
 
         composeRule.onNodeWithTag("conversation_list_item_1").performTouchInput { longClick() }
@@ -222,29 +224,43 @@ class ConversationListScreenTest {
     fun swipeLeftInActiveMode_invokesSwipeArchive() {
         // 左滑过阈值即触发归档回调;confirmValueChange 恒回弹,行不落 dismissed 位
         // (行移除由数据失效驱动,静态替身里行保留在列表)。
-        var archivedItem: ConversationListItem? = null
-        setContent(items = listOf(alice), onSwipeArchive = { archivedItem = it })
+        var archivedId: String? = null
+        setContent(items = listOf(alice), onSwipeArchive = { archivedId = it })
 
         composeRule.onNodeWithTag("conversation_list_item_1").performTouchInput { swipeLeft() }
-        composeRule.waitUntil("swipe archive callback must fire") { archivedItem != null }
+        composeRule.waitUntil("swipe archive callback must fire") { archivedId != null }
 
-        assertEquals("1", archivedItem?.id)
+        assertEquals("1", archivedId)
     }
 
     @Test
     fun swipeInArchivedMode_invokesSwipeUnarchive() {
         // 归档页滑动语义翻转:同为左滑,回调落取消归档(VM 委托面由
         // ConversationListViewModelTest.swipeUnarchive_undoSwipeUnarchive 裁判)。
-        var unarchivedItem: ConversationListItem? = null
+        var unarchivedId: String? = null
         setContent(
             items = listOf(alice),
             archiveMode = ArchiveMode.ARCHIVED,
-            onSwipeUnarchive = { unarchivedItem = it },
+            onSwipeUnarchive = { unarchivedId = it },
         )
 
         composeRule.onNodeWithTag("conversation_list_item_1").performTouchInput { swipeLeft() }
-        composeRule.waitUntil("swipe unarchive callback must fire") { unarchivedItem != null }
+        composeRule.waitUntil("swipe unarchive callback must fire") { unarchivedId != null }
 
-        assertEquals("1", unarchivedItem?.id)
+        assertEquals("1", unarchivedId)
+    }
+
+    @Test
+    fun optimisticRemovedIds_hidesRowAndKeepsOthers() {
+        // 乐观移除(VM removedIds):已发起归档/取消归档/删除、但分页失效尚未落地的行,
+        // Screen 依 state 立即过滤——滑动/多选动作必须经由可观测状态驱动重组,单靠手势
+        // reset 不够(屏无状态,行消失由 ConversationListViewModel._removedIds 驱动)。
+        setContent(
+            items = listOf(alice, bob),
+            state = ConversationListUiState(removedIds = setOf("1")),
+        )
+
+        composeRule.onNodeWithTag("conversation_list_item_1").assertDoesNotExist()
+        composeRule.onNodeWithTag("conversation_list_item_2").assertIsDisplayed()
     }
 }

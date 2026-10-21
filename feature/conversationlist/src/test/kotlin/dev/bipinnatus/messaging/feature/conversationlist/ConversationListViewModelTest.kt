@@ -128,11 +128,11 @@ class ConversationListViewModelTest {
 
     @Test
     fun selectionTogglesAndEmptiesBack() {
-        viewModel.toggleSelection(testItem("a1", 100L, archived = false))
+        viewModel.toggleSelection("a1", 100L, null)
         assertEquals(setOf("a1"), viewModel.selectedIds.value)
-        viewModel.toggleSelection(testItem("a2", 200L, archived = false))
+        viewModel.toggleSelection("a2", 200L, null)
         assertEquals(setOf("a1", "a2"), viewModel.selectedIds.value)
-        viewModel.toggleSelection(testItem("a1", 100L, archived = false))
+        viewModel.toggleSelection("a1", 100L, null)
         assertEquals(setOf("a2"), viewModel.selectedIds.value)
         viewModel.clearSelection()
         assertTrue(viewModel.selectedIds.value.isEmpty())
@@ -140,8 +140,8 @@ class ConversationListViewModelTest {
 
     @Test
     fun archiveSelectedDelegatesPerConversationAndClearsSelection() = runTest {
-        viewModel.toggleSelection(testItem("a1", 100L, archived = false))
-        viewModel.toggleSelection(testItem("a2", 200L, archived = true))
+        viewModel.toggleSelection("a1", 100L, null)
+        viewModel.toggleSelection("a2", 200L, null)
 
         viewModel.archiveSelected(isToArchive = true)
 
@@ -151,7 +151,7 @@ class ConversationListViewModelTest {
 
     @Test
     fun unarchiveSelectedUsesUnarchiveOperation() = runTest {
-        viewModel.toggleSelection(testItem("a2", 200L, archived = true))
+        viewModel.toggleSelection("a2", 200L, null)
 
         viewModel.archiveSelected(isToArchive = false)
 
@@ -164,7 +164,7 @@ class ConversationListViewModelTest {
         // 选中时刻快照:cutoff = toggle 时传入行的 sort_timestamp(分页下全量不可得,
         // 行参数由 Screen 现场携带;AbstractConversationListActivity.java:134-137
         // 逐条目传 conversation.timestamp 的语义等价迁移)。
-        viewModel.toggleSelection(testItem("a1", 100L, archived = false))
+        viewModel.toggleSelection("a1", 100L, null)
 
         viewModel.deleteSelected()
 
@@ -174,7 +174,7 @@ class ConversationListViewModelTest {
         )
 
         // 归档桶行:选中 a2 → cutoff = a2 自己的 sort_timestamp。
-        viewModel.toggleSelection(testItem("a2", 200L, archived = true))
+        viewModel.toggleSelection("a2", 200L, null)
 
         viewModel.deleteSelected()
 
@@ -190,10 +190,7 @@ class ConversationListViewModelTest {
 
     @Test
     fun selectionSnapshotCarriesDestinationForBlock() {
-        val item = testItem("a1", 100L, archived = false).copy(
-            otherParticipantNormalizedDestination = "+8610001",
-        )
-        viewModel.toggleSelection(item)
+        viewModel.toggleSelection("a1", 100L, "+8610001")
 
         assertEquals("+8610001", viewModel.selectedDestination("a1"))
     }
@@ -202,11 +199,7 @@ class ConversationListViewModelTest {
     fun blockSelected_delegatesSingleDestination_andClearsSelection() = runTest {
         // S10/T10.5:单选拉黑走 setDestinationBlocked(S12 起仓库直写;原 :app LegacyConversationOperations
         // 委托面),携带会话 id 作锚;消费后清空选中。
-        viewModel.toggleSelection(
-            testItem("a1", 100L, archived = false).copy(
-                otherParticipantNormalizedDestination = "+8610001",
-            ),
-        )
+        viewModel.toggleSelection("a1", 100L, "+8610001")
         viewModel.blockSelected()
         testScheduler.advanceUntilIdle()
         assertEquals(
@@ -219,7 +212,7 @@ class ConversationListViewModelTest {
     @Test
     fun swipeArchive_undoSwipeArchive_delegateToRepository() = runTest {
         // S10/T10.6:单行滑动归档 + undo(撤销走 unarchive 同一委托面)。
-        viewModel.archiveSwiped(testItem("a1", 100L, archived = false))
+        viewModel.archiveSwiped("a1")
         testScheduler.advanceUntilIdle()
         assertEquals(listOf("a1"), repository.archived)
         viewModel.undoArchiveSwiped("a1")
@@ -231,7 +224,7 @@ class ConversationListViewModelTest {
     fun swipeUnarchive_undoSwipeUnarchive_delegateToRepository() = runTest {
         // 归档页滑动 = 取消归档(旧 SwipeHelper 在归档桶里即 unarchive),undo 反向
         // 回归档桶。方向随 archiveMode 翻转由 Entries 接线,VM 只按委托面裁判。
-        viewModel.unarchiveSwiped(testItem("a1", 100L, archived = true))
+        viewModel.unarchiveSwiped("a1")
         testScheduler.advanceUntilIdle()
         assertEquals(listOf("a1"), repository.unarchived)
         viewModel.undoUnarchiveSwiped("a1")
@@ -242,12 +235,76 @@ class ConversationListViewModelTest {
     @Test
     fun swipeDelete_usesRowTimestampAsCutoff() = runTest {
         // 滑动删除 cutoff = 行 timestamp(同多选删除口径,零漂移锚点)。
-        viewModel.deleteSwiped(testItem("a2", 200L, archived = false))
+        viewModel.deleteSwiped("a2", 200L)
         testScheduler.advanceUntilIdle()
         assertEquals(
             listOf(dev.bipinnatus.messaging.core.domain.ConversationDeletion("a2", 200L)),
             repository.deleted,
         )
+    }
+
+    @Test
+    fun swipeArchive_marksRowRemoved_andUndoRestores() = runTest {
+        // 乐观移除集:滑动归档立即把行 ID 注入 uiState.removedIds(Screen 据此立即过滤),
+        // 不等异步写 + 分页失效;undo 从集合移除(行回归)。
+        viewModel.archiveSwiped("a1")
+        testScheduler.advanceUntilIdle()
+        assertEquals(setOf("a1"), viewModel.uiState.value.removedIds)
+
+        viewModel.undoArchiveSwiped("a1")
+        testScheduler.advanceUntilIdle()
+        assertTrue(viewModel.uiState.value.removedIds.isEmpty())
+    }
+
+    @Test
+    fun swipeUnarchive_marksRowRemoved() = runTest {
+        viewModel.unarchiveSwiped("a2")
+        testScheduler.advanceUntilIdle()
+        assertEquals(setOf("a2"), viewModel.uiState.value.removedIds)
+
+        viewModel.undoUnarchiveSwiped("a2")
+        testScheduler.advanceUntilIdle()
+        assertTrue(viewModel.uiState.value.removedIds.isEmpty())
+    }
+
+    @Test
+    fun swipeDelete_marksRowRemoved() = runTest {
+        viewModel.deleteSwiped("a2", 200L)
+        testScheduler.advanceUntilIdle()
+        assertEquals(setOf("a2"), viewModel.uiState.value.removedIds)
+    }
+
+    @Test
+    fun archiveSelected_marksRowsRemoved() = runTest {
+        viewModel.toggleSelection("a1", 100L, null)
+        viewModel.toggleSelection("a2", 200L, null)
+
+        viewModel.archiveSelected(isToArchive = true)
+
+        testScheduler.advanceUntilIdle()
+        assertEquals(setOf("a1", "a2"), viewModel.uiState.value.removedIds)
+    }
+
+    @Test
+    fun deleteSelected_marksRowsRemoved() = runTest {
+        viewModel.toggleSelection("a1", 100L, null)
+
+        viewModel.deleteSelected()
+
+        testScheduler.advanceUntilIdle()
+        assertEquals(setOf("a1"), viewModel.uiState.value.removedIds)
+    }
+
+    @Test
+    fun bind_clearsOptimisticRemovals() = runTest {
+        // 重入目的地清空乐观移除集,避免跨目的地的陈旧隐藏(如归档页取消归档后回主列表)。
+        viewModel.archiveSwiped("a1")
+        testScheduler.advanceUntilIdle()
+        assertEquals(setOf("a1"), viewModel.uiState.value.removedIds)
+
+        viewModel.bind(ArchiveMode.ACTIVE)
+        testScheduler.advanceUntilIdle()
+        assertTrue(viewModel.uiState.value.removedIds.isEmpty())
     }
 
     @Test
@@ -263,8 +320,8 @@ class ConversationListViewModelTest {
     @Test
     fun blockSelected_ignoredForMultiSelection() = runTest {
         // 多选(选中数 ≠ 1)静默忽略:单选门在 VM 与顶栏(enabled)两侧一致。
-        viewModel.toggleSelection(testItem("a1", 100L, archived = false))
-        viewModel.toggleSelection(testItem("a2", 200L, archived = false))
+        viewModel.toggleSelection("a1", 100L, null)
+        viewModel.toggleSelection("a2", 200L, null)
         viewModel.blockSelected()
         testScheduler.advanceUntilIdle()
         assertTrue(repository.blockedCalls.isEmpty())

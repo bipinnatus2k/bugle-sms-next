@@ -15,6 +15,7 @@
  */
 package dev.bipinnatus.messaging.feature.conversationlist
 
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.paging.compose.collectAsLazyPagingItems
@@ -64,7 +65,9 @@ fun EntryProviderScope<NavKey>.conversationListEntries(
     entry<ConversationListKey> {
         val viewModel: ConversationListViewModel =
             hiltViewModel(key = "conversationlist/${ConversationListKey}")
-        remember { viewModel.bind(ArchiveMode.ACTIVE) }
+        LaunchedEffect(viewModel) {
+            viewModel.bind(ArchiveMode.ACTIVE)
+        }
         val state by viewModel.uiState.collectAsStateWithLifecycle()
         val listItems = viewModel.pagedItems.collectAsLazyPagingItems()
         val swipeToDelete by viewModel.swipeToDelete.collectAsStateWithLifecycle()
@@ -96,7 +99,9 @@ fun EntryProviderScope<NavKey>.conversationListEntries(
     entry<ArchivedConversationListKey> {
         val viewModel: ConversationListViewModel =
             hiltViewModel(key = "conversationlist/${ArchivedConversationListKey}")
-        remember { viewModel.bind(ArchiveMode.ARCHIVED) }
+        LaunchedEffect(viewModel) {
+            viewModel.bind(ArchiveMode.ARCHIVED)
+        }
         val state by viewModel.uiState.collectAsStateWithLifecycle()
         val listItems = viewModel.pagedItems.collectAsLazyPagingItems()
         val swipeToDelete by viewModel.swipeToDelete.collectAsStateWithLifecycle()

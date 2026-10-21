@@ -86,12 +86,19 @@ fun AppNavHost(activity: ComponentActivity) {
                         // 旧 UIIntents 入口原样保留(U2 翻转其内容,拉起面不变)。
                         UIIntents.get().launchConversationActivity(
                             activity, conversationId, null /* draft */,
-                            null /* activityOptions */, false /* withCustomTransition */)
+                            null /* activityOptions */, false /* withCustomTransition */
+                        )
                     },
                     onCreateConversation = {
                         UIIntents.get().launchCreateNewConversationActivity(activity, null)
                     },
-                    onBack = { activity.finish() },
+                    onBack = {
+                        if (backStack.last() is ArchivedConversationListKey) {
+                            backStack.removeAt(backStack.lastIndex)
+                        } else {
+                            activity.finish()
+                        }
+                    },
                     onOpenSettings = {
                         UIIntents.get().launchSettingsActivity(activity)
                     },

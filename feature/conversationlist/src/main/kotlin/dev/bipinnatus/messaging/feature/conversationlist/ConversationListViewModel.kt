@@ -47,10 +47,14 @@ import javax.inject.Inject
  *                       "正在加载对话…"占位而非"没有会话"(S6 真机修复:legacy
  *                       ConversationListFragment.updateEmptyListUi:351-368 的首同步分支,
  *                       首启大历史量下其缺席表现为无提示白屏)。
+ * @property removedIds 乐观移除集(见 [ConversationListViewModel] 的 `_removedIds`):
+ *                       已发起归档/取消归档/删除、但分页失效尚未落地的行,Screen 立即过滤,
+ *                       不等异步刷新。
  */
 data class ConversationListUiState(
     val selectedIds: Set<String> = emptySet(),
     val initialSyncPending: Boolean = false,
+    val removedIds: Set<String> = emptySet(),
 ) {
     /** 是否处于多选态(选中集非空;旧 isInConversationListSelectMode 的领域化)。 */
     val selectionMode: Boolean get() = selectedIds.isNotEmpty()
@@ -97,6 +101,16 @@ class ConversationListViewModel @Inject constructor(
 
     private val _selectedRows = MutableStateFlow<Map<String, SelectionSnapshot>>(emptyMap())
 
+    /**
+     * 乐观移除集(归档/取消归档/删除已发起、分页失效尚未落地的行 id)。兜住两个事实:
+     *  (a) 写库是异步的,`pagedItems` 失效重放存在延迟(见
+     *      `RoomConversationRepository.archiveConversation` 的事务修复注);
+     *  (b) 手势 `reset()`/snackbar 只改手势位,不会让行消失——必须经由可观测状态驱动重组。
+     * Screen 据此立即过滤行;undo 从本集移除(行回归);[bind](重入目的地)清空,避免
+     * 跨目的地的陈旧隐藏(如归档页取消归档后回主列表仍被隐藏)。
+     */
+    private val _removedIds = MutableStateFlow<Set<String>>(emptySet())
+
     /** 多选选中集(StateFlow 面暴露供测试/顶栏直读)。 */
     val selectedIds: StateFlow<Set<String>> = _selectedRows
         .map { it.keys }
@@ -123,37 +137,43 @@ class ConversationListViewModel @Inject constructor(
     private val initialSyncPending = syncService.observeInitialSyncPending()
         .stateIn(scope = viewModelScope, started = SharingStarted.Eagerly, initialValue = false)
 
-    /** 列表 UI 状态流:选中集 + 首同步位合流(Eagerly,操作入口不依赖 UI 订阅)。 */
+    /** 列表 UI 状态流:选中集 + 首同步位 + 乐观移除集合流(Eagerly,操作入口不依赖 UI 订阅)。 */
     val uiState: StateFlow<ConversationListUiState> = combine(
         selectedIds,
         initialSyncPending,
-    ) { selection, syncPending ->
-        ConversationListUiState(selectedIds = selection, initialSyncPending = syncPending)
+        _removedIds,
+    ) { selection, syncPending, removed ->
+        ConversationListUiState(
+            selectedIds = selection,
+            initialSyncPending = syncPending,
+            removedIds = removed,
+        )
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.Eagerly,
         initialValue = ConversationListUiState(),
     )
 
-    /** entry 内容组合期注入归档过滤(幂等;只允许首组组合前调用)。 */
+    /** entry 内容组合期注入归档过滤(幂等;只允许首组组合前调用)。重入目的地清乐观移除集。 */
     fun bind(mode: ArchiveMode) {
         archiveMode.value = mode
+        _removedIds.value = emptySet()
     }
 
     /**
      * 翻转一个会话的选中位(长按/多选态点击统一入口;S10/T10.1 起携带整行——选中时刻
      * 捕获删除 cutoff 与拉黑 destination)。选中集变空即自然退出多选态。
      */
-    fun toggleSelection(item: ConversationListItem) {
+    fun toggleSelection(id: String,timestamp: Long,otherParticipantNormalizedDestination: String?) {
         val current = _selectedRows.value
         _selectedRows.value =
-            if (item.id in current) {
-                current - item.id
+            if (id in current) {
+                current - id
             } else {
                 current + (
-                    item.id to SelectionSnapshot(
-                        timestamp = item.timestamp,
-                        destination = item.otherParticipantNormalizedDestination,
+                    id to SelectionSnapshot(
+                        timestamp = timestamp,
+                        destination = otherParticipantNormalizedDestination,
                     )
                     )
             }
@@ -175,6 +195,9 @@ class ConversationListViewModel @Inject constructor(
      */
     fun archiveSelected(isToArchive: Boolean) {
         val ids = _selectedRows.value.keys
+        if (ids.isNotEmpty()) {
+            _removedIds.value = _removedIds.value + ids
+        }
         viewModelScope.launch {
             ids.forEach { id ->
                 if (isToArchive) repository.archiveConversation(id) else repository.unarchiveConversation(id)
@@ -201,34 +224,40 @@ class ConversationListViewModel @Inject constructor(
         _selectedRows.value = emptyMap()
     }
 
-    /** 单会话滑动归档(S10/T10.6;屏幕侧带 undo snackbar,撤销走 [undoArchiveSwiped])。 */
-    fun archiveSwiped(item: ConversationListItem) {
-        viewModelScope.launch { repository.archiveConversation(item.id) }
+    /** 单会话滑动归档(S10/T10.6;屏幕侧带 undo snackbar,撤销走 [undoArchiveSwiped])。
+     *  记入乐观移除集:立刻把行从列表过滤掉,不等异步写+分页失效。 */
+    fun archiveSwiped(conversationId: String) {
+        _removedIds.value = _removedIds.value + conversationId
+        viewModelScope.launch { repository.archiveConversation(conversationId) }
     }
 
-    /** 滑动归档的撤销(undo snackbar 动作 → 旧 action_unarchive 同一委托面)。 */
+    /** 滑动归档的撤销(undo snackbar 动作 → 旧 action_unarchive 同一委托面)。行回归列表。 */
     fun undoArchiveSwiped(conversationId: String) {
+        _removedIds.value = _removedIds.value - conversationId
         viewModelScope.launch { repository.unarchiveConversation(conversationId) }
     }
 
     /**
      * 单会话滑动取消归档(归档页;滑动语义随归档桶翻转——旧 SwipeHelper 在归档桶里
-     * 即 unarchive,屏幕侧带 undo snackbar,撤销走 [undoUnarchiveSwiped])。
+     * 即 unarchive,屏幕侧带 undo snackbar,撤销走 [undoUnarchiveSwiped])。记入乐观移除集。
      */
-    fun unarchiveSwiped(item: ConversationListItem) {
-        viewModelScope.launch { repository.unarchiveConversation(item.id) }
+    fun unarchiveSwiped(conversationId: String) {
+        _removedIds.value = _removedIds.value + conversationId
+        viewModelScope.launch { repository.unarchiveConversation(conversationId) }
     }
 
-    /** 滑动取消归档的撤销(undo snackbar 动作 → 旧 action_archive 同一委托面)。 */
+    /** 滑动取消归档的撤销(undo snackbar 动作 → 旧 action_archive 同一委托面)。行回归列表。 */
     fun undoUnarchiveSwiped(conversationId: String) {
+        _removedIds.value = _removedIds.value - conversationId
         viewModelScope.launch { repository.archiveConversation(conversationId) }
     }
 
-    /** 单会话滑动删除(S10/T10.6;cutoff = 行 timestamp,同多选删除口径)。 */
-    fun deleteSwiped(item: ConversationListItem) {
+    /** 单会话滑动删除(S10/T10.6;cutoff = 行 timestamp,同多选删除口径)。记入乐观移除集。 */
+    fun deleteSwiped(id: String, timestamp: Long) {
+        _removedIds.value = _removedIds.value + id
         viewModelScope.launch {
             repository.deleteConversations(
-                listOf(ConversationDeletion(item.id, item.timestamp)),
+                listOf(ConversationDeletion(id, timestamp)),
             )
         }
     }
@@ -240,6 +269,9 @@ class ConversationListViewModel @Inject constructor(
      */
     fun deleteSelected() {
         val selected = _selectedRows.value
+        if (selected.isNotEmpty()) {
+            _removedIds.value = _removedIds.value + selected.keys
+        }
         viewModelScope.launch {
             repository.deleteConversations(
                 selected.map { (id, snapshot) -> ConversationDeletion(id, snapshot.timestamp) },
