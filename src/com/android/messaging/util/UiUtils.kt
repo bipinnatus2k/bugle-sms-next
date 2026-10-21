@@ -33,14 +33,6 @@ import com.android.messaging.ui.UIIntents
  * 立即提交 visibility 的注释行为、权限检查重定向流逐行保留)。
  */
 object UiUtils {
-    /** Generic duration for revealing/hiding a view */
-    val REVEAL_ANIMATION_DURATION: Int =
-        getApplicationContext().resources.getInteger(
-            R.integer.reveal_view_animation_duration
-        )
-
-    val DEFAULT_INTERPOLATOR: android.view.animation.Interpolator =
-        CubicBezierInterpolator(0.4f, 0.0f, 0.2f, 1.0f)
 
     /** Show a simple toast at the bottom */
     @JvmStatic
@@ -71,59 +63,6 @@ object UiUtils {
         return Factory.get().applicationContext
     }
 
-    /**
-     * Reveals/Hides a view with a scale animation from view center.
-     * @param view the view to animate
-     * @param desiredVisibility desired visibility (e.g. View.GONE) for the animated view.
-     * @param onFinishRunnable an optional runnable called at the end of the animation
-     */
-    @JvmStatic
-    fun revealOrHideViewWithAnimation(
-        view: View, desiredVisibility: Int,
-        onFinishRunnable: Runnable?
-    ) {
-        val needAnimation = view.visibility != desiredVisibility
-        if (needAnimation) {
-            val fromScale = if (desiredVisibility == View.VISIBLE) 0F else 1F
-            val toScale = if (desiredVisibility == View.VISIBLE) 1F else 0F
-            val showHideAnimation = ScaleAnimation(
-                fromScale, toScale, fromScale, toScale,
-                ScaleAnimation.RELATIVE_TO_SELF, 0.5f,
-                ScaleAnimation.RELATIVE_TO_SELF, 0.5f
-            )
-            showHideAnimation.duration = REVEAL_ANIMATION_DURATION.toLong()
-            showHideAnimation.interpolator = DEFAULT_INTERPOLATOR
-            showHideAnimation.setAnimationListener(object : Animation.AnimationListener {
-                override fun onAnimationStart(animation: Animation) {
-                }
-
-                override fun onAnimationRepeat(animation: Animation) {
-                }
-
-                override fun onAnimationEnd(animation: Animation) {
-                    if (onFinishRunnable != null) {
-                        // Rather than running this immediately, we post it to happen next so that
-                        // the animation will be completed so that the view can be detached from
-                        // it's window.  Otherwise, we may leak memory.
-                        ThreadUtil.getMainThreadHandler().post(onFinishRunnable)
-                    }
-                }
-            })
-            view.clearAnimation()
-            view.startAnimation(showHideAnimation)
-            // We are playing a view Animation; unlike view property animations, we can commit the
-            // visibility immediately instead of waiting for animation end.
-            view.visibility = desiredVisibility
-        } else if (onFinishRunnable != null) {
-            // Make sure onFinishRunnable is always executed.
-            ThreadUtil.getMainThreadHandler().post(onFinishRunnable)
-        }
-    }
-
-    @JvmStatic
-    fun setStatusBarColor(activity: Activity, color: Int) {
-        activity.window.statusBarColor = color
-    }
 
     /**
      * Check if the activity needs to be redirected to permission check
