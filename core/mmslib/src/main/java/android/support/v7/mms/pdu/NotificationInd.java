@@ -117,7 +117,7 @@ public class NotificationInd extends GenericPdu {
      * @return the value
      */
     public EncodedStringValue getFrom() {
-       return mPduHeaders.getEncodedStringValue(PduHeaders.FROM);
+        return super.getFrom();
     }
 
     /**

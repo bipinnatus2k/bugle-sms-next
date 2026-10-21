@@ -17,7 +17,7 @@
 //     :app 装配侧接 mmslib PduPersister(见 z1-report 集成清单)。
 plugins {
     id("messaging.android.library")
-    alias(libs.plugins.kotlin.android)
+
     alias(libs.plugins.ksp)
     id("messaging.hilt")
 }
@@ -41,7 +41,7 @@ dependencies {
     // MmsTransport 接口面(domain 只留接口,本模块出实现)对消费方(Z2 引擎、:app)
     // 可见 —— api 与 :core:data 对 domain 的用法一致。
     api(project(":core:domain"))
-    api(project(":mmslib"))
+    api(project(":core:mmslib"))
 
     // PDU 资产 Java 的 androidx.collection.SimpleArrayMap / @NonNull;
     // androidx-core 供 ContextCompat.registerReceiver(回执接收器 + carrier config 失效)。

@@ -7,6 +7,9 @@ pluginManagement {
         gradlePluginPortal()
     }
 }
+plugins {
+    id("org.gradle.toolchains.foojay-resolver-convention") version "0.10.0"
+}
 
 dependencyResolutionManagement {
     repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
@@ -42,5 +45,5 @@ include(":feature:mediapicker")
 // Glance widgets (S5): conversation-list + single-conversation app widgets.
 include(":feature:widgets")
 
-include(":mmslib")
+include(":core:mmslib")
 include(":core:components")
