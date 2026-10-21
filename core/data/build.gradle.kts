@@ -8,7 +8,7 @@
 // convention serves libraries and :app alike (its own header says as much).
 plugins {
     id("messaging.android.library")
-    alias(libs.plugins.kotlin.android)
+
     alias(libs.plugins.ksp)
     id("messaging.hilt")
 }

@@ -9,7 +9,7 @@
 // :core:data (DataModule) so the feature only programs against the domain contract.
 plugins {
     id("messaging.android.library")
-    alias(libs.plugins.kotlin.android)
+
     alias(libs.plugins.ksp)
     alias(libs.plugins.kotlin.serialization) // Nav3 返回栈经 kotlinx.serialization 持久化 NavKey
     id("messaging.compose")
@@ -43,11 +43,18 @@ dependencies {
     // collectAsStateWithLifecycle() for StateFlow collection in entries.
     implementation(libs.androidx.lifecycle.runtime.compose)
     // Archive/Unarchive/ErrorOutline glyphs (extended set; core ships only ~50).
-    implementation(libs.androidx.compose.material.icons.extended)
     implementation(libs.kotlinx.coroutines)
     // S10/T10.5: 选择工具条的 PersonAdd/Block 图标(extended 集)。
     implementation(libs.androidx.compose.material.icons.extended)
     implementation(libs.kotlinx.serialization.core)
+
+    // @Preview 渲染器(传递 ui-tooling-preview 的注解/artifact;debug 专用,
+    // release 构建编不进去)——本模块预览宿主见 ConversationListScreen.kt 文件尾。
+    debugImplementation(libs.androidx.compose.ui.tooling)
+    // @Preview 注解本身出现在 main 源集文件尾,所有变体都要能解析
+    // androidx.compose.ui.tooling.preview.Preview;ui-tooling 只存在于 debug 变体,
+    // 故注解 artifact 必须走 implementation(release 否则 Unresolved reference)。
+    implementation(libs.androidx.compose.ui.tooling.preview)
 
     // ---- Robolectric + Compose smoke-test stack (versions in the catalog) ----
     testImplementation(libs.junit4)

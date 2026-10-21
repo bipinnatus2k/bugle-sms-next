@@ -6,10 +6,11 @@ plugins {
     id("messaging.android.application")
     alias(libs.plugins.kotlin.compose)
     // Kotlin (Android) for the upcoming Kotlin migration of :app.
-    alias(libs.plugins.kotlin.android)
+
     // messaging.hilt convention (build-logic) applies the Hilt + KSP plugins and
     // adds the hilt-android / hilt-android-compiler dependency pair.
     id("messaging.hilt")
+    id("kotlin-parcelize")
 }
 
 android {
@@ -20,7 +21,7 @@ android {
 
     defaultConfig {
         applicationId = "dev.bipinnatus.messaging"
-        targetSdk = 36
+        targetSdk = 37
         versionCode = 10001040
         versionName = "1.0.001"
     }
@@ -31,6 +32,12 @@ android {
         getByName("main") {
             manifest.srcFile("../AndroidManifest.xml")
             java.srcDirs("../src")
+            // AGP 9 built-in Kotlin: the Kotlin source set defaults to
+            // src/main/java + src/main/kotlin and does NOT follow extra
+            // java.srcDirs, so the repo-root AOSP source tree must be declared
+            // for Kotlin explicitly as well (otherwise every com.android.messaging.*
+            // class defined under ../src is invisible to :app's Kotlin compilation).
+            kotlin.srcDirs("../src")
             res.srcDirs("../res")
             assets.srcDirs("../assets")
         }

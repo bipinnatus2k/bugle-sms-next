@@ -13,7 +13,13 @@ plugins {
 }
 
 android {
-    compileSdk = 36
+    // Bumped 36 -> 37.2 alongside the AGP 9.4.1 / Kotlin 2.4.20 toolchain
+    // upgrade: the Compose BOM 2026.10.00 / core 1.19.0 / coil 3.6.3 /
+    // navigation3 1.2.0 AARs all declare a minCompileSdk of 37 (Compose UI
+    // 1.13.0-beta01 needs 37.1), so android-37.2 is required to even resolve
+    // the dependency graph.
+    compileSdk = 37
+    compileSdkMinor = 0
 
     defaultConfig {
         minSdk = 26

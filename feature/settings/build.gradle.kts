@@ -4,7 +4,7 @@
 // Activity 入口(UIIntents),不走 Nav3 返回栈,故无需 serialization 插件。
 plugins {
     id("messaging.android.library")
-    alias(libs.plugins.kotlin.android)
+
     alias(libs.plugins.ksp)
     id("messaging.compose")
     id("messaging.hilt")

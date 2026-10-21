@@ -14,7 +14,7 @@
 # ---- build tooling --------------------------------------------------------
 # Android Gradle Plugin. FROZEN by user constraint — do not bump without a
 # new user decision (Gradle wrapper stays 8.13 alongside it).
-agp = "8.13.2"
+agp = "9.4.1"
 # Kotlin (language + Gradle plugin). kotlin-android / kotlin-jvm /
 # kotlin-compose(org.jetbrains.kotlin.plugin.compose) all share this ref.
 # CEILING (justified downgrade from 2.4.20, the latest stable): Gradle 8.13 is
@@ -23,24 +23,24 @@ agp = "8.13.2"
 # metadata > 2.1 (KGP/KSP 2.2+ jars break compilePluginsBlocks). 2.1.21 is the
 # newest stable line whose jars stay readable.
 kotlin-serialization = "1.7.3"  # kotlinx.serialization(需与 Kotlin 2.1.21 兼容;Nav3 返回栈持久化必需)
-kotlin = "2.1.21"
+kotlin = "2.4.20"
 # KSP2, legacy paired scheme "<kotlin>-<ksp>". Same Gradle-8.13 ceiling as
 # above: the standalone-versioned 2.3.x releases ship Kotlin 2.3 metadata and
 # cannot sit on the build-logic classpath. 2.1.21-2.0.2 is the newest KSP
 # paired with Kotlin 2.1.21.
-ksp = "2.1.21-2.0.2"
+ksp = "2.3.12"
 # Dagger Hilt (hilt-android / hilt-android-compiler / gradle plugin).
 # CEILING (justified downgrade from 2.60.1, the latest stable): the Hilt
 # Gradle plugin hard-fails on AGP < 9.0.0 starting with Hilt 2.59 ("only
 # compatible with AGP version 9.0.0 or higher"); AGP is frozen at 8.13.2, and
 # 2.58 is the newest release still supporting AGP 8.x (verified: no AGP-9
 # check in the 2.58 plugin jar; 2.57.x passes per google/dagger#5261 matrix).
-hilt = "2.58"
+hilt = "2.60.1"
 # androidx.hilt (hilt-navigation-compose). 1.3.0 is the newest stable line
 # (aar-metadata: minCompileSdk 35, minAGP 8.x — fits the frozen compileSdk 36
 # / AGP 8.13.2 ceilings). Appended by ticket U1 (catalog pre-authorized:
 # "新依赖 catalog 若缺则追加注明").
-hiltNavigationCompose = "1.3.0"
+hiltNavigationCompose = "1.4.0"
 # Compose BOM. Manages ONLY androidx.compose.* groups — NOT
 # androidx.activity:activity-compose.
 # CEILING (justified downgrade from 2026.09.00, ticket V2b): BOM 2026.09.00 maps
@@ -49,13 +49,13 @@ hiltNavigationCompose = "1.3.0"
 # BOM line that fits: 2026.06.01 = ui 1.11.4 + material3 1.4.0 (aar-metadata
 # verified: minCompileSdk=35, minAGP=8.6.0). Re-bump together with the AGP/
 # compileSdk ceilings.
-composeBom = "2026.06.01"
+composeBom = "2026.09.00"
 
 # ---- future data / background layers (Phase 1+; verified 2026-09-30) ------
 room = "2.8.5"          # androidx.room (local persistence)
 work = "2.12.0"         # androidx.work (WorkManager background work)
 datastore = "1.2.1"     # androidx.datastore (key-value / proto storage)
-paging = "3.5.1"        # androidx.paging (paging-runtime + paging-compose)
+paging = "3.5.3"        # androidx.paging (paging-runtime + paging-compose)
 fastscroller = "0.3.2"  # S10/T10.2: io.github.oikvpqya.compose.fastscroller(LazyColumn 快滚条)
 glance = "1.2.0"        # androidx.glance (app widgets, Glance + material3)
 camerax = "1.6.2"       # androidx.camera (CameraX line)
@@ -65,11 +65,11 @@ camerax = "1.6.2"       # androidx.camera (CameraX line)
 # at 8.13.2; 2.10.0 is the newest lifecycle line that fits
 # (minCompileSdk=35, minAGP=8.6.0, aar-metadata verified). Re-bump together
 # with the AGP/compileSdk ceilings.
-lifecycle = "2.10.0"    # androidx.lifecycle (runtime/viewmodel/compose)
+lifecycle = "2.11.0"    # androidx.lifecycle (runtime/viewmodel/compose)
 
 # ---- future utility layers (Phase 1+; verified 2026-09-30) ----------------
 coroutines = "1.11.0"   # kotlinx-coroutines (core + test share the line)
-coil3 = "3.1.0"         # Coil 3;3.2+ 拉入 Kotlin 2.4 stdlib,超出本仓 Gradle 8.13/Kotlin 2.1.21 天花板(host 环境约束),故锁 3.1.0(Kotlin 2.1 编译)
+coil3 = "3.6.3"         # Coil 3;3.2+ 拉入 Kotlin 2.4 stdlib,超出本仓 Gradle 8.13/Kotlin 2.1.21 天花板(host 环境约束),故锁 3.1.0(Kotlin 2.1 编译)
 okhttp = "5.5.0"        # OkHttp 5 stable line
 # androidx.navigation3 (runtime + ui). CEILING (justified downgrade within the
 # stable line, ticket U1): 1.2.x AARs carry minCompileSdk=37 (aar-metadata
@@ -78,7 +78,7 @@ okhttp = "5.5.0"        # OkHttp 5 stable line
 # this repo is identical on 1.1.7 (typed NavKey / EntryProviderScope DSL /
 # rememberNavBackStack / NavDisplay) — re-bump together with the AGP/
 # compileSdk ceilings.
-navigation3 = "1.1.7"
+navigation3 = "1.2.0"
 
 # ---- test stack (verified 2026-09-30) --------------------------------------
 junit = "4.13.2"        # JUnit 4 (legacy-compatible test framework)
@@ -89,8 +89,8 @@ turbine = "1.2.1"       # Flow testing (app.cash.turbine)
 androidxActivity = "1.13.0"      # also covers activity-compose (same stable line)
 androidxAnnotation = "1.11.0"
 androidxAppcompat = "1.8.0"
-androidxCollection = "1.6.0"
-androidxCore = "1.18.0"          # 1.19.x needs compileSdk 37 + AGP 9.1; revisit at scaffold upgrade
+androidxCollection = "1.7.0"
+androidxCore = "1.19.1"          # 1.19.x needs compileSdk 37 + AGP 9.1; revisit at scaffold upgrade
 androidxExifinterface = "1.4.2"
 androidxFragment = "1.9.1"
 androidxLoader = "1.2.0"
@@ -102,16 +102,16 @@ androidxViewpager = "1.1.0"
 material = "1.14.0"
 guava = "33.7.2-android"
 jsr305 = "3.0.2"
-libphonenumber = "8.13.55"
-ezvcard = "0.12.1"
+libphonenumber = "9.0.41"
+ezvcard = "0.12.2"
 coreKtx = "1.10.1"
-junitVersion = "1.1.5"
-espressoCore = "3.5.1"       # VCard 解析(S3b,替换 vendor :vendor:vcard 的现代面)
+junitVersion = "1.3.0"
+espressoCore = "3.7.0"       # VCard 解析(S3b,替换 vendor :vendor:vcard 的现代面)
 #detektPlugin = "1.23.8"
 #junit5 = "5.11.3"
 #
 #androidJunit5GradlePlugin = "2.0.1"
-androidxComposeConstraintLayout = "1.1.0"
+androidxComposeConstraintLayout = "1.1.2"
 #paparazzi = "1.3.5"
 
 
@@ -142,6 +142,7 @@ androidx-compose-bom = { group = "androidx.compose", name = "compose-bom", versi
 kotlinx-serialization-core = { group = "org.jetbrains.kotlinx", name = "kotlinx-serialization-core", version = "1.7.3" }
 androidx-compose-ui = { group = "androidx.compose.ui", name = "ui" }
 androidx-compose-ui-tooling = { module = "androidx.compose.ui:ui-tooling" }
+androidx-compose-ui-tooling-preview = { module = "androidx.compose.ui:ui-tooling-preview" }
 # V2b designsystem
 androidx-compose-foundation = { group = "androidx.compose.foundation", name = "foundation" } # V2b designsystem
 androidx-compose-material3 = { group = "androidx.compose.material3", name = "material3" }    # V2b designsystem

@@ -23,14 +23,16 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.res.Configuration
+import android.os.Build
 import android.os.Handler
 import android.telephony.CarrierConfigManager
+import androidx.core.content.ContextCompat
 import com.android.messaging.datamodel.DatabaseWrapper
 import com.android.messaging.datamodel.NotifierAccess
 import com.android.messaging.datamodel.PrefsMigrator
 import com.android.messaging.receiver.SmsReceiver
 import com.android.messaging.sms.MmsConfig
-import com.android.messaging.ui.ConversationDrawables
+//import com.android.messaging.ui.ConversationDrawables
 import com.android.messaging.util.BuglePrefsKeys
 import com.android.messaging.util.LogUtil
 import com.android.messaging.util.PhoneUtils
@@ -127,10 +129,6 @@ class BugleApplication : Application(), UncaughtExceptionHandler {
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
-
-        // Update conversation drawables when changing writing systems
-        // (Right-To-Left / Left-To-Right)
-        ConversationDrawables.get().updateDrawables()
     }
 
     // Called by the "real" factory from FactoryImpl.register() (i.e. not run in tests)
@@ -228,13 +226,24 @@ class BugleApplication : Application(), UncaughtExceptionHandler {
         }
 
         private fun registerCarrierConfigChangeReceiver(context: Context) {
-            context.registerReceiver(object : BroadcastReceiver() {
-                override fun onReceive(context: Context, intent: Intent) {
-                    LogUtil.i(TAG, "Carrier config changed. Reloading MMS config.")
-                    MmsConfig.loadAsync()
-                }
-            }, IntentFilter(CarrierConfigManager.ACTION_CARRIER_CONFIG_CHANGED),
-                Context.RECEIVER_EXPORTED /* UNAUDITED */)
+
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                context.registerReceiver(object : BroadcastReceiver() {
+                    override fun onReceive(context: Context, intent: Intent) {
+                        LogUtil.i(TAG, "Carrier config changed. Reloading MMS config.")
+                        MmsConfig.loadAsync()
+                    }
+                }, IntentFilter(CarrierConfigManager.ACTION_CARRIER_CONFIG_CHANGED),
+                    RECEIVER_EXPORTED /* UNAUDITED */)
+            } else {
+                context.registerReceiver(object : BroadcastReceiver() {
+                    override fun onReceive(context: Context, intent: Intent) {
+                        LogUtil.i(TAG, "Carrier config changed. Reloading MMS config.")
+                        MmsConfig.loadAsync()
+                    }
+                }, IntentFilter(CarrierConfigManager.ACTION_CARRIER_CONFIG_CHANGED),
+                    0/* UNAUDITED */)
+            }
         }
     }
 }

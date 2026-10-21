@@ -4,7 +4,7 @@
 // ConversationActivity 承载(ADR-0004),不走 Nav3 返回栈。
 plugins {
     id("messaging.android.library")
-    alias(libs.plugins.kotlin.android)
+
     alias(libs.plugins.ksp)
     id("messaging.compose")
     id("messaging.hilt")

@@ -1,14 +1,16 @@
 plugins {
-    alias(libs.plugins.kotlin.android)
+
     id("messaging.android.library")
     id("messaging.compose")
 }
 
 android {
     namespace = "dev.bipinnatus.messaging.core.components"
-    compileSdk {
-        version = release(36)
-    }
+//    // Aligned with messaging.android.library (37.2) for the AGP 9.4.1 /
+//    // Kotlin 2.4.20 upgrade: this module pulls the Compose BOM 2026.10.00 /
+//    // core 1.19.0 / coil 3.6.3 AARs, all of which require compileSdk >= 37.
+//    compileSdk = 37
+//    compileSdkMinor = 0
 
     defaultConfig {
         minSdk = 24

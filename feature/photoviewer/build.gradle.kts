@@ -2,7 +2,7 @@
 // 替换 vendor photoviewer 的现代面(vendor 依赖保留至 S7 随 :legacy 删除)。
 plugins {
     id("messaging.android.library")
-    alias(libs.plugins.kotlin.android)
+
     id("messaging.compose")
 }
 

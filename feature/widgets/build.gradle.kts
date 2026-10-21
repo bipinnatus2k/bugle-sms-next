@@ -3,7 +3,7 @@
 // (Room 失效桥驱动 legacy 写入重放,widget 随库实时刷新)。
 plugins {
     id("messaging.android.library")
-    alias(libs.plugins.kotlin.android)
+
     alias(libs.plugins.ksp)
     id("messaging.compose")
     id("messaging.hilt")

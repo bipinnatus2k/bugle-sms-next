@@ -20,9 +20,6 @@
 
     <!-- S7b L4:uses-sdk 数值已与 :app build.gradle.kts 对齐(AGP 构建以 gradle 为准,
          minSdk 26 / targetSdk 36 单一来源);原 33/34 为 AOSP 旧值。 -->
-    <uses-sdk
-        android:minSdkVersion="26"
-        android:targetSdkVersion="36" />
 
     <!-- Application holds CPU wakelock while working in background -->
     <uses-permission android:name="android.permission.WAKE_LOCK" />

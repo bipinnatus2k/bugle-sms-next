@@ -3,7 +3,7 @@
 // 依赖只朝 :core:domain / :core:designsystem;Robolectric 测试栈同款)。
 plugins {
     id("messaging.android.library")
-    alias(libs.plugins.kotlin.android)
+
     alias(libs.plugins.ksp)
     id("messaging.compose")
     id("messaging.hilt")

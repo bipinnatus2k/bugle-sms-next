@@ -3,7 +3,7 @@
 // compose;本模块无 DI 面,面板以纯参数回调接入会话屏,故不套 messaging.hilt)。
 plugins {
     id("messaging.android.library")
-    alias(libs.plugins.kotlin.android)
+
     id("messaging.compose")
 }
 

@@ -7,7 +7,7 @@ import org.gradle.kotlin.dsl.getByType
 // :core:designsystem (ticket V2b); pair it with the messaging.android.library
 // convention, which supplies the android plugin this one builds upon.
 plugins {
-    id("org.jetbrains.kotlin.android")
+//    id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
@@ -27,9 +27,9 @@ val androidExtension = extensions.findByName("android")
             "applied before it."
     )
 
-(androidExtension as CommonExtension<*, *, *, *, *, *>).buildFeatures {
-    compose = true
-}
+//(androidExtension as com.android.build.api.dsl.ApplicationExtension).buildFeatures {
+//    compose = true
+//}
 
 // Kotlin's JVM target is pinned repo-wide by the module-shape conventions
 // (messaging.android.library / messaging.android.application), which cover every
