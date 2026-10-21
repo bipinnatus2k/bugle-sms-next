@@ -33,6 +33,7 @@ import com.android.messaging.ui.UIIntents
 import com.android.messaging.ui.bindConversationScreen
 import com.android.messaging.ui.bindNewConversationScreen
 import com.android.messaging.ui.conversationlist.ConversationListActivity
+import androidx.core.net.toUri
 
 /**
  * S7b L1: 休眠面删除后的翻转宿主壳。旧 ConversationFragment / ContactPickerFragment /

@@ -17,20 +17,18 @@
  */
 package com.android.messaging.ui
 
-import android.app.Application
-import android.content.ComponentCallbacks
-import android.net.Uri
+import android.content.Intent
 import android.os.Bundle
 import android.os.SystemClock
-import android.provider.Settings
-import android.view.View
-import androidx.compose.runtime.MutableState
-import androidx.compose.ui.platform.ComposeView
-import com.android.messaging.Factory
-import com.android.messaging.R
-import com.android.messaging.util.OsUtil
-import com.android.messaging.util.UiUtils
+import android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.runtime.MutableState
+import androidx.core.net.toUri
+import com.android.messaging.Factory
+import com.android.messaging.util.OsUtil
+import dev.bipinnatus.messaging.core.designsystem.BugleTheme
 
 /**
  * Activity to check if the user has required permissions. If not, it will try to prompt the user
@@ -47,16 +45,34 @@ class PermissionCheckActivity : ComponentActivity() {
     private var mAutoDenied: MutableState<Boolean>? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         if (redirectIfNeeded()) {
             return
         }
 
         mAutoDenied = newAutoDeniedState()
-        UiUtils.setStatusBarColor(this, getColor(R.color.permission_check_activity_background))
-        val composeView = ComposeView(this)
-        setContentView(composeView)
-        composeView.bindPermissionCheckScreen(this, mAutoDenied!!)
+        setContent {
+            BugleTheme {
+                PermissionCheckScreen(
+                    autoDenied = mAutoDenied!!.value,
+                    onExit = { finish() },
+                    onNext = {
+                        tryRequestPermission()
+                    },
+                    onOpenSettings = {
+                        // 旧按钮逻辑原样(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                        // PermissionCheckActivity.java:65-69)。
+                        startActivity(
+                            Intent(
+                                ACTION_APPLICATION_DETAILS_SETTINGS,
+                                (PACKAGE_URI_PREFIX + this.packageName).toUri(),
+                            )
+                        )
+                    },
+                )
+            }
+        }
     }
 
     override fun onResume() {

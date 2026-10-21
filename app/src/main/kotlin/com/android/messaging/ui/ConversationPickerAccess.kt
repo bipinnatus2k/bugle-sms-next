@@ -19,19 +19,16 @@ import android.appwidget.AppWidgetManager
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
-import com.android.messaging.Factory
 import com.android.messaging.datamodel.data.MessageData
-import com.android.messaging.ui.conversationlist.ForwardMessageActivity
 import com.android.messaging.ui.conversationlist.ShareIntentActivity
-import com.android.messaging.ui.WidgetPickConversationActivity
+import dagger.hilt.EntryPoint
+import dagger.hilt.InstallIn
+import dagger.hilt.android.EntryPointAccessors
+import dagger.hilt.components.SingletonComponent
 import dev.bipinnatus.messaging.core.designsystem.BugleTheme
 import dev.bipinnatus.messaging.core.domain.ConversationRepository
 import dev.bipinnatus.messaging.feature.conversationlist.ConversationPickerScreen
 import dev.bipinnatus.messaging.feature.conversationlist.ConversationPickerViewModel
-import dagger.hilt.EntryPoint
-import dagger.hilt.android.EntryPointAccessors
-import dagger.hilt.InstallIn
-import dagger.hilt.components.SingletonComponent
 
 /**
  * S3b 选会话翻转桥:转发/分享/小部件配置三个 legacy Activity 共用

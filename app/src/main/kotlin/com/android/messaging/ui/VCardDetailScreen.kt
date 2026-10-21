@@ -16,8 +16,6 @@
 package com.android.messaging.ui
 
 import android.net.Uri
-import androidx.activity.ComponentActivity
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -42,7 +40,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.android.messaging.R
-import dev.bipinnatus.messaging.core.designsystem.BugleTheme
 import ezvcard.Ezvcard
 import ezvcard.VCard
 import kotlinx.coroutines.Dispatchers
@@ -137,18 +134,3 @@ fun VCardDetailScreen(vCardUri: Uri, onBack: () -> Unit) {
     }
 }
 
-/** [com.android.messaging.ui.VCardDetailActivity] 的 ComposeView 桥(S3b)。 */
-fun androidx.compose.ui.platform.ComposeView.bindVCardDetailScreen(
-    activity: ComponentActivity,
-    vCardUri: Uri,
-) {
-    setViewCompositionStrategy(
-        androidx.compose.ui.platform.ViewCompositionStrategy
-            .DisposeOnViewTreeLifecycleDestroyed,
-    )
-    setContent {
-        BugleTheme {
-            VCardDetailScreen(vCardUri = vCardUri, onBack = { activity.finish() })
-        }
-    }
-}

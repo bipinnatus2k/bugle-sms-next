@@ -19,6 +19,7 @@ package com.android.messaging.ui.conversationlist
 
 import android.os.Bundle
 import androidx.compose.ui.platform.ComposeView
+import androidx.core.content.IntentCompat
 import com.android.messaging.datamodel.data.MessageData
 import com.android.messaging.ui.BaseBugleActivity
 import com.android.messaging.ui.UIIntents
@@ -39,7 +40,7 @@ class ForwardMessageActivity : BaseBugleActivity() {
         // by a ComposeView picker (feature/conversationlist ConversationPickerScreen); pick
         // handling (launch conversation with the forwarded draft) lives in the Kotlin bridge.
         val mDraftMessage: MessageData? =
-            intent.getParcelableExtra(UIIntents.UI_INTENT_EXTRA_DRAFT_DATA, MessageData::class.java)
+            IntentCompat.getParcelableExtra(intent,UIIntents.UI_INTENT_EXTRA_DRAFT_DATA, MessageData::class.java)
         val composeView = ComposeView(this)
         composeView.bindForwardMessagePicker(this, mDraftMessage)
         setContentView(composeView)

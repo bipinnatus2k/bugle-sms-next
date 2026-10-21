@@ -19,6 +19,7 @@ import android.content.Intent
 import android.net.Uri
 import androidx.activity.ComponentActivity
 import com.android.messaging.ui.photoviewer.BuglePhotoViewActivity
+import androidx.core.net.toUri
 
 /**
  * S3a 附件打开桥:会话屏的 [dev.bipinnatus.messaging.feature.conversation
@@ -27,7 +28,7 @@ import com.android.messaging.ui.photoviewer.BuglePhotoViewActivity
  * launchFullScreenVideoViewer 同语义);其余类型系统打开方式。
  */
 fun openAttachment(activity: ComponentActivity, uriString: String, contentType: String) {
-    val uri = Uri.parse(uriString)
+    val uri = uriString.toUri()
     val intent = when {
         contentType.startsWith("image/") ->
             Intent(activity, BuglePhotoViewActivity::class.java)

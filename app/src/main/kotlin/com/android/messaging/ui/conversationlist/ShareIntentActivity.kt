@@ -25,6 +25,7 @@ import android.support.v7.mms.pdu.ContentType
 import android.text.TextUtils
 import androidx.collection.ArrayMap
 import androidx.compose.ui.platform.ComposeView
+import androidx.core.content.IntentCompat
 import com.android.messaging.Factory
 import com.android.messaging.datamodel.data.MessageData
 import com.android.messaging.datamodel.data.MessagePartData
@@ -87,7 +88,7 @@ class ShareIntentActivity : BaseBugleActivity() {
         }
 
         if (Intent.ACTION_SEND == action) {
-            val contentUri = intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)
+            val contentUri = IntentCompat.getParcelableExtra(intent,Intent.EXTRA_STREAM, Uri::class.java)
             if (UriUtil.isFileUri(contentUri)) {
                 LogUtil.i(
                     LogUtil.BUGLE_TAG,
@@ -136,8 +137,8 @@ class ShareIntentActivity : BaseBugleActivity() {
             val contentType = intent.type
             // Handle sharing multiple contents.
             val uris: ArrayList<Uri>? =
-                intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM, Uri::class.java)
-            if (uris != null && uris.isNotEmpty()) {
+                IntentCompat.getParcelableArrayListExtra(intent,Intent.EXTRA_STREAM, Uri::class.java)
+            if (!uris.isNullOrEmpty()) {
                 val uriMap: ArrayMap<Uri, String> = ArrayMap()
                 val strBuffer = StringBuffer()
                 for (uri in uris) {
@@ -170,7 +171,7 @@ class ShareIntentActivity : BaseBugleActivity() {
                     }
                 }
 
-                if (strBuffer.length > 0 || !uriMap.isEmpty()) {
+                if (strBuffer.isNotEmpty() || !uriMap.isEmpty()) {
                     mDraftMessage =
                         MessageData.createSharedMessage(strBuffer.toString(), sharedSubject)
                     for ((key, value) in uriMap) {

@@ -19,9 +19,10 @@ package com.android.messaging.ui
 
 import android.net.Uri
 import android.os.Bundle
-import android.view.MenuItem
-import androidx.compose.ui.platform.ComposeView
+import androidx.activity.compose.setContent
+import androidx.core.content.IntentCompat
 import com.android.messaging.util.Assert
+import dev.bipinnatus.messaging.core.designsystem.BugleTheme
 
 /**
  * An activity that hosts the VCard detail screen showing the content of a VCard that contains one
@@ -32,20 +33,13 @@ class VCardDetailActivity : BugleActionBarActivity() {
         super.onCreate(savedInstanceState)
         // S3b flip (ticket s3b-entry-flips): the VCardDetailFragment plumbing is replaced by a
         // ComposeView hosting VCardDetailScreen (ez-vcard parse in app/src/main/kotlin).
-        val vCardUri = intent.getParcelableExtra(UIIntents.UI_INTENT_EXTRA_VCARD_URI, Uri::class.java)
+        val vCardUri = IntentCompat.getParcelableExtra(intent, UIIntents.UI_INTENT_EXTRA_VCARD_URI, Uri::class.java)
         Assert.notNull(vCardUri)
-        val composeView = ComposeView(this)
-        composeView.bindVCardDetailScreen(this, vCardUri!!)
-        setContentView(composeView)
+        setContent {
+            BugleTheme {
+                VCardDetailScreen(vCardUri = vCardUri!!, onBack = { finish() })
+            }
+        }
     }
 
-    override fun onOptionsItemSelected(item: MenuItem): Boolean {
-        if (item.itemId == android.R.id.home) {
-            // Treat the home press as back press so that when we go back to
-            // ConversationActivity, it doesn't lose its original intent (conversation id etc.)
-            onBackPressed()
-            return true
-        }
-        return super.onOptionsItemSelected(item)
-    }
 }

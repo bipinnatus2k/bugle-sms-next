@@ -15,7 +15,6 @@
  */
 package com.android.messaging.ui
 
-import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -25,19 +24,11 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
-import dev.bipinnatus.messaging.core.designsystem.BugleTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -107,16 +98,6 @@ fun LicenseScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
                     HorizontalDivider()
                 }
             }
-        }
-    }
-}
-
-/** [com.android.messaging.ui.LicenseActivity] 的 ComposeView 桥(onCreate 一处调用)。 */
-fun ComposeView.bindLicenseScreen(activity: ComponentActivity) {
-    setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
-    setContent {
-        BugleTheme {
-            LicenseScreen(onBack = { activity.finish() })
         }
     }
 }

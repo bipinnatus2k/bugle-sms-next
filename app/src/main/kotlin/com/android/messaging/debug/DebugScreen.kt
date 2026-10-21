@@ -18,6 +18,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -58,12 +59,12 @@ fun DebugScreen(
     val scope = rememberCoroutineScope()
 
     var pending by remember { mutableStateOf<List<DebugPendingRow>>(emptyList()) }
-    var unreadCount by remember { mutableStateOf(0) }
-    var failedCount by remember { mutableStateOf(0) }
+    var unreadCount by remember { mutableIntStateOf(0) }
+    var failedCount by remember { mutableIntStateOf(0) }
     var conversations by remember { mutableStateOf<List<DebugConversationRow>>(emptyList()) }
     var messages by remember { mutableStateOf<List<DebugMessageRow>>(emptyList()) }
     var participants by remember { mutableStateOf<List<DebugParticipantRow>>(emptyList()) }
-    var participantCount by remember { mutableStateOf(0) }
+    var participantCount by remember { mutableIntStateOf(0) }
     var env by remember { mutableStateOf("") }
     var sync by remember { mutableStateOf("") }
     var notifs by remember { mutableStateOf("") }

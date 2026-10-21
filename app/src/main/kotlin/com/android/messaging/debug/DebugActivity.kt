@@ -18,9 +18,11 @@ package com.android.messaging.debug
 import android.content.ContentValues
 import android.provider.Telephony.Sms
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import com.android.messaging.datamodel.MessagingNotifierImpl
+import com.android.messaging.ui.BugleActionBarActivity
 import dagger.hilt.EntryPoint
 import dagger.hilt.android.EntryPointAccessors
 import dagger.hilt.InstallIn
@@ -40,17 +42,13 @@ import dev.bipinnatus.messaging.core.mmsprotocol.selector.TransportModeStore
  * 注入走 [ReceiveSmsUseCase.receive]——与 SmsDeliverReceiver 解析 PDU 后的调用
  * 完全同链(telephony 落库 + bugle 事务 + auto-switch + 通知),零旁路。
  */
-class DebugActivity : ComponentActivity() {
+class DebugActivity : BugleActionBarActivity() {
 
     override fun onCreate(savedInstanceState: android.os.Bundle?) {
         super.onCreate(savedInstanceState)
         val entryPoint = EntryPointAccessors.fromApplication(
             applicationContext, DebugEntryPoint::class.java)
-        val composeView = ComposeView(this)
-        composeView.setViewCompositionStrategy(
-            ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed,
-        )
-        composeView.setContent {
+        setContent {
             dev.bipinnatus.messaging.core.designsystem.BugleTheme {
                 DebugScreen(
                     debugDao = entryPoint.debugDao(),
@@ -116,7 +114,6 @@ class DebugActivity : ComponentActivity() {
                 )
             }
         }
-        setContentView(composeView)
     }
 
     private fun listScrolledToNewest(): String = try {

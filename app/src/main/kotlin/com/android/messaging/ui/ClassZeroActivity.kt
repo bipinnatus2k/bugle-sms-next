@@ -17,23 +17,31 @@
  */
 package com.android.messaging.ui
 
+import android.R.string.cancel
 import android.content.ContentValues
 import android.content.Intent
-import android.os.Bundle
-import android.os.Handler
-import android.os.Looper
-import android.os.Message
-import android.os.SystemClock
+import android.os.*
 import android.provider.Telephony.Sms
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
 import androidx.appcompat.app.AppCompatActivity
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.ui.platform.ComposeView
-import com.android.messaging.R
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.core.content.IntentCompat
+import com.android.messaging.R.string
+import com.android.messaging.R.string.save
 import com.android.messaging.datamodel.BugleNotifications
 import com.android.messaging.datamodel.ReceiveOpsDirect
 import com.android.messaging.util.Assert
-import com.android.messaging.util.LogUtil
+import dev.bipinnatus.messaging.core.designsystem.BugleTheme
 
 /**
  * Display a class-zero SMS message to the user. Wait for the user to dismiss
@@ -70,9 +78,11 @@ class ClassZeroActivity : AppCompatActivity() {
     }
 
     private fun queueMsgFromIntent(msgIntent: Intent): Boolean {
-        val messageValues: ContentValues? =
-            msgIntent.getParcelableExtra(UIIntents.UI_INTENT_EXTRA_MESSAGE_VALUES,
-                ContentValues::class.java)
+        val messageValues: ContentValues? = IntentCompat.getParcelableExtra(
+            msgIntent,
+            UIIntents.UI_INTENT_EXTRA_MESSAGE_VALUES,
+            ContentValues::class.java
+        )
         val queue = mMessageQueue!!
         // that takes the format argument is a hidden API right now.
         val message = messageValues!!.getAsString(Sms.BODY)
@@ -121,16 +131,38 @@ class ClassZeroActivity : AppCompatActivity() {
     }
 
     override fun onCreate(icicle: Bundle?) {
+        enableEdgeToEdge()
         super.onCreate(icicle)
 
         if (mMessageQueue == null) {
             mMessageQueue = ArrayList()
         }
-        val composeView = ComposeView(this)
-        composeView.bindClassZeroScreen(
-            this, mDialogMessage, this::onSave, this::onCancel
-        )
-        setContentView(composeView)
+        setContent {
+            BugleTheme {
+                val message by mDialogMessage
+                if (message != null) {
+                    AlertDialog(
+                        onDismissRequest = { /* 旧 setCancelable(false):不可点外关闭 */ },
+                        title = { Text(stringResource(com.android.messaging.R.string.class_0_message_activity)) },
+                        text = { Text(message.orEmpty()) },
+                        confirmButton = {
+                            TextButton(
+                                onClick = {  onSave() },
+                                content = {
+                                Text(stringResource(com.android.messaging.R.string.save))
+                            })
+                        },
+                        dismissButton = {
+                            TextButton(onClick = {  onCancel() }) {
+                                Text(stringResource(cancel))
+                            }
+                        },
+                    )
+                } else {
+                    Surface(modifier = Modifier.fillMaxWidth()) {}
+                }
+            }
+        }
 
         if (!queueMsgFromIntent(intent)) {
             return
@@ -154,10 +186,10 @@ class ClassZeroActivity : AppCompatActivity() {
         mTimerSet = now + DEFAULT_TIMER
     }
 
-    override fun onNewIntent(msgIntent: Intent) {
-        super.onNewIntent(msgIntent)
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
         // Running with another visible message, queue this one
-        queueMsgFromIntent(msgIntent)
+        queueMsgFromIntent(intent)
     }
 
     override fun onStart() {

@@ -20,6 +20,7 @@ package com.android.messaging.ui.conversation
 import android.app.Activity
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.support.v7.mms.pdu.ContentType
 import android.text.TextUtils
@@ -33,6 +34,7 @@ import com.android.messaging.ui.UIIntents
 import com.android.messaging.util.LogUtil
 import com.android.messaging.util.UiUtils
 import com.android.messaging.util.UriUtil
+import java.net.URL
 import java.net.URLDecoder
 import java.nio.charset.StandardCharsets
 
@@ -130,7 +132,12 @@ class LaunchConversationActivity : Activity(),
         val params = urlStr.split("&".toRegex()).dropLastWhile { it.isEmpty() }.toTypedArray()
         for (p in params) {
             if (p.startsWith("body=")) {
-                return URLDecoder.decode(p.substring(5), StandardCharsets.UTF_8)
+
+                return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    URLDecoder.decode(p.substring(5), StandardCharsets.UTF_8)
+                } else {
+                    URLDecoder.decode(p.substring(5), "UTF-8")
+                }
             }
         }
         return null

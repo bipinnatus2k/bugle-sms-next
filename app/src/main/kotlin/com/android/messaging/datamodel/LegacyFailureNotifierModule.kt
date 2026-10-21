@@ -5,7 +5,6 @@
  */
 package com.android.messaging.datamodel
 
-import com.android.messaging.datamodel.BugleNotifications
 import dagger.Binds
 import dagger.Module
 import dagger.hilt.InstallIn
