@@ -18,12 +18,16 @@
 package com.android.messaging.ui.appsettings
 
 import android.os.Bundle
-import android.view.MenuItem
-import androidx.core.app.NavUtils
+import androidx.activity.compose.setContent
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import com.android.messaging.R.string.advanced_settings_activity_title
 import com.android.messaging.datamodel.data.ParticipantData
 import com.android.messaging.ui.BugleActionBarActivity
 import com.android.messaging.ui.UIIntents
-import com.android.messaging.ui.bindPerSubscriptionSettingsScreen
+import dagger.hilt.android.AndroidEntryPoint
+import dev.bipinnatus.messaging.core.designsystem.BugleTheme
+import dev.bipinnatus.messaging.feature.settings.PerSubscriptionSettingsScreen
+import dev.bipinnatus.messaging.feature.settings.PerSubscriptionSettingsViewModel
 
 /**
  * S7b L3a:Java -> Kotlin。死面删除:内部类 PerSubscriptionSettingsFragment
@@ -35,6 +39,7 @@ import com.android.messaging.ui.bindPerSubscriptionSettingsScreen
  * group_mms_setting_dialog.xml 布局失去最后读者,同批删除。
  * 保留:subId/title extra 语义、home 上导航。
  */
+@AndroidEntryPoint
 class PerSubscriptionSettingsActivity : BugleActionBarActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -49,16 +54,22 @@ class PerSubscriptionSettingsActivity : BugleActionBarActivity() {
         // U5 flip (S1, exemption filed in ticket S1): the legacy preference fragment below is
         // replaced by a ComposeView (feature/settings PerSubscriptionSettingsScreen; toggles
         // write the same per-subscription BuglePrefs the send path reads).
-        val composeView = androidx.compose.ui.platform.ComposeView(this)
-        composeView.bindPerSubscriptionSettingsScreen(this, subId, title)
-        setContentView(composeView)
+
+        setContent {
+            BugleTheme {
+                val viewModel = hiltViewModel<PerSubscriptionSettingsViewModel, PerSubscriptionSettingsViewModel.Factory>(
+                creationCallback = { factory ->
+                    factory.create(subId = subId)
+                })
+                PerSubscriptionSettingsScreen(
+                    viewModel = viewModel,
+                    title = title ?: this.getString(
+                        advanced_settings_activity_title
+                    ),
+                    onBack = { finish() },
+                )
+            }
+        }
     }
 
-    override fun onOptionsItemSelected(item: MenuItem): Boolean {
-        if (item.itemId == android.R.id.home) {
-            NavUtils.navigateUpFromSameTask(this)
-            return true
-        }
-        return super.onOptionsItemSelected(item)
-    }
 }

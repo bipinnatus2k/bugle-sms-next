@@ -61,7 +61,7 @@ class SettingsScreenSmokeTest {
         val repos = FakeRepos()
         repos.selfRows.value = listOf(SettingsSelfRow(0, "SIM 卡 “卡一”", "+8610086"))
         composeRule.setContent {
-            val vm = SettingsHubViewModel.factory(repos).create(SettingsHubViewModel::class.java)
+            val vm = SettingsHubViewModel(repos)
             SettingsHubScreen(
                 viewModel = vm,
                 onGeneralClick = {}, onSubscriptionClick = { _, _ -> }, onBack = {},
@@ -75,8 +75,7 @@ class SettingsScreenSmokeTest {
     @Test
     fun generalScreen_rendersRows_includingTransportRadios() {
         composeRule.setContent {
-            val vm = GeneralSettingsViewModel.factory(FakeRepos())
-                .create(GeneralSettingsViewModel::class.java)
+            val vm = GeneralSettingsViewModel(FakeRepos())
             GeneralSettingsScreen(
                 viewModel = vm,
                 title = "Settings",
@@ -101,8 +100,7 @@ class SettingsScreenSmokeTest {
     @Test
     fun perSubScreen_rendersMmsRows_withCarrierGates() {
         composeRule.setContent {
-            val vm = PerSubscriptionSettingsViewModel.factory(FakeRepos(), subId = 0)
-                .create(PerSubscriptionSettingsViewModel::class.java)
+            val vm = PerSubscriptionSettingsViewModel(FakeRepos(), subId = 0)
             PerSubscriptionSettingsScreen(
                 viewModel = vm, title = "SIM 卡 “卡一”", onBack = {},
             )

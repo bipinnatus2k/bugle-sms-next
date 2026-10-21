@@ -18,12 +18,15 @@
 package com.android.messaging.ui.appsettings
 
 import android.os.Bundle
-import android.view.MenuItem
-import androidx.core.app.NavUtils
+import androidx.activity.compose.setContent
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import com.android.messaging.ui.BugleActionBarActivity
 import com.android.messaging.ui.UIIntents
-import com.android.messaging.ui.bindSettingsHubScreen
 import com.android.messaging.util.PhoneUtils
+import dagger.hilt.android.AndroidEntryPoint
+import dev.bipinnatus.messaging.core.designsystem.BugleTheme
+import dev.bipinnatus.messaging.feature.settings.SettingsHubScreen
+import dev.bipinnatus.messaging.feature.settings.SettingsHubViewModel
 
 /**
  * Shows the "primary" settings activity that contains two parts, one for application-wide settings
@@ -36,6 +39,7 @@ import com.android.messaging.util.PhoneUtils
  * 装载点(U5/S1 翻转时的注释块)一起删除;hub 面 = ComposeView 内的 SettingsHubScreen。
  * S7b L3a:Java -> Kotlin 逐行搬移(manifest 类名 FQN 不变)。
  */
+@AndroidEntryPoint
 class SettingsActivity : BugleActionBarActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -49,17 +53,23 @@ class SettingsActivity : BugleActionBarActivity() {
             // U5 flip (S1, exemption filed in ticket S1): the legacy hub fragment below is
             // replaced by a ComposeView (feature/settings SettingsHubScreen; rows via
             // SettingsRepository.observeSelfRows).
-            val composeView = androidx.compose.ui.platform.ComposeView(this)
-            composeView.bindSettingsHubScreen(this)
-            setContentView(composeView)
+
+            setContent {
+                BugleTheme {
+                    val viewModel = hiltViewModel<SettingsHubViewModel>()
+                    SettingsHubScreen(
+                        viewModel = viewModel,
+                        onGeneralClick = {
+                            UIIntents.get().launchApplicationSettingsActivity(this, false)
+                        },
+                        onSubscriptionClick = { subId, title ->
+                            UIIntents.get().launchPerSubscriptionSettingsActivity(this, subId, title)
+                        },
+                        onBack = { finish() },
+                    )
+                }
+            }
         }
     }
 
-    override fun onOptionsItemSelected(item: MenuItem): Boolean {
-        if (item.itemId == android.R.id.home) {
-            NavUtils.navigateUpFromSameTask(this)
-            return true
-        }
-        return super.onOptionsItemSelected(item)
-    }
 }

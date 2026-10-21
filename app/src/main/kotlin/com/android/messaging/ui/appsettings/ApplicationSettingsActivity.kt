@@ -19,15 +19,23 @@ package com.android.messaging.ui.appsettings
 
 import android.content.Intent
 import android.os.Bundle
-import android.view.Menu
-import android.view.MenuItem
-import androidx.core.app.NavUtils
-import com.android.messaging.R
-import com.android.messaging.ui.BaseBugleActivity
+import android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS
+import android.provider.Settings.EXTRA_APP_PACKAGE
+import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import com.android.messaging.BuildConfig.DEBUG
+import com.android.messaging.R.string.general_settings_activity_title
+import com.android.messaging.R.string.settings_activity_title
+import com.android.messaging.debug.DebugActivity
 import com.android.messaging.ui.BugleActionBarActivity
 import com.android.messaging.ui.LicenseActivity
 import com.android.messaging.ui.UIIntents
-import com.android.messaging.ui.bindGeneralSettingsScreen
+import com.android.messaging.util.ChangeDefaultSmsAppHelper
+import dagger.hilt.android.AndroidEntryPoint
+import dev.bipinnatus.messaging.core.designsystem.BugleTheme
+import dev.bipinnatus.messaging.feature.settings.GeneralSettingsScreen
+import dev.bipinnatus.messaging.feature.settings.GeneralSettingsViewModel
 
 /**
  * S7b L3a:Java -> Kotlin。死面删除:内部类 ApplicationSettingsFragment(PreferenceFragmentCompat,
@@ -37,7 +45,8 @@ import com.android.messaging.ui.bindGeneralSettingsScreen
  * (同一 ChangeDefaultSmsAppHelper 助手)。res/xml/preferences_application.xml 同批删除。
  * 保留:topLevel extra 语义、菜单装载(settings_menu:许可证入口)、home 上导航。
  */
-class ApplicationSettingsActivity : BaseBugleActivity() {
+@AndroidEntryPoint
+class ApplicationSettingsActivity : BugleActionBarActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
@@ -48,8 +57,54 @@ class ApplicationSettingsActivity : BaseBugleActivity() {
         // U5 flip (S1, exemption filed in ticket S1): the legacy preference fragment below is
         // replaced by a ComposeView (feature/settings GeneralSettingsScreen; prefs via
         // SettingsRepository, same BuglePrefs keys -> zero drift with send/download paths).
-        val composeView = androidx.compose.ui.platform.ComposeView(this)
-        composeView.bindGeneralSettingsScreen(this, topLevel)
-        setContentView(composeView)
+        val launcher = registerForActivityResult(
+            StartActivityForResult(),
+        ) { result ->
+            // 旧 ApplicationSettingsFragment 的 launcher 回调:结果原样交旧助手。
+            ChangeDefaultSmsAppHelper().handleChangeDefaultSmsResult(
+                ChangeDefaultSmsAppHelper.REQUEST_SET_DEFAULT_SMS_APP,
+                result.resultCode, null,
+            )
+        }
+        setContent {
+            BugleTheme {
+                val viewModel = hiltViewModel<GeneralSettingsViewModel>()
+                GeneralSettingsScreen(
+                    viewModel = viewModel,
+                    // 旧 ApplicationSettingsActivity:topLevel 标题 = "设置",否则 = "常规设置"。
+                    title = if (topLevel) {
+                        this.getString(settings_activity_title)
+                    } else {
+                        this.getString(
+                            general_settings_activity_title
+                        )
+                    },
+                    showAdvanced = topLevel,
+                    onMakeDefaultSmsApp = {
+                        launcher.launch(UIIntents.get().getChangeDefaultSmsAppIntent(this))
+                    },
+                    onOpenSystemNotifications = {
+                        val intent = Intent(ACTION_APP_NOTIFICATION_SETTINGS)
+                            .putExtra(EXTRA_APP_PACKAGE, this.packageName)
+                        startActivity(intent)
+                    },
+                    onOpenAdvanced = {
+                        UIIntents.get().launchPerSubscriptionSettingsActivity(
+                            this, -1 /* 默认订阅 */, null /* 标题回退 "高级设置" */
+                        )
+                    },
+                    onOpenLicense = {
+                        startActivity(Intent(this, LicenseActivity::class.java))
+                    },
+                    showDebugTools = DEBUG,
+                    onOpenDebugTools = {
+                        startActivity(
+                            DebugActivity.intent(this),
+                        )
+                    },
+                    onBack = { finish() },
+                )
+            }
+        }
     }
 }

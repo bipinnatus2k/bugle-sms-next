@@ -35,6 +35,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.PopupProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.bipinnatus.messaging.core.domain.MmsTransportPreference
 
@@ -228,7 +229,10 @@ fun GeneralSettingsScreen(
             IconButton(onClick = { menuOpen = true }) {
                 Icon(Icons.Default.MoreVert, contentDescription = "更多选项")
             }
-            DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+            DropdownMenu(
+                expanded = menuOpen,
+                onDismissRequest = { menuOpen = false },
+            ) {
                 DropdownMenuItem(
                     text = { Text(stringResource(R.string.license_action)) },
                     onClick = { menuOpen = false; onOpenLicense() },

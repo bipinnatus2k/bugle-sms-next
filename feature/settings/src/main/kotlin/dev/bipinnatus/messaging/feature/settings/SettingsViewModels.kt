@@ -1,7 +1,12 @@
 package dev.bipinnatus.messaging.feature.settings
 
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import dagger.assisted.Assisted
+import dagger.assisted.AssistedFactory
+import dagger.assisted.AssistedInject
+import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.bipinnatus.messaging.core.domain.MmsTransportPreference
 import dev.bipinnatus.messaging.core.domain.SettingsRepository
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -11,13 +16,15 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import javax.inject.Inject
 
 /**
  * 设置三屏的 VM(S1/U5)。全部拉取式 + 乐观更新(开关本地即翻,落库异步;与旧
  * PreferenceFragmentCompat 的即时 SharedPreferences 行为对齐),宿主 onResume 调
  * [refreshXxx] 重取(默认短信应用状态等运行时值会变)。
  */
-class SettingsHubViewModel(settingsRepository: SettingsRepository) : ViewModel() {
+@HiltViewModel
+class SettingsHubViewModel @Inject constructor(settingsRepository: SettingsRepository) : ViewModel() {
 
     /** 常规行 + 订阅行(排布语义在仓库层,旧 SettingsData.getSettingsItems)。 */
     val rows: StateFlow<List<SettingsHubRow>> =
@@ -28,20 +35,12 @@ class SettingsHubViewModel(settingsRepository: SettingsRepository) : ViewModel()
             }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
-    companion object {
-        fun factory(settingsRepository: SettingsRepository) = ViewModelFactory(settingsRepository)
-    }
 
-    class ViewModelFactory(
-        private val settingsRepository: SettingsRepository,
-    ) : androidx.lifecycle.ViewModelProvider.Factory {
-        @Suppress("UNCHECKED_CAST")
-        override fun <T : ViewModel> create(modelClass: Class<T>): T =
-            SettingsHubViewModel(settingsRepository) as T
-    }
+
 }
 
-class GeneralSettingsViewModel(
+@HiltViewModel
+class GeneralSettingsViewModel @Inject constructor(
     private val settingsRepository: SettingsRepository,
 ) : ViewModel() {
 
@@ -77,23 +76,12 @@ class GeneralSettingsViewModel(
         viewModelScope.launch { settingsRepository.setMmsTransportMode(mode) }
     }
 
-    companion object {
-        fun factory(settingsRepository: SettingsRepository) =
-            ViewModelFactory(settingsRepository)
-    }
-
-    class ViewModelFactory(
-        private val settingsRepository: SettingsRepository,
-    ) : androidx.lifecycle.ViewModelProvider.Factory {
-        @Suppress("UNCHECKED_CAST")
-        override fun <T : ViewModel> create(modelClass: Class<T>): T =
-            GeneralSettingsViewModel(settingsRepository) as T
-    }
 }
 
-class PerSubscriptionSettingsViewModel(
+@HiltViewModel(assistedFactory = PerSubscriptionSettingsViewModel.Factory::class)
+class PerSubscriptionSettingsViewModel @AssistedInject constructor(
     private val settingsRepository: SettingsRepository,
-    val subId: Int,
+    @Assisted val subId: Int,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(SubscriptionSettingsUiState())
@@ -144,17 +132,8 @@ class PerSubscriptionSettingsViewModel(
         viewModelScope.launch { settingsRepository.setDeliveryReports(subId, enabled) }
     }
 
-    companion object {
-        fun factory(settingsRepository: SettingsRepository, subId: Int) =
-            ViewModelFactory(settingsRepository, subId)
-    }
-
-    class ViewModelFactory(
-        private val settingsRepository: SettingsRepository,
-        private val subId: Int,
-    ) : androidx.lifecycle.ViewModelProvider.Factory {
-        @Suppress("UNCHECKED_CAST")
-        override fun <T : ViewModel> create(modelClass: Class<T>): T =
-            PerSubscriptionSettingsViewModel(settingsRepository, subId) as T
+    @AssistedFactory
+    interface Factory {
+        fun create(subId: Int): PerSubscriptionSettingsViewModel
     }
 }
