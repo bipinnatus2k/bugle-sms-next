@@ -1,6 +1,7 @@
 package dev.bipinnatus.messaging.feature.conversation
 
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import androidx.paging.PagingData
 import androidx.paging.cachedIn
@@ -9,6 +10,7 @@ import androidx.paging.map
 import dev.bipinnatus.messaging.core.domain.ConversationDeletion
 import dev.bipinnatus.messaging.core.domain.ConversationOptions
 import dev.bipinnatus.messaging.core.domain.ConversationRepository
+import dev.bipinnatus.messaging.core.domain.DefaultSmsAppGate
 import dev.bipinnatus.messaging.core.domain.Message
 import dev.bipinnatus.messaging.core.domain.MessageRepository
 import dev.bipinnatus.messaging.core.domain.OutgoingAttachment
@@ -27,7 +29,7 @@ import kotlinx.coroutines.launch
 /**
  * 会话页 ViewModel(U2):消息流(展示层翻转旧→新)、草稿(加载/编辑/离开持久化)、
  * 已读标记、发送。全部经 [ConversationRepository]/[MessageRepository]——写路径在
- * 委托缝后是旧 Action(零漂移),见 phase-5 U2 票面。
+ * 委托缝后是旧的 Action(零漂移),见 phase-5 U2 票面。
  */
 class ConversationViewModel(
     private val conversationRepository: ConversationRepository,
@@ -37,8 +39,8 @@ class ConversationViewModel(
      * 默认短信应用门(S11/T11.3):非默认 → 发送面禁用(legacy sendEnabledPreferences
      * 同语义);onResume 现查(身份可在系统设置中途变更)。缺省恒 true(测试零改)。
      */
-    private val defaultSmsAppGate: dev.bipinnatus.messaging.core.domain.DefaultSmsAppGate =
-        dev.bipinnatus.messaging.core.domain.DefaultSmsAppGate { true },
+    private val defaultSmsAppGate: DefaultSmsAppGate =
+        DefaultSmsAppGate { true },
 ) : ViewModel() {
 
     /**
@@ -56,9 +58,18 @@ class ConversationViewModel(
         conversationRepository.observeMessagesPaged(conversationId)
             .map { data ->
                 data
-                    .map { ConversationRow.MessageRow(it) }
+                    // 先把条目升到 ConversationRow 超类型再 insertSeparators:日期分隔行
+                    // (DateSeparator)与消息行(MessageRow)是同一密封类的兄弟,而
+                    // insertSeparators 要求分隔类型与条目类型相容(T : R)。条目停留在
+                    // MessageRow 时该流只能是 PagingData<MessageRow>,装不下 DateSeparator
+                    // (旧签名 `R : T` 下更是直接报 DateSeparator 不是 MessageRow 的子类);
+                    // 显式升型后与 insertSeparators 的签名版本无关地稳定。
+                    .map<Message, ConversationRow> { ConversationRow.MessageRow(it) }
                     .insertSeparators { before, after ->
-                        dateSeparatorBetween(before?.message, after?.message)
+                        dateSeparatorBetween(
+                            (before as? ConversationRow.MessageRow)?.message,
+                            (after as? ConversationRow.MessageRow)?.message,
+                        )
                     }
             }
             .cachedIn(viewModelScope)
@@ -262,7 +273,7 @@ class ConversationViewModel(
         private val conversationRepository: ConversationRepository,
         private val messageRepository: MessageRepository,
         private val conversationId: String,
-    ) : androidx.lifecycle.ViewModelProvider.Factory {
+    ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T =
             ConversationViewModel(conversationRepository, messageRepository, conversationId) as T
