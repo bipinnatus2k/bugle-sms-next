@@ -95,7 +95,7 @@ class BugleCarrierConfigValuesLoader(private val mContext: Context) : CarrierCon
     private fun loadFromSystem(subId: Int, values: Bundle) {
         try {
             val systemValues =
-                PhoneUtils.get(subId).getSmsManager().getCarrierConfigValues()
+                PhoneUtils.get(subId).getSmsManager().carrierConfigValues
             values.putAll(systemValues)
         } catch (e: Exception) {
             LogUtil.w(LogUtil.BUGLE_TAG, "Calling system getCarrierConfigValues exception", e)

@@ -944,7 +944,7 @@ class SyncConversationOrchestrator(
         }
         db.execSQL(
             "UPDATE messages SET message_status=?, retry_start_timestamp=? WHERE _id=?",
-            arrayOf(OUTGOING_YET_TO_SEND, timestamp, messageId),
+            arrayOf<Any?>(OUTGOING_YET_TO_SEND, timestamp, messageId),
         )
         return selfSubscriptionId(row.selfId)
     }
@@ -966,7 +966,7 @@ class SyncConversationOrchestrator(
         }
         db.execSQL(
             "UPDATE messages SET message_status=?, retry_start_timestamp=? WHERE _id=?",
-            arrayOf(INCOMING_RETRYING_MANUAL_DOWNLOAD, System.currentTimeMillis(), messageId),
+            arrayOf<Any?>(INCOMING_RETRYING_MANUAL_DOWNLOAD, System.currentTimeMillis(), messageId),
         )
         return selfSubscriptionId(row.selfId)
     }
@@ -986,7 +986,7 @@ class SyncConversationOrchestrator(
     suspend fun archiveConversation(conversationId: Long, archived: Boolean) {
         db.execSQL(
             "UPDATE conversations SET archive_status=? WHERE _id=?",
-            arrayOf(if (archived) 1 else 0, conversationId.toString()),
+            arrayOf<Any?>(if (archived) 1 else 0, conversationId.toString()),
         )
     }
 
@@ -1056,7 +1056,7 @@ class SyncConversationOrchestrator(
     fun setDestinationBlocked(destination: String, blocked: Boolean) {
         db.execSQL(
             "UPDATE participants SET blocked=? WHERE normalized_destination=? AND sub_id=?",
-            arrayOf(
+            arrayOf<Any?>(
                 if (blocked) 1 else 0,
                 destination,
                 SyncParticipant.OTHER_THAN_SELF_SUB_ID.toString(),

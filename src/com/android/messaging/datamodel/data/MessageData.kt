@@ -24,6 +24,8 @@ import android.net.Uri
 import android.os.Parcel
 import android.os.Parcelable
 import android.text.TextUtils
+import androidx.core.content.IntentCompat
+import androidx.core.os.ParcelCompat
 
 import com.android.messaging.datamodel.DatabaseHelper
 import com.android.messaging.datamodel.DatabaseHelper.MessageColumns
@@ -499,8 +501,12 @@ class MessageData : Parcelable {
         mParts = ArrayList()
         val partCount = `in`.readInt()
         for (i in 0 until partCount) {
-            mParts.add(`in`.readParcelable(MessagePartData::class.java.classLoader,
-                MessagePartData::class.java)!!)
+            val part = ParcelCompat.readParcelable(
+                `in`,
+                MessagePartData::class.java.classLoader,
+                MessagePartData::class.java
+            )
+            mParts.add(part!!)
         }
     }
 

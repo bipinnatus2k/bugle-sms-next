@@ -49,7 +49,7 @@ class MmsFileProvider : FileProvider() {
          */
         @JvmStatic
         fun buildRawMmsUri(): Uri {
-            val uri = FileProvider.buildFileUri(AUTHORITY, null)
+            val uri = buildFileUri(AUTHORITY, null)
             val file = getFile(uri)
             if (!FileProvider.ensureFileExists(file)) {
                 LogUtil.e(TAG, "Failed to create temp file " + file!!.absolutePath)

@@ -95,7 +95,7 @@ object BugleGservicesKeys {
      * UA profile and thus we need to send them the default url.
      */
     const val MMS_UA_PROFILE_URL_DEFAULT =
-        "http://www.gstatic.com/android/sms/mms_ua_profile.xml"
+        "https://www.gstatic.com/android/sms/mms_ua_profile.xml"
 
     /**
      * When receiving or importing an mms, limit the length of text to this limit. Huge blocks

@@ -34,7 +34,7 @@ import com.android.messaging.datamodel.DatabaseHelper.ParticipantColumns
 object ConversationImagePartsView {
     private const val VIEW_NAME = "conversation_image_parts_view"
 
-    private val CREATE_SQL = "CREATE VIEW " +
+    private const val CREATE_SQL = "CREATE VIEW " +
             VIEW_NAME + " AS SELECT " +
             DatabaseHelper.MESSAGES_TABLE + '.' + MessageColumns.CONVERSATION_ID +
             " as " + Columns.CONVERSATION_ID + ", " +

@@ -28,6 +28,7 @@ import android.graphics.Bitmap
 import android.graphics.Typeface
 import android.media.AudioManager
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
 import android.provider.ContactsContract
@@ -73,6 +74,7 @@ import com.android.messaging.util.UriUtil
 import java.util.HashSet
 import java.util.concurrent.Executors
 import java.util.Locale
+import androidx.core.net.toUri
 
 /**
  * Handle posting, updating and removing all conversation notifications.
@@ -706,8 +708,7 @@ object BugleNotifications {
         if (notificationState !is MultiMessageNotificationState) {
             return
         }
-        val multiMessageNotificationState = notificationState
-        val convInfo = multiMessageNotificationState.mConvList!!.mConvInfos[0]
+        val convInfo = notificationState.mConvList!!.mConvInfos[0]
         if (!convInfo.getDoesLatestMessageNeedDownload()) {
             return
         }
@@ -720,7 +721,7 @@ object BugleNotifications {
         val redownloadIntent =
             Intent(context, com.android.messaging.receiver.NotificationReceiver::class.java)
                 .setAction(ACTION_MANUAL_REDOWNLOAD_MMS)
-                .setData(Uri.parse("bugle-message://" + messageId))
+                .setData(("bugle-message://$messageId").toUri())
                 .putExtra(EXTRA_REDOWNLOAD_MESSAGE_ID, messageId)
         val downloadPendingIntent = PendingIntent.getBroadcast(
             context,
@@ -767,9 +768,11 @@ object BugleNotifications {
 
         val context: Context = Factory.get().applicationContext
 
-        NotificationsUtil.createNotificationChannelGroup(context,
-            NotificationsUtil.CONVERSATION_GROUP_NAME,
-            R.string.notification_channel_messages_title)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            NotificationsUtil.createNotificationChannelGroup(context,
+                NotificationsUtil.CONVERSATION_GROUP_NAME,
+                R.string.notification_channel_messages_title)
+        }
         NotificationsUtil.createNotificationChannel(context,
             NotificationsUtil.DEFAULT_CHANNEL_ID,
             R.string.notification_channel_messages_title,
@@ -927,9 +930,11 @@ object BugleNotifications {
 
         val tag = context.packageName + ":emergency_sms_error"
 
-        NotificationsUtil.createNotificationChannelGroup(context,
-            NotificationsUtil.CONVERSATION_GROUP_NAME,
-            R.string.notification_channel_messages_title)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            NotificationsUtil.createNotificationChannelGroup(context,
+                NotificationsUtil.CONVERSATION_GROUP_NAME,
+                R.string.notification_channel_messages_title)
+        }
         NotificationsUtil.createNotificationChannel(context,
             NotificationsUtil.DEFAULT_CHANNEL_ID,
             R.string.notification_channel_messages_title,
@@ -973,7 +978,7 @@ object BugleNotifications {
         val separator = context.getString(R.string.notification_separator)
 
         if (!TextUtils.isEmpty(message)) {
-            if (spannableStringBuilder.length > 0) {
+            if (spannableStringBuilder.isNotEmpty()) {
                 spannableStringBuilder.append(separator)
             }
             val start = spannableStringBuilder.length
@@ -982,7 +987,7 @@ object BugleNotifications {
                 start + message!!.length, 0)
         }
         if (attachmentUri != null) {
-            if (spannableStringBuilder.length > 0) {
+            if (spannableStringBuilder.isNotEmpty()) {
                 spannableStringBuilder.append(separator)
             }
             spannableStringBuilder.append(formatAttachmentTag(null, attachmentType))
@@ -1022,13 +1027,13 @@ object BugleNotifications {
                 Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
         }
         if (!TextUtils.isEmpty(message)) {
-            if (spanBuilder.length > 0) {
+            if (spanBuilder.isNotEmpty()) {
                 spanBuilder.append(context.getString(separatorId))
             }
             spanBuilder.append(message)
         }
         if (attachmentUri != null) {
-            if (spanBuilder.length > 0) {
+            if (spanBuilder.isNotEmpty()) {
                 val separator = context.getString(R.string.notification_separator)
                 spanBuilder.append(separator)
             }

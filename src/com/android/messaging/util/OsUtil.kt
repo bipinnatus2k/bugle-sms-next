@@ -41,7 +41,7 @@ object OsUtil {
 
             val uh = android.os.Process.myUserHandle()
             val userManager =
-                context.getSystemService(Context.USER_SERVICE) as UserManager
+                context.getSystemService(Context.USER_SERVICE) as UserManager?
             if (userManager != null) {
                 val userSerialNumber = userManager.getSerialNumberForUser(uh)
                 isSecondaryUser = 0L != userSerialNumber

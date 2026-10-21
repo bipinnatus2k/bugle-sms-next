@@ -318,7 +318,7 @@ public class PduPersister {
             final Cursor c, final int columnIndex,
             final PduHeaders headers, final int mapColumn) {
         final String s = c.getString(columnIndex);
-        if ((s != null) && (s.length() > 0)) {
+        if ((s != null) && !s.isEmpty() ) {
             final int charsetColumnIndex = CHARSET_COLUMN_INDEX_MAP.get(mapColumn);
             final int charset = c.getInt(charsetColumnIndex);
             final EncodedStringValue value = new EncodedStringValue(

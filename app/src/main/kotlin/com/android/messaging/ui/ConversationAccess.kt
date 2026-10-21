@@ -37,6 +37,7 @@ import dev.bipinnatus.messaging.feature.contactpicker.ContactPickerScreen
 import dev.bipinnatus.messaging.feature.contactpicker.ContactPickerViewModel
 import dev.bipinnatus.messaging.feature.mediapicker.MediaPickerItem
 import dev.bipinnatus.messaging.feature.mediapicker.MediaPickerPanel
+import androidx.core.net.toUri
 
 /**
  * U2(phase-5)会话页翻转桥:legacy [ConversationActivity](无 @AndroidEntryPoint)通过
@@ -173,7 +174,7 @@ private fun startDial(activity: ComponentActivity, destination: String) {
     activity.startActivity(
         android.content.Intent(
             android.content.Intent.ACTION_DIAL,
-            android.net.Uri.parse("tel:" + destination),
+            ("tel:$destination").toUri(),
         ),
     )
 }
@@ -220,7 +221,7 @@ private fun startForward(activity: ComponentActivity, message: dev.bipinnatus.me
             com.android.messaging.datamodel.data.PendingAttachmentData
                 .createPendingAttachmentData(
                     attachment.contentType,
-                    android.net.Uri.parse(attachment.uri),
+                    attachment.uri.toUri(),
                 ),
         )
     }

@@ -28,6 +28,7 @@ import java.time.ZoneId
 import java.time.temporal.ChronoUnit
 import java.util.Date
 import java.util.Locale
+import kotlin.math.abs
 
 /**
  * Collection of date utilities.
@@ -143,18 +144,18 @@ object Dates {
     ): CharSequence {
         val timeDiff = now - time
 
-        if (!minPeriodToday && timeDiff < DateUtils.MINUTE_IN_MILLIS) {
-            return getLessThanAMinuteOldTimeString(abbreviated)
+        return if (!minPeriodToday && timeDiff < DateUtils.MINUTE_IN_MILLIS) {
+            getLessThanAMinuteOldTimeString(abbreviated)
         } else if (!minPeriodToday && timeDiff < DateUtils.HOUR_IN_MILLIS) {
-            return getLessThanAnHourOldTimeString(timeDiff, flags)
+            getLessThanAnHourOldTimeString(timeDiff, flags)
         } else if (getNumberOfDaysPassed(time, now) == 0L) {
-            return getTodayTimeStamp(time, flags)
+            getTodayTimeStamp(time, flags)
         } else if (timeDiff < DateUtils.WEEK_IN_MILLIS) {
-            return getThisWeekTimestamp(time, locale, abbreviated, flags)
+            getThisWeekTimestamp(time, locale, abbreviated, flags)
         } else if (timeDiff < DateUtils.YEAR_IN_MILLIS) {
-            return getThisYearTimestamp(time, locale, abbreviated, flags)
+            getThisYearTimestamp(time, locale, abbreviated, flags)
         } else {
-            return getOlderThanAYearTimestamp(time, locale, abbreviated, flags)
+            getOlderThanAYearTimestamp(time, locale, abbreviated, flags)
         }
     }
 
@@ -188,11 +189,10 @@ object Dates {
         time: Long, flags: Int,
         format24: String, format12: String
     ): CharSequence {
-        val formatter: SimpleDateFormat
-        if (flags and FORCE_24_HOUR == FORCE_24_HOUR) {
-            formatter = SimpleDateFormat(format24, Locale.getDefault())
+        val formatter: SimpleDateFormat = if (flags and FORCE_24_HOUR == FORCE_24_HOUR) {
+            SimpleDateFormat(format24, Locale.getDefault())
         } else {
-            formatter = SimpleDateFormat(format12, Locale.getDefault())
+            SimpleDateFormat(format12, Locale.getDefault())
         }
         return formatter.format(Date(time))
     }
@@ -208,14 +208,14 @@ object Dates {
                 DateUtils.FORMAT_SHOW_WEEKDAY or DateUtils.FORMAT_ABBREV_WEEKDAY or flags
             )
         } else {
-            if (locale == Locale.US) {
-                return getExplicitFormattedTime(time, flags, "EEE HH:mm", "EEE h:mmaa")
+            return if (locale == Locale.US) {
+                getExplicitFormattedTime(time, flags, "EEE HH:mm", "EEE h:mmaa")
             } else {
-                return DateUtils.formatDateTime(
+                DateUtils.formatDateTime(
                     context, time,
                     DateUtils.FORMAT_SHOW_WEEKDAY or DateUtils.FORMAT_SHOW_TIME or
-                        DateUtils.FORMAT_ABBREV_WEEKDAY or
-                        flags
+                            DateUtils.FORMAT_ABBREV_WEEKDAY or
+                            flags
                 )
             }
         }
@@ -233,15 +233,15 @@ object Dates {
                     DateUtils.FORMAT_NO_YEAR or flags
             )
         } else {
-            if (locale == Locale.US) {
-                return getExplicitFormattedTime(time, flags, "MMM d, HH:mm", "MMM d, h:mmaa")
+            return if (locale == Locale.US) {
+                getExplicitFormattedTime(time, flags, "MMM d, HH:mm", "MMM d, h:mmaa")
             } else {
-                return DateUtils.formatDateTime(
+                DateUtils.formatDateTime(
                     context, time,
                     DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_TIME or
-                        DateUtils.FORMAT_ABBREV_MONTH or
-                        DateUtils.FORMAT_NO_YEAR or
-                        flags
+                            DateUtils.FORMAT_ABBREV_MONTH or
+                            DateUtils.FORMAT_NO_YEAR or
+                            flags
                 )
             }
         }
@@ -253,24 +253,24 @@ object Dates {
     ): CharSequence {
         val context = getContext()
         if (abbreviated) {
-            if (locale == Locale.US) {
-                return getExplicitFormattedTime(time, flags, "M/d/yy", "M/d/yy")
+            return if (locale == Locale.US) {
+                getExplicitFormattedTime(time, flags, "M/d/yy", "M/d/yy")
             } else {
-                return DateUtils.formatDateTime(
+                DateUtils.formatDateTime(
                     context, time,
                     DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_YEAR or
-                        DateUtils.FORMAT_NUMERIC_DATE
+                            DateUtils.FORMAT_NUMERIC_DATE
                 )
             }
         } else {
-            if (locale == Locale.US) {
-                return getExplicitFormattedTime(time, flags, "M/d/yy, HH:mm", "M/d/yy, h:mmaa")
+            return if (locale == Locale.US) {
+                getExplicitFormattedTime(time, flags, "M/d/yy, HH:mm", "M/d/yy, h:mmaa")
             } else {
-                return DateUtils.formatDateTime(
+                DateUtils.formatDateTime(
                     context, time,
                     DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_TIME or
-                        DateUtils.FORMAT_NUMERIC_DATE or DateUtils.FORMAT_SHOW_YEAR or
-                        flags
+                            DateUtils.FORMAT_NUMERIC_DATE or DateUtils.FORMAT_SHOW_YEAR or
+                            flags
                 )
             }
         }
@@ -279,7 +279,7 @@ object Dates {
     @JvmStatic
     fun getShortRelativeTimeSpanString(time: Long): CharSequence {
         val now = System.currentTimeMillis()
-        val duration = Math.abs(now - time)
+        val duration = abs(now - time)
 
         val resId: Int
         val count: Long
@@ -318,6 +318,6 @@ object Dates {
             Instant.ofEpochMilli(date2),
             ZoneId.systemDefault()
         )
-        return Math.abs(ChronoUnit.DAYS.between(dateTime2, dateTime1))
+        return abs(ChronoUnit.DAYS.between(dateTime2, dateTime1))
     }
 }

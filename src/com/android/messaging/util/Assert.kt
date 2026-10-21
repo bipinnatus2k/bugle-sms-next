@@ -98,12 +98,12 @@ object Assert {
 
     @JvmStatic
     fun inRange(
-        `val`: Long, rangeMinInclusive: Long, rangeMaxInclusive: Long
+        value: Long, rangeMinInclusive: Long, rangeMaxInclusive: Long
     ) {
-        if (`val` < rangeMinInclusive || `val` > rangeMaxInclusive) {
+        if (value !in rangeMinInclusive..rangeMaxInclusive) {
             fail(
                 "Expected value in range [$rangeMinInclusive, " +
-                    "$rangeMaxInclusive], but was $`val`", false
+                    "$rangeMaxInclusive], but was $value", false
             )
         }
     }

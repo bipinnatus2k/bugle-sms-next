@@ -36,6 +36,11 @@ import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
+import androidx.core.graphics.createBitmap
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlin.math.abs
 
 /**
  * S7b:旧 datamodel.media 解码管线(26 文件)删除后,通知面(BugleNotifications)的
@@ -220,7 +225,10 @@ object NotificationImages {
             val result = SingletonImageLoader.get(context).execute(request)
             if (result is SuccessResult) result.image.toBitmap() else null
         } catch (e: Exception) {
-            LogUtil.e(TAG, "Failed to decode image for " + uri, e)
+            if (e is CancellationException) {
+                currentCoroutineContext().ensureActive()
+            }
+            LogUtil.e(TAG, "Failed to decode image for $uri", e)
             null
         }
     }
@@ -231,7 +239,7 @@ object NotificationImages {
      * fillBackground=false、无描边,纯圆裁。
      */
     private fun circleCrop(source: Bitmap, width: Int, height: Int): Bitmap {
-        val target = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        val target = createBitmap(width, height)
         val dest = RectF(0f, 0f, width.toFloat(), height.toFloat())
         val src = RectF(0f, 0f, source.width.toFloat(), source.height.toFloat())
         ImageUtils.drawBitmapWithCircleOnCanvas(source, Canvas(target), src, dest, null, false, 0, 0)
@@ -254,7 +262,7 @@ object NotificationImages {
         val firstCharString = name!!.substring(0, 1).uppercase(Locale.getDefault())
         val halfWidth = (width / 2).toFloat()
         val halfHeight = (height / 2).toFloat()
-        val minOfWidthAndHeight = Math.min(width, height)
+        val minOfWidthAndHeight = width.coerceAtMost(height)
         val bitmap = createTileBitmap(context, width, height, identifier)
         val resources = context.resources
         val paint = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -288,8 +296,8 @@ object NotificationImages {
         val defaultPerson = ResourcesCompat.getDrawable(
             context.resources, R.drawable.ic_person_light, context.theme,
         ) as VectorDrawable
-        val dstWidth = Math.min(defaultPerson.intrinsicWidth * SCALING_FACTOR, width.toFloat())
-        val dstHeight = Math.min(defaultPerson.intrinsicHeight * SCALING_FACTOR, height.toFloat())
+        val dstWidth = (defaultPerson.intrinsicWidth * SCALING_FACTOR).coerceAtMost(width.toFloat())
+        val dstHeight = (defaultPerson.intrinsicHeight * SCALING_FACTOR).coerceAtMost(height.toFloat())
 
         canvas.translate((width - dstWidth) / 2, (height - dstHeight) / 2)
         defaultPerson.setBounds(0, 0, dstWidth.toInt(), dstHeight.toInt())
@@ -304,7 +312,7 @@ object NotificationImages {
         height: Int,
         identifier: String?,
     ): Bitmap {
-        val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        val bitmap = createBitmap(width, height)
         bitmap.eraseColor(getTileBackgroundColor(context, identifier))
         return bitmap
     }
@@ -319,7 +327,7 @@ object NotificationImages {
         if (!TextUtils.isEmpty(identifier) && resources.getBoolean(R.bool.contact_colors)) {
             val colors = resources.obtainTypedArray(R.array.letter_tile_colors)
             try {
-                val index = Math.abs(identifier!!.hashCode()) % colors.length()
+                val index = abs(identifier!!.hashCode()) % colors.length()
                 return colors.getColor(index, resources.getColor(R.color.primary_color))
             } finally {
                 colors.recycle()

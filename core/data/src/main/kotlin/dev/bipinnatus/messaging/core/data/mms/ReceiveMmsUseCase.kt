@@ -133,7 +133,7 @@ class ReceiveMmsUseCase(
                 transactionIdTemp, 0, contentLocationWithId, contentLocationTemp.size,
                 transactionIdTemp.size,
             )
-            nInd.setContentLocation(contentLocationWithId)
+            nInd.contentLocation = contentLocationWithId
         }
     }
 
@@ -141,6 +141,6 @@ class ReceiveMmsUseCase(
         const val TAG = "ReceiveMmsUseCase"
 
         /** ByteArray 索引取 Byte;'=' 的 Byte 形(旧码 char 比较的 Kotlin 对应物)。 */
-        val EQUALS_BYTE: Byte = '='.code.toByte()
+        const val EQUALS_BYTE: Byte = '='.code.toByte()
     }
 }
