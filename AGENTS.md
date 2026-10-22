@@ -1,0 +1,164 @@
+# AGENTS.md — android_packages_apps_Messaging
+
+## Project Overview
+A multi-module Android SMS/MMS app (AOSP Bugle derivative) written in Kotlin + Compose. Modularized into core libraries and feature modules.
+
+## Module Structure
+```
+:app                          # Application, DI aggregation, legacy Activity bridges
+:core:domain                  # Pure-Kotlin domain models & repository interfaces
+:core:designsystem            # Compose theme, typography, color, shared UI primitives
+:core:chiptextfield           # Chip-based text input (recipient entry)
+:core:data                    # Room implementation of domain repositories
+:core:mms-protocol            # MMS PDU facade, dual transport, carrier config
+:core:mmslib                  # Legacy MMS protocol (Java, being phased out)
+:core:components              # Shared Compose components (ListItem, etc.)
+:core:chatui                  # Clean-room chat UI primitives (avatar/bubble/list/composer)
+:feature:conversationlist     # Conversation list screen (Nav3 destination)
+:feature:conversation         # Conversation screen + MediaPickerPanelSlot (slot interface)
+:feature:settings             # Settings hub (general + per-subscription)
+:feature:contactpicker        # New-conversation recipient picker
+:feature:photoviewer          # Full-screen photo viewer (Coil + pinch zoom)
+:feature:mediapicker          # **Attachment picker panel** (gallery/camera/audio/doc tabs)
+:feature:widgets              # Glance app widgets
+```
+
+**Dependency Rule**: Feature modules depend **only** on `:core:*` modules. Cross-feature dependencies are forbidden (enforced by hygiene-boundaries T2.2). The `:app` module aggregates and wires feature modules via slot interfaces (e.g., `MediaPickerPanelSlot`).
+
+## Build System
+- **Gradle** (Kotlin DSL) with version catalog: `gradle/libs.versions.toml`
+- **Convention plugins** in `build-logic/convention`:
+  - `messaging.android.application` → `:app`
+  - `messaging.android.library` → library modules
+  - `messaging.compose` → adds Compose BOM + compiler
+  - `messaging.hilt` → Hilt DI (only `:app`)
+
+### Frozen Versions (do not bump without user decision)
+| Tool | Version | Reason |
+|------|---------|--------|
+| AGP | 9.4.1 | User constraint |
+| Gradle wrapper | 9.7.1 | `gradle/wrapper/gradle-wrapper.properties` |
+| Kotlin | 2.4.20 | `libs.versions.toml` (`kotlin`) |
+| KSP | 2.3.12 | Standalone version line (`ksp`) — no longer paired with Kotlin patch-for-patch |
+| Hilt | 2.60.1 | Needs AGP 9+ (AGP is 9.4.1) |
+| compileSdk | 37 (+ compileSdkMinor 0) | Declared ONLY in the conventions |
+| Compose BOM | 2026.09.00 | compileSdk 37 unlocks the 2026.09 line |
+| Lifecycle | 2.11.0 | compileSdk 37 unlocks 2.11 |
+| androidx.core | 1.19.1 | Needs compileSdk 37 + AGP 9.1 |
+| coil3 | 3.6.3 | `libs.versions.toml` (`coil3`) |
+| paging | 3.5.3 | `libs.versions.toml` (`paging`) |
+| navigation3 | 1.2.0 | compileSdk 37 unlocks 1.2.x |
+
+Authoritative source for these numbers is `gradle/libs.versions.toml` and
+`build-logic/convention/src/main/kotlin/messaging.android.library.gradle.kts`
+(compileSdk / compileSdkMinor / minSdk live in the convention only). This table is a
+summary — when the two disagree, **the code wins**. Do not read a ceiling out of this
+table that the catalog does not actually impose.
+
+## Key Commands
+```bash
+# Full debug build
+./gradlew assembleDebug
+
+# Run all tests
+./gradlew test
+
+# Run tests for a specific module
+./gradlew :feature:mediapicker:test
+./gradlew :core:domain:test
+
+# Lint (all modules)
+./gradlew lint
+
+# Stop Gradle daemons (required before clean test on Windows due to file locks)
+./gradlew --stop
+```
+
+## Architecture Conventions
+
+### Slot Pattern for Cross-Feature UI
+Feature modules expose **slot interfaces** (function types) instead of depending on each other.
+Example: `:feature:conversation` defines `MediaPickerPanelSlot`; `:app` implements it by wiring `:feature:mediapicker`'s `MediaPickerPanel`.
+
+```kotlin
+// feature/conversation/MediaPickerPanelSlot.kt
+typealias MediaPickerPanelSlot = @Composable (
+    selected: List<MediaPick>,
+    onSelect: (MediaPick) -> Unit,
+    onUnselect: (uri: String) -> Unit,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+) -> Unit
+
+// app/ConversationAccess.kt — implements the slot
+private val mediaPickerPanelSlot: MediaPickerPanelSlot = { selected, onSelect, onUnselect, onConfirm, onDismiss ->
+    MediaPickerPanel(
+        selected = selected.map { MediaPickerItem(it.uri, it.contentType) },
+        onSelect = { onSelect(MediaPick(it.uri, it.contentType)) },
+        onUnselect = onUnselect,
+        onConfirm = onConfirm,
+        onDismiss = onDismiss,
+        modifier = Modifier.fillMaxWidth(),
+    )
+}
+```
+
+### Adding a New Shared Component
+**Chat UI primitives (avatar / bubble / list row / swipe / composer) → `:core:chatui`**, not `:core:components` (that module is being drained — see `docs/spec/README.md`; sizing comes from the `:core:designsystem` tokens).
+1. Create the Composable in `core/chatui/src/main/kotlin/dev/bipinnatus/messaging/core/chatui/`
+2. Export via the module's public API (no extra config needed — convention plugin publishes all)
+3. Consume from any `:feature:*` or `:app` via `implementation(project(":core:chatui"))` (`:core:designsystem` arrives transitively through its `api` dependency)
+
+For non-chat shared UI, `:core:components` still works the same way (same three steps under `core/components/src/main/java/dev/bipinnatus/messaging/core/components/`).
+
+**Existing example**: `ChatAvatar.kt` (`:core:chatui`) — Coil-backed circular photo with a hollow-initials disc / generic person glyph fallback. Its `size: Dp` parameter has **no default value**: every call site passes a `MessagingAvatarSize.*` token, and the caller's `modifier` must not carry a size (`Modifier.size(...)` there is a contract violation).
+
+**Second example**: `AvatarStack.kt` (`:core:chatui`) — group-conversation stack of ≤`MessagingAvatarStack.maxLayers` discs plus a `+N` badge, fed from `avatarTilesOf(…)` (`:core:domain`, the parser for our own `messaging://avatar/…` `icon` protocol). Same size contract; a single-layer stack delegates straight to `ChatAvatar`, so 1:1 rows stay pixel-identical.
+
+### MediaPickerPanel (Attachment Picker) — `:feature:mediapicker`
+- **Entry point**: `MediaPickerPanel(...)` — bottom sheet ↔ full-screen draggable panel with 4 tabs: Gallery, Camera, Audio, Document
+- **Callbacks**: `onSelect`, `onUnselect`, `onConfirm`, `onDismiss` — immediate attachment add/remove, confirm dismisses panel
+- **Key files**:
+  - `MediaPickerPanel.kt` — panel state machine, drag/fling, tab switching
+  - `GalleryTabContent.kt` — MediaStore grid + Coil thumbnails
+  - `CameraTabContent.kt` — CameraX viewfinder + system camera fallback (dual mode)
+  - `RecordAudioTabContent.kt` — MediaRecorder + waveform visualization
+  - `DocumentTabContent.kt` — OpenDocument multi-select
+- **Test entry points**: `MediaPickerPanelTest`, `PanelExpansionTest`, `CameraTabTest`, etc.
+
+## Testing Quirks
+- **Robolectric** + Compose `createComposeRule` (ui-test-manifest registers test Activity)
+- **K2 IR limitation**: Nested `viewModel()` inside composable lambdas crashes compiler. Workaround: construct ViewModel **outside** composition (see `ConversationAccess.kt:80-85`).
+- **Windows file locks**: Run `./gradlew --stop` + delete `app/build/intermediates` before full test suite.
+- **One `setContent` per Compose test method**: a second `setContent` in the same Robolectric test throws `ComponentActivity … has already set content`. Loop over input tiers by holding them in a `mutableStateOf` the composable reads, then `waitForIdle()` before each assertion.
+- **`assertTextEquals` has no `includeSubtree`** (Compose ui 1.12.1): a tagged container node does not carry its child `Text`'s text, so assert in two steps — `onNodeWithTag(…).assertExists()` + `onNodeWithText(…).assertExists()`.
+- **Application module tests** (e.g., `PermissionCheckScreenSmokeTest`) need a dummy Activity host in test manifest — feature module smoke tests use the slot pattern with empty panel stubs.
+
+## Domain Vocabulary (from CONTEXT.md)
+| Term | Meaning | Avoid |
+|------|---------|-------|
+| Conversation | Message thread with participants | Thread, Chat, Thread |
+| Message | Single SMS/MMS record | SMS, Bubble |
+| Part | Text or attachment unit in a message | Attachment (UI only), Media item |
+| Participant | One party in conversation | Member, Recipient |
+| Self | Local subscription's identity in conversation | Me, Self account |
+| Subscription (subId) | SIM identity in system | SIM card, Dual SIM |
+| Pending Message | Submitted but incomplete send/download | Outbox, Outbox message |
+| Sync | App store ↔ Telephony Provider reconciliation | Backup, Import |
+
+## Common Gotchas
+1. **Never add feature→feature dependencies** — use slot interfaces in the consumer feature, implement in `:app`.
+2. **Don't bump versions in `libs.versions.toml`** without a user decision — the table above is the summary of what the user last settled on. Do **not** infer a compatibility ceiling from the stale comment blocks that survived earlier toolchains; several of them argued for Kotlin 2.1.21 / BOM 2026.06.01 / coil 3.1.0 ceilings that the current wrapper (Gradle 9.7.1) no longer imposes. Read the values, then the comment.
+3. **Compose BOM manages `androidx.compose.*` only** — `activity-compose` versioned separately.
+4. **KSP version scheme** — the catalog now carries the standalone line `ksp = "2.3.12"` (not the old `<kotlin>-<ksp>` paired form) alongside Kotlin 2.4.20; KSP2 does not track Kotlin patch-for-patch. Verify pairing against `libs.versions.toml`, not against memory of the old pair.
+5. **Hilt only on `:app`** — feature modules are DI-free; they receive dependencies via constructor parameters or slot callbacks.
+6. **Test APK on Windows**: Gradle daemon holds file locks — always `./gradlew --stop` before clean runs.
+7. **Chat UI sizing goes through the tokens** — every `dp` / corner radius in chat UI resolves through `:core:designsystem`'s `MessagingSpacing / MessagingCorner / MessagingShapes / MessagingAvatarSize / MessagingSwipe`; never write a new bare literal in a `feature/*` module. Each token carries a **Metrics Provenance** tag (`current-code` / `legacy-bugle` / `m3-default` / `us` / `structure:stream`) — before tuning a value, check its source: `current-code` values are pinned to existing call sites, only `us` / `structure:stream` invite a visual change. Avatar sizes go through `MessagingAvatarSize` (`list` / `picker` / `chip` / `bubble` / `info`) — `ChatAvatar`'s `size` parameter has **no default value**, so every call site must name a token. **Provenance evidence is a grep-able snippet + file name, never a line number** — line numbers drift on any unrelated edit (spec 02's avatar migration shifted 12 of them at once); verify with `git grep -nF "<snippet>" -- <file>`. Dated line-number snapshots belong in the migration tables under `docs/spec/`, which are allowed to go stale.
+
+## Relevant Docs
+- `CONTEXT.md` — Domain vocabulary (source of truth for naming)
+- `docs/spec/README.md` — Clean-room chat UI port: spec index & status (execution order)
+- `docs/adr/0005-clean-room-chat-ui-port.md` — Why chat UI is rebuilt from design ideas only (proprietary upstream license)
+- `docs/tickets/hygiene-boundaries.md` — Module boundary rules & completed tasks
+- `docs/tickets/u4-mediapicker.md` — MediaPickerPanel implementation details & deliberate deviations
+- `docs/adr/` — Architecture Decision Records (strangler-fig, dual-store, execution engine, multi-activity Compose, clean-room port)

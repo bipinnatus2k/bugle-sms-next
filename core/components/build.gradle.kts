@@ -45,11 +45,6 @@ dependencies {
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.lifecycle.viewmodel.compose)
 
-    // Coil
-    implementation(libs.coil3.compose)
-    implementation(libs.coil3.gif)
-    implementation(libs.coil3.video)
-
     testImplementation(libs.junit4)
     androidTestImplementation(libs.androidx.junit)
     androidTestImplementation(libs.androidx.espresso.core)

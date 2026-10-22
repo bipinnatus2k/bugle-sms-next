@@ -4,7 +4,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
@@ -23,13 +22,17 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
+import dev.bipinnatus.messaging.core.chatui.AvatarStack
+import dev.bipinnatus.messaging.core.chatui.ChatAvatarSpec
+import dev.bipinnatus.messaging.core.designsystem.MessagingAvatarSize
 import dev.bipinnatus.messaging.core.domain.ArchiveMode
+import dev.bipinnatus.messaging.core.domain.AvatarTile
 import dev.bipinnatus.messaging.core.domain.ConversationListItem
 import dev.bipinnatus.messaging.core.domain.ConversationRepository
+import dev.bipinnatus.messaging.core.domain.avatarTilesOf
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.map
@@ -116,10 +119,13 @@ fun ConversationPickerScreen(
                         }
                     },
                     leadingContent = {
-                        dev.bipinnatus.messaging.core.components.ContactAvatar(
-                            name = row.name,
-                            photoUri = row.icon,
-                            modifier = Modifier.size(44.dp),
+                        // 规格 ②b:与主列表行同一族改造——`icon` 协议串投影成成员叠层,
+                        // 1:1 行只有一格时 AvatarStack 直接委托 ChatAvatar(尺寸不变)。
+                        AvatarStack(
+                            layers = avatarTilesOf(icon = row.icon, fallbackName = row.name)
+                                .map(::toChatAvatarSpec),
+                            totalParticipantCount = row.participantCount,
+                            size = MessagingAvatarSize.list,
                         )
                     },
                     trailingContent = {
@@ -135,3 +141,11 @@ fun ConversationPickerScreen(
         }
     }
 }
+
+/**
+ * 域形状 → 原语形状的一行映射(规格 ②b D4:`:core:chatui` 不依赖 `:core:domain`)。
+ * 与 `ConversationListScreen.kt` 里同名函数**各自 file-private**:规格 ②b §8 明确不抽公共 util,
+ * 而 file-private 顶层声明出不了本文件,两个调用点各写一份是这个约束下唯一不新增 API 面的写法。
+ */
+private fun toChatAvatarSpec(tile: AvatarTile): ChatAvatarSpec =
+    ChatAvatarSpec(name = tile.name, photoUri = tile.photoUri)

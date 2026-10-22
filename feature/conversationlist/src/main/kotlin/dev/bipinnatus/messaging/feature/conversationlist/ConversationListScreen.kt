@@ -95,12 +95,16 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.paging.LoadState
 import androidx.paging.compose.LazyPagingItems
 import androidx.paging.compose.itemKey
-import dev.bipinnatus.messaging.core.components.ContactAvatar
+import dev.bipinnatus.messaging.core.chatui.AvatarStack
+import dev.bipinnatus.messaging.core.chatui.ChatAvatarSpec
 import dev.bipinnatus.messaging.core.designsystem.BugleTheme
+import dev.bipinnatus.messaging.core.designsystem.MessagingAvatarSize
 import dev.bipinnatus.messaging.core.domain.ArchiveMode
 import dev.bipinnatus.messaging.core.domain.ArchiveMode.ACTIVE
 import dev.bipinnatus.messaging.core.domain.ArchiveMode.ARCHIVED
+import dev.bipinnatus.messaging.core.domain.AvatarTile
 import dev.bipinnatus.messaging.core.domain.ConversationListItem
+import dev.bipinnatus.messaging.core.domain.avatarTilesOf
 import kotlinx.coroutines.launch
 
 /** 滑动触发阈值(56dp;同 m3 SwipeToDismissBoxDefaults.positionalThreshold 的默认)。 */
@@ -656,10 +660,14 @@ private fun ConversationListEntry(
                         )
                     },
                     leadingContent = {
-                        ContactAvatar(
-                            name = item.name,
-                            photoUri = item.icon,
-                            modifier = Modifier.size(44.dp),
+                        // 规格 ②b:`icon` 列的协议串先投影成成员列表再叠层显示。
+                        // 1:1 行(单个裸照片 / 无 icon)解析出 1 格,AvatarStack 直接委托
+                        // ChatAvatar 且尺寸就是这一档 → 像素级不变;群聊行才是 ≤3 层 + `+N`。
+                        AvatarStack(
+                            layers = avatarTilesOf(icon = item.icon, fallbackName = item.name)
+                                .map(::toChatAvatarSpec),
+                            totalParticipantCount = item.participantCount,
+                            size = MessagingAvatarSize.list,
                         )
                     },
                     supportingContent = {
@@ -730,6 +738,14 @@ private fun ConversationListEntry(
             },
         )
 }
+
+/**
+ * 域形状 → 原语形状的一行映射(规格 ②b D4:`:core:chatui` 不依赖 `:core:domain`,
+ * 所以 `AvatarTile` 与 `ChatAvatarSpec` 是两个形状相同的小类,由调用点负责换算)。
+ * file-private:两个列表族调用点各写一份,不抽公共 util,也不放进 chatui。
+ */
+private fun toChatAvatarSpec(tile: AvatarTile): ChatAvatarSpec =
+    ChatAvatarSpec(name = tile.name, photoUri = tile.photoUri)
 
 @Composable
 private fun EmptyList(

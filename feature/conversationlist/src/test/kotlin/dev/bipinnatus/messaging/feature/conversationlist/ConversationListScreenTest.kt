@@ -263,4 +263,29 @@ class ConversationListScreenTest {
         composeRule.onNodeWithTag("conversation_list_item_1").assertDoesNotExist()
         composeRule.onNodeWithTag("conversation_list_item_2").assertIsDisplayed()
     }
+
+    /**
+     * 规格 ②b §10.4(**只增不改**):群聊行的 `icon` 协议串必须投影成叠层,而不是把整串
+     * 交给 Coil 失败后用**会话名**出一个首字母盘。两位成员 → `chat_avatar_stack_layer_0`
+     * 与 `_1` 两个层节点(成员串的构造与写侧 `createAvatarUri` 的 `g` 分支同构)。
+     */
+    @Test
+    fun groupConversationIconRendersStackInsteadOfSingleInitial() {
+        val group = ConversationListItem(
+            id = "4",
+            name = "Alice, Bob",
+            icon = "messaging://avatar/g" +
+                "?p=messaging%3A%2F%2Favatar%2Fl%3Fn%3DAlice%26i%3Da" +
+                "&p=messaging%3A%2F%2Favatar%2Fd%3Fi%3D%2B8613800002222",
+            participantCount = 2,
+            timestamp = System.currentTimeMillis(),
+            isRead = true,
+        )
+
+        setContent(items = listOf(group))
+
+        // 行是可点击的,子节点语义被合并树收编 —— 与同文件未读点/错误徽标同一手法走 unmerged 树。
+        composeRule.onNodeWithTag("chat_avatar_stack_layer_0", useUnmergedTree = true).assertExists()
+        composeRule.onNodeWithTag("chat_avatar_stack_layer_1", useUnmergedTree = true).assertExists()
+    }
 }
