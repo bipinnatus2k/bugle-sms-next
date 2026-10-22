@@ -200,7 +200,12 @@ m3 自己的实现锚点就是裸像素(`StartToEnd at width`),不随 `LayoutDir
 
 ### 3.6 状态机可行性：Robolectric 下实测通过
 
-`ProbeSheetAndAnchoredDraggableTest`(交付时删除,源码 §15.1),3 条全绿:
+`ProbeSheetAndAnchoredDraggableTest`(交付时删除,源码 §15.1),4 条全绿(该探针 XML 记的正是
+`tests="4" failures="0"`;本节标题下原来写"3 条",而下面列了四条并以 `tests="4"` 收尾——计数以 XML 为准):
+
+> ⚠️ 第 3、4 条里"每次自动回弹""`fired` 恰好一次"是**写票期旧契约**(`onTriggered` + 回弹)的读数,
+> 那张脸随 D16 一起作废(§17.1);这里保留的是"Robolectric 撑得住 `AnchoredDraggable` 这套状态机"
+> 那半边结论,驻留时代的可测面以 §17.4 为准。
 
 1. `probe_dialogWindowIsReachable`:`ModalBottomSheet` 里 `onNodeWithText(…)` 能命中、
    `performClick()` 能打到回调 → **⑦ 的浮层测试可写**(仓库里此前没有一条在 Dialog 窗内断言过的测试,
@@ -219,7 +224,6 @@ m3 自己的实现锚点就是裸像素(`StartToEnd at width`),不随 `LayoutDir
      揭示是"途中"就露出来,不是松手才亮);
    - `fired` 仍为空且 `settledValue == None`(→ **不提前触发**,D4 成立)。
    抬手后:`fired == [EndToStart]` 恰好一次,回弹到静置,动作节点消失。
-   该探针 `tests="4" failures="0"`。
 
 ### 3.7 删除可行性
 
@@ -285,9 +289,11 @@ color = colors.containerColor(), …)`;`ListTokens.ListItemContainerColor = Colo
    `GestureScope` 里**没有** `swipeEnd` —— 编译原文 `Unresolved reference 'swipeEnd'.`。)
    → **Dismissed 半边只能靠 host 外提才测得到**,于是有 **D14**。
 
-仓库此前没有任何一条断言过 snackbar 的测试
-(核验:`git grep -n --untracked -i "snackbar" -- feature/conversationlist/src/test` → 零命中),
+**写票期快照**:仓库此前没有任何一条断言过 snackbar 的测试(当时核验:
+`git grep -n --untracked -i "snackbar" -- feature/conversationlist/src/test` → 零命中),
 所以这是新形状:B 照 §15.4 写,不要自己发明等待策略。
+⑦-c 交付后该门**已翻转成"有命中"**,读数:`git grep -c -i "snackbar" -- feature/conversationlist/src/test`
+→ `ConversationListScreenTest.kt:9`(就是 D14 外提 host 之后 T14 那一条)。**别再按零命中读这一行。**
 
 ### 3.10 阈值落位的真规则与 touch slop(⑦-b 实现期实测,2026-10-22)
 
@@ -1127,6 +1133,16 @@ core/components/src/main/java/dev/bipinnatus/messaging/core/components/ListItem.
 今天各自 exit 1(零命中),不是把 r2 已交付的代码判红。反例记在 ③ 的门禁表:那里的圆角门复活后
 当场命中 6 行,变严的那一半属于 ③ 自己要在交付前裁的事。
 
+**⑦-r4 复跑读数**(两处修法 + 两条新锁落地之后,同一批命令逐条重跑,不带管道):
+G1/G2/G3/G4/G5/G6a/G8/G9 → `EXIT=1`(零命中门,过);G6b/G6c/G7 → `EXIT=0`(`≥ N` 门,过);
+G11a ≥1 命中(`ChatListRow.kt` 的 `import …foundation.background`)、G11b/G12/G13 → `EXIT=1`;
+G14a/G14b → `EXIT=0`;G15 的 `-A1` 读出下一行仍是 `.anchoredDraggable(`(绿);
+G16a → `EXIT=1`,G16b(`git status --short -- core/chatui/src/test`)只剩两个**已跟踪**测试文件的 `M`,
+无未跟踪 scratch。G10 三条 `./gradlew` 各一次 `EXIT=0`(`:core:chatui:testDebugUnitTest`、
+`:feature:conversationlist:testDebugUnitTest`、`:app:assembleDebug`,都带 `--rerun`,不是 UP-TO-DATE)。
+G13 的零命中面本轮**重新有意义**:`ChatSwipeToReveal.kt` 的 KDoc 在 r4 里被改写过一次,
+`onTriggered` 仍然一个字节都没有。两条新锁的红/绿双向数据在 §18.4。
+
 G10 的措辞变更(重要):`ConversationListScreenTest.longClickTogglesSelection` 不再是
 "唯一被允许的既有失败"——⑦ 之后两条 feature 测试**必须全绿**。
 
@@ -1188,6 +1204,8 @@ G10 的措辞变更(重要):`ConversationListScreenTest.longClickTogglesSelectio
   外提之后 Screen 仍握着 id,理论上会**重新滑开**,但没测过就别当成结论)。
   实现期用一次性探针量一次(`--tests "*Scratch*Recycle*"`,跑完即删),然后在两个里面选一个钉死:
   保留"回来还开着",或在滚动事件里清 `revealedRow`。**不要**两头都写。
+  **⑦-r4 补记**:D23 之后这一条的**机制**变了(重进视口的那一行不再推首帧 `null`),
+  预测随之翻成"回来还开着",但**仍未实测**——读数与理由见 §18.6,本节原文不改。
 - **R-8** 一侧 **≥3 个动作**不做:现令牌 `revealLimit = 96dp == 2 × actionCell(48dp)`,三格就撞
   不变式(§17.6),要么改令牌要么改成可横滑——都是另一次裁定。
 - **R-9** 揭示格的**无障碍面**只量到语义层(§3.14 第 1 轮:`assertHasClickAction()` 在合并树与
@@ -1196,6 +1214,28 @@ G10 的措辞变更(重要):`ConversationListScreenTest.longClickTogglesSelectio
 - **R-6** 阈值以内的拖拽途中背景**不画**(§3.10 第 3 条实测,是阈值门 `confirmValueChange`
   的连带后果)。要换成"露多少画多少",得把 §6.2 背景层的判据从 `state.targetValue` 换成
   `state.requireOffset()` —— 视觉裁定,需要用户点头,⑦ 按规格原形状交付。
+- **R-10**(⑦-r4 登记)**单动作揭示格边缘那 24dp 画了却点不到**。形状来自 `ChatSwipeToReveal.kt` 单动作那一支的 modifier 链顺序:
+  `.matchParentSize().background(…).padding(horizontal = MessagingSwipe.backgroundPadding).clickable(…)`
+  —— `padding` 在 `clickable` **之前**,所以 clickable 拿的是**扣掉两端 24dp 之后**的那一片,
+  而行缘那 24dp 仍被底色画着(底色在 `padding` 之前)。右侧揭示时让出来的 96dp 里,最外面 24dp
+  是"看得见、点不动"的死区(§18.2 的采样列距缘 36dp 正好避开它,所以交付测试全绿看不见这条)。
+  **未实测**(推导自链顺序,没有一条锁打在那一列上)。要修是 `background` 与 `padding` 换序、
+  还是格宽改成 `revealLimit`,属视觉 + 命中区裁定。
+- **R-11**(⑦-r4 登记)**G8 净室门的盲区**:门锚 `-i "getstream"`,而 `structure:stream` 这个
+  provenance 标签和 `Dimens.kt` 里"Stream 式新基线"那类字样(活锚片段:`provenance = \`us\`(⑦-r2 追加裁定"Stream 式新基线":水平 16)`)
+  都不含 `getstream`,一概不进门。这些字样按 §14 的读法是**结构引用**(允许的),但"允许"目前只写在
+  散文里,门与字样之间没有一条可执行的约定;要不要把裸 `stream` 收进 G8、以及 docs/ 要不要进
+  门禁 pathspec(今天只有 app/core/feature/build-logic/gradle/*.kts/*.pro),需要用户裁。
+- **R-12**(⑦-r4 登记)**旧 upstream 的 `file.java:NNN` 锚一族是死的**:`AbstractConversationListActivity.java`
+  不在工作区(`git ls-files "*AbstractConversationListActivity*"` 零命中,
+  `src/com/android/messaging/ui/conversationlist/` 目录不存在),而这一族锚在
+  `ConversationListScreen` / `ConversationListViewModel` / 两个测试文件里还有多处
+  (`ConversationListItemView:237-238` 是同族的另一例)。AGENTS.md 常见坑 7 定的规矩是
+  "provenance 证据 = 可 grep 的字面片段 + 文件名,**绝不写行号**",按这条它们全失实;
+  但它们引用的本来就是**已删除的上游文件**,行号在 git 历史里查得到。两个选择:
+  ①全仓一次性换成 `git log --diff-filter=D -- '*AbstractConversationListActivity.java'` 可查的写法;
+  ②在 AGENTS.md 里承认"upstream 历史锚"是**例外约定**并写清核验命令。⑦-r4 只把 §18.5 C-18
+  那一处换掉,余下不动(独立小票,避免混进交互票做大范围注释改写)。
 
 ---
 
@@ -1678,9 +1718,11 @@ LaunchedEffect(revealed, state) {
 | T24 | 一次手势只报告一次;落回 `None` 时报告 `null` | 新变异:`distinctUntilChanged()` 删掉 → 报告两次 |
 | T25 | **受控开合**:外部把 `revealed` 由 `null` 置成 `EndToStart` → 行**自己**滑开并驻留 | D17 的拉半边;新变异 = 删掉第 5 段那条 `LaunchedEffect`。**⑦-r3 实测更正**:这条是全表唯一**没有手势参与**的开合,`waitUntil(1000ms)` 在这里收不到报告(行确实开了:节点与像素都在),要改用 `waitForIdle()`(实现里是 1 + `repeat(5)` 轮)再断——**别把"等法"当成契约的探针** |
 | T26 | lambda 稳定性:用 `enabled` 逼一次重组,换一整套 `actions` 与 `onRevealedChange`,再滑一次只报告给**新**的那套、点格只调**新**的 `onClick` | 旧 T12 迁移;新变异 = 推 Effect 直接引用形参 lambda(不 `rememberUpdatedState`) |
+| T27 | **⑦-r4 新增**:一次全新组合(无手势)→ 报告**空表**;随后一次过线手势 → 恰好 1 条。**两半都要**:只有空表那一半没有牙,把推流整条删掉同样得到空表 | D23;新变异 = 删 `drop(1)`。实测红证见 §18.4 |
 
-`ChatSwipeToRevealTest` 交付后应当是 **16 条**全绿(今天 8 条:`T12` 改名成 `T26`,净新增 8 条
-T19/T20/T21/T21b/T22/T23/T24/T25;`T11b` 从来不是一个方法,只是记账条目)。
+`ChatSwipeToRevealTest` 交付后应当是 **17 条**全绿(⑦-r3 交付时 16 条:8 条底子,`T12` 改名成
+`T26`,净新增 8 条 T19/T20/T21/T21b/T22/T23/T24/T25;`T11b` 从来不是一个方法,只是记账条目;
+⑦-r4 再加 T27 → 17,读数和 XML 计数见 §18.4)。
 §10.4 的旧表里另有两条随契约一起改写法:"把 `revealLimit` 锚改成 ±整行宽"(→ T7 仍然红,只是
 观测面换成驻留像素)与"`confirmValueChange` 的阈值判定写坏"(→ T8 的红半边换成"报告了方向")。
 
@@ -1696,11 +1738,22 @@ ChatSwipeToReveal(
     revealLimit = MessagingSwipe.revealLimit,
     threshold = MessagingSwipe.threshold,
     revealed = revealedRow?.takeIf { it.first == item.id }?.second,
-    onRevealedChange = { dir -> revealedRow = dir?.let { item.id to it } },
+    onRevealedChange = { dir ->
+        revealedRow = when {
+            dir != null -> item.id to dir
+            revealedRow?.first == item.id -> null
+            else -> revealedRow
+        }
+    },
     modifier = Modifier.testTag("conversation_list_reveal_${item.id}"),
     enabled = swipeable,
 ) { ConversationListRowContent(…) }
 ```
+
+> **⑦-r4 更正(D24)**:`onRevealedChange` 这里原写 `revealedRow = dir?.let { item.id to it }`,
+> 也就是"`null` 无条件写"。两行探针实测:开第二行必然**两行同关**,列表一滚同样会把开着的那行抹回
+> 静置位(§18.1 的原始读数)。写回要按**行 id 过滤**——`null` 只有来自当前权威那一行才生效。
+> 文件尾的 `@Preview` 宿主(§8.7)同形,两处调用点逐字一致。
 
 - **动作格里的 `onClick` 负责收尾**(两件事都做,少一件行就永远开着):
   `archiveAction(item).onClick = { run{ onSwipeArchive(…) ; announceReversible(…) }; revealedRow = null }` /
@@ -1783,5 +1836,142 @@ C-3、C-8、C-9 是本轮改 §6 / 写探针 / 写 G16 时**自查**浮出的,C-
 | C-13 | §17.4 T25 是**全表唯一没有手势参与**的开合,原票按 T6–T8 的 `waitUntil` 写法会 1000ms 超时(而行确实开了:节点与像素都在)。另留了一笔疑账:"阈值门要不要为程序驱动的 `animateTo` 开例外" | 等法改 `waitForIdle`(实现里 1 + `repeat(5)` 轮),疑账由**源码 + 行为**两侧同批裁定:`confirmValueChange` 被问两处,收敛后那次读到的是锚点值,所以门**不需要**例外——交付面**没有** `programmaticSettle` 那道闩(加与不加读数一模一样,是空转机器)。两条都写进 §17.3/§17.4 | **本票已改** |
 | C-14 | `ConversationListScreen.kt` 的两处注释还按**旧契约**说话:类 KDoc 写"松手回弹、行不落消失位",[ConversationListRowContent] 的 doc 写"`ChatSwipeToReveal` 包 `ChatListRow`" + `@param onTriggered` —— D16 之后这三样都不存在了 | 类 KDoc 换成"滑到揭示位**停住**、点图标才执行",行函数 doc 换成"只画行,侧滑在调用点",`@param onTriggered` 随形参一起消失(G13 的零命中面也包括注释里的这个词) | **本票已改**(r3 实现回合) |
 | C-15 | **G15 这条门自己写得跑不过正确交付面**:`-A8 "\.anchoredDraggable("` 之后断言"不得出现 `.offset`",而内容层那 8 行窗口里既包着 `.offset {`(它本来就在前一行,正是我们要的形状),又包着注释里 §3.14 的反面例子 `….anchoredDraggable(…).offset {…}`。正确代码 → 门红,错误代码 → 也红:一条没有判别力的门 | 锚换成从 `.offset { IntOffset(state.requireOffset` 往下读一行,断言那里必须是 `.anchoredDraggable(`(调位置即红),禁令范围一字不缩。**归因**:这是 C-9 那一族的另一半——同一条门里"匹配"和"禁令"用的是同一个词,写票时只核了命令活着、没核它在**正确交付面**上跑得出绿。复跑数据见 §11 G15 行 | **已改门**(r3 实现回合,`-A1` 写法实测命中两行) |
+
+## 18. 追加裁定 ⑦-r4(2026-10-22):跨行揭示的互斥闭环
+
+### 18.0 裁定原文与取代范围
+
+审计(⑦ 全票两轴审查,基准 = ⑦-r2 之后的 `b76a4bdd`)在 Spec 轴报出一条**行为级**缺陷:
+W14"同屏至多一行开着"在**跨行**这一格没有闭合。用户对处置的裁定原文是
+**"两处都修 + 双行回归锁"**,并另裁 **"全收,代码与文档分两笔"**(本轮失实清理见 §18.5)与
+**`actionCell` 取值契约**(§18.5 C-22);其余三条待裁(边缘 24dp 死区、R-7 回收期行为、
+厂牌字样与 G8 盲区)**进后续登记**,不阻塞本轮也不阻塞 ③(§13.2 的 R-10 / R-11 / R-12)。
+
+取代范围很小:**只**动推流的**上报时机**与调用点的**写回判据**,§17 的契约(D16 驻留、
+D17 受控、D18 每侧 1–2 动作、D19 点正文只收回、D20 单动作外观、D22 modifier 排法)
+一个字不改。§17.4 的 T6–T26 断言**内容**不改,改的是它们的**期望序列**(§18.3),
+§17.5 的调用点代码块加一条更正。
+
+### 18.1 归因:`null` 有两个来源,各有一张实测脸
+
+组件的推流是 `snapshotFlow { state.settledValue } … .collect { onRevealedChange(…) }`,
+而 `None` 在 r3 之后是**合法上报内容**(收回也要走这条道,§17.3)。于是有两处会推 `null`:
+
+- **来源 A:首次组合那一帧**。`snapshotFlow` 一起手就发**当前值**,那不是变化。每一只**新**
+  进入组合的行都推一次 `null`。实测红证:去掉 `drop(1)` 之后,一条全新组合(没有任何手势)的
+  报告是 `[null]` 而不是 `[]`——原文 `the first frame is not a change, so it must not be reported
+  expected:<[]> but was:<[null]>`(T27 的半边,§18.4)。
+- **来源 B:被挤回静置位的那一行**。行 2 开出去时,`AnchoredDraggable` 只保一个当前锚点值,行 1
+  被动画拉回 `None` → 那是**真变化**,照实推 `null`。实测红证见下面探针原文。
+
+调用点(§17.5 原代码块)收到什么就写什么:`revealedRow = dir?.let { item.id to it }`,`dir == null`
+时**无条件**清权威。两个来源各自都能把别人的开合抹掉,合起来就是:
+
+一次性探针 `ScratchTwoRowRevealProbe.openingSecondRowDoesNotCloseIt`(`:core:chatui`,两行 +
+Screen 同形的宿主,跑完即删)的失败读数:
+
+```
+java.lang.AssertionError: after row 2 swipe expected:<(2, StartToEnd)> but was:<null>
+	at dev.bipinnatus.messaging.core.chatui.ScratchTwoRowRevealProbe.openingSecondRowDoesNotCloseIt(ScratchTwoRowRevealProbe.kt:58)
+```
+
+**这不是竞态,是结构性必然**:滑开第二行的那一下,权威先被行 2 写成 `(2, …)`,再被行 1 的
+`null` 抹成 `null` ⇒ 两行同关。同一形状在列表里表现为"滚动就把开着的那行关掉"(来源 A +
+无条件写;探针量的是同屏双行,这一格是**推导**,不当实测结论)。
+
+### 18.2 修法:D23(组件端)+ D24(调用点端),两处都要
+
+- **D23**:推流加 `drop(1)` —— 丢掉**订阅那一帧的读数**,不是丢掉变化。落在
+  `ChatSwipeToReveal.kt` 的 `LaunchedEffect(state)` 里,顺序是
+  `snapshotFlow { … } → .drop(1) → .distinctUntilChanged() → .collect { … }`。
+  `LaunchedEffect` 的 key 仍是 `state`,重组不会重新订阅,所以
+  `drop(1)` 一辈子只作用在真正的首帧上(T26 换 lambda + 逼重组之后仍在报)。
+- **D24**:调用点写回按**行 id 过滤**——`null` 只有当它来自**当前权威那一行**才生效:
+  ```kotlin
+  onRevealedChange = { dir ->
+      revealedRow = when {
+          dir != null -> item.id to dir
+          revealedRow?.first == item.id -> null
+          else -> revealedRow
+      }
+  }
+  ```
+  两个调用点**逐字同形**:Screen 的 LazyColumn 调用点(`revealed = revealedRow?.takeIf` 那一处)与文件尾的 `@Preview` 宿主
+  (§8.7),预览宿主同时补上 `conversation_list_reveal_${item.id}` tag,这样"与 Screen 那一处
+  同构"这句话仍然是字面为真。
+
+**为什么一处不够**(这一条是本节存在的理由,不是修辞):
+- 只修 D23 不够 —— **实测**:mutation (b) 那一轮就是"`drop(1)` 已在 + 写回无条件"的形状,
+  双行锁当场红(`expected:<2> but was:<null>`,§18.4)。来源 B 推的是真变化,`drop(1)` 看不见它。
+- 只修 D24 不够 —— 跨行那一格它**够**(旧行的 `null` 与权威不同 id,被挡);挡不住的是
+  **同一行重新组合**:回收后重进视口的那一行,首帧 `null` 的 id 正等于权威自己。这条路径
+  **未实测**,归 R-7(§18.6 只说机制变了,不给结论)。
+
+### 18.3 既有期望序列的重算(改测试,不改契约)
+
+`drop(1)` 之后,"首帧那条 `null`"从所有序列里消失。`ChatSwipeToRevealTest` 的期望逐条重算,
+**断言语义一字未改**:
+
+| 条 | 原期望 | 新期望 |
+|---|---|---|
+| T6 | `[null, StartToEnd]` | `[StartToEnd]` |
+| T7 | `[null, EndToStart, null, EndToStart]` | `[EndToStart, null, EndToStart]` |
+| T8 | 55dp 那半 `[null]`;57dp 那半 `[null, EndToStart]` | `[]`;`[EndToStart]` |
+| T10 | `[null]` | `[]` |
+| T11 | `[null]` | `[]` |
+| T21 / T21b | `[null, EndToStart, null, null]` | `[EndToStart, null, null]`(两条 `null` 的推导注不变:shield 的意图 + 落回 `None` 的事实) |
+| T22 | 短程 `[null, EndToStart, null]` | `[EndToStart, null]` |
+| T24 | `[null, EndToStart]` 与 `[null, EndToStart, null]` | `[EndToStart]` 与 `[EndToStart, null]` |
+| T25 | `[null, EndToStart]` | `[EndToStart]` |
+
+T8 / T10 / T11 那三条从"只有一条首帧 null"变成"**空表**",顺带比原来更硬:它们现在同时锁住了
+"没让位就不报"和"首帧不报"。`reports` 字段上方的注("首帧会先落一个 `null`")随之改写。
+
+### 18.4 两条新锁的双向红证 + 交付读数
+
+新增两条锁(`:core:chatui` T27 一屏一行,feature 侧双行锁一屏两行),各跑过红绿两侧:
+
+| 锁 | 绿(交付形状) | 红(变异) |
+|---|---|---|
+| T27 `aFreshCompositionReportsNothingUntilTheRowActuallySettles` | 全新组合 → `[]`,随后一次过线手势 → `[EndToStart]` | 删 `.drop(1)` → `the first frame is not a change, so it must not be reported expected:<[]> but was:<[null]>`。同一轮 `ChatSwipeToRevealTest` 共 **11 条**红(§18.3 那张表里的每一条都是对应的同族读数) |
+| `openingSecondRowKeepsTheSecondOpenAndClosesTheFirst`(`ConversationListScreenTest`) | 开行 1(不执行)→ 开行 2 → 点行 2 那一格 → `onSwipeArchive("2")`;再打行 1 右缘同一列 → 落 `onConversationClick("1")` 且 `onSwipeArchive` 不再动 | 写回换回无条件那一行 → **恰好 1 条**红:`expected:<2> but was:<null>`,其余 19 条全绿。这一对同时是 §18.2 "只修 D23 不够"的实测 |
+
+"第一行确实收回"读**命中区**而不是节点计数:两行的动作格 `contentDescription` 是同一个串,数量
+分不出是谁;而行关着时右缘那一列坐的是正文(§3.15 的 disjoint 命中区),那一下落到打开会话。
+这条锁因此还顺带钉住了 D24 的另一半语义:被挤回去的那一行**视觉上真的合上了**。
+
+交付读数(`--rerun`,不是 UP-TO-DATE):`ChatSwipeToRevealTest tests="17" failures="0"`,
+`DesignTokenContractTest tests="7" failures="0"`,`ConversationListScreenTest tests="20" failures="0"`;
+`:core:chatui` 全模块 6 个 suite 合计 **55** 条,`:feature:conversationlist` 合计 **44** 条;
+`:app:assembleDebug` 同批 `EXIT=0`,`BUILD SUCCESSFUL in 50s`。门禁 G1–G16 复跑读数在 §11 末注。
+
+### 18.5 并进本回合的失实清理(用户裁"全收")
+
+| # | 失实的东西 | 处置 | 状态 |
+|---|---|---|---|
+| C-16 | `ChatSwipeToReveal.kt` 的 `@param onRevealedChange` 写着"**首帧会上报一次 `null`**" | D23 之后那句话正相反,改写为"首帧不上报,其余每次落位都报",并把"写回要按行 id 过滤"一起写进形参文档(它和 D17 的闭环是同一件事) | **已改**(与 D23 同批落地) |
+| C-17 | §17.5 的调用点代码块给的是无条件写回,而 §17.5/§8.7 又宣称预览宿主与 Screen 同构 | 代码块换成 D24 的形状 + 一条更正块;预览宿主同形改造并补 reveal tag | **已改** |
+| C-18 | `ConversationListScreen.kt` 里 onClick 的注释挂着一个**死锚**:`AbstractConversationListActivity.java:229-252` —— `git ls-files "*AbstractConversationListActivity*"` 零命中,`src/com/android/messaging/ui/conversationlist/` 目录根本不存在,这个行号没有任何东西可对 | 换成活锚:旧 `UIIntents.launchConversationActivity` 的落点由 `:app` 接(锚片段 `open fun launchConversationActivity(` 在 `app/src/main/kotlin/com/android/messaging/ui/UIIntents.kt` 里 `git grep` 命中) | **已改这一处**;同族其余各处见 R-12 的登记 |
+| C-19 | `ConversationListRowContent` 上方注释:"既有手势测试靠它命中**满宽**节点",而 r3 之后滑动打的是调用点的 `conversation_list_reveal_*` | 收窄成两半:点选/长按仍打 `conversation_list_item_*`,滑动/揭示打 `conversation_list_reveal_*`,并写明理由(行坐在会偏移的那一层里,恒满宽的是外面那只容器) | **已改** |
+| C-20 | 本节 §3.6 标题下写"**3 条全绿**",而下面列了四条、末尾又写该探针 `tests="4"` | 计数以探针 XML 为准(4),并把那条 trailing 计数收进开头一句(单一来源);同时补一条**契约时效注**:第 3/4 条里"回弹""`fired` 恰好一次"是写票期旧契约的读数,驻留时代的可测面以 §17.4 为准 | **已改** |
+| C-21 | §3.9 末"仓库此前**没有**任何一条断言过 snackbar 的测试(零命中)" | 标成**写票期快照**,并记当前读数:`git grep -c -i "snackbar" -- feature/conversationlist/src/test` → `ConversationListScreenTest.kt:9`(D14 外提 host 之后 T14 那一条) | **已改** |
+| C-22 | `MessagingSwipe.actionCell = 48.dp` 只有 §17.6 的表值和 T9 的**关系式**(`revealLimit == 2 × actionCell`)。关系式锁不住取值:`revealLimit` 与 `actionCell` 一起改成 60 / 30,T9 三条不变式照样全绿 | `DesignTokenContractTest` 的侧滑档补第五档 `assertEquals(48.dp, MessagingSwipe.actionCell)`,方法名同步成 `swipe geometry scale is 96 56 24 24 48`,并在 KDoc 里写明分工:**T9 管关系,这条管取值** | **已改**(用户待裁四项里勾选的一条) |
+
+### 18.6 门禁、白名单与登记
+
+- 门禁:**无新增、无翻转**。G13(`onTriggered` 零命中)本轮**重新跑过**——`ChatSwipeToReveal.kt`
+  的 KDoc 被改写了一次,那个词仍然一个字节都没有;G14 的受控形状半边没动。全表复跑读数见 §11 末注。
+- 白名单:**W14 的语义由"意图"变成"有锁的行为"**。本轮不改交互,只让既定裁定可执行,
+  所以 §12 不新增行。
+- 登记(§13.2 新增 **R-10 / R-11 / R-12**,均为本轮实测或复核时浮出;用户裁"进后续登记,
+  不阻塞本轮与 ③"):**R-10** 单动作揭示格边缘那 24dp 画了却点不到(modifier 链顺序推导,
+  **未实测**);**R-11** 净室门 G8 只锚 `getstream`,裸 "Stream" 字样与 `structure:stream`
+  provenance 标签都在门外面,**收严与否属产品/净室裁定**;**R-12** 旧 upstream
+  `file.java:NNN` 那类死锚(C-18 是其中一处,同族还有多处)要么全仓换成 `git log` 可查的写法,
+  要么在 AGENTS.md 里承认"upstream 历史锚"是约定并给核验命令。
+  **R-7**(回收期行为)本轮**照旧未做**,但记账一句:D23 之后它的机制变了——重进视口的那一行
+  不再推首帧 `null`,而 `revealed` 仍由 Screen 握着,所以拉 Effect 会把它**重新滑开**。
+  这条仍然**没有实测**,不许把"回来还开着"当结论写进交付面。
+
 
 

@@ -11,13 +11,10 @@
 | # | 规格 | 文件 | 状态 |
 |---|---|---|---|
 | ① | `:core:chatui` 模块骨架 + 设计令牌单点 | [`01-chatui-module-and-design-tokens.md`](01-chatui-module-and-design-tokens.md) | 已审计（判定"接受"；C 报出的规格侧缺陷由设计方在第 9.2 节裁决收口，写 ② 时浮出的四处修订在第 9.4 节） |
-| ② | 头像原语 `ChatAvatar` + 6 个调用点迁移 + 退役 `ContactAvatar` | [`02-chat-avatar-and-call-sites.md`](02-chat-avatar-and-call-sites.md) | 已审计（C 判"有条件接受"，7 项条件已在第 14 节 R14-1…R14-7 全部收口；设计方复跑四条零命中门 + 契约/度量测试 + `assembleDebug` 全绿。**未提交**） |
-| ②b | 列表行参与者投影 + `AvatarStack` | [`02b-participant-projection-and-avatar-stack.md`](02b-participant-projection-and-avatar-stack.md) | 已审计(C 判"有条件接受";4 条待收口在第 16 节 R16-1…R16-4 全部收口:1 条是门的缺陷,3 条 KDoc 指称由设计方改掉。两次变异检验均按预期转红且 sha256 前后一致;T1–T16 无空洞;G1′…G10′ 复跑除 G7 外全通过,而 G7 是 ②b 把 pathspec 写宽了——已照 ①§7.3/②§10 收窄)。路线在写票时改过:不新增读模型/DAO 查询,改为**解析 `conversations.icon` 里已有的 `messaging://avatar/g?p=…` 协议串**(第 0 节记了否掉的三条路)。**未提交** |
-| ⑦ | 会话列表行 + reveal-in-place 侧滑 + 列表长按浮层 | [`07-conversation-list-row-and-swipe.md`](07-conversation-list-row-and-swipe.md) | 已实现待审计（两组件 + §8 调用点 + §9 整模块删除 `:core:components` 均已落地；⑦-r2 回合之后 `:core:chatui` 46 测、`:feature:conversationlist` 43 测全绿，G1–G12 退出码见交付报告。⑦ 整票已提交 `dd97aa2d`，**⑦-r2 增量已提交 `2cf26e72`**、**未经 C 审计**——**C 的两轴审计随后已跑完**(Standards 8 条 / Spec 10 条),裁决与文档清理待收口。
-**⑦-r3(§17)规格已写就、待实现**:触发模型改成 **reveal-then-tap**(滑开**驻留**、点动作格才执行,
-取代 D4),每侧支持 1–2 个动作,揭示态**外提到 Screen**(D16–D22;新增门 G13–G16、白名单 W11–W14,
-取代范围表在 ⑦ §17.0——它覆盖 §6.1/§6.2/§6.4、§10.2 整表与 §10.3 的手法)。实现期浮出三处：① §3.11 实测 m3 1.4.0 的 `ListItem` 是自定义 `Layout` 而非 `Row`，槽里的 `Modifier.weight(1f)` 从来读不到 ⇒ 加白名单 **W9** 从调用点删掉它（全图像素锁证明等价）；② §10.3 原写"其余两行由既有归档方向测试覆盖"**失实**——真值表 8 格里 4 格零覆盖，交付版已补成逐格锁死；③ **⑦-r2（2026-10-22）两条用户反馈**：揭示层写 `fillMaxSize()` 在 `LazyColumn` 行里只剩图标自身高（24dp）→ 改 `matchParentSize()`（§3.12 + T15），以及**行去 m3 化**（§16 / **D15**：`ChatListRow` 实现体换成 `SubcomposeLayout` 自实现，几何走新令牌 `MessagingRow` 16/12/64/16，尾列自此拿到整高 ⇒ **W8 作废、W10 新增、G11 翻转、G12 新增**；§5.2/§3.8 原节保留并留取代指针）。task #10 由本票收口，根因见 ⑦ §3.1；追加裁定 R-2（选中态用底色）/ R-1（删除确认按行为措辞）/ ⑦-r2 三条（尾列置顶+置底、几何基线、摘要行数维持现网）已折进） |
-| ③ | 气泡操作浮层 + 手势矩阵 + SIM 区段 | [`03-bubble-action-overlay-and-gestures.md`](03-bubble-action-overlay-and-gestures.md) | 规格就绪，待实现（写票期 7 个一次性探针、24 条测试，其中 **4 条按预期转红——那 4 条红就是结论**：`SelectionContainer` 抢走长按并把 Robolectric 打死在系统放大镜、裸 `Popup` 的内容点不动。浮层形态据此定死 `DropdownMenu`；m3 1.4.0 **没有任何锚定 API**，所以位置契约整类放弃（§3.4 / D4）。SIM/meta 的**规则一条不改**，本票给它们第一批测试（今天零覆盖）。**门禁表 5 条命令在 ⑦-r3 回合被改写**（G2/G4/G6/G7/G9 旧写法的 `\|` 在 `-E` 下是字面竖线，那些门本来先天绿／永远红）；复活之后 G7 的圆角那一半今天就命中 6 行，**禁令收到哪一档要在交付前裁**（见 `03-*.md` §G 的 G7 注与 `07-*.md` §17.10 C-9）。**未提交**） |
+| ② | 头像原语 `ChatAvatar` + 6 个调用点迁移 + 退役 `ContactAvatar` | [`02-chat-avatar-and-call-sites.md`](02-chat-avatar-and-call-sites.md) | 已审计（C 判"有条件接受"，7 项条件已在第 14 节 R14-1…R14-7 全部收口；设计方复跑四条零命中门 + 契约/度量测试 + `assembleDebug` 全绿。**整票已提交 `ed13d420`（规格文档同批）**） |
+| ②b | 列表行参与者投影 + `AvatarStack` | [`02b-participant-projection-and-avatar-stack.md`](02b-participant-projection-and-avatar-stack.md) | 已审计(C 判"有条件接受";4 条待收口在第 16 节 R16-1…R16-4 全部收口:1 条是门的缺陷,3 条 KDoc 指称由设计方改掉。两次变异检验均按预期转红且 sha256 前后一致;T1–T16 无空洞;G1′…G10′ 复跑除 G7 外全通过,而 G7 是 ②b 把 pathspec 写宽了——已照 ①§7.3/②§10 收窄)。路线在写票时改过:不新增读模型/DAO 查询,改为**解析 `conversations.icon` 里已有的 `messaging://avatar/g?p=…` 协议串**(第 0 节记了否掉的三条路)。**整票已提交 `b76a4bdd`** |
+| ⑦ | 会话列表行 + reveal-in-place 侧滑 + 列表长按浮层 | [`07-conversation-list-row-and-swipe.md`](07-conversation-list-row-and-swipe.md) | **已实现、已审计**;四轮增量各成笔:⑦ 整票 `dd97aa2d` → ⑦-r2 `2cf26e72`(docs `3b36a8dc`)→ ⑦-r3 `2f614b99`(docs `5fa0a872`)→ ⑦-r4 代码 **`ec0899fb`**(文档即本笔,其号照 ⑦-r2 的手法在下一次动文档时登记)。**C 的两轴审计已跑完**(基准 `b76a4bdd`,Standards 与 Spec 共 18 条发现),处置三条线:行为级那条(W14 跨行互斥没闭合)→ ⑦-r4 两处修法 + 两条新锁,记 **§18**(D23 / D24);文档与注释失实 → C-1–C-15 在 r3 收口(§17.10)、C-16–C-22 在 r4 收口(§18.5);三条待裁(边缘 24dp 死区、G8 净室盲区、upstream 死锚族)→ §13.2 **R-10 / R-11 / R-12**,不阻塞 ③。**契约演进留痕**:触发模型 reveal-then-tap(§17,取代 D4;每侧 1–2 动作、揭示态外提 Screen、新增 G13–G16 与 W11–W14)、行去 m3 化(§16 / D15:`SubcomposeLayout` 自实现 + 令牌 `MessagingRow` 16/12/64/16 ⇒ W8 作废、W10 新增、G11 翻转、G12 新增)、揭示层尺寸只能 `matchParentSize()`(§3.12 + T15)、m3 槽里的 `Modifier.weight(1f)` 从来读不到(§3.11 ⇒ W9)。**当前读数**:`:core:chatui` 55 测、`:feature:conversationlist` 44 测全绿,G1–G16 逐条复跑记在 ⑦ §11 末注。task #10 由本票收口(根因 §3.1);追加裁定 R-1(删除确认按行为措辞)/ R-2(选中态用底色)/ ⑦-r2 三条(尾列置顶+置底、几何基线、摘要行数维持现网)已折进 |
+| ③ | 气泡操作浮层 + 手势矩阵 + SIM 区段 | [`03-bubble-action-overlay-and-gestures.md`](03-bubble-action-overlay-and-gestures.md) | 规格就绪，待实现（写票期 7 个一次性探针、24 条测试，其中 **4 条按预期转红——那 4 条红就是结论**：`SelectionContainer` 抢走长按并把 Robolectric 打死在系统放大镜、裸 `Popup` 的内容点不动。浮层形态据此定死 `DropdownMenu`；m3 1.4.0 **没有任何锚定 API**，所以位置契约整类放弃（§3.4 / D4）。SIM/meta 的**规则一条不改**，本票给它们第一批测试（今天零覆盖）。**门禁表 5 条命令在 ⑦-r3 回合被改写**（G2/G4/G6/G7/G9 旧写法的 `\|` 在 `-E` 下是字面竖线，那些门本来先天绿／永远红）；复活之后 G7 的圆角那一半今天就命中 6 行，**禁令收到哪一档要在交付前裁**（见 `03-*.md` §G 的 G7 注与 `07-*.md` §17.10 C-9）。**规格文档已提交 `1aef6e69`，实现未开工**） |
 | ⑤ | 底部输入区(composer + 附件面板三态 + chips + SIM 选择器) | [`05-composer-and-attachment-panel.md`](05-composer-and-attachment-panel.md) | 未开始 |
 | ④a | 通讯录镜像缓存 + A-Z 区段 | [`04a-contacts-mirror-cache-and-a-z-sections.md`](04a-contacts-mirror-cache-and-a-z-sections.md) | 未开始 |
 | ④b | A-Z 侧边索引条 | [`04b-a-z-index-bar.md`](04b-a-z-index-bar.md) | 未开始 |
@@ -272,6 +269,21 @@
   要 `toArgb()`(`import androidx.compose.ui.graphics.toArgb`)。另外 `InjectionScope` **没有** `size`
   成员(裸 `size` 会被 `androidx.compose.foundation.layout.size` 抢走,得编译错),几何用
   `centerRight` / `Offset(center.x − Nf, center.y)` 表达;`assertIsDisplayed` 只在元素**完全**离屏时抛。
+
+### ⑦-r4 实现期追加(2026-10-22,跨行揭示互斥的闭环;数据见 ⑦ §18)
+
+- **`snapshotFlow` 在订阅那一帧就发当前值**:用它做"**变化**上报"通道必须 `.drop(1)`,否则每只
+  **新**组合的行都会推一次静置态。在 `LazyColumn` 里这一条不是理论问题:调用点照单写回时,
+  滚进视口的那一行就把当前开着的那一行抹回静置位。`LaunchedEffect(state)` 的 key 不含 lambda,
+  所以重组不会重新订阅,`drop(1)` 一辈子只吃掉真正的首帧(⑦ §18.2 D23,T27 锁它)。
+- **"落回静置位"是真变化,`drop(1)` 挡不住**:`AnchoredDraggable` 只保一个当前锚点值,开第二行
+  会把第一行动画拉回 `None` ⇒ 第一行照实推一次"已收回"。所以**上报侧**过滤不了,只能在
+  **写回侧**按 id 过滤(`null` 只有来自当前权威那一行才生效,⑦ §18.2 D24)。两处各杀一半,
+  单独任一处都留缺陷——实测:组件端已 `drop(1)`、调用点仍无条件写,双行锁当场红。
+- **一屏一行的测试看不见跨行缺陷**:⑦-r3 交付时 `:core:chatui` 16 测 + feature 19 测全绿,
+  而"开第二行必然两行同关"是结构性必然(探针原文 `after row 2 swipe expected:<(2, StartToEnd)>
+  but was:<null>`)。**凡"同屏至多一个"类的互斥裁定,至少要有一条两实例的锁**,
+  并且要证明它只在坏形状下红(⑦ §18.4 的双向读数:变异后恰好 1 条红,其余 19 条仍绿)。
 
 ## 写后续规格前必须知道的既有事实(③ 回合浮出)
 
