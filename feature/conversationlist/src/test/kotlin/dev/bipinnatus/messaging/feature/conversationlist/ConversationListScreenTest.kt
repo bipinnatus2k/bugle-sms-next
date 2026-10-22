@@ -15,7 +15,9 @@
  */
 package dev.bipinnatus.messaging.feature.conversationlist
 
+import android.content.Context
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -27,10 +29,13 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
+import androidx.compose.ui.test.swipeRight
 import androidx.paging.compose.collectAsLazyPagingItems
+import androidx.test.core.app.ApplicationProvider
 import dev.bipinnatus.messaging.core.domain.ArchiveMode
 import dev.bipinnatus.messaging.core.domain.ConversationListItem
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -50,6 +55,9 @@ class ConversationListScreenTest {
 
     @get:Rule
     val composeRule = createComposeRule()
+
+    /** 资源串的取值面(Robolectric 默认 en;断言一律取资源,不重打文案)。 */
+    private val context = ApplicationProvider.getApplicationContext<Context>()
 
     private val alice = ConversationListItem(
         id = "1",
@@ -92,6 +100,8 @@ class ConversationListScreenTest {
         onSwipeArchive: (String) -> Unit = {},
         onSwipeUnarchive: (String) -> Unit = {},
         onSwipeDelete: (String, Long) -> Unit = { _, _ -> },
+        swipeToDelete: Boolean = false,
+        snackbarHostState: SnackbarHostState = SnackbarHostState(),
     ) {
         composeRule.setContent {
             MaterialTheme {
@@ -111,6 +121,8 @@ class ConversationListScreenTest {
                     onSwipeArchive = onSwipeArchive,
                     onSwipeUnarchive = onSwipeUnarchive,
                     onSwipeDelete = onSwipeDelete,
+                    swipeToDelete = swipeToDelete,
+                    snackbarHostState = snackbarHostState,
                 )
             }
         }
@@ -198,17 +210,39 @@ class ConversationListScreenTest {
         assertEquals(true, deleted)
     }
 
+    /**
+     * 规格 ⑦ D7/W1:长按行不再直接翻选,而是弹动作浮层(标题 = 会话名 + 多选/归档/删除
+     * 三项)。此前这条断言是 `longClickTogglesSelection`,它的"唯一允许的既有失败"例外
+     * 随本票作废(⑦ §11 G10 措辞变更)。
+     */
     @Test
-    fun longClickTogglesSelection() {
-        var toggled: String? = null
-        setContent(
-            items = listOf(alice),
-            onToggleSelection = { id, _, _ -> toggled = id },
-        )
+    fun longClickOpensActionSheet() {
+        setContent(items = listOf(alice))
 
         composeRule.onNodeWithTag("conversation_list_item_1").performTouchInput { longClick() }
 
-        assertEquals("1", toggled)
+        composeRule.onNodeWithTag("conversation_list_sheet_title").assertExists()
+        composeRule.onNodeWithTag("conversation_list_sheet_select").assertExists()
+        composeRule.onNodeWithTag("conversation_list_sheet_archive").assertExists()
+        composeRule.onNodeWithTag("conversation_list_sheet_delete").assertExists()
+    }
+
+    /** 浮层首项接多选,且三个实参都取自被长按的那一行(⑦ §10.3)。 */
+    @Test
+    fun actionSheetSelectItemTogglesSelection() {
+        val row = alice.copy(otherParticipantNormalizedDestination = "+1 555 0100")
+        var toggled: Triple<String, Long, String?>? = null
+        setContent(
+            items = listOf(row),
+            onToggleSelection = { id, timestamp, destination ->
+                toggled = Triple(id, timestamp, destination)
+            },
+        )
+
+        composeRule.onNodeWithTag("conversation_list_item_1").performTouchInput { longClick() }
+        composeRule.onNodeWithTag("conversation_list_sheet_select").performClick()
+
+        assertEquals(Triple("1", row.timestamp, "+1 555 0100"), toggled)
     }
 
     @Test
@@ -248,6 +282,183 @@ class ConversationListScreenTest {
         composeRule.waitUntil("swipe unarchive callback must fire") { unarchivedId != null }
 
         assertEquals("1", unarchivedId)
+    }
+
+    /**
+     * ⑦ §8.2 真值表第 1 行 + **W2**:偏好关闭时右滑 = 归档。
+     * (今天右滑无条件 = 删除,`swipeToDelete` 形参根本没被分支读;本条就是那条变更的锁。)
+     */
+    @Test
+    fun swipeRightWithoutPreference_archives() {
+        var archivedId: String? = null
+        var deletedId: String? = null
+        setContent(
+            items = listOf(alice),
+            onSwipeArchive = { archivedId = it },
+            onSwipeDelete = { id, _ -> deletedId = id },
+        )
+
+        composeRule.onNodeWithTag("conversation_list_item_1").performTouchInput { swipeRight() }
+        composeRule.waitUntil("right swipe must archive when the preference is off") {
+            archivedId != null
+        }
+
+        assertEquals("1", archivedId)
+        assertEquals(null, deletedId)
+    }
+
+    /** ⑦ §8.2 真值表第 2 行:偏好开启时右滑 = 删除**确认**,删除本身留给"放着不动"那半边。 */
+    @Test
+    fun swipeRightWithPreference_defersDelete() {
+        val confirmText = context.getString(R.string.conversation_list_swipe_delete_confirm)
+        var archivedId: String? = null
+        var deletedId: String? = null
+        setContent(
+            items = listOf(alice),
+            swipeToDelete = true,
+            onSwipeArchive = { archivedId = it },
+            onSwipeDelete = { id, _ -> deletedId = id },
+        )
+
+        composeRule.onNodeWithTag("conversation_list_item_1").performTouchInput { swipeRight() }
+        composeRule.waitForIdle()
+
+        // 精确匹配整条资源串:代码里再插一次行 id 就命中不了(D9)。
+        composeRule.onNodeWithText(confirmText).assertExists()
+        assertEquals(null, deletedId)
+        assertEquals(null, archivedId)
+    }
+
+    /**
+     * ⑦ §8.2 真值表第 2 行**左列**:偏好只改右滑,左滑仍归档。
+     * 锁的变异是"把 `swipeToDelete` 也读进 `endToStartAction`"——那条今天零覆盖。
+     */
+    @Test
+    fun swipeLeftWithPreference_stillArchives() {
+        var archivedId: String? = null
+        var deletedId: String? = null
+        setContent(
+            items = listOf(alice),
+            swipeToDelete = true,
+            onSwipeArchive = { archivedId = it },
+            onSwipeDelete = { id, _ -> deletedId = id },
+        )
+
+        composeRule.onNodeWithTag("conversation_list_item_1").performTouchInput { swipeLeft() }
+        composeRule.waitUntil("left swipe must still archive") { archivedId != null }
+
+        assertEquals("1", archivedId)
+        assertEquals(null, deletedId)
+    }
+
+    /** ⑦ §8.2 真值表第 3 行**右列**:归档页 + 偏好关 → 右滑 = 取消归档(与左滑同动作)。 */
+    @Test
+    fun swipeRightInArchivedMode_unarchives() {
+        var unarchivedId: String? = null
+        var archivedId: String? = null
+        setContent(
+            items = listOf(alice),
+            archiveMode = ArchiveMode.ARCHIVED,
+            onSwipeArchive = { archivedId = it },
+            onSwipeUnarchive = { unarchivedId = it },
+        )
+
+        composeRule.onNodeWithTag("conversation_list_item_1").performTouchInput { swipeRight() }
+        composeRule.waitUntil("right swipe must unarchive on the archived page") {
+            unarchivedId != null
+        }
+
+        assertEquals("1", unarchivedId)
+        assertEquals(null, archivedId)
+    }
+
+    /** ⑦ §8.2 真值表第 4 行**右列**:归档页 + 偏好开 → 右滑仍是删除确认(偏好跨页生效)。 */
+    @Test
+    fun swipeRightInArchivedModeWithPreference_defersDelete() {
+        val confirmText = context.getString(R.string.conversation_list_swipe_delete_confirm)
+        var unarchivedId: String? = null
+        var deletedId: String? = null
+        setContent(
+            items = listOf(alice),
+            archiveMode = ArchiveMode.ARCHIVED,
+            swipeToDelete = true,
+            onSwipeUnarchive = { unarchivedId = it },
+            onSwipeDelete = { id, _ -> deletedId = id },
+        )
+
+        composeRule.onNodeWithTag("conversation_list_item_1").performTouchInput { swipeRight() }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText(confirmText).assertExists()
+        assertEquals(null, deletedId)
+        assertEquals(null, unarchivedId)
+    }
+
+    /** ⑦ §8.2 真值表第 4 行**左列**:归档页 + 偏好开 → 左滑仍取消归档,不触发删除。 */
+    @Test
+    fun swipeLeftInArchivedModeWithPreference_stillUnarchives() {
+        var unarchivedId: String? = null
+        var deletedId: String? = null
+        setContent(
+            items = listOf(alice),
+            archiveMode = ArchiveMode.ARCHIVED,
+            swipeToDelete = true,
+            onSwipeUnarchive = { unarchivedId = it },
+            onSwipeDelete = { id, _ -> deletedId = id },
+        )
+
+        composeRule.onNodeWithTag("conversation_list_item_1").performTouchInput { swipeLeft() }
+        composeRule.waitUntil("left swipe must still unarchive") { unarchivedId != null }
+
+        assertEquals("1", unarchivedId)
+        assertEquals(null, deletedId)
+    }
+
+    /**
+     * T14(⑦ §10.3):锁 **D9 + D13 + §8.5 矩阵**——删除确认的措辞与行为一致,
+     * 且两条分支都可观测(第 5 步的 `Dismissed` 半边今天零覆盖,是本条的主要价值)。
+     */
+    @Test
+    fun deleteConfirmWordingMatchesBehavior() {
+        val host = SnackbarHostState()
+        val confirmText = context.getString(R.string.conversation_list_swipe_delete_confirm)
+        val cancelText = context.getString(R.string.conversation_list_action_cancel)
+        val undoText = context.getString(R.string.conversation_list_action_undo)
+        var deletedId: String? = null
+        setContent(
+            items = listOf(alice),
+            swipeToDelete = true,
+            snackbarHostState = host,
+            onSwipeDelete = { id, _ -> deletedId = id },
+        )
+
+        // 2. 右滑过线 → 确认正文浮出,串里没有行 id(D9)。
+        //    从**渲染出来的**那条正文里读(host 的实时 SnackbarData),不是拿资源串自己
+        //    比自己 —— `assertFalse(confirmText.contains("1"))` 对常量断言,永远红不了。
+        composeRule.onNodeWithTag("conversation_list_item_1").performTouchInput { swipeRight() }
+        composeRule.waitForIdle()
+        val rendered = checkNotNull(host.currentSnackbarData?.visuals?.message) {
+            "the confirm snackbar must be live on the host"
+        }
+        composeRule.onNodeWithText(confirmText).assertExists()
+        assertFalse("confirm wording must not embed the row id", rendered.contains(alice.id))
+
+        // 3. 动作键 = "取消",不是"撤销"(D13:措辞按行为写)。
+        composeRule.onNodeWithText(cancelText).assertExists()
+        composeRule.onNodeWithText(undoText).assertDoesNotExist()
+
+        // 4. 按"取消" = 放弃删除:ActionPerformed 那半边什么都不做。
+        composeRule.onNodeWithText(cancelText).performClick()
+        composeRule.waitForIdle()
+        assertEquals(null, deletedId)
+
+        // 5. 放着不动 = 执行删除:Dismissed 那半边(§3.9-3:只能由测试持有 host 来 dismiss)。
+        composeRule.onNodeWithTag("conversation_list_item_1").performTouchInput { swipeRight() }
+        composeRule.waitForIdle()
+        host.currentSnackbarData?.dismiss()
+        composeRule.waitUntil("dismiss must execute the delete") { deletedId != null }
+
+        assertEquals("1", deletedId)
     }
 
     @Test

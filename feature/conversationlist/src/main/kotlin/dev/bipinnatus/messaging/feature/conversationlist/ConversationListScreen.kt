@@ -20,18 +20,15 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.indication
-import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -40,6 +37,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Archive
 import androidx.compose.material.icons.filled.Block
+import androidx.compose.material.icons.filled.Checklist
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Create
 import androidx.compose.material.icons.filled.Delete
@@ -54,19 +52,15 @@ import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
-import androidx.compose.material3.SwipeToDismissBox
-import androidx.compose.material3.SwipeToDismissBoxDefaults
-import androidx.compose.material3.SwipeToDismissBoxState
-import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -79,16 +73,13 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -97,8 +88,15 @@ import androidx.paging.compose.LazyPagingItems
 import androidx.paging.compose.itemKey
 import dev.bipinnatus.messaging.core.chatui.AvatarStack
 import dev.bipinnatus.messaging.core.chatui.ChatAvatarSpec
+import dev.bipinnatus.messaging.core.chatui.ChatListRow
+import dev.bipinnatus.messaging.core.chatui.ChatSwipeAction
+import dev.bipinnatus.messaging.core.chatui.ChatSwipeDirection
+import dev.bipinnatus.messaging.core.chatui.ChatSwipeToReveal
 import dev.bipinnatus.messaging.core.designsystem.BugleTheme
 import dev.bipinnatus.messaging.core.designsystem.MessagingAvatarSize
+import dev.bipinnatus.messaging.core.designsystem.MessagingRowBadge
+import dev.bipinnatus.messaging.core.designsystem.MessagingSpacing
+import dev.bipinnatus.messaging.core.designsystem.MessagingSwipe
 import dev.bipinnatus.messaging.core.domain.ArchiveMode
 import dev.bipinnatus.messaging.core.domain.ArchiveMode.ACTIVE
 import dev.bipinnatus.messaging.core.domain.ArchiveMode.ARCHIVED
@@ -106,16 +104,6 @@ import dev.bipinnatus.messaging.core.domain.AvatarTile
 import dev.bipinnatus.messaging.core.domain.ConversationListItem
 import dev.bipinnatus.messaging.core.domain.avatarTilesOf
 import kotlinx.coroutines.launch
-
-/** 滑动触发阈值(56dp;同 m3 SwipeToDismissBoxDefaults.positionalThreshold 的默认)。 */
-private val SwipeThreshold = 56.dp
-
-/** dispatchSwipe 方向哨兵:1 = 右滑(StartToEnd),-1 = 左滑(EndToStart)。 */
-private const val SwipeStartToEnd = 1
-private const val SwipeEndToStart = -1
-
-/** 滑动链路真机诊断日志 tag(`adb logcat -s ConvListSwipe`)。 */
-internal const val SwipeLogTag = "ConvListSwipe"
 
 /**
  * 会话列表屏(U1;U2-U6 的 Screen 模式样板:**无状态 + 全回调**——数据经 [state] 进,
@@ -127,15 +115,20 @@ internal const val SwipeLogTag = "ConvListSwipe"
  *  - 行内:头像(名字首字)/ 标题(会话名,缺省落号码)/ 摘要(草稿优先替换,
  *    旧 ConversationListItemView.java:97-106/237-238 取数分支)/ 时间 / 未读点
  *    (!isRead && !showDraft,旧 :194)/ 失败图标(isFailed 四态,旧 getIsFailedStatus);
- *  - 长按进多选、多选态点击翻选、顶栏归档/取消归档/删除
+ *  - 长按弹行操作浮层(⑦ D7,浮层首项接多选;legacy 的"长按直接进多选"已作废)、
+ *    多选态点击翻选、顶栏归档/取消归档/删除
  *    (AbstractConversationListActivity.java:229-252 + MultiSelectActionModeCallback);
  *  - FAB 仅未归档模式且非多选态(旧 ConversationListFragment.java:223-229);
  *  - 空态文案三分支:首同步未完 → "正在加载对话…"(旧 updateEmptyListUi :351-368;
  *    S6 真机修复——首启大历史量下缺席该占位表现为无提示白屏)/归档/普通;
  *    S10/T10.1 起加载/空判定取分页 loadState(refresh Loading 且无行 = 加载位;
  *    refresh NotLoading 且无行 = 真空态——分页代际切换期间旧行持续可见,不闪空态)。
- *  - 滑动删除/归档手势(S10/T10.6;2026-10-10 起 hand-rolled 自绘,见 ConversationListEntry 注)。
+ *  - 侧滑手势(规格 ⑦):**reveal-in-place** —— 行最多让出 `MessagingSwipe.revealLimit`,
+ *    背景动作从让出的那一侧揭示,松手回弹、行不落消失位(见 [ConversationListRowContent]);
+ *    方向 → 动作的映射是 §8.2 的真值表,右滑是否 = 删除由 `swipeToDelete` 偏好决定;
+ *  - 长按行弹动作浮层(⑦ D7/W1),首项接多选(旧"长按直接翻选"作废)。
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ConversationListScreen(
     modifier: Modifier = Modifier,
@@ -172,6 +165,10 @@ fun ConversationListScreen(
     onUndoSwipeUnarchive: (String) -> Unit = {},
     /** 列表是否停在最新(旧 ConversationListData.setScrolledToNewestConversation;S4 对齐修复)。 */
     onScrolledToNewestChanged: (Boolean) -> Unit = {},
+    /** **⑦ D14**:snackbar 宿主外提成带默认值的形参。生产调用点不传(与今天逐字等价),
+     *  只有测试传 —— 藏在组合内部的 host 从外部**划不走**(⑦ §3.9-3 四条路全红),
+     *  而"放着不动 = 执行"这条半边必须由测试直接 `dismiss()` 才观测得到(T14)。 */
+    snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
 ) {
     // S6 真机修复:离开列表(宿主 onPause,如进调试页/切走)必须复位"停在最新"标志——
     // 旧 ConversationListFragment.onPause(:262-266)逐次复位;缺席时标志滞留 true,
@@ -196,34 +193,80 @@ fun ConversationListScreen(
 
     // S10/T10.6:滑动归档/取消归档的 undo snackbar(旧 SwipeConversationUndo 的
     // SnackbarManager 语义,Material3 Snackbar 承载)。挂屏幕级 scope——归档后行会被
-    // 分页移除,行级 scope 随行销毁,undo 窗口会被连带取消。
-    val snackbarHostState = remember { SnackbarHostState() }
+    // 分页移除,行级 scope 随行销毁,undo 窗口会被连带取消。宿主本身是 D14 的形参。
     val snackbarScope = rememberCoroutineScope()
     val swipeArchivedText = stringResource(R.string.conversation_list_swipe_archived)
     val swipeUnarchivedText = stringResource(R.string.conversation_list_swipe_unarchived)
     val undoText = stringResource(R.string.conversation_list_action_undo)
+    val cancelText = stringResource(R.string.conversation_list_action_cancel)
+    val deleteConfirmText = stringResource(R.string.conversation_list_swipe_delete_confirm)
 
-    fun showSwipeFeedback(
-        id: String,
-        message: String,
-        actionText: String = undoText,
-        duration: SnackbarDuration = SnackbarDuration.Short,
-        onUndo: (String) -> Unit = {},
-        onExecute: (String) -> Unit = {},
-    ) {
+    // ⑦ §8.5:原 showSwipeFeedback 一个函数背了两种语义(靠调用方给不给 onExecute 区分),
+    // 拆成两个具名动作。分支语义逐字保留现网(§12 W3),只是把空分支写进函数体——
+    // "哪一格什么都不做"是用户可见行为,由 T14 第 4、5 步锁死。
+    /** 可撤销动作(归档/取消归档):Short + 键"撤销"。 */
+    fun announceReversible(id: String, message: String, onUndo: (String) -> Unit) {
         snackbarScope.launch {
             val result = snackbarHostState.showSnackbar(
                 message = message,
-                actionLabel = actionText,
-                duration = duration,
+                actionLabel = undoText,
+                duration = SnackbarDuration.Short,
             )
             if (result == SnackbarResult.ActionPerformed) {
                 onUndo(id)
-            } else {
+            } // Dismissed = 超时/被划走 = 认可这次归档/取消归档,什么都不做。
+        }
+    }
+
+    /** 不可撤销动作(删除):Indefinite + 键"取消"(⑦ D13:措辞按行为写,放着不动即执行)。 */
+    fun confirmDestructive(id: String, message: String, onExecute: (String) -> Unit) {
+        snackbarScope.launch {
+            val result = snackbarHostState.showSnackbar(
+                message = message,
+                actionLabel = cancelText,
+                duration = SnackbarDuration.Indefinite,
+            )
+            if (result == SnackbarResult.Dismissed) {
                 onExecute(id)
+            } // ActionPerformed = 按了"取消" = 放弃这次删除。
+        }
+    }
+
+    /** 归档侧动作。侧滑与长按浮层**共用**这一条链路(⑦ §8.4),不存在第二条 snackbar 路径。 */
+    fun performArchiveSide(id: String) {
+        when (archiveMode) {
+            ACTIVE -> {
+                onSwipeArchive(id)
+                announceReversible(id, swipeArchivedText, onUndoSwipeArchive)
+            }
+
+            ARCHIVED -> {
+                onSwipeUnarchive(id)
+                announceReversible(id, swipeUnarchivedText, onUndoSwipeUnarchive)
             }
         }
     }
+
+    /** 删除侧动作:只浮出确认,真删除在"放着不动"那半边(§8.5 矩阵)。 */
+    fun performDelete(id: String, timestamp: Long) {
+        confirmDestructive(id, deleteConfirmText) { onSwipeDelete(id, timestamp) }
+    }
+
+    // ⑦ D7/W1:长按行 = 打开动作浮层(标题 = 会话名 + 多选/归档/删除),不再直接翻选。
+    // 所有权在 Screen:浮层是 Screen 级的,行只负责把被长按的那一行交上来。
+    var sheetRow by remember { mutableStateOf<ConversationListItem?>(null) }
+
+    // ⑦ §8.2:两侧的揭示外观。图标由 feature 传(chatui 不引图标集,D5);
+    // Delete 用 colorScheme.error 替掉 Color.Red(W4/D10),归档侧留 Unspecified
+    // 让 ChatSwipeToReveal 落 secondaryContainer(§6.2)。
+    val archiveSide = ChatSwipeAction(
+        icon = archiveIcon(archiveMode),
+        backgroundColor = Color.Unspecified,
+    )
+    val deleteAction = ChatSwipeAction(
+        icon = Icons.Default.Delete,
+        backgroundColor = MaterialTheme.colorScheme.error,
+    )
 
     val listState = rememberLazyListState()
     val scrolledToNewestState = remember { derivedStateOf { listState.firstVisibleItemIndex == 0 } }
@@ -315,43 +358,25 @@ fun ConversationListScreen(
                             // 失效尚未落地的行立即不渲染——滑动/多选动作即时可见,不等异步刷新
                             // (见 ConversationListViewModel._removedIds)。
                             if (item.id in state.removedIds) return@items
-                            ConversationListEntry(
+                            ConversationListRowContent(
                                 item = item,
                                 selected = item.id in state.selectedIds,
                                 swipeable = !state.selectionMode,
-                                startToEndAction = SwipeAction.Delete(),
-                                endToStartAction = if (archiveMode == ARCHIVED) SwipeAction.Unarchive() else SwipeAction.Archive(),
-                                onSwipeLeftToRight = { id, timestamp ->
-                                    showSwipeFeedback(
-                                        id = id,
-                                        message = "你要删除对话 $id 吗？该操作不可撤销！",
-                                        duration = SnackbarDuration.Indefinite,
-                                        actionText = undoText,
-                                        onExecute = {
-                                            onSwipeDelete(id, timestamp)
-                                        })
-                                },
-                                onSwipeRightToLeft = { id ->
-                                    when (archiveMode) {
-                                        ACTIVE -> {
-                                            onSwipeArchive(id)
-                                            showSwipeFeedback(
-                                                id,
-                                                swipeArchivedText,
-                                                onUndo = onUndoSwipeArchive
-                                            )
-                                        }
+                                // ⑦ §8.2 真值表:偏好开 → 右滑 = 删除确认,关 → 右滑 = 归档侧(W2);
+                                // 左滑恒 = 归档侧(归档页即取消归档)。
+                                startToEndAction = if (swipeToDelete) deleteAction else archiveSide,
+                                endToStartAction = archiveSide,
+                                onTriggered = { direction ->
+                                    when (direction) {
+                                        ChatSwipeDirection.StartToEnd ->
+                                            if (swipeToDelete) {
+                                                performDelete(item.id, item.timestamp)
+                                            } else {
+                                                performArchiveSide(item.id)
+                                            }
 
-                                        ARCHIVED -> {
-                                            onSwipeUnarchive(id)
-                                            showSwipeFeedback(
-                                                id,
-                                                swipeUnarchivedText,
-                                                onUndo = onUndoSwipeUnarchive
-                                            )
-                                        }
+                                        ChatSwipeDirection.EndToStart -> performArchiveSide(item.id)
                                     }
-
                                 },
                                 onClick = {
                                     // 点击路由语义照旧(AbstractConversationListActivity.java:229-252):
@@ -367,20 +392,113 @@ fun ConversationListScreen(
                                         onConversationClick(item.id)
                                     }
                                 },
-                                onLongClick = {
-                                    onToggleSelection(
-                                        item.id,
-                                        item.timestamp,
-                                        item.otherParticipantNormalizedDestination
-                                    )
-                                },
+                                // ⑦ D7:长按交给 Screen 的浮层(旧形状在这里直接翻选,
+                                // 而那条路径从来没能真的送达——⑦ §3.1 的 selectable 吞长按)。
+                                onLongClick = { sheetRow = item },
                             )
                         }
                     } // LazyColumn
             } // else ->(块)
         }
     }
+
+    // ⑦ §8.4:长按动作浮层是 Screen 级的(sheetRow 归 Screen),行只上交被长按的那一行。
+    // 归档/删除两项**复用**上面那对 performArchiveSide/performDelete,不新写第二条链路。
+    val sheetItem = sheetRow
+    if (sheetItem != null) {
+        ModalBottomSheet(onDismissRequest = { sheetRow = null }) {
+            Text(
+                text = sheetItem.rowTitle(),
+                style = MaterialTheme.typography.titleMedium,
+                modifier = Modifier
+                    .testTag("conversation_list_sheet_title")
+                    .padding(horizontal = MessagingSpacing.l, vertical = MessagingSpacing.s),
+            )
+            SheetItem(
+                testTag = "conversation_list_sheet_select",
+                icon = Icons.Default.Checklist,
+                label = stringResource(
+                    if (sheetItem.id in state.selectedIds) {
+                        R.string.conversation_list_action_deselect
+                    } else {
+                        R.string.conversation_list_action_select
+                    },
+                ),
+                onClick = {
+                    onToggleSelection(
+                        sheetItem.id,
+                        sheetItem.timestamp,
+                        sheetItem.otherParticipantNormalizedDestination,
+                    )
+                    sheetRow = null
+                },
+            )
+            SheetItem(
+                testTag = "conversation_list_sheet_archive",
+                icon = archiveIcon(archiveMode),
+                label = stringResource(
+                    if (archiveMode == ARCHIVED) {
+                        R.string.conversation_list_action_unarchive
+                    } else {
+                        R.string.conversation_list_action_archive
+                    },
+                ),
+                onClick = {
+                    performArchiveSide(sheetItem.id)
+                    sheetRow = null
+                },
+            )
+            SheetItem(
+                testTag = "conversation_list_sheet_delete",
+                icon = Icons.Default.Delete,
+                label = stringResource(R.string.conversation_list_action_delete),
+                onClick = {
+                    performDelete(sheetItem.id, sheetItem.timestamp)
+                    sheetRow = null
+                },
+            )
+        }
+    }
 }
+
+/**
+ * 归档侧的图标:归档页说"取消归档",列表页说"归档"(⑦ §8.2 两侧同动作,行内、浮层、
+ * 预览三处共用一份,不各写一遍三元)。
+ */
+private fun archiveIcon(archiveMode: ArchiveMode): ImageVector =
+    if (archiveMode == ARCHIVED) Icons.Default.Unarchive else Icons.Default.Archive
+
+/** 浮层里的一项:整项可点、图标 + 文案,自带 §10.3 断言用的 testTag(⑦ §8.4)。 */
+@Composable
+private fun SheetItem(
+    testTag: String,
+    icon: ImageVector,
+    label: String,
+    onClick: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .testTag(testTag)
+            .padding(horizontal = MessagingSpacing.l, vertical = MessagingSpacing.m),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(imageVector = icon, contentDescription = null)
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodyLarge,
+            modifier = Modifier.padding(start = MessagingSpacing.m),
+        )
+    }
+}
+
+/**
+ * 行标题的既有表达式(会话名,缺省落到对方号码)。行内标题与浮层标题共用一份,
+ * 不复制两遍(⑦ §8.4)。
+ */
+private fun ConversationListItem.rowTitle(): String =
+    name ?: otherParticipantNormalizedDestination.orEmpty()
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -549,194 +667,138 @@ private fun SelectionTopBar(
     )
 }
 
-sealed class SwipeAction {
-    abstract val icon: ImageVector
-
-    abstract val color: Color
-
-    data class Archive(
-        override val icon: ImageVector = Icons.Default.Archive,
-        override val color: Color = Color.Unspecified
-    ) : SwipeAction()
-
-    data class Unarchive(
-        override val icon: ImageVector = Icons.Default.Unarchive,
-        override val color: Color = Color.Unspecified
-    ) : SwipeAction()
-
-    data class Delete(
-        override val icon: ImageVector = Icons.Default.Delete,
-        override val color: Color = Color.Red
-    ) : SwipeAction()
-}
-
+/**
+ * 会话列表的一行(规格 ⑦ §8.1):`ChatSwipeToReveal` 包 `ChatListRow`。
+ *
+ * 取代旧的 `SwipeToDismissBox` + `core.components.ListItem`(该模块已由 ⑦ §9 删除)组合:
+ * 后者在 `combinedClickable` 之后又叠了一层 `selectable`,长按永远到不了行(⑦ §3.1 的 2×2 探针);
+ * 前者把整行划出屏,行必须等分页数据失效才撤走(⑦ D2)。现在行最多让出
+ * `MessagingSwipe.revealLimit`、松手自动回弹,出队仍由数据失效驱动(VM 的 removedIds)。
+ *
+ * @param swipeable false = 多选态停手势(旧 `gesturesEnabled` 的同义)。
+ * @param onTriggered 松手停稳后一次。方向 → 动作的映射在调用点,按 ⑦ §8.2 的真值表。
+ */
 @Composable
-private fun ConversationListEntry(
-    dismissState: SwipeToDismissBoxState = rememberSwipeToDismissBoxState(
-        initialValue = SwipeToDismissBoxValue.Settled,
-        positionalThreshold = SwipeToDismissBoxDefaults.positionalThreshold
-    ),
+private fun ConversationListRowContent(
     item: ConversationListItem,
     selected: Boolean,
     swipeable: Boolean,
-    startToEndAction: SwipeAction,
-    endToStartAction: SwipeAction,
-    onSwipeLeftToRight: (id: String, timestamp: Long) -> Unit,
-    onSwipeRightToLeft: (id: String) -> Unit,
+    startToEndAction: ChatSwipeAction,
+    endToStartAction: ChatSwipeAction,
+    onTriggered: (ChatSwipeDirection) -> Unit,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
 ) {
     // S10/T10.6:滑动行(旧 ConversationListItemView 的 swipe 手势)。默认双滑 = 归档;
-    // swipeToDelete 偏好开启 → 右滑 = 删除、左滑仍归档(旧 SwipeHelper 的 SetSwipeToDelete
-    // 语义)。多选态停用手势(与 selectMode 互斥)。归档页滑动 = 取消归档(旧 SwipeHelper
-    // 在归档桶里即 unarchive 同语义)。
-    //
-    // 触发方式迭代(m3 SwipeToDismissBox 三连败后 hand-rolled,勿回退):
-    //  - v1 SwipeToDismissBox onDismiss 不重置 → 行停在滑开位等分页移除,观感"卡住";
-    //  - v2 confirmValueChange 恒 false → 该构造 m3 1.4.0 已弃用,V2 anchored draggable
-    //    下动作不触发,且行 settle 在滑开位后 settledValue != Settled 直接禁手势(真机
-    //    "划不掉");v3 onDismiss + reset() 回弹仍真机复现。
-    //  - v4(本版)= Animatable + detectHorizontalDragGestures 自绘:跟手平移,松手过
-    //    阈值(56dp,同 m3 默认 positionalThreshold)即发动作并弹簧回弹。无 settle/
-    //    anchor 语义可失联,回调必发;横向手势不与列表纵滚打架。
-
-//    val swipeResetScope = rememberCoroutineScope()
-    // 提供标准的（非弹簧）动效方案
-
-        SwipeToDismissBox(
-            modifier = Modifier,
-            state = dismissState,
-            gesturesEnabled = swipeable,
-            onDismiss = { value ->
-                when (value) {
-                    SwipeToDismissBoxValue.StartToEnd -> onSwipeLeftToRight(item.id, item.timestamp)
-                    SwipeToDismissBoxValue.EndToStart -> onSwipeRightToLeft(item.id)
-                    else -> {}
-                }
-//            if (value != SwipeToDismissBoxValue.Settled) {
-//                // 动作已发,立即动画回弹;行移除仍由分页数据失效驱动。回弹结束
-//                // (settledValue 归位 Settled)手势即恢复,连续滑动可用。
-//                swipeResetScope.launch { dismissState.reset() }
-//            }
-            },
-            backgroundContent = {
-                val (color, icon, alignment) =
-                    when (dismissState.dismissDirection) {
-                        SwipeToDismissBoxValue.StartToEnd -> Triple(startToEndAction.color,startToEndAction.icon, Alignment.CenterStart)
-                        SwipeToDismissBoxValue.EndToStart -> Triple(endToStartAction.color,endToStartAction.icon, Alignment.CenterEnd)
-                        SwipeToDismissBoxValue.Settled -> Triple(startToEndAction.color,startToEndAction.icon, Alignment.CenterEnd)
-                    }
-                val swipeArchiveColor = MaterialTheme.colorScheme.secondaryContainer
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(if (color == Color.Unspecified) swipeArchiveColor else color)
-                        .padding(horizontal = 24.dp),
-                    contentAlignment = alignment,
-                ) {
-                    Icon(icon, contentDescription = null)
-                }
-            },
-            content = {
-                dev.bipinnatus.messaging.core.components.ListItem(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .indication(
-                            indication = null,
-                            interactionSource = remember { MutableInteractionSource() }
-                        )
-                        .testTag("conversation_list_item_${item.id}"),
-                    selected = selected,
-                    onClick = onClick,
-                    onLongClick = onLongClick,
-                    content = {
-                        Text(
-                            text = item.name
-                                ?: item.otherParticipantNormalizedDestination.orEmpty(),
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = if (item.isRead) FontWeight.Normal else FontWeight.Bold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    },
-                    leadingContent = {
-                        // 规格 ②b:`icon` 列的协议串先投影成成员列表再叠层显示。
-                        // 1:1 行(单个裸照片 / 无 icon)解析出 1 格,AvatarStack 直接委托
-                        // ChatAvatar 且尺寸就是这一档 → 像素级不变;群聊行才是 ≤3 层 + `+N`。
-                        AvatarStack(
-                            layers = avatarTilesOf(icon = item.icon, fallbackName = item.name)
-                                .map(::toChatAvatarSpec),
-                            totalParticipantCount = item.participantCount,
-                            size = MessagingAvatarSize.list,
-                        )
-                    },
-                    supportingContent = {
-                        item.displaySnippet?.let { snippet ->
-                            val text = if (item.showDraft) {
-                                stringResource(R.string.conversation_list_draft_prefix, snippet)
-                            } else {
-                                snippet
-                            }
-                            Text(
-                                text = text,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = if (item.showDraft) {
-                                    MaterialTheme.colorScheme.primary
-                                } else {
-                                    MaterialTheme.colorScheme.onSurfaceVariant
-                                },
-                                maxLines = if (item.isRead) 1 else 2,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                    },
-                    trailingContent = {
-                        Column(
-                            modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.SpaceBetween,
-                        ) {
-                            Text(
-                                text = DateUtils.getRelativeTimeSpanString(item.timestamp)
-                                    .toString(),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                            if (item.isFailed) {
-                                Icon(
-                                    Icons.Filled.ErrorOutline,
-                                    contentDescription = stringResource(R.string.conversation_list_error_badge),
-                                    tint = MaterialTheme.colorScheme.error,
-                                    modifier = Modifier
-                                        .size(18.dp)
-                                        .testTag("conversation_list_error_${item.id}"),
-                                )
-                                Spacer(modifier = Modifier.width(6.dp))
-                            }
-                            if (!item.isRead && !item.showDraft) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(10.dp)
-                                        .testTag("conversation_list_unread_${item.id}")
-                                        .border(2.dp, Color.Transparent, CircleShape),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(8.dp)
-                                            .background(
-                                                MaterialTheme.colorScheme.primary,
-                                                CircleShape
-                                            ),
-                                    )
-                                }
-                                Spacer(modifier = Modifier.width(6.dp))
-                            }
-
-                        }
-                    }
+    // swipeToDelete 偏好开启 → 右滑 = 删除确认、左滑仍归档(旧 SwipeHelper 的 SetSwipeToDelete
+    // 语义,⑦ §8.2 才真的接上)。多选态停用手势(与 selectMode 互斥)。归档页滑动 = 取消归档。
+    ChatSwipeToReveal(
+        startToEndAction = startToEndAction,
+        endToStartAction = endToStartAction,
+        revealLimit = MessagingSwipe.revealLimit,
+        threshold = MessagingSwipe.threshold,
+        onTriggered = onTriggered,
+        modifier = Modifier.testTag("conversation_list_reveal_${item.id}"),
+        enabled = swipeable,
+    ) {
+        // 外层测试标签 conversation_list_item_* 保持在行节点上:既有手势测试靠它命中
+        // **满宽**节点(⑦ §3.6-2:`swipeLeft()` 的位移 = 命中节点宽度的 80%)。
+        ChatListRow(
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("conversation_list_item_${item.id}"),
+            onClick = onClick,
+            onLongClick = onLongClick,
+            selected = selected,
+            headlineContent = {
+                Text(
+                    text = item.rowTitle(),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = if (item.isRead) FontWeight.Normal else FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             },
+            leadingContent = {
+                // 规格 ②b:`icon` 列的协议串先投影成成员列表再叠层显示。
+                // 1:1 行(单个裸照片 / 无 icon)解析出 1 格,AvatarStack 直接委托
+                // ChatAvatar 且尺寸就是这一档 → 像素级不变;群聊行才是 ≤3 层 + `+N`。
+                AvatarStack(
+                    layers = avatarTilesOf(icon = item.icon, fallbackName = item.name)
+                        .map(::toChatAvatarSpec),
+                    totalParticipantCount = item.participantCount,
+                    size = MessagingAvatarSize.list,
+                )
+            },
+            supportingContent = {
+                item.displaySnippet?.let { snippet ->
+                    val text = if (item.showDraft) {
+                        stringResource(R.string.conversation_list_draft_prefix, snippet)
+                    } else {
+                        snippet
+                    }
+                    Text(
+                        text = text,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = if (item.showDraft) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                        maxLines = if (item.isRead) 1 else 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            },
+            trailingContent = {
+                // HEAD 这里还有 `Modifier.weight(1f)`:它只是外层 SwipeToDismissBox 的
+                // RowScope 残留,而 m3 1.4.0 的 ListItem 是自定义 Layout、不读 weight 节点
+                // (⑦ §3.11 全图像素锁)。删掉是等价改动,不是几何调整。
+                Column(
+                    verticalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text(
+                        text = DateUtils.getRelativeTimeSpanString(item.timestamp)
+                            .toString(),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    if (item.isFailed) {
+                        Icon(
+                            Icons.Filled.ErrorOutline,
+                            contentDescription = stringResource(R.string.conversation_list_error_badge),
+                            tint = MaterialTheme.colorScheme.error,
+                            modifier = Modifier
+                                .size(MessagingRowBadge.failureIcon)
+                                .testTag("conversation_list_error_${item.id}"),
+                        )
+                    }
+                    if (!item.isRead && !item.showDraft) {
+                        Box(
+                            modifier = Modifier
+                                .size(MessagingRowBadge.unreadOuter)
+                                .testTag("conversation_list_unread_${item.id}")
+                                .border(
+                                    MessagingRowBadge.unreadRing,
+                                    Color.Transparent,
+                                    CircleShape,
+                                ),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(MessagingRowBadge.unreadDot)
+                                    .background(
+                                        MaterialTheme.colorScheme.primary,
+                                        CircleShape
+                                    ),
+                            )
+                        }
+                    }
+                }
+            },
         )
+    }
 }
 
 /**
@@ -777,13 +839,13 @@ private fun EmptyList(
 
 // ---------------------------------------------------------------------------
 // 调试预览(@Preview;仅上面 build.gradle.kts 的 debugImplementation ui-tooling
-// 参与,release 不编入)。[ConversationListEntry] 是 private,预览宿主必须留在
+// 参与,release 不编入)。[ConversationListRowContent] 是 private,预览宿主必须留在
 // 本文件。
 //
 // **演示"列表中移除"**:真机语义里行移除由分页数据失效驱动(滑动只发动作、不自己
-// 出队,见 ConversationListEntry 注)——预览拿不到分页层,故用 mutableStateList 做
-// "数据层替身":swipe 回调 → 从列表删掉该行,剩余行经 Modifier.animateItem() 弹簧
-// 补位合拢。看实际滑动交互须在 Studio 预览面板开 Interactive Mode(▶ 按钮)。
+// 出队,见 [ConversationListRowContent] 注)——预览拿不到分页层,故用 mutableStateList
+// 做"数据层替身":滑动停稳 → 从列表删掉该行,剩余行随即重排补位。看实际滑动交互须在
+// Studio 预览面板开 Interactive Mode(▶ 按钮)。
 // ---------------------------------------------------------------------------
 
 /** 预览样例:读/未读+草稿/未读/裸号码四种行形态(语义同 ConversationListScreenTest)。 */
@@ -824,9 +886,9 @@ private fun sampleEntryItems(): List<ConversationListItem> = listOf(
 )
 
 /**
- * 移除效果预览壳:滑动任一行 → 该行即从本地列表出队(等价真机里分页把行作废),
- * 下面的行以 animateItem 的默认弹簧平移补位。archiveMode/swipeToDelete 三种组合
- * 恰好覆盖 ConversationListEntry 全部滑动语义分派(归档/取消归档/删除)。
+ * 移除效果预览壳:滑动任一行 → 该行即从本地列表出队(等价真机里分页把行作废)。
+ * archiveMode × swipeToDelete 的**四格**正好是 ⑦ §8.2 真值表的全部行,每格的名字
+ * 按那一格里左右滑各自动作写(⑦ §8.7:"右滑=删除"只在偏好开的那两格是真的)。
  */
 @Composable
 private fun SwipeRemovePreviewContent(
@@ -838,6 +900,14 @@ private fun SwipeRemovePreviewContent(
             val items = remember {
                 mutableStateListOf<ConversationListItem>().apply { addAll(sampleEntryItems()) }
             }
+            val archiveSide = ChatSwipeAction(
+                icon = archiveIcon(archiveMode),
+                backgroundColor = Color.Unspecified,
+            )
+            val deleteAction = ChatSwipeAction(
+                icon = Icons.Default.Delete,
+                backgroundColor = MaterialTheme.colorScheme.error,
+            )
             Scaffold(modifier = Modifier.fillMaxSize()) { paddingValues ->
                 LazyColumn(
                     modifier = Modifier
@@ -845,24 +915,17 @@ private fun SwipeRemovePreviewContent(
                         .padding(paddingValues)
                 ) {
                     items(items, key = { it.id }) { item ->
-
-                        ConversationListEntry(
+                        ConversationListRowContent(
                             item = item,
                             selected = false,
-                            // 滑动与多选互斥(gesturesEnabled 门),预览恒非多选才看得到手势。
+                            // 滑动与多选互斥(enabled 门),预览恒非多选才看得到手势。
+                            swipeable = true,
+                            startToEndAction = if (swipeToDelete) deleteAction else archiveSide,
+                            endToStartAction = archiveSide,
+                            onTriggered = { items.removeIf { it.id == item.id } },
                             onClick = {},
                             onLongClick = {},
-                            swipeable = true,
-                            startToEndAction = SwipeAction.Delete(),
-                            endToStartAction = SwipeAction.Archive(),
-                            onSwipeLeftToRight = { id, _ ->
-                                items.removeIf { it.id == id }
-                            },
-                            onSwipeRightToLeft = { id ->
-                                items.removeIf { it.id == id }
-                            },
                         )
-
                     }
                 }
             }
@@ -870,14 +933,19 @@ private fun SwipeRemovePreviewContent(
     }
 }
 
-@Preview(name = "移除效果 · 双滑=归档(默认)", widthDp = 400, heightDp = 440, showBackground = true)
+@Preview(
+    name = "ACTIVE · 偏好关(右滑=归档 / 左滑=归档)",
+    widthDp = 400,
+    heightDp = 440,
+    showBackground = true,
+)
 @Composable
 internal fun SwipeArchiveRemovalPreview() {
     SwipeRemovePreviewContent()
 }
 
 @Preview(
-    name = "移除效果 · swipeToDelete(右滑=删除/左滑=归档)",
+    name = "ACTIVE · 偏好开(右滑=删除确认 / 左滑=归档)",
     widthDp = 400,
     heightDp = 440,
     showBackground = true,
@@ -888,7 +956,7 @@ internal fun SwipeDeleteRemovalPreview() {
 }
 
 @Preview(
-    name = "移除效果 · 归档页(双滑=取消归档)",
+    name = "ARCHIVED · 偏好关(右滑=取消归档 / 左滑=取消归档)",
     widthDp = 400,
     heightDp = 440,
     showBackground = true
@@ -896,4 +964,15 @@ internal fun SwipeDeleteRemovalPreview() {
 @Composable
 internal fun SwipeUnarchiveRemovalPreview() {
     SwipeRemovePreviewContent(archiveMode = ArchiveMode.ARCHIVED)
+}
+
+@Preview(
+    name = "ARCHIVED · 偏好开(右滑=删除确认 / 左滑=取消归档)",
+    widthDp = 400,
+    heightDp = 440,
+    showBackground = true,
+)
+@Composable
+internal fun SwipeUnarchiveWithDeleteRemovalPreview() {
+    SwipeRemovePreviewContent(archiveMode = ArchiveMode.ARCHIVED, swipeToDelete = true)
 }

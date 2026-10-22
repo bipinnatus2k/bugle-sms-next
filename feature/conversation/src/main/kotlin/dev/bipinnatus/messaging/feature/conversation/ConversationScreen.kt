@@ -743,7 +743,7 @@ private fun MessageBubble(
                 modifier = Modifier
                     .align(if (outgoing) Alignment.CenterEnd else Alignment.CenterStart)
                     .testTag("message_bubble")
-                    // S7a.5 P-B(选择模式版):选中描边(ConversationListEntry 同款)。
+                    // S7a.5 P-B(选择模式版):选中描边(会话列表行同款)。
                     .then(
                         if (selectionMode && selected) {
                             Modifier.border(

@@ -13,16 +13,16 @@
 | ① | `:core:chatui` 模块骨架 + 设计令牌单点 | [`01-chatui-module-and-design-tokens.md`](01-chatui-module-and-design-tokens.md) | 已审计（判定"接受"；C 报出的规格侧缺陷由设计方在第 9.2 节裁决收口，写 ② 时浮出的四处修订在第 9.4 节） |
 | ② | 头像原语 `ChatAvatar` + 6 个调用点迁移 + 退役 `ContactAvatar` | [`02-chat-avatar-and-call-sites.md`](02-chat-avatar-and-call-sites.md) | 已审计（C 判"有条件接受"，7 项条件已在第 14 节 R14-1…R14-7 全部收口；设计方复跑四条零命中门 + 契约/度量测试 + `assembleDebug` 全绿。**未提交**） |
 | ②b | 列表行参与者投影 + `AvatarStack` | [`02b-participant-projection-and-avatar-stack.md`](02b-participant-projection-and-avatar-stack.md) | 已审计(C 判"有条件接受";4 条待收口在第 16 节 R16-1…R16-4 全部收口:1 条是门的缺陷,3 条 KDoc 指称由设计方改掉。两次变异检验均按预期转红且 sha256 前后一致;T1–T16 无空洞;G1′…G10′ 复跑除 G7 外全通过,而 G7 是 ②b 把 pathspec 写宽了——已照 ①§7.3/②§10 收窄)。路线在写票时改过:不新增读模型/DAO 查询,改为**解析 `conversations.icon` 里已有的 `messaging://avatar/g?p=…` 协议串**(第 0 节记了否掉的三条路)。**未提交** |
-| ⑦ | 会话列表行 + reveal-in-place 侧滑 + 列表长按浮层 | [`07-conversation-list-row-and-swipe.md`](07-conversation-list-row-and-swipe.md) | 未开始 |
-| ③ | 气泡操作浮层 + 手势矩阵 + SIM 区段 | [`03-bubble-action-overlay-and-gestures.md`](03-bubble-action-overlay-and-gestures.md) | 未开始 |
+| ⑦ | 会话列表行 + reveal-in-place 侧滑 + 列表长按浮层 | [`07-conversation-list-row-and-swipe.md`](07-conversation-list-row-and-swipe.md) | 已实现待审计（两组件 + §8 调用点 + §9 整模块删除 `:core:components` 均已落地；`:core:chatui` 42 测、`:feature:conversationlist` 43 测全绿，G1–G11 退出码见交付报告。**未提交**、**未经 C 审计**。实现期浮出两处：① §3.11 实测 m3 1.4.0 的 `ListItem` 是自定义 `Layout` 而非 `Row`，槽里的 `Modifier.weight(1f)` 从来读不到 ⇒ 加白名单 **W9** 从调用点删掉它（全图像素锁证明等价）；② §10.3 原写"其余两行由既有归档方向测试覆盖"**失实**——真值表 8 格里 4 格零覆盖，交付版已补成逐格锁死。task #10 由本票收口，根因见 ⑦ §3.1；两条追加裁定 R-2（选中态用底色）/ R-1（删除确认按行为措辞）已折进） |
+| ③ | 气泡操作浮层 + 手势矩阵 + SIM 区段 | [`03-bubble-action-overlay-and-gestures.md`](03-bubble-action-overlay-and-gestures.md) | 规格就绪，待实现（写票期 7 个一次性探针、24 条测试，其中 **4 条按预期转红——那 4 条红就是结论**：`SelectionContainer` 抢走长按并把 Robolectric 打死在系统放大镜、裸 `Popup` 的内容点不动。浮层形态据此定死 `DropdownMenu`；m3 1.4.0 **没有任何锚定 API**，所以位置契约整类放弃（§3.4 / D4）。SIM/meta 的**规则一条不改**，本票给它们第一批测试（今天零覆盖）。**未提交**） |
 | ⑤ | 底部输入区(composer + 附件面板三态 + chips + SIM 选择器) | [`05-composer-and-attachment-panel.md`](05-composer-and-attachment-panel.md) | 未开始 |
 | ④a | 通讯录镜像缓存 + A-Z 区段 | [`04a-contacts-mirror-cache-and-a-z-sections.md`](04a-contacts-mirror-cache-and-a-z-sections.md) | 未开始 |
 | ④b | A-Z 侧边索引条 | [`04b-a-z-index-bar.md`](04b-a-z-index-bar.md) | 未开始 |
 | ⑥ | `PeopleAndOptionsScreen` | [`06-people-and-options-screen.md`](06-people-and-options-screen.md) | 未开始 |
 
-> ⑦③⑤④a④b⑥ 的文件尚未写出,上表链接为**占位**(文件名按此命名约定登记,文件待
+> ⑤④a④b⑥ 的文件尚未写出,上表链接为**占位**(文件名按此命名约定登记,文件待
 > 设计方补)。`:core:designsystem` 的 `Dimens.kt` 令牌由 ① 建立,②②b③⑤⑦ 消费并各自
-> 追加本票所需的 new 令牌(②b 加了 `MessagingAvatarStack`);数值改动必须同步更新 provenance 标注,否则 C9 审计不通过。
+> 追加本票所需的 new 令牌(②b 加了 `MessagingAvatarStack`,③ 加 `MessagingBubble`);数值改动必须同步更新 provenance 标注,否则 C9 审计不通过。
 > **provenance 的证据写法(② 回合定的规则):可检索锚(字面量片段 + 文件名),不写行号。**
 > 行号会因任何一次无关编辑漂移——② 迁移头像时一次漂了 12 条,而数值一个都没错。
 > 核验用 `git grep -nF "<片段>" -- <文件>`;需要行号快照时留在各票的迁移表里(时间切片,
@@ -54,7 +54,10 @@
   生产源集(R15-3)。写"字面量零散落"门时先问一句"谁**必须**知道这个字面量才能测它"。
 - **真跑门不许把 test 和 `assembleDebug` 写在同一条命令里**(R14-1 在 ② 定、②b 复踩):
   test 任务失败会让 build 任务**根本不执行**,写"→ exit 0"是不可成立的措辞。分两次跑、分别贴退出码,
-  并显式列出**唯一被允许的既有失败**(本票 = `ConversationListScreenTest.longClickTogglesSelection`,task #10)。
+  并显式列出**唯一被允许的既有失败**。历史上那条例外是
+  `ConversationListScreenTest.longClickTogglesSelection`(task #10)——**⑦ 起作废**:
+  ⑦ 把长按语义改成"弹行操作浮层,首项翻选"(⑦ D7),该测试被拆成两条并全绿,
+  此后 feature 测试面**不允许任何既有失败**。
 
 ## 写后续规格前必须知道的既有事实(①② 回合浮出)
 
@@ -64,15 +67,19 @@
   ModalBottomSheet"的既有 KDoc(源自 `99f9c85d`)作用面是**会话页**的消息操作,该页当前并无
   bottomsheet;本轮用 ModalBottomSheet 的是**会话列表页**的长按行。用户 2026-10-21 已确认
   两者不构成同一处的推翻关系——旧实现的真问题是"sheet 当万能入口、点什么都弹",不是形态本身。
-  ③ 按本轮裁定做气泡操作浮层(自带 `SelectionContainer`、内含多选入口、tap 行为不变),
+  ③ 按本轮裁定做气泡操作浮层(**浮层**自带 `SelectionContainer`、首项是「多选」、tap 行为不变),
   ⑦ 做列表行 ModalBottomSheet(首项"多选")。详见 `01-chatui-module-and-design-tokens.md` 第 9.1 节。
+  "自带"的主语是浮层不是气泡:③ §3.1 实测气泡正文上的 `SelectionContainer` 会抢走长按,
+  所以正文那个必须摘掉(③ D1/W2)。
 - **工具链冻结面已收窄**:Gradle wrapper 实为 **9.7.1**(不是 8.13),早期 toml/AGENTS.md 里
   由"Gradle 8.13 内嵌 Kotlin 2.0.21 天花板"推出的整批降级论证已失效。后续规格不得再以
   Kotlin/BOM/lifecycle 的旧天花板作为不升级的理由。
 - **投机依赖禁令(裁决 R8)**:`:core:chatui` 现在只带 `api(:core:designsystem)`。
   ② 引入 `coil3.compose`(头像照片加载)+ `material-icons-core`(一个 `AccountCircle`
   兜底字形)、⑤ 引入 `:core:chiptextfield`、
-  ⑦ 引入 `material-icons-extended`(列表行图标)——**各自在自己的票里加,不在 ① 预置**。
+  ~~⑦ 引入 `material-icons-extended`(列表行图标)~~ **作废**——⑦ 把侧滑动作的图标做成
+  `ChatSwipeAction(icon: ImageVector)` 参数,chatui 一个图标都不 import,extended 集留在已在位的
+  `:feature:conversationlist`;**各自在自己的票里加,不在 ① 预置**(⑦ 是零新增依赖票,⑦ §13.1)。
 - **material3 1.4.0 不再传递 `material-icons-core`**:实测 `:core:chatui` 的
   `debugCompileClasspath` 里 material-icons 命中数为 **0**。任何用 Material 图标的
   新模块都必须**自己声明**图标集,别指望 transitive。
@@ -108,3 +115,120 @@
 - **通知面与 Glance 面各有独立的解码器**,不共享 `:core:domain` 的解析器:
   `NotificationImages` **没有 `g` 分支**,Glance 只走 `openInputStream`(对 `messaging://` 恒 null)。
   已登记为 task #12 / #13,②b 明确不碰(§13.2/§13.3)。
+
+## 写后续规格前必须知道的既有事实(⑦ 回合浮出)
+
+- **工具链解析实值**(⑦ 用编译 + 测试实测,不是查文档):
+  `foundation-android 1.12.1` / `material3-android 1.4.0` / `ui 1.12.1`(BOM 2026.09.00 之下)。
+- **material3 1.4.0 自己那份 `AnchoredDraggable` 是 Kotlin `internal`**(`androidx.compose.material3.internal`),
+  外部够不着;能用的只有 foundation 1.12.1 的公开版,而 m3 的 `SwipeToDismissBox` 内部**也正是**
+  转发到它(`import androidx.compose.foundation.gestures.anchoredDraggable`)。
+  ③(气泡手势)不要再去寻 m3 的锚定拖拽 API。
+- **`animateTo` / `snapTo` / `settle` 是 `AnchoredDraggableState` 的扩展函数**,必须显式 import;
+  当成员函数写会得到 `Unresolved reference 'animateTo'`(⑦ 写票时实踩)。
+- **`Modifier.offset` 在本工具链没有 `rtlAware` 形参**,只有 `offset(x: Dp, y: Dp)` 和
+  `offset(offset: Density.() -> IntOffset)`(编译器原文:`No parameter with name 'rtlAware' found.`)。
+  m3 的 `SwipeToDismissBox` 也**零** RTL 处理(锚就是裸像素 ±width),所以"要不要镜像"在本仓
+  一直是未做项,不是 ⑦ 引入的回归(⑦ §3.4,登记 ⑦ §13 R-3)。
+- **ui-test 的手势作用域**:`TouchInjectionScope : InjectionScope : Density`,
+  所以 `center` / `width` / `height` / `toPx()` 在 `performTouchInput { }` 里直接可用,
+  但**没有 `size` 属性**(⑦ 写票时实踩 `Unresolved reference 'size'`)。
+  且 `swipeLeft()`/`swipeRight()` 的位移 = **被命中节点宽度的 80%**:打在行内窄子节点上会
+  连 56dp 阈值都过不去,`waitUntil` 直接超时(⑦ §3.6-2)。**手势测试一律打满宽节点**。
+- **`ModalBottomSheet` 在 Robolectric 下可达、可点**(它的 `ComponentDialog` 窗口参与合成测试的
+  窗口合并,⑦ §3.6-1 实测)。③ 实测另一半:**同样挂在独立窗口上的裸 `Popup` 内容点不动**
+  (`performClick` 无回执),而 material3 `DropdownMenu` 的项可点——见下一条 ③ 回合。
+- **`assertIsSelected()` / `assertIsNotSelected()` 在 ui-test 1.12.1 存在**,而
+  `semantics { selected = selected }` 这种**自赋值能编译**——只能靠"false 半边"的断言杀它
+  (⑦ §5.2 / T4)。同理 `Modifier.semantics { }` 里对同名属性要用 `this.` 限定。
+- **一个节点上叠第二个 `pointerInput` 选择器会吃掉长按**:⑦ §3.1 的 2×2 探针证明
+  `combinedClickable(...).selectable(...)` 无论外层是不是 `SwipeToDismissBox`,长按都不送达
+  (`selectable` 的 `onClick` 恰好同一个回调,所以点击"看着还行")。③ 的气泡若要
+  "点击 + 长按 + 选中"三件事,照 `ChatListRow` 的**单指针栈 + semantics 表达选中**形状写。
+- **`:core:components` 已由 ⑦ §9 整模块删除**(它只剩 `ListItem` 这一个文件、一个消费者:
+  6 个 tracked 文件 + `settings.gradle.kts` 的 include + feature 依赖 + AGENTS.md 三处)。
+  聊天 UI 原语此后只有一个家:`:core:chatui`。
+- **material3 1.4.0 的 `ListItem` 没有 `selected` 形参**,`ListItemColors` 也没有
+  `selectedContainerColor`(那是旧版 m3 的槽位)。它的形参表只有 `headlineContent / modifier /
+  overlineContent / supportingContent / leadingContent / trailingContent / colors /
+  tonalElevation / shadowElevation`,而行的底色来自 `Surface(color = colors.containerColor())`,
+  默认 `ListTokens.ListItemContainerColor = Surface`(**不透明**)。
+  → **想给行加任何底色,只能走 `ListItemDefaults.colors(containerColor = …)`**;
+  挂 `Modifier.background(…)` 会被 Surface 整层盖住(⑦ §3.8:路 A 实测红,行右侧量到
+  `0xfffef7ff` = M3 默认 light `surface`,探针填的 `0xFF112233` 一点没露)。
+  旧包装 `selected` 只进了 `.selectable()` = 纯语义,零像素。
+  → 同一版本的槽位布局是**自定义 `Layout` 不是 `Row`**,所以槽内容里挂
+  `Modifier.weight(…)` 永远读不到(⑦ §3.11:`weight` 开/关两态全图像素逐点相等)。
+  它只在"外面恰好套着一个 `RowScope` 接收者"时才编得过——那条 `weight(1f)` 是死代码。
+- **像素断言在本仓可行**(⑦ §3.8 实测):`onNodeWithTag(…).captureToImage().asAndroidBitmap()
+  .getPixel(x, y)`,测试类必须带 `@GraphicsMode(GraphicsMode.Mode.NATIVE)`;
+  **`toBitmap()` 不可用**(编译原文 `Unresolved reference 'toBitmap'.`)。
+  色值在被测 composition 里从 `MaterialTheme.colorScheme` 取进变量再比,别写死十六进制。
+- **Indefinite snackbar 可测,但只测得到"按键"那半边**(⑦ §3.9 实测):正文与动作键
+  `waitForIdle()` 后即可 `onNodeWithText` 命中、`performClick()` 打得动,不需要推主时钟;
+  而 host 藏在 composable 内部时,从外部**划不走**它——正文节点 / host tag 节点 ×
+  `performTouchInput` / `performGesture` 四种打法全部 `ComposeTimeoutException`。
+  要断"没按键就该执行"这条半边,得把 `SnackbarHostState` 外提成**带默认值的形参**(⑦ D14)。
+- **`performGesture` / `GestureScope` 在 ui-test 1.12.1 已弃用**(编译警告原文
+  `Replaced by performTouchInput`),且 `GestureScope` 里**没有 `swipeEnd`**
+  (编译原文 `Unresolved reference 'swipeEnd'.`)。手势一律写 `performTouchInput { … }`。
+
+### ⑦-b 实现期追加(2026-10-22,`ChatSwipeToReveal` 落地时实测;数据见 ⑦ §3.10)
+
+- **`AnchoredDraggableState` 的 `positionalThreshold` 在 1.12.1 是死的**:抬手后落位**只看
+  "离哪个锚点近"**,边界恒等于锚距的一半。把阈值令牌 56dp→20dp 做敏感性对照,边界一动不动;
+  按弃用提示把同一个阈值再喂 `AnchoredDraggableDefaults.flingBehavior(..)` 也不动。
+  **唯一能改落位的公开口是 `confirmValueChange`**(它在落位前读到实时位移,实测有效),
+  而它也 @Deprecated("without replacement",官方替代是动态锚点)。
+  还有一条形状限制:`AnchoredDraggableState` 的四个构造器形态**都不接受** `positionalThreshold`
+  (原文 `No parameter with name 'positionalThreshold' found.`),接受它的是那只整体弃用的 6 形参工厂。
+  → 任何"滑动阈值"规格都别再写"接 positionalThreshold";写 `confirmValueChange`,
+  并给令牌加下界不变式(阈值不能低于锚距一半,否则静默失效)。
+- **拖拽位移要补 touch slop**:`performTouchInput { down + moveTo + up }` 起手那段
+  `ViewConfiguration.touchSlop`(实测 16.0)被 draggable 吃掉、**不计入**组件的让出量。
+  所以"让出 Xdp"必须把指针拖过 `slop + X`,阈值断言才有 1dp 的分辨率。slop 从
+  `LocalViewConfiguration.current.touchSlop` 在 composition 里读(它返回 **Float**,
+  按 Dp 换算反而不编译:`Candidate 'fun Dp.toPx(): Float' is inapplicable because of a
+  receiver type mismatch.`)。
+- **ui-test 1.12.1 的 `SemanticsNodeInteraction` 没有 `getBoundsInRoot()` / `positionInRoot()`**
+  (两个都是 `Unresolved reference … on receiver of type 'SemanticsNodeInteraction'`)。
+  → 位置/回弹类断言只有两条面:像素(`captureToImage()`,⑦ §3.8)或语义节点存在性。
+- **`@GraphicsMode` 属 `org.robolectric.annotation`,不在 `androidx.compose.ui.test`**;
+  **`Orientation` 属 `androidx.compose.foundation.gestures`**(其余五种候选全 `Unresolved`)。
+
+## 写后续规格前必须知道的既有事实(③ 回合浮出)
+
+- **文本选择与长按不共面**:气泡正文带 `SelectionContainer` 时,`performTouchInput { longClick() }`
+  打在文本区**不送达**外层 `combinedClickable`,并且**整个 Robolectric 会话被打死**在系统放大镜
+  (原文 `Cannot invoke "android.view.Surface.destroy()" because "this.mSurface" is null`);
+  摘掉它同一条手势就绿(③ §3.1:a1 绿 vs a2/a5 红)。按**离文本的内边距条**仍能送达(a4)。
+  → 任何"既要自由复制、又要长按"的表面,把 selection 搬进浮层/另一层(③ D1)。
+  浮层里的复制手感**本工具链不可证**(h9 同样打死),交付报告写"真机复核"。
+- **`performSemanticsAction(SemanticsActions.OnLongClick)` 绕过真实手势分发**:SelectionContainer
+  在场与否都送达 clickable(③ §3.2 a3)。所以现网那批长按测试对这一类回归**零区分度**;
+  长按测试一律用 `performTouchInput { longClick() }`(要显式 `import androidx.compose.ui.test.longClick`)。
+- **嵌套的普通 `clickable` 子节点把父节点的长按吞成它自己的点击**(③ §3.5 g2:`fired=[attachment-tap]`);
+  子节点换成 `combinedClickable` 并**显式转传** `onLongClick` 就通(h1)。节点**边界外**按压什么都不发(g2/h10)。
+- **浮层形态是实测选出来的**:m3 `DropdownMenu` 的项 findable **且** `performClick()` 送达
+  (b3/g4/h2/h8),嵌进 `LazyColumn` 行内气泡自己的 Box 也成立;裸 `Popup` 的内容 findable 却**点不动**
+  (b1 红),只有语义点击可达(b6)。`DropdownMenu` 在 1.4.0 **不是** `@ExperimentalMaterial3Api`
+  (探针不带 OptIn 就编过)。
+- **material3 1.4.0 的 `DropdownMenu` 没有任何锚定 API**:无 `anchor` 形参(编译原文
+  `No parameter with name 'anchor' found.`)、无 `DropdownMenuAnchor`、无 `Modifier.dropdownMenuAnchor`
+  (均 `Unresolved reference`)。位置只由**组合位置**决定 → 后续规格里不要写位置契约、也不要写位置断言(③ D4)。
+  已核验存在的具名形参:`modifier / offset: DpOffset / properties: PopupProperties / shape /
+  containerColor / tonalElevation / shadowElevation / onDismissRequest`。
+- **点浮层外部不发 `onDismissRequest`,而且这一半边测不到**:语义点击(b4/b5)与真实触摸节点外(h10)
+  都不触发。写了必红,红了也不说明产品坏了。**这条直接决定状态所有权**——浮层开关挂在**该行自己**的
+  `remember` 里;外提到屏幕级会让"滚回来自己重开"变成不可测的隐患(③ D5/§3.9)。
+- **像素/宽度断言再收窄一档**:Robolectric 文本度量退化(短串 `boundsInRoot.width` 量到 `2.0px`),
+  所以宽度**只断上限这一边**(③ §3.7:`capPx=249.59999 longPx=250.0`);ui-test 1.12.1 **没有**
+  `assertWidthIsAtMost`;`SemanticsNode.boundsInRoot` 是**属性**不是函数。
+- **`Surface` 的"边"两条画法都画得出**:`Modifier.border(…)` 挂在 Surface 自己的 modifier 链上,与
+  `Surface(border = BorderStroke(…))` 像素**完全相同**(③ §3.8 h6/h7 同为 `x0=ff0000ff`)——
+  与 ⑦ §3.8 的**填充**情形正相反(那里 `Modifier.background` 被 Surface 整层盖住)。
+  所以描边选哪条看"形状真相是否只有一处",不看能不能画出来(③ D9);像素测不出这条变异,由门 G3 的 import 形态抓。
+- **两个 API 坑**(③ 写票期实踩):`TouchInjectionScope` **没有** `click(Offset)` 成员(用 `down(Offset)` + `up()`);
+  `asAndroidBitmap` / `toArgb` / `longClick` 都要**显式 import**。
+- **`createComposeRule` 在 ui-test 1.12.1 已弃用**(替代在 `androidx.compose.ui.test.junit4.v2`)。
+  本仓**所有** Compose 测试文件都还在 v1 上;③ 没动它,登记为 ③ §13.2 R-7——**迁移要用户裁**,别在功能票里顺手改。

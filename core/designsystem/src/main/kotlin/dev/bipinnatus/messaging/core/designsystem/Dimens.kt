@@ -122,16 +122,55 @@ object MessagingAvatarStack {
  */
 object MessagingSwipe {
     /**
-     * 触发阈值。provenance = `current-code` + `m3-default`:
-     * 现存 `private val SwipeThreshold = 56.dp`(ConversationListScreen.kt)是死常量,
-     * 实际生效的是 m3 默认 positionalThreshold,其值同为 56dp——即观感不变,
-     * 但阈值从此由我们掌控。(m3 那个 56dp 属仓库外默认值,见 ① 的裁决 R12。)
+     * 触发阈值 = **行至少要让出的距离**(不是指针行程:起手有 16dp 的 `touchSlop` 被吃掉,
+     * 不计入让出量)。provenance = `current-code` + `m3-default`:
+     * 证据锚 = 本仓令牌消费点本身(`git grep -n "MessagingSwipe.threshold" -- feature`),
+     * 数值另由 ⑦ §10 T8 的行为测试锁死(让出 55dp 不触发 / 57dp 触发)。
+     * (m3 那个 56dp 属仓库外默认值,见 ① 的裁决 R12;⑦ 之后它的**行为**在本仓可测,
+     * 不再依赖对 m3 源码的转述。)
+     *
+     * 下界来自 ⑦-b 实测:foundation 1.12.1 抬手后的落位**只看"离哪个锚点近"**(= revealLimit/2),
+     * `positionalThreshold` 在这条路上是死的,组件只能用 `confirmValueChange` 把它**收紧**。
+     * 所以 `threshold < revealLimit / 2` 会被静默忽略 —— 不变式 `threshold >= revealLimit / 2`。
      */
     val threshold: Dp = 56.dp
 
-    /** 动作图标与行边缘的内缩。provenance = `current-code`(ConversationListScreen.kt 的 `horizontal = 24.dp`)。 */
+    /**
+     * 动作图标与行边缘的内缩。provenance = `current-code`,锚 =
+     * `git grep -n "MessagingSwipe.backgroundPadding" -- core/chatui`(消费点即本令牌)。
+     * 迁移前那个 `horizontal = 24.dp` 的字面量随 ⑦ §8.1 收进令牌后已不在工作区,
+     * 它的原值快照记在 ⑦ §3.2(按 AGENTS.md 第 7 条,带日期的快照留在 docs/spec/ 里允许过期)。
+     */
     val backgroundPadding: Dp = 24.dp
 
     /** 动作图标边长。provenance = `m3-default`(Icon 默认 24dp)。 */
     val iconSize: Dp = 24.dp
+
+    /**
+     * 揭示上限 = 锚点离静置位的距离。provenance = `us`:reveal-in-place 是 ⑦ 的新行为,
+     * 96dp 让行最多让出 backgroundPadding + iconSize + 一点呼吸(24 + 24 + 余量),
+     * 又远小于整行宽,行始终在视线里。不变式:`revealLimit > threshold >= revealLimit / 2` 且
+     * `revealLimit >= backgroundPadding + iconSize`(⑦ §10 T9 钉死;第二条下界的理由见
+     * [threshold])。⑦ 落地后允许视觉微调。
+     */
+    val revealLimit: Dp = 96.dp
+}
+
+/**
+ * 列表行尾部徽标几何。provenance = `current-code`:数值 = 迁移前本行请求的裸 dp,
+ * 原值快照见规格 ⑦ §3.2(那四处字面量已随 ⑦ §8.1 收进令牌,工作区不再可 grep);
+ * 使用锚 = `git grep -n "MessagingRowBadge\." -- feature`。
+ */
+object MessagingRowBadge {
+    /** 发送失败图标边长。 */
+    val failureIcon: Dp = 18.dp
+
+    /** 未读指示的外圈边长。 */
+    val unreadOuter: Dp = 10.dp
+
+    /** 未读指示外圈的环宽。 */
+    val unreadRing: Dp = 2.dp
+
+    /** 未读实心点边长。 */
+    val unreadDot: Dp = 8.dp
 }

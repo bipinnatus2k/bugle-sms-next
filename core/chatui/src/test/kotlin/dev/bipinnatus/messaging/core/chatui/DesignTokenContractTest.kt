@@ -4,6 +4,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.unit.dp
 import dev.bipinnatus.messaging.core.designsystem.MessagingAvatarSize
 import dev.bipinnatus.messaging.core.designsystem.MessagingCorner
+import dev.bipinnatus.messaging.core.designsystem.MessagingRowBadge
 import dev.bipinnatus.messaging.core.designsystem.MessagingShapes
 import dev.bipinnatus.messaging.core.designsystem.MessagingSpacing
 import dev.bipinnatus.messaging.core.designsystem.MessagingSwipe
@@ -14,7 +15,7 @@ import org.junit.Test
  * 设计令牌契约测试(规格 ① 7.1)。
  *
  * 作用:把 [MessagingSpacing] / [MessagingCorner] / [MessagingAvatarSize] /
- * [MessagingSwipe] 的数值钉成契约,防止后续规格(②③⑤⑥⑦)顺手改值而不改
+ * [MessagingSwipe] / [MessagingRowBadge] 的数值钉成契约,防止后续规格(②③⑤⑥⑦)顺手改值而不改
  * Dimens.kt 里的 provenance 标注——那会让"该动谁"的判断失效。
  *
  * 改这里之前先看 Dimens.kt 的 provenance:标注为 `current-code` 的值有现存
@@ -52,10 +53,23 @@ class DesignTokenContractTest {
     }
 
     @Test
-    fun `swipe geometry scale is 56 24 24`() {
+    fun `swipe geometry scale is 96 56 24 24`() {
+        assertEquals(96.dp, MessagingSwipe.revealLimit)
         assertEquals(56.dp, MessagingSwipe.threshold)
         assertEquals(24.dp, MessagingSwipe.backgroundPadding)
         assertEquals(24.dp, MessagingSwipe.iconSize)
+    }
+
+    /**
+     * 行尾徽标四值(⑦ §7 `MessagingRowBadge`)。它们是从迁移前那四处裸 dp 原样搬来的,
+     * 所以这条契约就是"搬的时候没顺手改数"的唯一锁(数值来源见 ⑦ §3.2 的快照)。
+     */
+    @Test
+    fun `row badge scale is 18 10 2 8`() {
+        assertEquals(18.dp, MessagingRowBadge.failureIcon)
+        assertEquals(10.dp, MessagingRowBadge.unreadOuter)
+        assertEquals(2.dp, MessagingRowBadge.unreadRing)
+        assertEquals(8.dp, MessagingRowBadge.unreadDot)
     }
 
     /**

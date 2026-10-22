@@ -26,10 +26,8 @@ dependencies {
     // app-level Hilt graph; the feature never sees Room.
     implementation(project(":core:domain"))
     implementation(project(":core:designsystem"))
-    // Chat UI 原语(规格 ② 头像 ChatAvatar)。
+    // Chat UI 原语(规格 ② 头像 ChatAvatar、⑦ 行 ChatListRow + 侧滑 ChatSwipeToReveal)。
     implementation(project(":core:chatui"))
-    // 共享 Compose 组件(列表行 ListItem)。
-    implementation(project(":core:components"))
 
     // Nav3 runtime (typed NavKey + entryProvider DSL for the module's entries
     // aggregation; :app owns NavDisplay/backStack, so no navigation3-ui here).

@@ -46,7 +46,6 @@ include(":feature:mediapicker")
 include(":feature:widgets")
 
 include(":core:mmslib")
-include(":core:components")
 // Clean-room chat UI primitives (spec 01): avatar / bubble / list row / swipe / composer.
 // Tokens live in :core:designsystem; this module holds the components that consume them.
 include(":core:chatui")
