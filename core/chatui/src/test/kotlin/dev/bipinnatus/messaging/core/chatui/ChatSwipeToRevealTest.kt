@@ -41,7 +41,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 /**
- * `ChatSwipeToReveal` 的规格 ⑦ §17.4 测试(取代 §10.2 整表;T6–T9 + T10/T11/T15 + T19–T26)。
+ * `ChatSwipeToReveal` 的规格 ⑦ §17.4 测试(取代 §10.2 整表;T6–T9 + T10/T11/T15 + T19–T27)。
  *
  * 契约换成了 **reveal-then-tap**(⑦-r3 D16):滑过线只让行**驻留**在执行位,执行挂在动作格自己的
  * `onClick` 上。所以这个宿主要替 Screen 持揭示态([revealed])——组件不再自己拥有真相(D17),
@@ -63,7 +63,7 @@ class ChatSwipeToRevealTest {
     @get:Rule
     val compose = createComposeRule()
 
-    /** 组件的**推**上报(含收回的 `null`)。首帧会先落一个 `null`,见 KDoc of ChatSwipeToReveal。 */
+    /** 组件的**推**上报(含收回的 `null`)。首帧**不**上报——`drop(1)` 掉的正是那一帧的读数,见 T27。 */
     private val reports = mutableStateListOf<ChatSwipeDirection?>()
 
     /** 测试在这里扮演 Screen:揭示态的权威(⑦-r3 D17)。 */
@@ -281,7 +281,7 @@ class ChatSwipeToRevealTest {
         compose.waitForIdle()
         assertEquals(
             "one settled swipe reports one direction, exactly once",
-            listOf<ChatSwipeDirection?>(null, ChatSwipeDirection.StartToEnd),
+            listOf<ChatSwipeDirection?>(ChatSwipeDirection.StartToEnd),
             reports.toList(),
         )
         assertEquals("swiping must not execute the action", emptyList<String>(), cellFires)
@@ -322,7 +322,6 @@ class ChatSwipeToRevealTest {
         assertEquals(
             "open, close, open, and the closing nulls are all reported in order",
             listOf<ChatSwipeDirection?>(
-                null,
                 ChatSwipeDirection.EndToStart,
                 null,
                 ChatSwipeDirection.EndToStart,
@@ -350,7 +349,7 @@ class ChatSwipeToRevealTest {
         compose.waitForIdle()
         assertEquals(
             "55dp is inside the 56dp threshold, must not report a direction",
-            listOf<ChatSwipeDirection?>(null),
+            emptyList<ChatSwipeDirection?>(),
             reports.toList(),
         )
         compose.onNodeWithContentDescription("end-0").assertDoesNotExist()
@@ -361,7 +360,7 @@ class ChatSwipeToRevealTest {
         }
         compose.waitForIdle()
         assertEquals(
-            listOf<ChatSwipeDirection?>(null, ChatSwipeDirection.EndToStart),
+            listOf<ChatSwipeDirection?>(ChatSwipeDirection.EndToStart),
             reports.toList(),
         )
     }
@@ -389,7 +388,7 @@ class ChatSwipeToRevealTest {
         repeat(5) { compose.waitForIdle() }
         assertEquals(
             "an enabled=false reveal must not report a direction",
-            listOf<ChatSwipeDirection?>(null),
+            emptyList<ChatSwipeDirection?>(),
             reports.toList(),
         )
         compose.onNodeWithContentDescription("end-0").assertDoesNotExist()
@@ -421,7 +420,7 @@ class ChatSwipeToRevealTest {
         compose.onNodeWithContentDescription("start-0").assertDoesNotExist()
         assertEquals(
             "mid-drag must not have reported a direction yet",
-            listOf<ChatSwipeDirection?>(null),
+            emptyList<ChatSwipeDirection?>(),
             reports.toList(),
         )
         assertEquals("mid-drag must not execute either", emptyList<String>(), cellFires)
@@ -598,7 +597,7 @@ class ChatSwipeToRevealTest {
         compose.waitForIdle()
         repeat(3) { compose.waitForIdle() }
         assertEquals(
-            listOf<ChatSwipeDirection?>(null, ChatSwipeDirection.EndToStart, null, null),
+            listOf<ChatSwipeDirection?>(ChatSwipeDirection.EndToStart, null, null),
             reports.toList(),
         )
         assertEquals("the body tap must be swallowed by the shield", emptyList<String>(), bodyEvents)
@@ -632,7 +631,7 @@ class ChatSwipeToRevealTest {
         )
         assertEquals(
             "a long press still closes (it is a tap as far as the shield is concerned)",
-            listOf<ChatSwipeDirection?>(null, ChatSwipeDirection.EndToStart, null, null),
+            listOf<ChatSwipeDirection?>(ChatSwipeDirection.EndToStart, null, null),
             reports.toList(),
         )
     }
@@ -679,7 +678,7 @@ class ChatSwipeToRevealTest {
         repeat(3) { compose.waitForIdle() }
         assertEquals(
             "a short reverse travel falls back to rest and reports null",
-            listOf<ChatSwipeDirection?>(null, ChatSwipeDirection.EndToStart, null),
+            listOf<ChatSwipeDirection?>(ChatSwipeDirection.EndToStart, null),
             reports.toList(),
         )
         assertEquals(ContentWhite.toInt(), sampleFromRight(2))
@@ -754,14 +753,14 @@ class ChatSwipeToRevealTest {
         }
         repeat(5) { compose.waitForIdle() }
         assertEquals(
-            listOf<ChatSwipeDirection?>(null, ChatSwipeDirection.EndToStart),
+            listOf<ChatSwipeDirection?>(ChatSwipeDirection.EndToStart),
             reports.toList(),
         )
 
         closeReveal()
         assertEquals(
             "falling back to rest must be reported as null",
-            listOf<ChatSwipeDirection?>(null, ChatSwipeDirection.EndToStart, null),
+            listOf<ChatSwipeDirection?>(ChatSwipeDirection.EndToStart, null),
             reports.toList(),
         )
     }
@@ -788,7 +787,7 @@ class ChatSwipeToRevealTest {
         repeat(5) { compose.waitForIdle() }
         compose.onNodeWithContentDescription("end-0").assertExists()
         assertEquals(
-            listOf<ChatSwipeDirection?>(null, ChatSwipeDirection.EndToStart),
+            listOf<ChatSwipeDirection?>(ChatSwipeDirection.EndToStart),
             reports.toList(),
         )
         assertEquals(EndCell0.toInt(), sampleFromRight(2))
@@ -854,6 +853,37 @@ class ChatSwipeToRevealTest {
             "the stale action list must not be the one that executes",
             emptyList<String>(),
             staleFires,
+        )
+    }
+
+    /**
+     * T27(⑦ §18):**首次组合不上报**。`snapshotFlow` 一起手就发当前值,而 `None` 在 r3 之后是
+     * 合法上报内容,于是每只**新**组合的行都会在组合那一帧推一个 `null`;同屏已经开着的那一行被
+     * 这一下抹回静置位——现网现象是"滑开第二行两行一起关"和"列表一滚就关"。
+     *
+     * 只有空表这一半没有牙(把推流整条删掉同样得到空表),所以后半补一次过线手势证明通道是活的、
+     * 记账从**第一次真实落位**才开始。变异 = 删 `drop(1)` → 前半立刻红。
+     */
+    @Test
+    fun aFreshCompositionReportsNothingUntilTheRowActuallySettles() {
+        compose.setContent { revealHost() }
+        compose.waitForIdle()
+        repeat(5) { compose.waitForIdle() }
+        assertEquals(
+            "the first frame is not a change, so it must not be reported",
+            emptyList<ChatSwipeDirection?>(),
+            reports.toList(),
+        )
+
+        yieldContentLeftBy(60.dp)
+        compose.waitUntil("the push channel must still be live") {
+            reports.contains(ChatSwipeDirection.EndToStart)
+        }
+        compose.waitForIdle()
+        assertEquals(
+            "and reporting starts at the first real settlement",
+            listOf<ChatSwipeDirection?>(ChatSwipeDirection.EndToStart),
+            reports.toList(),
         )
     }
 }

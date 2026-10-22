@@ -53,12 +53,20 @@ class DesignTokenContractTest {
         assertEquals(96.dp, MessagingAvatarSize.info)
     }
 
+    /**
+     * 侧滑几何五值(⑦ §7 的四档 + ⑦-r3 §17.6 的 `actionCell`)。
+     *
+     * `actionCell` 此前只以**关系式**被钉住(`ChatSwipeToRevealTest` T9 的
+     * `revealLimit == 2 × actionCell`),那条锁得住"两格正好铺满",锁不住"每格 48dp":
+     * 把两档一起改成 60/30,T9 其余三条不变式照样全绿。所以 T9 管关系,这条管取值。
+     */
     @Test
-    fun `swipe geometry scale is 96 56 24 24`() {
+    fun `swipe geometry scale is 96 56 24 24 48`() {
         assertEquals(96.dp, MessagingSwipe.revealLimit)
         assertEquals(56.dp, MessagingSwipe.threshold)
         assertEquals(24.dp, MessagingSwipe.backgroundPadding)
         assertEquals(24.dp, MessagingSwipe.iconSize)
+        assertEquals(48.dp, MessagingSwipe.actionCell)
     }
 
     /**

@@ -37,6 +37,7 @@ import dev.bipinnatus.messaging.core.designsystem.MessagingSwipe
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 
 /** 一次滑动的方向:StartToEnd = 向右(+x),EndToStart = 向左(-x)。裸像素,不随 RTL 翻转(⑦ §3.4)。 */
 enum class ChatSwipeDirection { StartToEnd, EndToStart }
@@ -80,11 +81,13 @@ private enum class RevealValue { StartToEnd, None, EndToStart }
  *   回弹、不报告方向(实测原因见下面那只 state 的注释)。
  * @param revealed **外部权威**的揭示态(⑦-r3 D17):`null` = 静置。组件不持这个真相,所以这两个
  *   形参都没有默认值——给默认值等于留一条"组件自己持真相"的后路。
- * @param onRevealedChange 停稳后上报一次(带 `distinctUntilChanged`)。**首帧会上报一次 `null`**:
- *   `snapshotFlow` 从初值起算,而 `None` 现在也是合法上报内容,因为收回也要走这条道(§17.3)。
+ * @param onRevealedChange 每次**落位**上报一次(带 `distinctUntilChanged`)。**首帧不上报**:
+ *   `snapshotFlow` 一起手就发当前值,而那不是变化——两行探针实测,列表一滚新行就把当前开着的行
+ *   抹回静置位(⑦ §18)。其余每次变化都报,包括收回的 `null`(§17.3)。
  *   用 `rememberUpdatedState` 取最新值,所以**不**作为 `LaunchedEffect` 的 key(⑦ §6.4)。
  *   调用方要把收到的值**写回** [revealed]:那两半是一个闭环,不写回则"点正文收回"只改报告、
- *   行永远停在开着的位子上(⑦-r3 实测的正是这个缺口)。
+ *   行永远停在开着的位子上(⑦-r3 实测的正是这个缺口);写回时 `null` 还要**按行 id 过滤**,
+ *   否则被挤回静置位的那一行会把刚开的下一行一起抹掉(同为 §18 那条探针的读数)。
  * @param enabled false 时手势被 `anchoredDraggable` 挡掉(多选态用它停侧滑),两条 Effect 照跑,
  *   因为那时 `settledValue` 根本不会离开 `None`。
  * @param content 被拖走的那一层,通常是 [ChatListRow]。
@@ -138,9 +141,13 @@ fun ChatSwipeToReveal(
 
     // **推**:落位即上报,由外部决定要不要收回(D17)。旧契约在这里 `filter { it != None }` 再
     // 回弹(§6.4),⑦-r3 两条都删了:驻留期间 `None` 本身就是需要让调用方知道的事实。
+    // `drop(1)` 丢掉的是**订阅那一帧的读数**,不是变化:`snapshotFlow` 一起手就发当前值,于是每只
+    // 行在首次组合都推一个 `null` —— 两行探针实测(⑦ §18),列表一滚,新进视口的那一行就把
+    // 当前开着的那一行抹回静置位。首帧不是变化,所以不发。
     val latestOnRevealedChange by rememberUpdatedState(onRevealedChange)
     LaunchedEffect(state) {
         snapshotFlow { state.settledValue }
+            .drop(1)
             .distinctUntilChanged()
             .collect { latestOnRevealedChange(it.toChatSwipeDirectionOrNull()) }
     }

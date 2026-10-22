@@ -404,7 +404,15 @@ fun ConversationListScreen(
                                 threshold = MessagingSwipe.threshold,
                                 revealed = revealedRow?.takeIf { it.first == item.id }?.second,
                                 // 写回是闭环的一半:不写回则"点正文收回"只改报告、行永远开着(D17)。
-                                onRevealedChange = { dir -> revealedRow = dir?.let { item.id to it } },
+                                // `null` 必须**按行 id 过滤**再写:被挤回静置位的那一行也推 `null`,
+                                // 无条件写会把刚开的下一行一起抹掉(⑦ §18 两行探针:开第二行必然两行同关)。
+                                onRevealedChange = { dir ->
+                                    revealedRow = when {
+                                        dir != null -> item.id to dir
+                                        revealedRow?.first == item.id -> null
+                                        else -> revealedRow
+                                    }
+                                },
                                 modifier = Modifier.testTag("conversation_list_reveal_${item.id}"),
                                 enabled = swipeable,
                             ) {
@@ -412,9 +420,8 @@ fun ConversationListScreen(
                                     item = item,
                                     selected = item.id in state.selectedIds,
                                     onClick = {
-                                        // 点击路由语义照旧(AbstractConversationListActivity.java:229-252):
-                                        // 多选态点击 = 翻选;否则 = 打开会话(回调导航,旧 UIIntents
-                                        // .launchConversationActivity 的落点,由 :app 接)。
+                                        // 点击路由语义照旧:多选态点击 = 翻选;否则 = 打开会话
+                                        // (回调导航,旧 `UIIntents.launchConversationActivity` 的落点,由 :app 接)。
                                         if (state.selectionMode) {
                                             onToggleSelection(
                                                 item.id,
@@ -728,8 +735,9 @@ private fun ConversationListRowContent(
     onClick: () -> Unit,
     onLongClick: () -> Unit,
 ) {
-    // 外层测试标签 conversation_list_item_* 保持在行节点上:既有手势测试靠它命中
-    // **满宽**节点(⑦ §3.6-2:`swipeLeft()` 的位移 = 命中节点宽度的 80%)。
+    // 测试标签留在行节点上:点选与长按那两条(`performClick` / `longClick()`)打的都是它。
+    // 滑动与揭示改打调用点的 `conversation_list_reveal_*`:行坐在会偏移的那一层里,
+    // 恒满宽的命中面是外面那只容器(⑦ §3.6-2:`swipeLeft()` 的位移 = 命中节点宽度的 80%)。
     ChatListRow(
         modifier = Modifier
             .fillMaxWidth()
@@ -969,7 +977,15 @@ private fun SwipeRemovePreviewContent(
                             revealLimit = MessagingSwipe.revealLimit,
                             threshold = MessagingSwipe.threshold,
                             revealed = revealedRow?.takeIf { it.first == item.id }?.second,
-                            onRevealedChange = { dir -> revealedRow = dir?.let { item.id to it } },
+                            // 与 Screen 那一处逐字同形(⑦ §18):`null` 只有来自当前权威那一行才生效。
+                            onRevealedChange = { dir ->
+                                revealedRow = when {
+                                    dir != null -> item.id to dir
+                                    revealedRow?.first == item.id -> null
+                                    else -> revealedRow
+                                }
+                            },
+                            modifier = Modifier.testTag("conversation_list_reveal_${item.id}"),
                             // 滑动与多选互斥(enabled 门),预览恒非多选才看得到手势。
                             enabled = true,
                         ) {

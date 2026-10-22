@@ -133,14 +133,14 @@ class ConversationListScreenTest {
     }
 
     /**
-     * ⑦-r3 §17.5 的两段式第一段:把 1 号行滑到揭示位并**驻留**(松手不执行任何东西,D16/W11)。
+     * ⑦-r3 §17.5 的两段式第一段:把 [rowId] 那一行滑到揭示位并**驻留**(松手不执行任何东西,D16/W11)。
      *
      * 手势目标是 `conversation_list_reveal_*` 而不是行节点:揭示容器自己 `fillMaxWidth()`,
      * 所以它才是那个稳定的**满宽**命中面(`swipeLeft()` 走命中节点宽度的 80%,过得了 56dp 阈值),
      * 而行现在坐在会偏移的那一层里。
      */
-    private fun revealRow(direction: ChatSwipeDirection) {
-        composeRule.onNodeWithTag("conversation_list_reveal_1").performTouchInput {
+    private fun revealRow(rowId: String, direction: ChatSwipeDirection) {
+        composeRule.onNodeWithTag("conversation_list_reveal_$rowId").performTouchInput {
             when (direction) {
                 ChatSwipeDirection.StartToEnd -> swipeRight()
                 ChatSwipeDirection.EndToStart -> swipeLeft()
@@ -160,12 +160,15 @@ class ConversationListScreenTest {
      * 取 `backgroundPadding + iconSize/2` = 距行缘 36dp 那一列(图标自己的中心列,`:core:chatui`
      * T23 采样的也是它):它既在 clickable 的范围内(那一格两侧各让出 24dp),也在 shield 之外
      * (shield 只覆盖 `revealLimit` 以内的正文区)。
+     *
+     * 同一列打在**关着**的那一行上落的是正文而不是动作格——这一条反过来就是"这一行确实收回了"
+     * 的读数面(⑦ §18 的双行锁用它)。
      */
-    private fun tapRevealedCell(direction: ChatSwipeDirection) {
+    private fun tapRevealedCell(rowId: String, direction: ChatSwipeDirection) {
         val iconColumn = MessagingSwipe.backgroundPadding + MessagingSwipe.iconSize / 2
         // `TouchInjectionScope : Density`,所以 dp→px 就在注入作用域里做,不用读 LocalDensity
         // (那是 composition 的东西,在这里根本取不到)。
-        composeRule.onNodeWithTag("conversation_list_reveal_1").performTouchInput {
+        composeRule.onNodeWithTag("conversation_list_reveal_$rowId").performTouchInput {
             val x = iconColumn.toPx()
             when (direction) {
                 ChatSwipeDirection.EndToStart -> {
@@ -315,9 +318,9 @@ class ConversationListScreenTest {
         var archivedId: String? = null
         setContent(items = listOf(alice), onSwipeArchive = { archivedId = it })
 
-        revealRow(ChatSwipeDirection.EndToStart)
+        revealRow(alice.id, ChatSwipeDirection.EndToStart)
         assertEquals("滑过线不执行任何事(D16)", null, archivedId)
-        tapRevealedCell(ChatSwipeDirection.EndToStart)
+        tapRevealedCell(alice.id, ChatSwipeDirection.EndToStart)
 
         assertEquals("1", archivedId)
     }
@@ -333,8 +336,8 @@ class ConversationListScreenTest {
             onSwipeUnarchive = { unarchivedId = it },
         )
 
-        revealRow(ChatSwipeDirection.EndToStart)
-        tapRevealedCell(ChatSwipeDirection.EndToStart)
+        revealRow(alice.id, ChatSwipeDirection.EndToStart)
+        tapRevealedCell(alice.id, ChatSwipeDirection.EndToStart)
 
         assertEquals("1", unarchivedId)
     }
@@ -353,8 +356,8 @@ class ConversationListScreenTest {
             onSwipeDelete = { id, _ -> deletedId = id },
         )
 
-        revealRow(ChatSwipeDirection.StartToEnd)
-        tapRevealedCell(ChatSwipeDirection.StartToEnd)
+        revealRow(alice.id, ChatSwipeDirection.StartToEnd)
+        tapRevealedCell(alice.id, ChatSwipeDirection.StartToEnd)
 
         assertEquals("1", archivedId)
         assertEquals(null, deletedId)
@@ -374,10 +377,10 @@ class ConversationListScreenTest {
         )
 
         // 驻留的调用点证据:滑过线只是把格露出来,连确认条都不该浮出(D16)。
-        revealRow(ChatSwipeDirection.StartToEnd)
+        revealRow(alice.id, ChatSwipeDirection.StartToEnd)
         composeRule.onNodeWithText(confirmText).assertDoesNotExist()
 
-        tapRevealedCell(ChatSwipeDirection.StartToEnd)
+        tapRevealedCell(alice.id, ChatSwipeDirection.StartToEnd)
 
         // 精确匹配整条资源串:代码里再插一次行 id 就命中不了(D9)。
         composeRule.onNodeWithText(confirmText).assertExists()
@@ -400,8 +403,8 @@ class ConversationListScreenTest {
             onSwipeDelete = { id, _ -> deletedId = id },
         )
 
-        revealRow(ChatSwipeDirection.EndToStart)
-        tapRevealedCell(ChatSwipeDirection.EndToStart)
+        revealRow(alice.id, ChatSwipeDirection.EndToStart)
+        tapRevealedCell(alice.id, ChatSwipeDirection.EndToStart)
 
         assertEquals("1", archivedId)
         assertEquals(null, deletedId)
@@ -419,8 +422,8 @@ class ConversationListScreenTest {
             onSwipeUnarchive = { unarchivedId = it },
         )
 
-        revealRow(ChatSwipeDirection.StartToEnd)
-        tapRevealedCell(ChatSwipeDirection.StartToEnd)
+        revealRow(alice.id, ChatSwipeDirection.StartToEnd)
+        tapRevealedCell(alice.id, ChatSwipeDirection.StartToEnd)
 
         assertEquals("1", unarchivedId)
         assertEquals(null, archivedId)
@@ -440,10 +443,10 @@ class ConversationListScreenTest {
             onSwipeDelete = { id, _ -> deletedId = id },
         )
 
-        revealRow(ChatSwipeDirection.StartToEnd)
+        revealRow(alice.id, ChatSwipeDirection.StartToEnd)
         composeRule.onNodeWithText(confirmText).assertDoesNotExist()
 
-        tapRevealedCell(ChatSwipeDirection.StartToEnd)
+        tapRevealedCell(alice.id, ChatSwipeDirection.StartToEnd)
 
         composeRule.onNodeWithText(confirmText).assertExists()
         assertEquals(null, deletedId)
@@ -463,11 +466,50 @@ class ConversationListScreenTest {
             onSwipeDelete = { id, _ -> deletedId = id },
         )
 
-        revealRow(ChatSwipeDirection.EndToStart)
-        tapRevealedCell(ChatSwipeDirection.EndToStart)
+        revealRow(alice.id, ChatSwipeDirection.EndToStart)
+        tapRevealedCell(alice.id, ChatSwipeDirection.EndToStart)
 
         assertEquals("1", unarchivedId)
         assertEquals(null, deletedId)
+    }
+
+    /**
+     * ⑦ §18(W14 的跨行半边):同屏至多一行开着,而真相只有 Screen 那一格 `revealedRow`。
+     *
+     * 被这条杀掉的形状是"写回不过滤 `null`",以及"组件在首次组合那一帧就推当前值":两行探针实测
+     * (⑦ §18)开第二行会把**两行一起**关回去,现象就是"永远开不到第二行"。全表其余手势条都是
+     * 单行,看不见这一对缺陷,所以这条是本票唯一的双行面。
+     *
+     * "第一行确实收回"读**命中区**,不读节点计数(两行的动作格 `contentDescription` 是同一个串,
+     * 数量分不出是谁):行关着时它右缘那一列坐的是正文,那一下因此落到 `onConversationClick`
+     * 而不是 `onSwipeArchive`——与 `:core:chatui` T19/T21 同一手法。
+     */
+    @Test
+    fun openingSecondRowKeepsTheSecondOpenAndClosesTheFirst() {
+        var archivedId: String? = null
+        var openedId: String? = null
+        setContent(
+            items = listOf(alice, bob),
+            onSwipeArchive = { archivedId = it },
+            onConversationClick = { openedId = it },
+        )
+
+        revealRow(alice.id, ChatSwipeDirection.EndToStart)
+        assertEquals("a settled swipe must not execute", null, archivedId)
+
+        // 第二行开出去的那一刻,第一行被挤回静置位(组件的 flingBehavior 只留一个锚点为当前值)。
+        revealRow(bob.id, ChatSwipeDirection.EndToStart)
+
+        // 正面锁:第二行还开着,点它让出来的那一格才收得到归档。写回不过滤 null 时两行在这一步
+        // 之前就已经一起关上,这个回调永远不来。
+        tapRevealedCell(bob.id, ChatSwipeDirection.EndToStart)
+        assertEquals(bob.id, archivedId)
+
+        // 反面锁:第一行右缘同一列现在归正文,那一下是"打开会话",不是归档。
+        archivedId = null
+        tapRevealedCell(alice.id, ChatSwipeDirection.EndToStart)
+        assertEquals("a closed row must not expose its action cell", null, archivedId)
+        assertEquals(alice.id, openedId)
     }
 
     /**
@@ -491,8 +533,8 @@ class ConversationListScreenTest {
         // 2. 右滑驻留 + 点删除那一格 → 确认正文浮出,串里没有行 id(D9)。
         //    从**渲染出来的**那条正文里读(host 的实时 SnackbarData),不是拿资源串自己
         //    比自己 —— `assertFalse(confirmText.contains("1"))` 对常量断言,永远红不了。
-        revealRow(ChatSwipeDirection.StartToEnd)
-        tapRevealedCell(ChatSwipeDirection.StartToEnd)
+        revealRow(alice.id, ChatSwipeDirection.StartToEnd)
+        tapRevealedCell(alice.id, ChatSwipeDirection.StartToEnd)
         val rendered = checkNotNull(host.currentSnackbarData?.visuals?.message) {
             "the confirm snackbar must be live on the host"
         }
@@ -510,8 +552,8 @@ class ConversationListScreenTest {
 
         // 5. 放着不动 = 执行删除:Dismissed 那半边(§3.9-3:只能由测试持有 host 来 dismiss)。
         //    第 2 步那一下点完已经把行收回(§17.5 的收尾),所以这里重新滑开一次再点。
-        revealRow(ChatSwipeDirection.StartToEnd)
-        tapRevealedCell(ChatSwipeDirection.StartToEnd)
+        revealRow(alice.id, ChatSwipeDirection.StartToEnd)
+        tapRevealedCell(alice.id, ChatSwipeDirection.StartToEnd)
         host.currentSnackbarData?.dismiss()
         composeRule.waitUntil("dismiss must execute the delete") { deletedId != null }
 
