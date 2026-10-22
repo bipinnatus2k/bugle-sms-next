@@ -123,7 +123,7 @@ abstract class BugleDatabase : RoomDatabase() {
          * v3→v4 纯数据迁移(2026-10-08 头像修复的存量收口):createAvatarUri 补上
          * profile_photo_uri 优先语义(旧 AvatarUriUtil.java:189-190)之前,1:1 会话的
          * `icon` 列写的是 legacy messaging:// letter-tile 协议 URI——legacy AvatarView
-         * 能解析,现代渲染面(Coil ContactAvatar / NotificationImages)不能,列表头像
+         * 能解析,现代渲染面(Coil 头像加载 / NotificationImages)不能,列表头像
          * 恒回退首字。本迁移把存量 tile URI(及 NULL)回填为参与者行的真照片
          * `profile_photo_uri`(PhoneLookup.PHOTO_URI,content://);仅限单参与者会话
          * (群发的 icon = 拼合 tile 语义,保留);已是照片 URI 的行不动。

@@ -117,7 +117,7 @@ private fun ConversationRow(row: WidgetRow) {
     }
 }
 
-/** 头像:联系人照片;无图/失败回退首字母色块(与列表屏 ContactAvatar 同语义)。 */
+/** 头像:联系人照片;无图/失败回退首字母色块(Glance 渲染面自有实现,不共用 Compose 头像组件)。 */
 @Composable
 private fun WidgetAvatar(name: String?, avatar: Bitmap?) {
     if (avatar != null) {

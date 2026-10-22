@@ -41,6 +41,8 @@ import com.dokar.chiptextfield.m3.ChipTextField
 import com.dokar.chiptextfield.rememberChipTextFieldState
 import androidx.paging.compose.collectAsLazyPagingItems
 import androidx.paging.compose.itemKey
+import dev.bipinnatus.messaging.core.chatui.ChatAvatar
+import dev.bipinnatus.messaging.core.designsystem.MessagingAvatarSize
 import dev.bipinnatus.messaging.core.domain.ContactEntry
 import io.github.oikvpqya.compose.fastscroller.VerticalScrollbar
 import io.github.oikvpqya.compose.fastscroller.material3.defaultMaterialScrollbarStyle
@@ -159,7 +161,7 @@ private class RecipientChipItem(val recipient: RecipientChip) : Chip(recipient.d
  * 替换弃用的 ChipsRow(take(3) 截断)+ OutlinedTextField 组合。语义对照旧两件套:
  * 文本 = query(驱动联系人搜索),IME Done/回车 = onQueryConfirm(校验在 VM,
  * onSubmit 恒返回 null——不自动入 chip,避免绕过去重/上限/有效性门),chip × =
- * removeChip(destination)。头像 = ContactAvatar(旧 FilterChip leadingIcon 同源)。
+ * removeChip(destination)。头像 = `:core:chatui` 的 ChatAvatar(旧 FilterChip leadingIcon 同源)。
  */
 @Composable
 private fun RecipientChipField(
@@ -197,10 +199,10 @@ private fun RecipientChipField(
         leadingIcon = { Icon(Icons.Default.PersonAdd, contentDescription = null) },
         chipLeadingIcon = { chip ->
             chip.let {
-                dev.bipinnatus.messaging.core.components.ContactAvatar(
+                ChatAvatar(
                     name = it.recipient.displayName,
                     photoUri = it.recipient.photoUri,
-                    modifier = Modifier.size(18.dp),
+                    size = MessagingAvatarSize.chip,
                 )
             }
         },
@@ -298,10 +300,10 @@ private fun ContactRow(entry: ContactEntry, onPick: (ContactEntry) -> Unit) {
             .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        dev.bipinnatus.messaging.core.components.ContactAvatar(
+        ChatAvatar(
             name = entry.displayName,
             photoUri = entry.photoUri,
-            modifier = Modifier.size(40.dp),
+            size = MessagingAvatarSize.picker,
         )
         Column(modifier = Modifier.padding(start = 12.dp)) {
         Text(text = entry.displayName, style = MaterialTheme.typography.bodyLarge)

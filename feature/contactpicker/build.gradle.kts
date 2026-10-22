@@ -17,7 +17,8 @@ android {
 dependencies {
     implementation(project(":core:domain"))
     implementation(project(":core:designsystem"))
-    implementation(project(":core:components"))
+    // Chat UI 原语(规格 ② 头像 ChatAvatar)。
+    implementation(project(":core:chatui"))
 
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.androidx.lifecycle.viewmodel.compose)

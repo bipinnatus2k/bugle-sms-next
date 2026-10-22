@@ -22,7 +22,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -43,14 +42,16 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import dev.bipinnatus.messaging.core.chatui.ChatAvatar
+import dev.bipinnatus.messaging.core.designsystem.MessagingAvatarSize
 import dev.bipinnatus.messaging.core.domain.Participant
 
 /**
  * 拉黑列表屏(S7a P3;无状态 + 全回调,ConversationListScreen 同款纪律)。
  *
  * 行语义照旧(锚 BlockedParticipantListItemView.java:36-57 +
- * blocked_participant_list_item_view.xml):头像(首字/照片回退,ContactAvatar 承接
- * 旧 ContactIconView 的兜底语义)+ 名字(bidi 包装的显示名)+ 右侧 "UNBLOCK" 提示;
+ * blocked_participant_list_item_view.xml):头像(首字/照片回退,由 `:core:chatui` 的
+ * ChatAvatar 承接旧 ContactIconView 的兜底语义)+ 名字(bidi 包装的显示名)+ 右侧 "UNBLOCK" 提示;
  * **点击整行即解拉黑**(无确认对话框,旧 :39 setOnClickListener → mData.unblock)。
  * 空态 = 显式空页(S7a 真机反馈修正,原旧版 finish 语义被感知为"无法跳转")。
  */
@@ -132,10 +133,10 @@ private fun BlockedParticipantRow(
             .testTag("blocked_participant_${participant.id}"),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        dev.bipinnatus.messaging.core.components.ContactAvatar(
+        ChatAvatar(
             name = displayName,
             photoUri = participant.profilePhotoUri,
-            modifier = Modifier.size(40.dp),
+            size = MessagingAvatarSize.picker,
         )
         Spacer(modifier = Modifier.width(12.dp))
         Text(

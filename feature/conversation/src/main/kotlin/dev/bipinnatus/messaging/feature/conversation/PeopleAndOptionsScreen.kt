@@ -58,6 +58,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.bipinnatus.messaging.core.chatui.ChatAvatar
+import dev.bipinnatus.messaging.core.designsystem.MessagingAvatarSize
 import dev.bipinnatus.messaging.core.domain.Participant
 
 /**
@@ -302,10 +304,10 @@ private fun ParticipantRow(participant: Participant) {
                 .testTag("people_participant_${participant.id}"),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            dev.bipinnatus.messaging.core.components.ContactAvatar(
+            ChatAvatar(
                 name = displayName,
                 photoUri = participant.profilePhotoUri,
-                modifier = Modifier.size(40.dp),
+                size = MessagingAvatarSize.picker,
             )
             Spacer(modifier = Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {

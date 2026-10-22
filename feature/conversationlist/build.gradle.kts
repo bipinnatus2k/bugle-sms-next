@@ -26,7 +26,9 @@ dependencies {
     // app-level Hilt graph; the feature never sees Room.
     implementation(project(":core:domain"))
     implementation(project(":core:designsystem"))
-    // S2.1 联系人头像组件(ContactAvatar)。
+    // Chat UI 原语(规格 ② 头像 ChatAvatar)。
+    implementation(project(":core:chatui"))
+    // 共享 Compose 组件(列表行 ListItem)。
     implementation(project(":core:components"))
 
     // Nav3 runtime (typed NavKey + entryProvider DSL for the module's entries

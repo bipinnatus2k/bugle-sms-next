@@ -1685,8 +1685,8 @@ class SyncConversationOrchestrator(
      * (AvatarUriUtil.java:92-135/156-176/241-264)。
      *
      * Bug 修复(列表头像恒 fallback):此前照片分支缺失,有照片的联系人也只写 tile uri,
-     * 而现代渲染面(Coil 的 ContactAvatar / Glance widget)解析不了 messaging:// tile 协议
-     * → 加载必败回退首字。tile 形态本身保留:它与 ContactAvatar 的首字兜底视觉等价,
+     * 而现代渲染面(Coil 头像加载 / Glance widget)解析不了 messaging:// tile 协议
+     * → 加载必败回退首字。tile 形态本身保留:它与现代头像加载面的首字兜底视觉等价,
      * legacy 读面(若有)也仍可解析。
      */
     private fun createAvatarUri(participants: List<SyncParticipant>): Uri {
