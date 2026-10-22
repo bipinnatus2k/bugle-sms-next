@@ -25,7 +25,9 @@ import androidx.compose.ui.unit.dp
  *  16dp = ContactPickerScreen.kt / PeopleAndOptionsScreen.kt /
  *         BlockedParticipantsScreen.kt / MediaPickerPanel.kt 的 `horizontal = 16.dp`,
  *         SettingsScreens.kt 的 `padding(start = 16.dp, top = 16.dp`
- *  24dp = ConversationListScreen.kt 侧滑背景层的 `horizontal = 24.dp`
+ *  24dp = `git grep -n "MessagingSwipe.backgroundPadding" -- core/chatui`(消费点即该令牌;
+ *         侧滑背景层原来那个 `horizontal = 24.dp` 字面量已随 ⑦ §8.1 收进令牌,工作区不再可 grep,
+ *         原值快照记在 ⑦ §3.2)
  *
  * 新增档位前先看这里能不能复用;能复用就不要开新档。
  */
@@ -125,7 +127,7 @@ object MessagingSwipe {
      * 触发阈值 = **行至少要让出的距离**(不是指针行程:起手有 16dp 的 `touchSlop` 被吃掉,
      * 不计入让出量)。provenance = `current-code` + `m3-default`:
      * 证据锚 = 本仓令牌消费点本身(`git grep -n "MessagingSwipe.threshold" -- feature`),
-     * 数值另由 ⑦ §10 T8 的行为测试锁死(让出 55dp 不触发 / 57dp 触发)。
+     * 数值另由 ⑦ §17.4 T8 的行为测试锁死(让出 55dp 不触发 / 57dp 触发)。
      * (m3 那个 56dp 属仓库外默认值,见 ① 的裁决 R12;⑦ 之后它的**行为**在本仓可测,
      * 不再依赖对 m3 源码的转述。)
      *
@@ -149,11 +151,20 @@ object MessagingSwipe {
     /**
      * 揭示上限 = 锚点离静置位的距离。provenance = `us`:reveal-in-place 是 ⑦ 的新行为,
      * 96dp 让行最多让出 backgroundPadding + iconSize + 一点呼吸(24 + 24 + 余量),
-     * 又远小于整行宽,行始终在视线里。不变式:`revealLimit > threshold >= revealLimit / 2` 且
-     * `revealLimit >= backgroundPadding + iconSize`(⑦ §10 T9 钉死;第二条下界的理由见
-     * [threshold])。⑦ 落地后允许视觉微调。
+     * 又远小于整行宽,行始终在视线里。不变式:`revealLimit > threshold >= revealLimit / 2`、
+     * `revealLimit >= backgroundPadding + iconSize`,以及 `revealLimit == 2 × actionCell`
+     * (三条都由 ⑦ §17.4 T9 钉死;第二条下界的理由见 [threshold]。⑦ 落地后允许视觉微调。)
      */
     val revealLimit: Dp = 96.dp
+
+    /**
+     * 一侧两个动作时**每格的宽度**。provenance = `us`(⑦-r3 D18)。
+     * 推导 = `revealLimit / 2`,同时它是"图标居中后左右各留 [MessagingSpacing.m]"的最小宽
+     * (`iconSize 24 + 2 × 12 = 48`)。**不是**读上游常量(P6)。
+     * 单动作时它**不出现**在几何里:D20 裁定"一侧只有一个动作就维持今天外观"(底色铺满整条 +
+     * 图标距行缘 [backgroundPadding]),所以 [revealLimit] 的四档数字一字不改。
+     */
+    val actionCell: Dp = 48.dp
 }
 
 /**

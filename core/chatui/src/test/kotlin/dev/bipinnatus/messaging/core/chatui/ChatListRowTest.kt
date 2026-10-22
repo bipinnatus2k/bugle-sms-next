@@ -154,7 +154,8 @@ class ChatListRowTest {
     /**
      * T13:选中底色像素锁(G-H / D11 的唯一硬锁,也是 §3.8 路 A 那条陷阱的防回归)。
      *
-     * 未选中半边同时钉 **W8**("未选中行像素不变"):m3 1.4.0 的默认 container 就是
+     * 未选中半边钉的是 **W8 作废之后仍然成立的那一半:颜色**(⑦ §16.7 / §12 W10 —— 行换成
+     * 自实现布局后**行高必变**,"像素不变"整体不成立)。m3 1.4.0 的默认 container 就是
      * `colorScheme.surface`,显式传它必须画出同一个色。
      * 色值从被测 composition 里取,不写死十六进制(深浅两套 + 设备动态色下都成立)。
      */
@@ -175,7 +176,7 @@ class ChatListRowTest {
             return bmp.getPixel(bmp.width - 2, bmp.height / 2)   // 行右侧空白,不打文字
         }
 
-        assertEquals("未选中 = 今天的 surface(W8)", expectedOff.toArgb(), sample())
+        assertEquals("未选中 = 今天的 surface(W8 作废后剩下的颜色半边)", expectedOff.toArgb(), sample())
         selected.value = true
         compose.waitForIdle()
         assertEquals("选中 = surfaceVariant(D11)", expectedOn.toArgb(), sample())

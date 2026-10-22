@@ -19,6 +19,7 @@ import android.content.Context
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.longClick
@@ -32,6 +33,8 @@ import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.test.swipeRight
 import androidx.paging.compose.collectAsLazyPagingItems
 import androidx.test.core.app.ApplicationProvider
+import dev.bipinnatus.messaging.core.chatui.ChatSwipeDirection
+import dev.bipinnatus.messaging.core.designsystem.MessagingSwipe
 import dev.bipinnatus.messaging.core.domain.ArchiveMode
 import dev.bipinnatus.messaging.core.domain.ConversationListItem
 import org.junit.Assert.assertEquals
@@ -124,6 +127,56 @@ class ConversationListScreenTest {
                     swipeToDelete = swipeToDelete,
                     snackbarHostState = snackbarHostState,
                 )
+            }
+        }
+        composeRule.waitForIdle()
+    }
+
+    /**
+     * ⑦-r3 §17.5 的两段式第一段:把 1 号行滑到揭示位并**驻留**(松手不执行任何东西,D16/W11)。
+     *
+     * 手势目标是 `conversation_list_reveal_*` 而不是行节点:揭示容器自己 `fillMaxWidth()`,
+     * 所以它才是那个稳定的**满宽**命中面(`swipeLeft()` 走命中节点宽度的 80%,过得了 56dp 阈值),
+     * 而行现在坐在会偏移的那一层里。
+     */
+    private fun revealRow(direction: ChatSwipeDirection) {
+        composeRule.onNodeWithTag("conversation_list_reveal_1").performTouchInput {
+            when (direction) {
+                ChatSwipeDirection.StartToEnd -> swipeRight()
+                ChatSwipeDirection.EndToStart -> swipeLeft()
+            }
+        }
+        composeRule.waitForIdle()
+    }
+
+    /**
+     * 第二段:点让出来的那一格,动作才执行。
+     *
+     * 打点走**坐标**,不用 `onNodeWithContentDescription(…).performClick()`:CD 挂在揭示层的
+     * `Icon` 上,Icon 是 `clickable` 那层的子节点,语义合并后命中面变成**整只格子**,它的中心
+     * 正落在正文那一片 shield 底下 —— performClick() 于是只把行收回、不执行(⑦-r3 在
+     * `:core:chatui` T26 上实测到同一件事)。
+     *
+     * 取 `backgroundPadding + iconSize/2` = 距行缘 36dp 那一列(图标自己的中心列,`:core:chatui`
+     * T23 采样的也是它):它既在 clickable 的范围内(那一格两侧各让出 24dp),也在 shield 之外
+     * (shield 只覆盖 `revealLimit` 以内的正文区)。
+     */
+    private fun tapRevealedCell(direction: ChatSwipeDirection) {
+        val iconColumn = MessagingSwipe.backgroundPadding + MessagingSwipe.iconSize / 2
+        // `TouchInjectionScope : Density`,所以 dp→px 就在注入作用域里做,不用读 LocalDensity
+        // (那是 composition 的东西,在这里根本取不到)。
+        composeRule.onNodeWithTag("conversation_list_reveal_1").performTouchInput {
+            val x = iconColumn.toPx()
+            when (direction) {
+                ChatSwipeDirection.EndToStart -> {
+                    down(Offset(centerRight.x - x, centerRight.y))
+                    up()
+                }
+
+                ChatSwipeDirection.StartToEnd -> {
+                    down(Offset(centerLeft.x + x, centerLeft.y))
+                    up()
+                }
             }
         }
         composeRule.waitForIdle()
@@ -256,20 +309,22 @@ class ConversationListScreenTest {
 
     @Test
     fun swipeLeftInActiveMode_invokesSwipeArchive() {
-        // 左滑过阈值即触发归档回调;confirmValueChange 恒回弹,行不落 dismissed 位
-        // (行移除由数据失效驱动,静态替身里行保留在列表)。
+        // ⑦-r3 两段式:左滑过阈值 → 行**驻留**在揭示位(什么都不执行),点那一格才归档。
+        // confirmValueChange 只判阈值、不回弹(§17:回弹的旧契约随 D16 作废),
+        // 行移除仍由数据失效驱动,静态替身里行保留在列表。
         var archivedId: String? = null
         setContent(items = listOf(alice), onSwipeArchive = { archivedId = it })
 
-        composeRule.onNodeWithTag("conversation_list_item_1").performTouchInput { swipeLeft() }
-        composeRule.waitUntil("swipe archive callback must fire") { archivedId != null }
+        revealRow(ChatSwipeDirection.EndToStart)
+        assertEquals("滑过线不执行任何事(D16)", null, archivedId)
+        tapRevealedCell(ChatSwipeDirection.EndToStart)
 
         assertEquals("1", archivedId)
     }
 
     @Test
     fun swipeInArchivedMode_invokesSwipeUnarchive() {
-        // 归档页滑动语义翻转:同为左滑,回调落取消归档(VM 委托面由
+        // 归档页滑动语义翻转:同为左滑,动作格落取消归档(VM 委托面由
         // ConversationListViewModelTest.swipeUnarchive_undoSwipeUnarchive 裁判)。
         var unarchivedId: String? = null
         setContent(
@@ -278,8 +333,8 @@ class ConversationListScreenTest {
             onSwipeUnarchive = { unarchivedId = it },
         )
 
-        composeRule.onNodeWithTag("conversation_list_item_1").performTouchInput { swipeLeft() }
-        composeRule.waitUntil("swipe unarchive callback must fire") { unarchivedId != null }
+        revealRow(ChatSwipeDirection.EndToStart)
+        tapRevealedCell(ChatSwipeDirection.EndToStart)
 
         assertEquals("1", unarchivedId)
     }
@@ -298,16 +353,14 @@ class ConversationListScreenTest {
             onSwipeDelete = { id, _ -> deletedId = id },
         )
 
-        composeRule.onNodeWithTag("conversation_list_item_1").performTouchInput { swipeRight() }
-        composeRule.waitUntil("right swipe must archive when the preference is off") {
-            archivedId != null
-        }
+        revealRow(ChatSwipeDirection.StartToEnd)
+        tapRevealedCell(ChatSwipeDirection.StartToEnd)
 
         assertEquals("1", archivedId)
         assertEquals(null, deletedId)
     }
 
-    /** ⑦ §8.2 真值表第 2 行:偏好开启时右滑 = 删除**确认**,删除本身留给"放着不动"那半边。 */
+    /** ⑦ §8.2 真值表第 2 行:偏好开启时右滑那一格 = 删除**确认**,删除本身留给"放着不动"那半边。 */
     @Test
     fun swipeRightWithPreference_defersDelete() {
         val confirmText = context.getString(R.string.conversation_list_swipe_delete_confirm)
@@ -320,8 +373,11 @@ class ConversationListScreenTest {
             onSwipeDelete = { id, _ -> deletedId = id },
         )
 
-        composeRule.onNodeWithTag("conversation_list_item_1").performTouchInput { swipeRight() }
-        composeRule.waitForIdle()
+        // 驻留的调用点证据:滑过线只是把格露出来,连确认条都不该浮出(D16)。
+        revealRow(ChatSwipeDirection.StartToEnd)
+        composeRule.onNodeWithText(confirmText).assertDoesNotExist()
+
+        tapRevealedCell(ChatSwipeDirection.StartToEnd)
 
         // 精确匹配整条资源串:代码里再插一次行 id 就命中不了(D9)。
         composeRule.onNodeWithText(confirmText).assertExists()
@@ -330,8 +386,8 @@ class ConversationListScreenTest {
     }
 
     /**
-     * ⑦ §8.2 真值表第 2 行**左列**:偏好只改右滑,左滑仍归档。
-     * 锁的变异是"把 `swipeToDelete` 也读进 `endToStartAction`"——那条今天零覆盖。
+     * ⑦ §8.2 真值表第 2 行**左列**:偏好只改右滑那一格,左滑仍归档。
+     * 锁的变异是"把 `swipeToDelete` 也读进 `endToStartActions`"——那条今天零覆盖。
      */
     @Test
     fun swipeLeftWithPreference_stillArchives() {
@@ -344,14 +400,14 @@ class ConversationListScreenTest {
             onSwipeDelete = { id, _ -> deletedId = id },
         )
 
-        composeRule.onNodeWithTag("conversation_list_item_1").performTouchInput { swipeLeft() }
-        composeRule.waitUntil("left swipe must still archive") { archivedId != null }
+        revealRow(ChatSwipeDirection.EndToStart)
+        tapRevealedCell(ChatSwipeDirection.EndToStart)
 
         assertEquals("1", archivedId)
         assertEquals(null, deletedId)
     }
 
-    /** ⑦ §8.2 真值表第 3 行**右列**:归档页 + 偏好关 → 右滑 = 取消归档(与左滑同动作)。 */
+    /** ⑦ §8.2 真值表第 3 行**右列**:归档页 + 偏好关 → 右滑那一格 = 取消归档(与左滑同动作)。 */
     @Test
     fun swipeRightInArchivedMode_unarchives() {
         var unarchivedId: String? = null
@@ -363,16 +419,14 @@ class ConversationListScreenTest {
             onSwipeUnarchive = { unarchivedId = it },
         )
 
-        composeRule.onNodeWithTag("conversation_list_item_1").performTouchInput { swipeRight() }
-        composeRule.waitUntil("right swipe must unarchive on the archived page") {
-            unarchivedId != null
-        }
+        revealRow(ChatSwipeDirection.StartToEnd)
+        tapRevealedCell(ChatSwipeDirection.StartToEnd)
 
         assertEquals("1", unarchivedId)
         assertEquals(null, archivedId)
     }
 
-    /** ⑦ §8.2 真值表第 4 行**右列**:归档页 + 偏好开 → 右滑仍是删除确认(偏好跨页生效)。 */
+    /** ⑦ §8.2 真值表第 4 行**右列**:归档页 + 偏好开 → 右滑那一格仍是删除确认(偏好跨页生效)。 */
     @Test
     fun swipeRightInArchivedModeWithPreference_defersDelete() {
         val confirmText = context.getString(R.string.conversation_list_swipe_delete_confirm)
@@ -386,8 +440,10 @@ class ConversationListScreenTest {
             onSwipeDelete = { id, _ -> deletedId = id },
         )
 
-        composeRule.onNodeWithTag("conversation_list_item_1").performTouchInput { swipeRight() }
-        composeRule.waitForIdle()
+        revealRow(ChatSwipeDirection.StartToEnd)
+        composeRule.onNodeWithText(confirmText).assertDoesNotExist()
+
+        tapRevealedCell(ChatSwipeDirection.StartToEnd)
 
         composeRule.onNodeWithText(confirmText).assertExists()
         assertEquals(null, deletedId)
@@ -407,8 +463,8 @@ class ConversationListScreenTest {
             onSwipeDelete = { id, _ -> deletedId = id },
         )
 
-        composeRule.onNodeWithTag("conversation_list_item_1").performTouchInput { swipeLeft() }
-        composeRule.waitUntil("left swipe must still unarchive") { unarchivedId != null }
+        revealRow(ChatSwipeDirection.EndToStart)
+        tapRevealedCell(ChatSwipeDirection.EndToStart)
 
         assertEquals("1", unarchivedId)
         assertEquals(null, deletedId)
@@ -432,11 +488,11 @@ class ConversationListScreenTest {
             onSwipeDelete = { id, _ -> deletedId = id },
         )
 
-        // 2. 右滑过线 → 确认正文浮出,串里没有行 id(D9)。
+        // 2. 右滑驻留 + 点删除那一格 → 确认正文浮出,串里没有行 id(D9)。
         //    从**渲染出来的**那条正文里读(host 的实时 SnackbarData),不是拿资源串自己
         //    比自己 —— `assertFalse(confirmText.contains("1"))` 对常量断言,永远红不了。
-        composeRule.onNodeWithTag("conversation_list_item_1").performTouchInput { swipeRight() }
-        composeRule.waitForIdle()
+        revealRow(ChatSwipeDirection.StartToEnd)
+        tapRevealedCell(ChatSwipeDirection.StartToEnd)
         val rendered = checkNotNull(host.currentSnackbarData?.visuals?.message) {
             "the confirm snackbar must be live on the host"
         }
@@ -453,8 +509,9 @@ class ConversationListScreenTest {
         assertEquals(null, deletedId)
 
         // 5. 放着不动 = 执行删除:Dismissed 那半边(§3.9-3:只能由测试持有 host 来 dismiss)。
-        composeRule.onNodeWithTag("conversation_list_item_1").performTouchInput { swipeRight() }
-        composeRule.waitForIdle()
+        //    第 2 步那一下点完已经把行收回(§17.5 的收尾),所以这里重新滑开一次再点。
+        revealRow(ChatSwipeDirection.StartToEnd)
+        tapRevealedCell(ChatSwipeDirection.StartToEnd)
         host.currentSnackbarData?.dismiss()
         composeRule.waitUntil("dismiss must execute the delete") { deletedId != null }
 
