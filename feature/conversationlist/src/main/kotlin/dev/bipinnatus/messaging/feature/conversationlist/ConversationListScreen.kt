@@ -751,11 +751,14 @@ private fun ConversationListRowContent(
                 }
             },
             trailingContent = {
-                // HEAD 这里还有 `Modifier.weight(1f)`:它只是外层 SwipeToDismissBox 的
-                // RowScope 残留,而 m3 1.4.0 的 ListItem 是自定义 Layout、不读 weight 节点
-                // (⑦ §3.11 全图像素锁)。删掉是等价改动,不是几何调整。
+                // HEAD 这里还有 `Modifier.weight(1f)`:weight 写的 parent data 行的自定义
+                // Layout 从不读,它只是外层 `SwipeToDismissBox` 的 RowScope 残留
+                // (⑦ §3.11 全图像素锁,T18 仍锁着)。删掉是等价改动,不是几何调整。
+                // ⑦ §16.3:行现在把**整个内容高**给这一列,所以时间戳置顶、徽标置底真的摊得开;
+                // 列宽 = 最宽那格,短的时间戳要靠 End 对齐贴右边缘。
                 Column(
                     verticalArrangement = Arrangement.SpaceBetween,
+                    horizontalAlignment = Alignment.End,
                 ) {
                     Text(
                         text = DateUtils.getRelativeTimeSpanString(item.timestamp)

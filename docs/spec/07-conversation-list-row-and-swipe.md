@@ -258,6 +258,10 @@ color = colors.containerColor(), …)`;`ListTokens.ListItemContainerColor = Colo
   在 composition 里把 `MaterialTheme.colorScheme.surfaceVariant / .surface` 取进变量再比
   (设备 S+ 的动态色下仍然成立)。
 
+→ **本节的"画法只能走 containerColor"结论已被 §16.4 取代**:那是 m3 `ListItem` 自带不透明
+`Surface` 的性质。行自实现之后底色走 `Modifier.background`,门 G11 随之翻转。两条实测红样
+仍是证据(留着是因为它们记的是**为什么当时那样写**)。
+
 ### 3.9 反馈面的可测性(2026-10-22 追加裁定 R-1 回合实测)
 
 一次性探针 `ProbeSnackbarTest`(交付时删除,形状见 §15.4),`tests="2" failures="0"`:
@@ -345,7 +349,54 @@ HEAD 的行在 `SwipeToDismissBox(content = …)` 里写 `trailingContent = { Co
 
 结论:那行 `weight(1f)` 能编译只是因为隐式接收者来自外层 `SwipeToDismissBox`,**像素上一直是空的**。
 §8.1 "内容一个不改" 的唯一例外就是删掉它,登记 **W9**;同一段里的 `Arrangement.SpaceBetween`
-没动过,它是否有效不在本票裁定范围。
+没动过,它是否有效不在本票裁定范围。→ **这句已被 §16.3 取代**(⑦-r2 追加裁定:尾列撑满行高)。
+
+### 3.12 揭示层的尺寸只能取 `matchParentSize()`(⑦-r2 修 bug 回合实测,2026-10-22)
+
+用户报的现象:「侧滑按钮未填充 parent 高度并且 icon 未居中」。根因在 §6.2 背景层的尺寸来源——
+那一层当时写的是 `Modifier.fillMaxSize()`。两条探针(跑完即删)在**两种容器**里量同一件事:
+`LazyColumn` 的 item 形状由一次性探针 `ScratchRevealOverlayHeightProbeTest` 量(内容层 48dp +
+一个 24dp 实心图标块),有限高容器那半由 `ChatSwipeToRevealTest` 的 T15 量。
+
+| 容器 | `fillMaxSize()` 实测 | `matchParentSize()` 实测 |
+|---|---|---|
+| `LazyColumn` 的 item(**现网形状**) | 揭示层只剩 **24dp** = 图标自身高(行 48dp);行中点靠右缘那个像素读到**内容白** `0xFFFFFFFF` → 那里根本没有画揭示层 | 揭示层 **48dp**,与行同高;同一采样点读到图标色(只有垂直居中才落得到) |
+| Compose 测试根节点(**有限高**) | 反向溢出:48dp 的行被顶到**父高**,`expected:<48> but was:<470>` | 节点高 == 内容层高,T15 绿 |
+
+`matchParentSize()` 的语义正好是本票要的"**尺寸由兄弟内容层决定,与外层约束无关**",两种容器都对。
+两个实测坑(与 `weight` 同族,已进 AGENTS.md 的 import traps):
+- 它是 **`BoxScope` 的成员扩展**,**不能 import**:写
+  `import androidx.compose.foundation.layout.matchParentSize` 得编译原文
+  `Unresolved reference 'matchParentSize'.`
+- 图标在揭示层里"居中"**没有可测面**(空心 `ImageVector` 一个像素都不画),所以 T15 用**实心**方块
+  图标,并通过 `CompositionLocalProvider(LocalContentColor provides …)` 上色。注意 m3 `Icon` 的 tint
+  取的是 **`androidx.compose.material3.LocalContentColor`**(它自己 `compositionLocalOf { Color.Black }`,
+  见 `ContentColor.kt`),**不是** foundation 那份。
+
+### 3.13 一个 `Measurable` 只能 `measure()` 一次(⑦-r2 实现期实测,2026-10-22)
+
+自实现行(§16.4)要"先按尾列的宽算出 body 的可用宽,再把尾列撑满到最终内容高"——**同一槽位量两次**。
+`Layout` 下第二次 `measure()` 直接抛(原文):
+
+```
+java.lang.IllegalStateException: measure() may not be called multiple times on the same Measurable.
+If you want to get the content size of the Measurable before calculating the final constraints,
+please use methods like minIntrinsicWidth()/maxIntrinsicWidth() and minIntrinsicHeight()/maxIntrinsicHeight()
+```
+
+- 核验:换成 `SubcomposeLayout` 之前跑 `ChatListRowTest` → `tests="9" failures="2"`,红的两条
+  (T17/T18)都是这一句 `IllegalStateException`,不是断言失败。
+- 消息里给的替代(intrinsics)对**任意**槽内容不可用:`ChatListRow` 的槽是调用点给的任意 composable
+  (头像叠层、徽标列),内在尺寸没有保证,拿它当测量只是换一类崩溃。
+- 正解 = `SubcomposeLayout`:同一份内容以**两个不同 slotId** 各子组合一次,两个 `Measurable` 各量一次
+  (`TrailingMeasureSlot` 取宽与期望高,`TrailingFillSlot` 取固定成内容高之后那份)。代价记账:尾列每次
+  测量被组合两遍;一行只有一个尾列,内容是文本 + 徽标,量级可控。
+- 顺带一条签名事实(与旧直觉相反,踩过编译错):ui 1.12.1 的
+  `Layout(content, modifier, measurePolicy)` 的 policy 是
+  `MeasureScope.(List<Measurable>, Constraints) -> MeasureResult`——**measurables 是形参**,不是 receiver
+  属性;而 `SubcomposeLayout` 的是 `SubcomposeMeasureScope.(Constraints) -> MeasureResult`,内容从
+  `subcompose(slotId) { … }` 取。编译原文
+  `Argument type mismatch: actual type is 'MeasureScope.(List<Measurable>) -> MeasureResult', but 'MeasureScope.(List<Measurable>, Constraints) -> MeasureResult' was expected.`
 
 
 ---
@@ -368,6 +419,7 @@ HEAD 的行在 `SwipeToDismissBox(content = …)` 里写 `trailingContent = { Co
 | D12 | 整个 `:core:components` 删除,不做"保留空模块"或"移到 chatui"之外的第三种 | 模块只剩 1 个文件 1 个消费者(§3.7);②b 之后 `chatui` 才是聊天 UI 原语的家(AGENTS.md) |
 | D13 | 删除确认的**措辞按行为写**(用户 2026-10-22 追加裁定 R-1 = 根据行为修改):动作键换成新 key `conversation_list_action_cancel`("取消"),正文改成陈述句 + 点明"不取消即删除";**两条分支的语义一个字不动**(§8.5 真值表照旧) | 现网键叫"撤销"却起"取消"的作用,正文问"你要删除对话 X 吗",而按"不"什么都不做、放着不动反倒**真的**执行删除。裁的是文案与行为对齐,**不是**改成对话框、**不是**交换分支(那会动数据面,超出 ⑦) |
 | D14 | `ConversationListScreen` 加一个**带默认值的**形参 `snackbarHostState: SnackbarHostState = remember { SnackbarHostState() }`(Compose 的标准 state hoisting),`Scaffold` 与 §8.5 两个函数都用它 | 唯一能让 **Dismissed 半边 = 真删除**可测的办法(§3.9-3:host 藏在内部时,外部三种划法全超时)。今天这条半边**零覆盖**(`git grep -n --untracked -i "snackbar" -- feature/conversationlist/src/test` 零命中),而它是不可撤销动作。默认值 = 调用点不传就与现网等价,两个 entry 不需要改 |
+| D15 | **行不铺在 m3 `ListItem` 上**(⑦-r2 追加裁定):`ChatListRow` 的实现体换成 `SubcomposeLayout` 自实现布局(§16),而签名(§5.1)一字不动 | 用户原话:「ListItem 说过参考 stream 这边样式自己实现,不要基于 m3 库的,一方面 m3 布局不能实现一些功能,另一方面 m3 库频繁改动设计」。两条实测撑这条:§3.11 + §16.1(m3 给尾列的是宽松高 → `SpaceBetween` 摊不开,T17 的红样就是它)与 §16.2(56/72/88 与 8dp 内缩都是 m3 的私有常量,漂了不会有人来问本仓,T16 的红样 `expected:<64> but was:<56>`)。**否**:继续用 `ListItem`、把尾列改成手写 offset —— 那是绕开一层布局,而不是自己有一层 |
 
 ---
 
@@ -399,6 +451,9 @@ fun ChatListRow(
 - `onClick` 与 `headlineContent` 无默认值(必填);其余有默认值。
 
 ### 5.2 实现体（逐字）
+
+> **本节已被 §16.4 取代**(⑦-r2 追加裁定 D15:行不铺在 m3 `ListItem` 上)。下面的 `ListItem`
+> 实现体是 ⑦-a 的交付原样,留着是为了让 §3.8 那条实测有落点;**签名(§5.1)与不变式(§5.3)照旧生效**。
 
 ```kotlin
 // D11:选中底色只能走 containerColor(§3.8 路 B);挂 Modifier.background 会被
@@ -573,6 +628,9 @@ LaunchedEffect(state) {
 ---
 
 ## 7. 令牌追加（`:core:designsystem` `Dimens.kt`）
+
+> 本节的 `MessagingSwipe` 追加照旧交付。**⑦-r2 另外新增一档 `MessagingRow`(行几何基线),
+> 表与契约测试见 §16.3**,不在下面这段原样文本里。
 
 `MessagingSwipe` 增一档,并**改掉两条死锚点**(C9:`threshold` 与 `backgroundPadding` 的
 provenance 现在指着 `ConversationListScreen.kt` 的字面量,本票把字面量删了):
@@ -805,6 +863,9 @@ core/components/src/main/java/dev/bipinnatus/messaging/core/components/ListItem.
 | T5 | 长按 → `onClick` 不被调用(旧形状下 `selectable` 会把长按尾巴变成点击) | 指针栈唯一性的行为面证据。**⑦-a 落点更正**:长按打在**标题文本子节点**上(`onNodeWithText("hello").performTouchInput { longClick() }`),比规格原本打在整行上更严——它是 §3.1 那个真实回归的形状(子节点抢父节点长按),而 `fired` 记的是"回调种类序列",`== ["long"]` 同时钉住"长按发了"和"点击没被尾巴带出来" |
 | T13 | **选中底色像素锁**:`selected = true` 时行右侧采样 = `colorScheme.surfaceVariant`,`selected = false` 时 = `colorScheme.surface` | G-H/D11 的唯一硬锁。类必须 `@GraphicsMode(GraphicsMode.Mode.NATIVE)`;用 `captureToImage().asAndroidBitmap().getPixel(…)`(**不是** `toBitmap()`,§3.8);两个色值在 composition 里取进变量再比(动态色下不写死十六进制);`selected` 用 `mutableStateOf` 驱动,**一次** `setContent`。形状见 §15.4 |
 
+⑦-r2 之后本节**追加** T16/T17(行几何基线与尾列整高)并把原 §3.11 那条像素相等测试登记为 T18,
+逐条见 **§16.5**。T1–T5 与 T13 的断言文本一个字不改——它们锁的是 D1/D11 的语义面,与实现体无关。
+
 ### 10.2 `:core:chatui` 新增 `ChatSwipeToRevealTest`
 
 | # | 断言 | 备注 |
@@ -817,6 +878,7 @@ core/components/src/main/java/dev/bipinnatus/messaging/core/components/ListItem.
 | T11 | **拖拽途中**(按住未抬)断言三件事:该侧动作节点已存在、对侧不存在、`onTriggered` 尚未被调用 | §3.6-4 实测过的形状(揭示是"途中"露出 + 不提前触发)。手势用 `performTouchInput { down(center); moveTo(…) }`,**不要**抬指;让出量取 80dp(过阈值、未到 `revealLimit`),`moveTo` 目标 = `Offset(center.x - (slop + 80.dp.toPx()), center.y)`。`TouchInjectionScope : InjectionScope : Density`,所以 `center` / `width` / `height` / `toPx()` 在 lambda 里直接可用,但**没有 `size` 属性**(②b 之后写票时踩了一次编译错) |
 | T11b | ~~抬指后恰好触发一次,回弹后动作节点消失~~ | **⑦-b 并入 T6/T7**:同一方法里"抬指"要再起一次 `performTouchInput`,而 mid-drag 那一拍的注入指针归属不明(重抬可能报错),于是这两半由 T6(恰好一次)与 T7(回弹 + 节点消失)分头锁。记账,不算漏测 |
 | T12 | lambda 稳定性:重组后换一个新 `onTriggered`,再滑一次,只触发新 lambda 1 次 | 锁 `rememberUpdatedState`(§6.4)。交付用 `enabled` 这一次 toggle 逼重组,新旧 lambda 各挂一个独立 list,断言旧的那只一次都没收到 |
+| T15 | **揭示层的几何**(⑦-r2 追加):节点高 == 内容层高;底色采样落在 `y=2` 与 `y=h−3`(上下都铺到),图标色采样落在 `h/3` 与 `2h/3`(垂直居中) | §3.12 那条 bug(用户报"没铺满 + 图标不居中")的正面回归锁。两个交付细节别自己发明:宿主必须用**实心**图标 + `LocalContentColor` 上色(空心 `ImageVector` 一个像素都不画),内容替身固定 48dp 高,好让"揭示层高 == 内容层高"成为可断的等式 |
 
 一条测试方法**只调一次 `setContent`**,多状态用 `mutableStateOf` 驱动 + `waitForIdle()`
 (②b R15-10,别踩第二次 setContent)。
@@ -906,7 +968,8 @@ core/components/src/main/java/dev/bipinnatus/messaging/core/components/ListItem.
 | G8 | 净室 | `git grep -n --untracked -i "getstream" -- app core feature build-logic gradle '*.kts' '*.pro'` → 零命中 |
 | G9 | 探针已删(写票期共 7 个,见 §15.1) | `git grep -n --untracked -E "class Probe[A-Z]" -- core feature` → 零命中 |
 | G10 | 真跑(**三条命令分三次执行**,退出码分别贴) | `./gradlew :core:chatui:testDebugUnitTest --offline`<br>`./gradlew :feature:conversationlist:testDebugUnitTest --offline`<br>`./gradlew :app:assembleDebug --offline` |
-| G11 | 选中底色走 **containerColor** 那条实测可画的路(§3.8),没退回被盖住的路 A | `git grep -n --untracked "containerColor" -- core/chatui/src/main/kotlin/dev/bipinnatus/messaging/core/chatui/ChatListRow.kt` → ≥ 1;<br>`git grep -n --untracked -E "^import androidx\.compose\.foundation\.background" -- core/chatui/src/main/kotlin/dev/bipinnatus/messaging/core/chatui/ChatListRow.kt` → 零命中 |
+| G11 | **(⑦-r2 翻转,见 §16.6)**选中底色走 `Modifier.background`:行自实现之后不再有 m3 `Surface` 那层遮挡,§3.8 的路 A 成了**唯一正路**,而 `containerColor` 这个 m3 概念整体出局 | `git grep -n --untracked -E "^import androidx\.compose\.foundation\.background" -- core/chatui/src/main/kotlin/dev/bipinnatus/messaging/core/chatui/ChatListRow.kt` → **≥ 1(原为零命中)**;`git grep -n --untracked "ListItemDefaults" -- core/chatui/src/main` → 零命中 |
+| G12 | **(⑦-r2 新增)**chatui 主源不 import m3 的行/列表高层组件——D15 的可执行形式 | `git grep -n --untracked -E "^import androidx\.compose\.material3\.(ListItem\|ListItemDefaults\|ListItemColors)" -- core/chatui/src/main` → 零命中 |
 
 G10 的措辞变更(重要):`ConversationListScreenTest.longClickTogglesSelection` 不再是
 "唯一被允许的既有失败"——⑦ 之后两条 feature 测试**必须全绿**。
@@ -924,8 +987,9 @@ G10 的措辞变更(重要):`ConversationListScreenTest.longClickTogglesSelectio
 | W5 | 删掉行上那句 `indication(indication = null, …)`,点击波纹是否变化**未实测** | 待真机确认;若变红/变绿都算在 W5 范围内,但要写进交付报告 |
 | W6 | 手势从"整行划出屏"改成"行最多让出 96dp 并自动回弹" | 交互变更(G-C,本票目的本身) |
 | W7 | 选中行**新增底色** `colorScheme.surfaceVariant`(以前选中一个像素都不变) | **视觉变更**(用户 2026-10-22 裁 R-2 = 用底色;画法与实测落点见 §3.8/D11,T13 锁像素) |
-| W8 | 未选中行的底色**不变**:路 B 显式传 `colorScheme.surface`,与 m3 1.4.0 默认 container 同值(§3.2 第 3 点) | **不变**(T13 的未选半边就是钉这条,写错就红) |
-| W9 | 删掉 trailing `Column` 上的 `Modifier.weight(1f)` —— §8.1 "内容一个不改" 的唯一例外 | **不变**(§3.11:自定义 `Layout` 不读 weight 节点,全图像素锁在 `ChatListRowTest`) |
+| W8 | ~~未选中行的底色**不变**~~ | **⑦-r2 作废**(§16.7):行换自实现布局之后**行高必变**(从 m3 的 56/72/88 档换成本仓 64dp 基线),这条整体不成立。仍然成立的那一半是**颜色**:`T13` 的未选半边继续锁 `colorScheme.surface`,一字未改 |
+| W9 | 删掉 trailing `Column` 上的 `Modifier.weight(1f)` —— §8.1 "内容一个不改" 的唯一例外 | **不变**(§3.11:自定义 `Layout` 不读 weight 节点,全图像素锁在 `ChatListRowTest`;实现换成 §16.4 之后该条(T18)仍绿) |
+| W10 | **(⑦-r2 新增)**行几何变更:行高走 `MessagingRow.minHeight`(64dp 基线,44dp 头像行实测 68dp)、尾列从"包裹居中"改成"撑满上下内缩"(时间戳置顶 + 徽标置底)、`Arrangement.SpaceBetween` 自此**真的生效** | **视觉变更**(用户 2026-10-22 追加裁 D15 + §16.3 三条裁定);硬锁 = T16/T17 |
 
 ---
 
@@ -970,6 +1034,11 @@ G10 的措辞变更(重要):`ConversationListScreenTest.longClickTogglesSelectio
 与自己写的回弹逻辑;未复制、未移植、未改名引用上游 Stream Chat Android 的任何
 源码、类名、函数名、资源名、字符串字面量或包名;`revealLimit = 96.dp` 是按本仓令牌
 算术推出来的(`backgroundPadding + iconSize + 余量`),不是读上游常量。
+
+⑦-r2(§16)把行改成自实现之后,这条判据**不松反紧**:用户说的"参考 stream 这边样式自己实现"
+读作**样式意图**(水平 16 / 垂直 12 / minHeight 64 与"时间戳置顶、徽标置底")——数值来自用户
+当场给的基线与本仓 `MessagingSpacing` 已在位的档位,`MessagingRow.slotGap` 那一档沿用 m3 1.4.0
+的观感并已按 ① R12 标注为仓库外默认值。上游仓库的源码、类名、文件、常量一个都没读、没搬、没引用。
 
 ---
 
@@ -1084,4 +1153,133 @@ compose.waitUntil("dismiss must execute delete") { deleted != null }
   `performGesture` 四种打法实测全部 `ComposeTimeoutException`(§3.9-3)。这就是 D14 存在的全部理由。
 - `performGesture` / `GestureScope.swipeRight` 在 ui-test 1.12.1 **已弃用**,且
   `GestureScope` 里没有 `swipeEnd` —— 手势一律用 `performTouchInput`。
+
+---
+
+## 16. 追加裁定 ⑦-r2(2026-10-22):行去 m3 化
+
+### 16.0 裁定原文与取代范围
+
+用户两条反馈同批到达(原文):
+
+1. 「侧滑按钮未填充 parent 高度并且 icon 未居中。」→ 证据 §3.12,回归锁 §10.2 T15。
+2. 「ListItem 说过参考 stream 这边样式自己实现,不要基于 m3 库的,一方面 m3 布局不能实现一些功能,
+   另一方面 m3 库频繁改动设计。」→ **D15**,实现契约 §16.4。
+
+追问之后落定的三条视觉/几何裁定(同一天,逐项选定的选项原文):
+
+- 尾列 = **时间戳置顶 + 徽标置底(撑满行高)**;
+- 几何基线 = **Stream 式新基线:水平 16 / 垂直 12 / minHeight 64**;
+- 摘要行数 = **维持现网:已读 1 行、未读 2 行**(§8.1 那句 `maxLines = if (item.isRead) 1 else 2` 不动)。
+
+| 被取代的东西 | 原节 | 现在的落点 |
+|---|---|---|
+| `ChatListRow` 的实现体 | §5.2 | §16.4 |
+| 选中底色的**画法**(`containerColor` 那条) | §3.8 结论、G11 | §16.4 + §16.6(G11 翻转、G12 新增) |
+| "尾列 `SpaceBetween` 是否有效不在本票裁定范围" | §3.11 末句 | §16.1 + §16.3(裁:撑满行高) |
+| "未选中行像素不变" | §12 W8 | §12 W10(W8 作废) |
+| 行的测试规格 | §10.1 | §10.1 + §16.5(T16/T17/T18) |
+| 令牌面 | §7 | §7 + §16.3(`MessagingRow`) |
+
+**原节文本一律保留**,只加"已被 §16 取代"的指针(仓库惯例:规格是决策史,不是当下快照;
+§3.8/§3.11 那两条实测红样是 D15 的证据,删掉就等于把理由扔了)。
+
+### 16.1 动机一:m3 那一层给不了尾列的整高(实测)
+
+`ListItem.kt`(material3 1.4.0)给 trailing 的是 **`paddedLooseConstraints`**(高度宽松),
+而 `Arrangement.SpaceBetween` 在没有多余空间时等于没写。交付前 T17 的实测红样就是这个:
+
+```
+first trailing item must hug the top inset expected:<-65536> but was:<-67585>
+```
+
+`-67585` = `0xFFFEF7FF` = m3 浅色 `surface`,即**容器底色穿过去了**——首格没贴到上内缩,
+整个尾列是包裹后垂直居中的一团。要改这个形状,m3 的 measure policy 是它的私有代码,本仓动不了。
+
+### 16.2 动机二:m3 的档位是它的设计资产,会漂
+
+`tokens/ListTokens.kt` 里 `ListItemOneLineContainerHeight = 56.0.dp` /
+`ListItemTwoLineContainerHeight = 72.0.dp` / `ListItemThreeLineContainerHeight = 88.0.dp`,
+`ListItemVerticalPadding = 8.dp`(三行才 12dp),`ListItemStartPadding`/`ListItemEndPadding = 16.dp`
+——**全是 m3 的私有常量**。升级一次 m3,行高与内缩就跟着变,而不会有人来问本仓。
+交付前 T16 的实测红样就是这条:
+
+```
+row height must equal MessagingRow.minHeight expected:<64> but was:<56>
+```
+
+自实现之后,行的每一个 dp 都在 `Dimens.kt` 里有名有姓(§16.3),m3 漂它的。
+注意这与 §2 不冲突:② 定的"槽位名沿用 m3 `ListItem`"是 **API 命名**契约,不是实现依赖。
+
+### 16.3 新几何基线(令牌)
+
+`:core:designsystem` `Dimens.kt` 新增一档 `MessagingRow`(四个值,契约测试
+`DesignTokenContractTest.row geometry scale is 16 12 64 16`):
+
+| 令牌 | 值 | provenance |
+|---|---|---|
+| `horizontalPadding` | `MessagingSpacing.l` = 16dp | `us`(⑦-r2 裁定"水平 16") |
+| `verticalPadding` | `MessagingSpacing.m` = 12dp | `us`(同上"垂直 12") |
+| `minHeight` | `64.dp` | `us`(同上"minHeight 64",取代 m3 按行数分档) |
+| `slotGap` | `MessagingSpacing.l` = 16dp | `m3-default`(1.4.0 的 `LeadingContentEndPadding` / `TrailingContentStartPadding` 都是 16dp,即换实现**之前**行里的观感;仓库外默认值,理由见 ① 的裁决 R12) |
+
+排版算法(逐字在 `ChatListRow.kt`,这里只给形状):
+
+- `inner = max(leading高, body高, 尾列期望高, minHeight − 2×verticalPadding)`,再 `0` 兜底;
+- `行高 = inner + 2×verticalPadding`,然后才 `coerceIn(constraints.minHeight, maxHeight)`;
+  所以令牌说的是行**高**,而算法是"内缩 + 内容":44dp 头像的行 = `44 + 24 = 68dp`,单行标题的行 = 64dp;
+- `leading` 与 `body`(标题在上、摘要在下的一列)在 `inner` 内**垂直居中**;
+- `trailing` **固定成 `inner` 高**、贴上下内缩放置 → 调用点的 `SpaceBetween` 从此真的摊得开;
+- body 的可用宽 = 行宽 − 左右内缩 − leading 宽 − 尾列宽 − 两条 `slotGap`(所以尾列必须先量一次拿宽)。
+
+摘要行数策略不动(§16.0 第三条):`maxLines` 仍由 `isRead` 决定,1 行 / 2 行。
+
+### 16.4 实现契约(取代 §5.2)
+
+```kotlin
+SubcomposeLayout(
+    modifier = modifier
+        .background(containerColor)                     // 取代 ListItemDefaults.colors(containerColor=…)
+        .combinedClickable(onClick = onClick, onLongClick = onLongClick, role = Role.Button)
+        .semantics { this.selected = selected },
+) { constraints -> /* 四个槽:LeadingSlot / BodySlot / TrailingMeasureSlot / TrailingFillSlot */ }
+```
+
+- **引擎用 `SubcomposeLayout`,不用 `Layout`**:尾列要量两次(先取宽、再按最终 `inner` 撑高),
+  而 ui 1.12.1 里同一 `Measurable` 第二次 `measure()` 直接抛 `IllegalStateException`(§3.13)。
+  四个 slotId 是 file-private `object`,跨测量稳定。代价记账:尾列每次测量被子组合两遍。
+- 底色走 **`Modifier.background`**(§3.8 那条"会被盖住"是 m3 `Surface` 的性质,现在没有那层)
+  → 门 **G11 翻转**、新增门 **G12**(§16.6)。
+- §5.2 的其余结论**一条不改**,因为它们与本层无关:`combinedClickable` 的 `onLongClick` 可空形参
+  不写第二条分支;`semantics { this.selected = selected }` 里的 `this.` 不能省(自赋值能编译,
+  由 T4 的 false 半边杀);G4 那两条 selector import 仍零命中;§5.3 的 I-1…I-4 四条不变式原样生效。
+- `content` 侧不再有"发射顺序 = 索引顺序"的隐式约定(每槽独立子组合),空槽 `subcompose` 返回空表,
+  `firstOrNull()` 即"这个槽没东西"。
+
+### 16.5 测试追加(§10.1 表的续行)
+
+| # | 断言 | 为什么必须存在 |
+|---|---|---|
+| T16 | 行**高** == `MessagingRow.minHeight`(像素等式);容器色采样落在 `y=1` 与右下角;leading 块落在 `h/2` | 几何基线的唯一硬锁。三个期望值都由 `readRowMetrics()` **从被测 composition 里读**(令牌 × `LocalDensity`,色取 `colorScheme.surface`),不是测试侧写死的像素——改令牌不用改测试,而 Layout 没照令牌排版就红 |
+| T17 | 尾列两格(`Arrangement.SpaceBetween`)分别落在 `verticalPadding + 5` 与 `行高 − verticalPadding − 5` | **D15 的可执行理由**:尾列必须拿到整高。m3 实现下这条红(量到容器色,§16.1) |
+| T18 | (= §3.11 那条 `weightModifierOnSlotContentChangesNoPixels`,全图像素相等) | 契约原样保留;"自定义 Layout"从 m3 的那份换成本仓这一份,所以它现在是**本仓**不读 weight 的锁 |
+
+`ChatListRowTest` 交付后 9 条(T1–T5、T13、T16–T18)全绿;红→绿的中间态记在 §3.13
+(两条 `IllegalStateException`)与 §16.1/§16.2 的两条红样里。
+
+### 16.6 门禁翻转 + 新增
+
+见 §11 表内 **G11(翻转:现在要求 `import …foundation.background` ≥ 1)** 与
+**G12(新增:`core/chatui/src/main` 不得 import `androidx.compose.material3.ListItem*`,零命中)**。
+G1–G10 一条不动,G10 仍是三条命令分三次跑。
+
+### 16.7 白名单翻转
+
+见 §12:**W8 作废**(行高必变;仍然成立的一半是**颜色**,`T13` 未选半边仍锁 `colorScheme.surface`),
+**W10 新增**(行几何与尾列排布的视觉变更),W9 保持。
+
+### 16.8 净室与"参考 stream"的读法
+
+见 §14 末段:自实现之后判据不松反紧——样式意图由用户当场给(16/12/64 + 置顶/置底),
+上游源码、类名、资源名、常量一个都没读、没搬、没引用。
 

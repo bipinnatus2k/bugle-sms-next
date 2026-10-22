@@ -157,6 +157,33 @@ object MessagingSwipe {
 }
 
 /**
+ * 列表行几何(规格 ⑦ §16:行改为自实现布局,不再铺在 m3 `ListItem` 上,所以这几档
+ * 是**本仓唯一**的行内缩/最小高来源)。
+ *
+ * 使用锚 = `git grep -n "MessagingRow\." -- core/chatui feature`。
+ */
+object MessagingRow {
+    /** 左右内缩。provenance = `us`(⑦-r2 追加裁定"Stream 式新基线":水平 16)。 */
+    val horizontalPadding: Dp = MessagingSpacing.l
+
+    /**
+     * 上下内缩。provenance = `us`(⑦-r2 追加裁定:垂直 12)。
+     * 它同时是尾列 `SpaceBetween` 的可用高度的减项:inner = max(内容, minHeight − 2×这一档)。
+     */
+    val verticalPadding: Dp = MessagingSpacing.m
+
+    /** 行最小高。provenance = `us`(⑦-r2 追加裁定:minHeight 64,取代 m3 按行数分档的默认高)。 */
+    val minHeight: Dp = 64.dp
+
+    /**
+     * leading/body 与 body/trailing 之间的缝。provenance = `m3-default`
+     * (material3 1.4.0 的 `LeadingContentEndPadding` / `TrailingContentStartPadding` 都是 16dp,
+     * 即自实现之前行里的观感;仓库外默认值,理由见 ① 的裁决 R12)。
+     */
+    val slotGap: Dp = MessagingSpacing.l
+}
+
+/**
  * 列表行尾部徽标几何。provenance = `current-code`:数值 = 迁移前本行请求的裸 dp,
  * 原值快照见规格 ⑦ §3.2(那四处字面量已随 ⑦ §8.1 收进令牌,工作区不再可 grep);
  * 使用锚 = `git grep -n "MessagingRowBadge\." -- feature`。

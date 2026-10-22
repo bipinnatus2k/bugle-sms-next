@@ -8,7 +8,6 @@ import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.anchoredDraggable
 import androidx.compose.foundation.gestures.animateTo
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -145,7 +144,12 @@ fun ChatSwipeToReveal(
             }
             Box(
                 modifier = Modifier
-                    .fillMaxSize()
+                    // 只能是 matchParentSize(BoxScope 的成员扩展,不 import):揭示层的尺寸要
+                    // **跟着内容那一层走**。写成 `fillMaxSize()` 两处都不对,实测值见
+                    // ⑦ §3.12:在 `LazyColumn` 的行里揭示层只剩 24dp(图标自己的尺寸),
+                    // 行中点采到的是内容底色 —— 就是"没铺满 + 图标不居中"那条 bug;
+                    // 在有限高的容器里又反过来把节点顶到父高(测试根节点下 48dp 行变 470px)。
+                    .matchParentSize()
                     .background(color)
                     .padding(horizontal = MessagingSwipe.backgroundPadding),
                 contentAlignment = if (revealedRight) Alignment.CenterEnd else Alignment.CenterStart,

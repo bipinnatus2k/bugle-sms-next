@@ -1,8 +1,14 @@
 package dev.bipinnatus.messaging.core.chatui
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -11,6 +17,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertIsNotSelected
@@ -21,6 +28,8 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.unit.dp
+import dev.bipinnatus.messaging.core.designsystem.MessagingRow
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -32,7 +41,8 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 /**
- * `ChatListRow` 的规格 ⑦ §10.1 测试(T1–T5 + T13)。
+ * `ChatListRow` 的规格 ⑦ 测试:§10.1 的手势与语义(T1–T5)、§10.1 T13 的选中底色,
+ * 加上 §16 自实现布局后的几何基线(T16 行高/居中、T17 尾列撑满)与 §3.11 的 weight 惰性(T18)。
  *
  * 手势一律真实触摸(`performTouchInput { longClick() }`):③ §3.2 实测
  * `performSemanticsAction(OnLongClick)` 绕过指针分发,对本票要锁的回归零区分度。
@@ -46,6 +56,25 @@ class ChatListRowTest {
     val compose = createComposeRule()
 
     private val fired = mutableListOf<String>()
+
+    /**
+     * 行几何(像素)与未选中容器色,**从被测 composition 里读**,不是测试侧的假设:
+     * T16/T17 拿它们当期望值,所以改令牌不改测试也能跟上,而 Layout 没照令牌排版就红。
+     */
+    private var horizontalPx = 0
+    private var verticalPx = 0
+    private var minHeightPx = 0
+    private var containerOffArgb = 0
+
+    @Composable
+    private fun readRowMetrics() {
+        with(LocalDensity.current) {
+            horizontalPx = MessagingRow.horizontalPadding.roundToPx()
+            verticalPx = MessagingRow.verticalPadding.roundToPx()
+            minHeightPx = MessagingRow.minHeight.roundToPx()
+        }
+        containerOffArgb = MaterialTheme.colorScheme.surface.toArgb()
+    }
 
     @Composable
     private fun rowHost(selected: Boolean = false) {
@@ -153,22 +182,22 @@ class ChatListRowTest {
     }
 
     /**
-     * §3.11 的证据:**挂在槽位内容上的 `Modifier.weight(…)` 不参与 `ChatListRow` 的测量**。
+     * T18:行的自定义 Layout **不读** `Modifier.weight(…)` —— 挂在槽位内容上的 weight 必须完全无效。
      *
-     * m3 1.4.0 的 `ListItem` 内部不是 `Row`,是自定义 `Layout` + `ListItemMeasurePolicy`
-     * (`material3-android-1.4.0-sources.jar` 里 `ListItem.kt` 的 `ListItemLayout`),而
-     * `weight` 写的 parent data 只有 `rowColumnMeasurePolicy` 会读——所以它是死代码。
-     * `ConversationListScreen` 里那行 `Column(Modifier.weight(1f))` 今天能编译,只是靠
-     * 外层 `SwipeToDismissBox(content = …)` 的隐式 `RowScope` 接收者;⑦ §8.1 迁到
+     * 历史缘由(§3.11 实测):m3 1.4.0 的 `ListItem` 内部同样不是 `Row`,而是自定义 `Layout` +
+     * `ListItemMeasurePolicy`,而 `weight` 写的 parent data 只有 `rowColumnMeasurePolicy` 会读,
+     * 所以它一直是死代码。`ConversationListScreen` 尾列那个 `Column(Modifier.weight(1f))` 今天
+     * 能编译,只是靠外层 `SwipeToDismissBox(content = …)` 的隐式 `RowScope` 接收者;⑦ §8.1 迁到
      * `ChatListRow`(槽形参按 §5 是 plain `@Composable () -> Unit`)后接收者没了,才暴露出来。
-     * 本条把"删掉它 = 像素不变"钉死,是全图比对不是抽样。
+     * §16 换成自实现 Layout 后这条契约**原样保留**:槽内容按自身尺寸排,不接受它读不到的指令。
+     * 本条钉"删掉它 = 像素不变",是全图比对不是抽样。
      */
     @Test
     fun weightModifierOnSlotContentChangesNoPixels() {
         val useWeight = mutableStateOf(true)
         compose.setContent {
             // 外层 Row 只是借它的 RowScope 接收者让 weight 写得出来;行内 trailing 的
-            // 直接父节点是 ListItem 的自定义 Layout,不是这个 Row。
+            // 直接父节点是 ChatListRow 的自定义 Layout,不是这个 Row。
             Row {
                 ChatListRow(
                     onClick = {},
@@ -199,6 +228,100 @@ class ChatListRowTest {
 
         useWeight.value = false
         compose.waitForIdle()
-        assertArrayEquals("weight(1f) 在 ListItem 的自定义 Layout 里必须完全无效", withWeight, snapshot())
+        assertArrayEquals("weight(1f) 在自定义 Layout 里必须完全无效", withWeight, snapshot())
+    }
+
+    /**
+     * T16:行的几何基线(⑦-r2 §16.3)—— 行高 = `MessagingRow.minHeight`、容器色铺到**上下边缘**、
+     * leading 槽**垂直居中**(不是贴顶)。
+     *
+     * 三个期望值都从被测 composition 里读(density 不归测试假设),观察值来自像素:一边是令牌、
+     * 一边是渲染结果,所以这条既不是同义反复,也能杀掉"Layout 没读自己的 minHeight"这类写法。
+     * m3 `ListItem` 下这条必然红:它的容器高按行数分档(OneLine 56dp / TwoLine 72dp,
+     * `tokens/ListTokens.kt`),没有"本仓 64dp 基线"这个概念。
+     */
+    @Test
+    fun rowReservesMinHeightAndCentersItsLeadingSlot() {
+        val leadingBlock = Color(0xFF00FF00)
+        compose.setContent {
+            readRowMetrics()
+            ChatListRow(
+                onClick = { fired += "click" },
+                modifier = Modifier.fillMaxWidth().testTag("row"),
+                headlineContent = { Text("hello") },
+                leadingContent = {
+                    Box(
+                        modifier = Modifier
+                            .size(20.dp)
+                            .background(leadingBlock)
+                            .testTag("leading-block"),
+                    )
+                },
+            )
+        }
+        compose.waitForIdle()
+
+        val bmp = compose.onNodeWithTag("row").captureToImage().asAndroidBitmap()
+        assertEquals("row height must equal MessagingRow.minHeight", minHeightPx, bmp.height)
+        val leadingX = horizontalPx + 10
+        assertEquals(
+            "leading block must be painted at the vertical middle",
+            leadingBlock.toArgb(),
+            bmp.getPixel(leadingX, bmp.height / 2),
+        )
+        assertEquals(
+            "the top inset above a centered leading block must be the row container",
+            containerOffArgb,
+            bmp.getPixel(leadingX, 1),
+        )
+        assertEquals(
+            "the container color must reach the bottom edge too",
+            containerOffArgb,
+            bmp.getPixel(bmp.width - 2, bmp.height - 2),
+        )
+    }
+
+    /**
+     * T17:尾列**拿到行的整个内容高度**,所以调用点的 `Arrangement.SpaceBetween` 真的摊得开
+     * (时间戳置顶、徽标置底)。这条就是"不基于 m3 库铺布局"的全部理由:m3 给 trailing 的是
+     * `paddedLooseConstraints`(宽松高度),SpaceBetween 在那里没有多余空间可用,今天这两个采样点
+     * 都落在容器色上——本条就是它红过的形状。
+     */
+    @Test
+    fun trailingSlotIsForcedToTheRowHeightSoItCanSpread() {
+        val topBlock = Color(0xFFFF0000)
+        val bottomBlock = Color(0xFF0000FF)
+        compose.setContent {
+            readRowMetrics()
+            ChatListRow(
+                onClick = { fired += "click" },
+                modifier = Modifier.fillMaxWidth().testTag("row"),
+                headlineContent = { Text("hello") },
+                supportingContent = { Text("snippet") },
+                trailingContent = {
+                    Column(
+                        modifier = Modifier.width(20.dp),
+                        verticalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Box(Modifier.fillMaxWidth().height(10.dp).background(topBlock))
+                        Box(Modifier.fillMaxWidth().height(10.dp).background(bottomBlock))
+                    }
+                },
+            )
+        }
+        compose.waitForIdle()
+
+        val bmp = compose.onNodeWithTag("row").captureToImage().asAndroidBitmap()
+        val trailingX = bmp.width - horizontalPx - 10
+        assertEquals(
+            "first trailing item must hug the top inset",
+            topBlock.toArgb(),
+            bmp.getPixel(trailingX, verticalPx + 5),
+        )
+        assertEquals(
+            "last trailing item must hug the bottom inset",
+            bottomBlock.toArgb(),
+            bmp.getPixel(trailingX, bmp.height - verticalPx - 5),
+        )
     }
 }

@@ -4,6 +4,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.unit.dp
 import dev.bipinnatus.messaging.core.designsystem.MessagingAvatarSize
 import dev.bipinnatus.messaging.core.designsystem.MessagingCorner
+import dev.bipinnatus.messaging.core.designsystem.MessagingRow
 import dev.bipinnatus.messaging.core.designsystem.MessagingRowBadge
 import dev.bipinnatus.messaging.core.designsystem.MessagingShapes
 import dev.bipinnatus.messaging.core.designsystem.MessagingSpacing
@@ -15,7 +16,7 @@ import org.junit.Test
  * 设计令牌契约测试(规格 ① 7.1)。
  *
  * 作用:把 [MessagingSpacing] / [MessagingCorner] / [MessagingAvatarSize] /
- * [MessagingSwipe] / [MessagingRowBadge] 的数值钉成契约,防止后续规格(②③⑤⑥⑦)顺手改值而不改
+ * [MessagingSwipe] / [MessagingRow] / [MessagingRowBadge] 的数值钉成契约,防止后续规格(②③⑤⑥⑦)顺手改值而不改
  * Dimens.kt 里的 provenance 标注——那会让"该动谁"的判断失效。
  *
  * 改这里之前先看 Dimens.kt 的 provenance:标注为 `current-code` 的值有现存
@@ -70,6 +71,21 @@ class DesignTokenContractTest {
         assertEquals(10.dp, MessagingRowBadge.unreadOuter)
         assertEquals(2.dp, MessagingRowBadge.unreadRing)
         assertEquals(8.dp, MessagingRowBadge.unreadDot)
+    }
+
+    /**
+     * 行几何四值(⑦ §16 `MessagingRow`,自实现布局后这是行内缩与最小高的唯一来源)。
+     *
+     * 数值是用户的追加裁定("Stream 式新基线:水平 16 / 垂直 12 / minHeight 64"),
+     * 所以这条契约锁的是"裁定值没被后续视觉微调悄悄改掉";`slotGap` 是唯一沿用
+     * m3 1.4.0 观感(LeadingContentEndPadding = 16dp)的那一档。
+     */
+    @Test
+    fun `row geometry scale is 16 12 64 16`() {
+        assertEquals(16.dp, MessagingRow.horizontalPadding)
+        assertEquals(12.dp, MessagingRow.verticalPadding)
+        assertEquals(64.dp, MessagingRow.minHeight)
+        assertEquals(16.dp, MessagingRow.slotGap)
     }
 
     /**

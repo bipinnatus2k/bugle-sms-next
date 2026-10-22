@@ -4,14 +4,18 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.captureToImage
@@ -39,8 +43,10 @@ import org.robolectric.annotation.GraphicsMode
  * 手势一律打在**满宽节点**上:⑦ §3.6-2 实测 `swipeLeft()` / `swipeRight()` 的位移由目标
  * 节点宽度决定(约 80%),打在半宽节点上会整体过不了阈值,现象与"手势没接上"无法区分。
  *
- * 图标一律现造空的 [ImageVector](⑦ D5:chatui 不 import 任何图标集,测试面同样不例外);
- * 揭示侧靠 `ChatSwipeAction.contentDescription` 命中,不新增 tag(⑦ §6.2 未给 tag 契约)。
+ * 图标一律现造**实心方块** [ImageVector](⑦ D5:chatui 不 import 任何图标集,测试面同样不例外)。
+ * 空心矢量一个像素都不画,"揭示层是否铺满行高 / 图标是否居中"(T15)就没有可测面;tint 色由测试侧
+ * 的 `LocalContentColor` 供给。揭示侧靠 `ChatSwipeAction.contentDescription` 命中,不新增 tag
+ * (⑦ §6.2 未给 tag 契约)。
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
@@ -60,42 +66,63 @@ class ChatSwipeToRevealTest {
     /** 从 composition 读到的平台 `ViewConfiguration.touchSlop`(见 [yieldContentLeftBy])。 */
     private var touchSlopPx = 0f
 
+    /** 替身行高(density = 1.0 实测,所以 px 与 dp 同值)与图标 tint 色。 */
+    private companion object {
+        const val ContentHeight = 48
+        const val IconTint = 0xFF00FF00L // Color.Green 的 ARGB
+    }
+
     @Composable
     private fun revealHost() {
         touchSlopPx = LocalViewConfiguration.current.touchSlop
-        ChatSwipeToReveal(
-            startToEndAction = ChatSwipeAction(
-                icon = blankIcon(),
-                backgroundColor = Color(0xFF112233),
-                contentDescription = "start-side",
-            ),
-            endToStartAction = ChatSwipeAction(
-                icon = blankIcon(),
-                backgroundColor = Color(0xFF332211),
-                contentDescription = "end-side",
-            ),
-            revealLimit = MessagingSwipe.revealLimit,
-            threshold = MessagingSwipe.threshold,
-            enabled = enabled.value,
-            onTriggered = handler,
-            modifier = Modifier.fillMaxWidth().testTag("reveal"),
+        CompositionLocalProvider(
+            LocalContentColor provides Color(IconTint),
         ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(48.dp) // 测试替身的行高,不是交付几何(P1 只管 main 源集)
-                    .background(Color(0xFFFFFFFF))
-                    .testTag("content"),
-            )
+            ChatSwipeToReveal(
+                startToEndAction = ChatSwipeAction(
+                    icon = blockIcon(),
+                    backgroundColor = Color(0xFF112233),
+                    contentDescription = "start-side",
+                ),
+                endToStartAction = ChatSwipeAction(
+                    icon = blockIcon(),
+                    backgroundColor = Color(0xFF332211),
+                    contentDescription = "end-side",
+                ),
+                revealLimit = MessagingSwipe.revealLimit,
+                threshold = MessagingSwipe.threshold,
+                enabled = enabled.value,
+                onTriggered = handler,
+                modifier = Modifier.fillMaxWidth().testTag("reveal"),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(ContentHeight.dp) // 测试替身的行高,不是交付几何(P1 只管 main 源集)
+                        .background(Color(0xFFFFFFFF))
+                        .testTag("content"),
+                )
+            }
         }
     }
 
-    private fun blankIcon(): ImageVector = ImageVector.Builder(
-        name = "blank",
+    /**
+     * 实心方块图标:`Icon` 的 tint 走 `LocalContentColor`,所以画出来的像素恒等于 [IconTint],
+     * "图标居中"才有可测面(空心图标什么都画不出来)。仍不 import 任何图标集(⑦ D5)。
+     *
+     * ui 1.12.1 的形状是 `addPath(pathData: List<PathNode>, fill: Brush?)`——没有 `PathData {}`
+     * DSL,也没有 `Fill` 密封类(两条 `Unresolved reference` 实测),路径串走
+     * `androidx.compose.ui.graphics.vector.PathParser`。
+     */
+    private fun blockIcon(): ImageVector = ImageVector.Builder(
+        name = "block",
         defaultWidth = MessagingSwipe.iconSize,
         defaultHeight = MessagingSwipe.iconSize,
         viewportWidth = 24f,
         viewportHeight = 24f,
+    ).addPath(
+        pathData = PathParser().parsePathString("M0,0 L24,0 L24,24 L0,24 Z").toNodes(),
+        fill = SolidColor(Color.Black),
     ).build()
 
     /**
@@ -273,6 +300,65 @@ class ChatSwipeToRevealTest {
             "mid-drag must not have fired the callback yet",
             emptyList<ChatSwipeDirection>(),
             fired,
+        )
+    }
+
+    /**
+     * T15:揭示层的几何 —— **铺满行高** + **图标垂直居中**。
+     *
+     * 这两个面只有像素能读(ui-test 1.12.1 没有 `getBoundsInRoot`,见 ⑦ §10.2 的注)。手法照
+     * T11:按住未抬时揭示层已经画出来了。期望值全部从**渲染结果本身**取,不写 dp→px 算术:
+     * 节点高度必须等于内容节点自己那一层的高度(揭示层既不能把它顶高、也不能自己塌成 0),
+     * 底色取顶/底两行,图标取 `h/3` 与 `2h/3` 两点(贴顶或贴底的对齐各杀掉其中一点)。
+     *
+     * 被这条杀掉的形状是 `Modifier.fillMaxSize()`:实测两种容器都不对(⑦ §3.12)——行在
+     * `LazyColumn` 里时揭示层只剩**图标自身的 24dp**(行 48dp),行中点靠右缘读到内容白,
+     * 就是"没铺满 + 图标不居中"那条现网现象;在有限高的测试根节点里它反过来把节点顶到**父高**
+     * (`expected:<48> but was:<470>`)。正确答案是 `matchParentSize()`:尺寸取自兄弟内容层,
+     * 与外层约束无关,两栏都对。
+     */
+    @Test
+    fun revealedLayerFillsRowHeightAndCentersItsIconVertically() {
+        compose.setContent { revealHost() }
+        compose.waitForIdle()
+
+        compose.onNodeWithTag("reveal").performTouchInput {
+            down(center)
+            moveTo(position = Offset(center.x - (touchSlopPx + 80.dp.toPx()), center.y))
+            // 手指按住不放:揭示层此时已在。
+        }
+        compose.waitForIdle()
+
+        val reveal = compose.onNodeWithTag("reveal").captureToImage().asAndroidBitmap()
+        val contentHeight = compose.onNodeWithTag("content")
+            .captureToImage().asAndroidBitmap().height
+        assertEquals(
+            "the reveal node must be exactly as tall as its content row",
+            contentHeight,
+            reveal.height,
+        )
+        val actionColor = 0xFF332211.toInt()
+        val tint = IconTint.toInt()
+        val rightEdge = reveal.width - 1
+        assertEquals(
+            "revealed layer must reach the top of the row",
+            actionColor,
+            reveal.getPixel(rightEdge - 6, 2),
+        )
+        assertEquals(
+            "revealed layer must reach the bottom of the row",
+            actionColor,
+            reveal.getPixel(rightEdge - 6, reveal.height - 3),
+        )
+        assertEquals(
+            "icon pixel above the vertical middle must be the icon, not the background",
+            tint,
+            reveal.getPixel(rightEdge - 36, reveal.height / 3),
+        )
+        assertEquals(
+            "icon pixel below the vertical middle must be the icon, not the background",
+            tint,
+            reveal.getPixel(rightEdge - 36, 2 * reveal.height / 3),
         )
     }
 
