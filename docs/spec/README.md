@@ -13,8 +13,11 @@
 | ① | `:core:chatui` 模块骨架 + 设计令牌单点 | [`01-chatui-module-and-design-tokens.md`](01-chatui-module-and-design-tokens.md) | 已审计（判定"接受"；C 报出的规格侧缺陷由设计方在第 9.2 节裁决收口，写 ② 时浮出的四处修订在第 9.4 节） |
 | ② | 头像原语 `ChatAvatar` + 6 个调用点迁移 + 退役 `ContactAvatar` | [`02-chat-avatar-and-call-sites.md`](02-chat-avatar-and-call-sites.md) | 已审计（C 判"有条件接受"，7 项条件已在第 14 节 R14-1…R14-7 全部收口；设计方复跑四条零命中门 + 契约/度量测试 + `assembleDebug` 全绿。**未提交**） |
 | ②b | 列表行参与者投影 + `AvatarStack` | [`02b-participant-projection-and-avatar-stack.md`](02b-participant-projection-and-avatar-stack.md) | 已审计(C 判"有条件接受";4 条待收口在第 16 节 R16-1…R16-4 全部收口:1 条是门的缺陷,3 条 KDoc 指称由设计方改掉。两次变异检验均按预期转红且 sha256 前后一致;T1–T16 无空洞;G1′…G10′ 复跑除 G7 外全通过,而 G7 是 ②b 把 pathspec 写宽了——已照 ①§7.3/②§10 收窄)。路线在写票时改过:不新增读模型/DAO 查询,改为**解析 `conversations.icon` 里已有的 `messaging://avatar/g?p=…` 协议串**(第 0 节记了否掉的三条路)。**未提交** |
-| ⑦ | 会话列表行 + reveal-in-place 侧滑 + 列表长按浮层 | [`07-conversation-list-row-and-swipe.md`](07-conversation-list-row-and-swipe.md) | 已实现待审计（两组件 + §8 调用点 + §9 整模块删除 `:core:components` 均已落地；⑦-r2 回合之后 `:core:chatui` 46 测、`:feature:conversationlist` 43 测全绿，G1–G12 退出码见交付报告。⑦ 整票已提交 `dd97aa2d`，**⑦-r2 增量已提交 `2cf26e72`**、**未经 C 审计**。实现期浮出三处：① §3.11 实测 m3 1.4.0 的 `ListItem` 是自定义 `Layout` 而非 `Row`，槽里的 `Modifier.weight(1f)` 从来读不到 ⇒ 加白名单 **W9** 从调用点删掉它（全图像素锁证明等价）；② §10.3 原写"其余两行由既有归档方向测试覆盖"**失实**——真值表 8 格里 4 格零覆盖，交付版已补成逐格锁死；③ **⑦-r2（2026-10-22）两条用户反馈**：揭示层写 `fillMaxSize()` 在 `LazyColumn` 行里只剩图标自身高（24dp）→ 改 `matchParentSize()`（§3.12 + T15），以及**行去 m3 化**（§16 / **D15**：`ChatListRow` 实现体换成 `SubcomposeLayout` 自实现，几何走新令牌 `MessagingRow` 16/12/64/16，尾列自此拿到整高 ⇒ **W8 作废、W10 新增、G11 翻转、G12 新增**；§5.2/§3.8 原节保留并留取代指针）。task #10 由本票收口，根因见 ⑦ §3.1；追加裁定 R-2（选中态用底色）/ R-1（删除确认按行为措辞）/ ⑦-r2 三条（尾列置顶+置底、几何基线、摘要行数维持现网）已折进） |
-| ③ | 气泡操作浮层 + 手势矩阵 + SIM 区段 | [`03-bubble-action-overlay-and-gestures.md`](03-bubble-action-overlay-and-gestures.md) | 规格就绪，待实现（写票期 7 个一次性探针、24 条测试，其中 **4 条按预期转红——那 4 条红就是结论**：`SelectionContainer` 抢走长按并把 Robolectric 打死在系统放大镜、裸 `Popup` 的内容点不动。浮层形态据此定死 `DropdownMenu`；m3 1.4.0 **没有任何锚定 API**，所以位置契约整类放弃（§3.4 / D4）。SIM/meta 的**规则一条不改**，本票给它们第一批测试（今天零覆盖）。**未提交**） |
+| ⑦ | 会话列表行 + reveal-in-place 侧滑 + 列表长按浮层 | [`07-conversation-list-row-and-swipe.md`](07-conversation-list-row-and-swipe.md) | 已实现待审计（两组件 + §8 调用点 + §9 整模块删除 `:core:components` 均已落地；⑦-r2 回合之后 `:core:chatui` 46 测、`:feature:conversationlist` 43 测全绿，G1–G12 退出码见交付报告。⑦ 整票已提交 `dd97aa2d`，**⑦-r2 增量已提交 `2cf26e72`**、**未经 C 审计**——**C 的两轴审计随后已跑完**(Standards 8 条 / Spec 10 条),裁决与文档清理待收口。
+**⑦-r3(§17)规格已写就、待实现**:触发模型改成 **reveal-then-tap**(滑开**驻留**、点动作格才执行,
+取代 D4),每侧支持 1–2 个动作,揭示态**外提到 Screen**(D16–D22;新增门 G13–G16、白名单 W11–W14,
+取代范围表在 ⑦ §17.0——它覆盖 §6.1/§6.2/§6.4、§10.2 整表与 §10.3 的手法)。实现期浮出三处：① §3.11 实测 m3 1.4.0 的 `ListItem` 是自定义 `Layout` 而非 `Row`，槽里的 `Modifier.weight(1f)` 从来读不到 ⇒ 加白名单 **W9** 从调用点删掉它（全图像素锁证明等价）；② §10.3 原写"其余两行由既有归档方向测试覆盖"**失实**——真值表 8 格里 4 格零覆盖，交付版已补成逐格锁死；③ **⑦-r2（2026-10-22）两条用户反馈**：揭示层写 `fillMaxSize()` 在 `LazyColumn` 行里只剩图标自身高（24dp）→ 改 `matchParentSize()`（§3.12 + T15），以及**行去 m3 化**（§16 / **D15**：`ChatListRow` 实现体换成 `SubcomposeLayout` 自实现，几何走新令牌 `MessagingRow` 16/12/64/16，尾列自此拿到整高 ⇒ **W8 作废、W10 新增、G11 翻转、G12 新增**；§5.2/§3.8 原节保留并留取代指针）。task #10 由本票收口，根因见 ⑦ §3.1；追加裁定 R-2（选中态用底色）/ R-1（删除确认按行为措辞）/ ⑦-r2 三条（尾列置顶+置底、几何基线、摘要行数维持现网）已折进） |
+| ③ | 气泡操作浮层 + 手势矩阵 + SIM 区段 | [`03-bubble-action-overlay-and-gestures.md`](03-bubble-action-overlay-and-gestures.md) | 规格就绪，待实现（写票期 7 个一次性探针、24 条测试，其中 **4 条按预期转红——那 4 条红就是结论**：`SelectionContainer` 抢走长按并把 Robolectric 打死在系统放大镜、裸 `Popup` 的内容点不动。浮层形态据此定死 `DropdownMenu`；m3 1.4.0 **没有任何锚定 API**，所以位置契约整类放弃（§3.4 / D4）。SIM/meta 的**规则一条不改**，本票给它们第一批测试（今天零覆盖）。**门禁表 5 条命令在 ⑦-r3 回合被改写**（G2/G4/G6/G7/G9 旧写法的 `\|` 在 `-E` 下是字面竖线，那些门本来先天绿／永远红）；复活之后 G7 的圆角那一半今天就命中 6 行，**禁令收到哪一档要在交付前裁**（见 `03-*.md` §G 的 G7 注与 `07-*.md` §17.10 C-9）。**未提交**） |
 | ⑤ | 底部输入区(composer + 附件面板三态 + chips + SIM 选择器) | [`05-composer-and-attachment-panel.md`](05-composer-and-attachment-panel.md) | 未开始 |
 | ④a | 通讯录镜像缓存 + A-Z 区段 | [`04a-contacts-mirror-cache-and-a-z-sections.md`](04a-contacts-mirror-cache-and-a-z-sections.md) | 未开始 |
 | ④b | A-Z 侧边索引条 | [`04b-a-z-index-bar.md`](04b-a-z-index-bar.md) | 未开始 |
@@ -38,6 +41,22 @@
   `--no-index` 不尊重,会把 `**/build/**` 里的陈旧 dex/class 也算命中(C 在 ② 审计时踩到)。
   需要它时加 `-- ':!:**/build/**'`。见 `02-*.md` 第 14 节 R14-2。
 - **核验命令不要接管道**(`| tail` / `| head` 吞掉退出码)。
+- **门命令的"或"用多个 `-e` 表达,不写竖线**(⑦-r3 实测)。为什么不是"裸写 `|` 也行":
+  `-E` 下 `\|` **不是"或",是一个字面竖线**,整条模式变成"A 紧跟字面 `|` 紧跟 B",
+  交付面里不可能有这种行(实测:`-E "class Probe\[A-Z\]\|ScratchRevealTapProbe"` 对着含两种
+  类名的文件 exit 1;去掉反斜杠即 exit 0)。而 `\|` 在**默认 BRE** 下确实是的"或",所以旧规格里
+  不带 `-E` 的 `\|` 写法是活的,别照抄到 `-E` 上、也别反过来把 BRE 改"规范"。
+  `-E` 里的 `\[A-Z\]` 同理是字面方括号,不是字符类(同一条模式测过:`class Probe[A-Z]` 命中、
+  `class Probe\[A-Z\]` 不命中)。裸 `|` 在 `-E` 下语法正确,但**表格单元格里必须转义才不折断这一行**,
+  而转义就变成上面那条死门——所以规则取"表内不写竖线"这一侧:多个 `-e` 天然相或,或把锚收到共同前缀。
+  两个失效方向都要会认:**零命中门 → 先天绿**(和上面 `--untracked` 那条同一种坏,门"过了"其实是空跑);
+  **`≥ N` 门 → 先天红**(自暴露,但会把人引去改断言而不是改命令)。
+  这个形态在仓内复发了 9 条门(⑦ G3/G6/G12/G16 + ③ G2/G4/G6/G7/G9),已全部改成 `-e` / 前缀形式。
+  **门复活之后禁令可能变严**(③ G7 的圆角那一半今天就命中 6 行):变严是修死的副产物,
+  要在交付前确认"严到哪一档"是规格本意,而不是让 B 去猜。
+- **每条门写完之后要证明它"能红"**:把该门**要禁的旧形状**逐行写进交付面 pathspec 里的一个
+  临时 `.txt`(`.txt` 不进编译),新写法必须命中(exit 0)、旧写法必须不命中(exit 1),
+  两个方向都过再删掉它。只跑"零命中"这一侧,永远看不出一扇门是死的。
 - **provenance 写可检索锚,不写行号**(见上一节 R13-3 的同一注记)。
 - **零命中门断言语法形态,不断言词面**(②b 回合定的,见 `02b-*.md` 第 15 节 R15-15):
   查 `import android.net.Uri` 而不是 `android.net.Uri`——KDoc 里"本模块零 Android,所以不用
@@ -124,8 +143,10 @@
   外部够不着;能用的只有 foundation 1.12.1 的公开版,而 m3 的 `SwipeToDismissBox` 内部**也正是**
   转发到它(`import androidx.compose.foundation.gestures.anchoredDraggable`)。
   ③(气泡手势)不要再去寻 m3 的锚定拖拽 API。
-- **`animateTo` / `snapTo` / `settle` 是 `AnchoredDraggableState` 的扩展函数**,必须显式 import;
-  当成员函数写会得到 `Unresolved reference 'animateTo'`(⑦ 写票时实踩)。
+- **`animateTo` / `snapTo` 是 `AnchoredDraggableState` 的扩展函数**,必须显式 import;
+  当成员函数写会得到 `Unresolved reference 'animateTo'`(⑦ §3.5 编译探针实测行)。
+  ~~`settle`~~ 一起写在上一条里曾是**无锚断言**(C9 违规,⑦-r3 §17.10 C-6 清理):
+  探针只证过 `animateTo` 与 `snapTo`,别把没量过的函数名搭在这条上。
 - **`Modifier.offset` 在本工具链没有 `rtlAware` 形参**,只有 `offset(x: Dp, y: Dp)` 和
   `offset(offset: Density.() -> IntOffset)`(编译器原文:`No parameter with name 'rtlAware' found.`)。
   m3 的 `SwipeToDismissBox` 也**零** RTL 处理(锚就是裸像素 ±width),所以"要不要镜像"在本仓
@@ -193,9 +214,14 @@
   `LocalViewConfiguration.current.touchSlop` 在 composition 里读(它返回 **Float**,
   按 Dp 换算反而不编译:`Candidate 'fun Dp.toPx(): Float' is inapplicable because of a
   receiver type mismatch.`)。
-- **ui-test 1.12.1 的 `SemanticsNodeInteraction` 没有 `getBoundsInRoot()` / `positionInRoot()`**
-  (两个都是 `Unresolved reference … on receiver of type 'SemanticsNodeInteraction'`)。
-  → 位置/回弹类断言只有两条面:像素(`captureToImage()`,⑦ §3.8)或语义节点存在性。
+- **`getBoundsInRoot()` / `getUnclippedBoundsInRoot()` 在,但它们是顶层扩展函数,不 import 就不解析**
+  (⑦-r3 C-8 翻案:当初那句"两个都是 `Unresolved reference … on receiver of type 'SemanticsNodeInteraction'`"
+  量的其实是漏 import;补上 import 后编译 `EXIT=0`,运行时返回 **`DpRect`、单位 dp、不需要 `@GraphicsMode`**)。
+  真不存在的是 `SemanticsNodeInteraction.positionInRoot()` / `.boundsInRoot()`(成员写法与 import 写法各试一次,全红)。
+  → 几何断言有**三条面**:像素(`captureToImage()`,⑦ §3.8)、语义节点存在性、bounds/尺寸档
+  (`getBoundsInRoot()` 与 `assertWidthIsEqualTo` / `assertHeightIsEqualTo`,②/②b 已在用)。
+  但 bounds 是**布局坐标**:挂了 `.offset { IntOffset(50, 0) }` 的 `Box` 仍报 `left=0.0.dp`(实测),也不带颜色
+  —— "画没画到新位置"这一类仍只有像素加真点击能读(⑦ §3.14)。
 - **`@GraphicsMode` 属 `org.robolectric.annotation`,不在 `androidx.compose.ui.test`**;
   **`Orientation` 属 `androidx.compose.foundation.gestures`**(其余五种候选全 `Unresolved`)。
 
@@ -219,6 +245,33 @@
   `MeasureScope.(List<Measurable>, Constraints) -> MeasureResult`(**measurables 是形参**,
   不是 receiver 属性);`SubcomposeLayout(modifier, measurePolicy)` 的是
   `SubcomposeMeasureScope.(Constraints) -> MeasureResult`,内容从 `subcompose(slotId) { … }` 取。
+
+### ⑦-r3 写票期追加(2026-10-22,侧滑驻留 + 揭示格点击;数据见 ⑦ §3.14 / §3.15 / §17)
+
+- **触发时刻是产品级契约,不是视觉细节**:"松手即执行"与"滑开驻留、点图标才执行"是**两种交互**,
+  写进规格时必须单独向用户确认一次。⑦ 的 D4 当年把"揭示"与"执行"焊在同一刻(停稳 → 回调 → 回弹),
+  于是代码逐字符合规格、审计两轴都过,却与需求无关(⑦ §17.1 的归因;用户反馈原文登在 §17.0)。
+  → 后续规格里"什么时候执行"要和"长什么样"分两行写。
+
+- **modifier 的排法决定命中区,不只是绘制**:`Modifier.offset { … }` 挪的是**绘制与子节点**,
+  它自己所在节点的命中区不动。所以 `.anchoredDraggable(…).offset { … }` 会让**拖拽层自身满宽停在原位**,
+  把行让出来的那一条的 `down` 全部吃掉——底下那一层的 `clickable` 既收不到点击,正文也收不到
+  (⑦ §3.14 第 1 轮:"bandTaps 与 bodyTaps **双空**")。写成 `.offset { … }.anchoredDraggable(…)`
+  才对(第 3 轮 10 测全绿)。**任何 anchoredDraggable / draggable 旁边叠点击层都照这条排**。
+- **"别在可点的行上叠第二层指针输入"(AGENTS.md 常见坑 9)的例外条件已量清**:两层是 `Box` 的
+  **兄弟**且命中区**不相交**(上层用 `matchParentSize().padding(<开口侧> = revealLimit)` 扣掉那条),
+  则轻点归上层 `clickable`、下层揭示格仍可达、反手一划仍能关(⑦ §3.15,四条绿 + 一条对照)。
+  该形状**只在揭示态驻留时存在**,所以静置态一切照 I-1。
+- **`performClick()` 在 Android 上就是真实触摸**:ui-test 1.12.1 的实现体是
+  `performTouchInput { click() }`,**没有** `ClickAction` / `interactionWithMerger` 形参;
+  `assertHasClickAction()` 读的是 `hasKey(SemanticsActions.OnClick)`。而
+  `fetchSemanticsConfiguration()` 与 `SemanticsConfiguration.containsAny(…)` **不可用**
+  (`Unresolved reference`;公开的是 `fetchSemanticsNode()`)。
+  → "语义有 `OnClick`"与"点得动"是**两件事**,前者过不代表后者过(⑦ §3.14 第 1 轮正是这个组合)。
+- **像素比较别用 `Color(0xFF112233).value.toInt()`**:它**不是** ARGB(实测打出 `0`)。
+  要 `toArgb()`(`import androidx.compose.ui.graphics.toArgb`)。另外 `InjectionScope` **没有** `size`
+  成员(裸 `size` 会被 `androidx.compose.foundation.layout.size` 抢走,得编译错),几何用
+  `centerRight` / `Offset(center.x − Nf, center.y)` 表达;`assertIsDisplayed` 只在元素**完全**离屏时抛。
 
 ## 写后续规格前必须知道的既有事实(③ 回合浮出)
 

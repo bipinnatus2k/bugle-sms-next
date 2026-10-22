@@ -5,6 +5,10 @@
 > **foundation 1.12.1 / material3 1.4.0**(证据见 §3.5)。
 > **同日追加裁定已折进本票**:R-2 = 选中态**用底色**(→ G-H / D11 / §5.2 / §3.8 / T13 / G11 / W7),
 > R-1 = 删除确认**根据行为修改**措辞(→ G-I / D13 / §8.3 / §8.5 / T14,连带 D14 的可测性外提)。
+> **⑦-r2(§16)已交付并折进本票**(行去 m3 化 + 揭示层 `matchParentSize()`)。
+> **⑦-r3(§17)是最新一轮追加裁定:侧滑的触发模型改成 reveal-then-tap(滑开驻留,点动作格才执行),
+> 每侧支持 1–2 个动作,揭示态外提到 Screen。** 取代范围表在 §17.0:§6.1/§6.2/§6.4、§10.2 整表、
+> §10.3 的手法、§12 W6 的"自动回弹"半边**都被它覆盖了**——照那些旧文本实现就是回退,不是交付。
 > 写票人 = 设计方 A。实现方 B 照本票逐字执行;发现规格与代码矛盾 **停下来报告,不要自行改数值**
 > (`docs/adr/0005` 的流程约束)。
 
@@ -44,7 +48,8 @@
 - G-A 列表行的指针栈收成**一层**:`combinedClickable` 唯一持有触摸;选中态走
   `Modifier.semantics { selected = … }`。task #10 转绿并永久锁死(§10.1 T1–T5、§11 G4)。
 - G-B 行原语与侧滑原语迁入 `:core:chatui`,名字 `ChatListRow` / `ChatSwipeToReveal`。
-- G-C 侧滑改 reveal-in-place:阈值 56dp、揭示上限 96dp、触发后**弹簧回弹**,行移除仍由
+- G-C 侧滑改 reveal-in-place:阈值 56dp、揭示上限 96dp、~~触发后**弹簧回弹**~~
+  **⑦-r3:停稳后驻留,动作挂在动作格自己的 `onClick` 上(D16;§17.3)**,行移除仍由
   分页数据失效 + `removedIds` 乐观过滤驱动(不改数据面)。
 - G-D 长按行 → `ModalBottomSheet`,**首项"多选"接入既有多选流程**(①§9.1 登记的契约)。
 - G-E 把 `swipeToDelete` 偏好真正接上(今天从 VM 一路传到 Screen 却无人读它,§3.2)。
@@ -77,7 +82,7 @@
 | P4 | 头像档走 `MessagingAvatarSize`,列表行是 `MessagingAvatarSize.list`;`ChatAvatar`/`AvatarStack` 的 `size` 无默认值,调用点必须点名令牌 | ② §5、②b §6.1 |
 | P5 | `AvatarStack` 单层时直接委托 `ChatAvatar`(不变式 I3),所以"行首永远有一个头像形"是 ⑦ 可以依赖的前提 | ②b §6.2 |
 | P6 | 净室:不使用上游 Stream 的源码/类名/函数名/资源名/字符串字面量/包名/Gradle 坐标,不 vendoring | `docs/adr/0005` |
-| P7 | 门禁写法:零命中门 `--untracked`;`--no-index` 变体排 `**/build/**`;断言**语法形态**不断言词面;pathspec 只圈交付面;净室门永不 `-- .`;命令不接 `tail`/`head`;`test` 与 `assembleDebug` **不写在同一条命令** | `docs/spec/README.md` "门禁写法约定" |
+| P7 | 门禁写法:零命中门 `--untracked`;`--no-index` 变体排 `**/build/**`;断言**语法形态**不断言词面;pathspec 只圈交付面;净室门永不 `-- .`;命令不接 `tail`/`head`;`test` 与 `assembleDebug` **不写在同一条命令**;**门命令里不写竖线**("或"用多个 `-e`,见 §11 末) | `docs/spec/README.md` "门禁写法约定" |
 
 ---
 
@@ -189,7 +194,7 @@ m3 自己的实现锚点就是裸像素(`StartToEnd at width`),不随 `LayoutDir
 | `AnchoredDraggableState(initialValue, anchors, confirmValueChange)` | ⚠️ 能编译,**@Deprecated**("without replacement",替代 = 动态锚点) | 实测**有效**:回调里 `self.requireOffset()` 读到手势瞬间的实时位移,阈值判定落在这里(§3.10、§6.3) |
 | `rememberAnchoredDraggableState` / `AnchoredDraggableDefaults.DefaultPositionalThreshold` 等常量 | ❌ 均 `Unresolved reference` | foundation 与 material3 两边都没有;`AnchoredDraggableDefaults` 上只取得到 `flingBehavior(...)` |
 | `Orientation` 的 import | ✅ `androidx.compose.foundation.gestures.Orientation` | `androidx.compose.foundation.Orientation` / `ui.orientation` / `ui.unit` / `ui.geometry` / `foundation.layout` / `material3` 六种候选**全部** `Unresolved reference`(别名 import 一次编译取证) |
-| `SemanticsNodeInteraction.getBoundsInRoot()` / `.positionInRoot()` | ❌ **ui-test 1.12.1 没有** | 原文 `Unresolved reference 'getBoundsInRoot'. on receiver of type 'SemanticsNodeInteraction'` → 几何断言只能走像素(§10.2 T7)或语义节点存在性 |
+| `SemanticsNodeInteraction.getBoundsInRoot()` / `.positionInRoot()` | ~~❌ ui-test 1.12.1 没有~~ → **一个有一半没有**:两个 `getBounds*` 变体**在**,`positionInRoot` **不在**(⑦-r3 C-8 翻案,见 §17.10) | 本行当年记的 `Unresolved reference … on receiver of type 'SemanticsNodeInteraction'` 是**漏 import** 的读数,不是 API 缺席:单独一轮编译探针里 `import androidx.compose.ui.test.getBoundsInRoot` 与 `…getUnclippedBoundsInRoot` 两行都解析、两个调用 `EXIT=0`,删掉那两行 import 即原样复现当年那句 `e:`;`positionInRoot` / `boundsInRoot` 则是**成员写法与 import 写法各红一次**。运行时也读得到,返回 `DpRect`、单位 **dp**、**不需要** `@GraphicsMode`(`LazyColumn` 一行 `Box(height = 48.dp)` 量到 `l=0 t=0 r=320 b=48.dp`)。**但看不见 `Modifier.offset` 的位移**:同一个 `Box` 挂上 `.offset { IntOffset(50, 0) }` 仍报 `left=0.0.dp`,与未偏移的参照一字不差(两轮运行时探针)——§3.14 那类"画走了/命中区没走"它一概读不到,那条仍以像素与真点击为脸。同族 `assertWidthIsEqualTo(Dp)` / `assertHeightIsEqualTo(Dp)` 一并 `EXIT=0`、非 experimental,而**本仓 ②/②b 的交付测试一直在用它们**(`ChatAvatarSizeTest.kt`、`AvatarStackTest.kt` 的 import 就是现成的锚),③ 用的 `SemanticsNode.boundsInRoot` 又是**另一个接收者**(节点属性,不是 interaction 扩展函数)——"几何只有两面"这句与本仓测试文件自相矛盾,正是 C-8 浮出的方式 |
 | `@GraphicsMode(Mode.NATIVE)` 的包 | ✅ `org.robolectric.annotation.GraphicsMode` | **不在** `androidx.compose.ui.test`(那边写出来就是 `Unresolved reference 'GraphicsMode'`) |
 | `LocalViewConfiguration.current.touchSlop` | ✅,返回 **Float** | 本环境(density 1.0)读到 16.0;写成 `with(density) { it.toPx() }` 反而不编译(`Candidate 'fun Dp.toPx(): Float' is inapplicable because of a receiver type mismatch.`)。用途见 §3.10 第 2 条 |
 
@@ -318,9 +323,14 @@ color = colors.containerColor(), …)`;`ListTokens.ListItemContainerColor = Colo
    `Candidate 'fun Dp.toPx(): Float' is inapplicable because of a receiver type mismatch.`
 
 顺带两条本轮新证的 API 面,§3.5 表已补:`@GraphicsMode` 属 `org.robolectric.annotation`,
-不在 `androidx.compose.ui.test`;ui-test 1.12.1 的 `SemanticsNodeInteraction` **没有**
+不在 `androidx.compose.ui.test`;~~ui-test 1.12.1 的 `SemanticsNodeInteraction` **没有**
 `getBoundsInRoot()` / `positionInRoot()`,所以 T7 的"回弹到静置位"只能走像素
-(§10.2 T7 已改写成 `captureToImage()` 采样)。
+(§10.2 T7 已改写成 `captureToImage()` 采样)~~ —— **⑦-r3 C-8 翻案**:那两个 `getBounds*` 一直在,
+当年是漏 import 的编译读数;真正不存在的是 `positionInRoot` / `boundsInRoot`。
+**结论不受影响,理由作废**:T7 当年仍然只能走像素,因为那一版实现里没有可被测的"静置位"节点,
+而且 `getBoundsInRoot()` 读的是**布局坐标**,`Modifier.offset { … }` 那种"画走了但命中区没走"的位移
+(§3.14)它照样读成原处(C-8 那轮实测:挂了 `.offset { IntOffset(50, 0) }` 的 `Box` 仍报 `left=0.0.dp`,
+与未偏移的参照一字不差),所以 §10.2 T7 当年的改法**不必**回滚 —— 命中区一类的事像素与真点击仍是唯一的脸。
 
 3. **连带后果(⑦-b 第三条实测,一次性探针 `scratchMidDragBelowThreshold`,已删)**:
    `confirmValueChange` 也参与**拖拽途中**的 target 判定,所以让出量还没到阈值(实测打在 30dp)时
@@ -398,6 +408,78 @@ please use methods like minIntrinsicWidth()/maxIntrinsicWidth() and minIntrinsic
   `subcompose(slotId) { … }` 取。编译原文
   `Argument type mismatch: actual type is 'MeasureScope.(List<Measurable>) -> MeasureResult', but 'MeasureScope.(List<Measurable>, Constraints) -> MeasureResult' was expected.`
 
+### 3.14 内容层的 modifier 排法决定**命中区**(⑦-r3 探针实测,2026-10-22)
+
+**§6.3 第 5 步与 §15.2 交付的那个顺序是错的**,而且错得静悄悄:组件能编译、能拖、能回弹、
+揭示层也画得出来——唯独**点不到那个图标**。
+
+一次性探针 `ScratchRevealTapProbeTest.kt`
+(`core/chatui/src/test/kotlin/dev/bipinnatus/messaging/core/chatui/`,四轮迭代,跑完即删):
+
+```bash
+./gradlew :core:chatui:testDebugUnitTest --offline --tests "*ScratchRevealTapProbe*"
+```
+
+| 轮 | 形状 / 断言 | 结果 |
+|---|---|---|
+| 1 | 交付原样(揭示层在内容层**之下** + `anchoredDraggable → offset`),点右缘那一格 | **红**:`bandTaps` 与 `bodyTaps` **双空**——点击既没进揭示格,也没进正文 |
+| 1 | 同一形状的**语义面**:揭示格节点 `assertHasClickAction()`(合并树与未合并树两种取法都试) | 绿:语义上**有** `OnClick` → 排除"语义挂了却没接"这一类 |
+| 2 | 摘掉拖拽层与正文,只留揭示格,单点它 | 绿:点击送得到 → 排除"格子本身不可点" |
+| 2 | 让位后行右缘**像素**采样(`width-2` = 格底色、`width-24` = 图标) | 绿:揭示层**确实画在那儿** → 排除"没画所以点不到" |
+| 3 | 内容层换成 **`offset` 在前、`anchoredDraggable` 在后** | 绿,`tests="10" failures="0"`:格可点、正文仍可导航、滑开不退化、双动作两格不串台 |
+| 3 | 另一种改法:揭示层翻到内容层**之上** | 也能点,但**拖拽途中**就用不透明的 96dp 条盖住还没让完的行 → **出局**(与 §3.12 修的那条 bug 同类) |
+
+**机制**:`Modifier.offset { … }` 挪的是**绘制与子节点**,不改它自己所在那个节点的命中区;
+而 `anchoredDraggable` 的 pointer input 挂在**它自己**那一层。按 §15.2 的顺序写,拖拽层自身
+仍是**满宽、停在原位**,让出来的那一条被它的触摸过滤器占着——揭示格在它下面,`down` 先到它,
+它把手势解释成拖拽,于是既不派发点击给格子、也不给正文。反过来排(`offset` 先、
+`anchoredDraggable` 后),被偏移的是整条链的**下游**,拖拽层跟着视觉走,让出来的那一条上面
+就只剩揭示格。
+
+→ **§6.3 第 5 步与 §15.2 的顺序已被 §17.3 取代(D22)**。当初那句"两种顺序的命中区差异本票
+**未实测**,不要顺手试另一种排法"是本票自己留下的坑:它把一个**必错**的顺序标成了
+"未验证但安全",于是实现方没有任何理由去量它(§17.1)。
+
+### 3.15 "点正文只收回"要用一层**只在开着时画**的 shield(⑦-r3 第四轮实测)
+
+裁定原文:揭示态下点正文 = **"只收回,不进会话"**。实现面就是往正文**之上**再放一层只吞点击的
+命中面,而 AGENTS.md 常见坑 9 警告过"别在可点的行上叠第二层指针输入",所以必须把三件事量穿:
+吞不吞得掉正文点击、揭示格还收不收得到、反手一划还关不关得掉。
+
+第四轮把 shield 做成三档开关 `Shield { None, TapOnly, TapAndDrag }` 同批跑,
+`tests="7" failures="1"`(下表是按读数归纳的**结论**;逐条方法名随探针一起删了,门 G16 负责它不残留):
+
+| 断言 | 结果 | 读法 |
+|---|---|---|
+| 揭示态下点正文区(避开让出来的那一条)→ 收回,而正文自己的 `onClick` **不**被调用 | 绿 | shield 确实接住了点击,且没有把事件漏给正文 |
+| 揭示态下 `padding(<开的那一侧> = revealLimit)` 之后,揭示格仍收得到 | 绿 | 命中面**没有**盖住让出来的那一条(这就是那句 padding 的全部作用) |
+| shield 的链上多挂一只 `anchoredDraggable`,轻点仍归 `clickable` | 绿(`TapAndDrag` 档) | 常见坑 9 在这一形状下**不成立**:两层是 Box 的**兄弟**且命中区不相交,不是同一节点上叠两个 modifier |
+| 揭示态下从正文那一片**反手一划** → 能关回去 | 绿 | 开着时的手势由 shield 层持有,收回路径可手势化 |
+| 对照组:同一形状下 `Shield.None`(不画那一层)时,点正文仍归正文 | 绿 | 证明上面第 1 行是 shield 的功劳,不是手势时序的巧合 |
+| 探针自己那条"收回后 Screen 的 `revealed` 应为 `null`" | **红**(`expected:<null> but was:<(A, EndToStart)>`) | **探针缺陷,不是设计结论**:第四轮里 shield 只记录点击,没有把 `revealed` 置 `null` 的代码(真实组件里那是 Screen 的职责,见 §17.5)。不算负样本 |
+
+交付形状(逐字,含实测过的三段链次序):
+
+```kotlin
+// 只在**停稳开着**时存在;扣掉的必须是**开的那一侧**,揭示格才仍收得到(§3.15)。
+val openSide = state.settledValue
+if (openSide != RevealValue.None) {
+    val excluded = when (openSide) {
+        RevealValue.StartToEnd -> Modifier.padding(start = revealLimit)
+        else -> Modifier.padding(end = revealLimit)      // EndToStart:右侧揭示
+    }
+    Box(
+        modifier = Modifier
+            .matchParentSize()
+            .then(excluded)
+            .anchoredDraggable(state, Orientation.Horizontal, reverseDirection = false, enabled)
+            .clickable { onRevealedChange(null) },          // 收回是 Screen 的职权(D17)
+    )
+}
+```
+
+一条尾巴要记账:shield 只挂 `clickable`,所以**揭示态下长按没有接收者**,浮层不弹(§17.8 W12,
+并由 T21b 钉住)。
 
 ---
 
@@ -408,7 +490,7 @@ please use methods like minIntrinsicWidth()/maxIntrinsicWidth() and minIntrinsic
 | D1 | 行的指针栈只有一层:`combinedClickable` 独占触摸,选中态走 `Modifier.semantics { selected = … }` | §3.1 证死的根因。**否**:`selectable` 放前面、`combinedClickable` 放后面——两个 `pointerInput` 叠在一个节点上仍然互吃事件,只是换个方向坏 |
 | D2 | 引擎 = `foundation 1.12.1` 的公开 `AnchoredDraggable`;**不用** `material3` 的 `SwipeToDismissBox`,也不用 m3 内部那份 | §3.3 + §3.5 实测:m3 那份形状是 dismiss、阈值构造已弃用;m3 自己的 `SwipeToDismissBox` 也是转发到 foundation 这份 |
 | D3 | 揭示几何:锚 = `±MessagingSwipe.revealLimit`(96dp),静置 = 0f;阈值 = `MessagingSwipe.threshold`(56dp),判定式写在 `AnchoredDraggableState` 的 `confirmValueChange` 里(`abs(requireOffset()) >= thresholdPx`) | **⑦-b 更正**:原写"走 `flingBehavior(positionalThreshold = …)`",实测对落位边界**无影响**——1.12.1 抬手后只按"离哪个锚点近"落位(边界恒 = `revealLimit/2`),`positionalThreshold` 两个入口都是死的,`confirmValueChange` 是唯一能收紧它的公开口(§3.10)。不变式多一条 `threshold >= revealLimit / 2`(§7) |
-| D4 | 触发动作看 `settledValue`(状态真正停到揭示位),`snapshotFlow { }.distinctUntilChanged().filter { it != None }` 收一次,回调后 `scope.launch { state.animateTo(None, spring()) }` 回弹 | §3.6-3 实测形状。看 `targetValue` 触发会在慢拖过线但未松手时提前发——**否** |
+| D4 | ~~触发动作看 `settledValue`,回调后回弹~~ **⑦-r3 已被 D16 取代**(驻留 + 点击执行);这一行的实测理由仍然活着,因为它换成了"收回/落位"的判据 | §3.6-3 实测形状。看 `targetValue` 触发会在慢拖过线但未松手时提前发——**否** |
 | D5 | 动作图标由调用方以 `ImageVector` 参数传入(不是由 chatui 自己 import 图标) | 于是 chatui **零新增依赖**(§13.1);① 预判的"⑦ 给 chatui 加 `material-icons-extended`"**作废** |
 | D6 | `swipeToDelete` 偏好接回:`swipeToDelete == true` 时**右滑 = 删除**,否则右滑与左滑同动作(归档/取消归档) | legacy 文案就是这条语义(`res/values*/cm_strings.xml` 的 `swipe_to_delete_conversation_pref_summary` = "Swipe to the right to delete a conversation");今天 UI 收了不用(§3.2)。**行为变更**,见 §12 W2 |
 | D7 | 长按行的语义从"直接翻选"改成"弹行操作浮层,首项翻选" | ①§9.1 登记的契约。**否**:长按直接翻选、浮层只当附加入口——那样浮层和长按是两个平行真相,③ 还要再抄一遍 |
@@ -420,6 +502,13 @@ please use methods like minIntrinsicWidth()/maxIntrinsicWidth() and minIntrinsic
 | D13 | 删除确认的**措辞按行为写**(用户 2026-10-22 追加裁定 R-1 = 根据行为修改):动作键换成新 key `conversation_list_action_cancel`("取消"),正文改成陈述句 + 点明"不取消即删除";**两条分支的语义一个字不动**(§8.5 真值表照旧) | 现网键叫"撤销"却起"取消"的作用,正文问"你要删除对话 X 吗",而按"不"什么都不做、放着不动反倒**真的**执行删除。裁的是文案与行为对齐,**不是**改成对话框、**不是**交换分支(那会动数据面,超出 ⑦) |
 | D14 | `ConversationListScreen` 加一个**带默认值的**形参 `snackbarHostState: SnackbarHostState = remember { SnackbarHostState() }`(Compose 的标准 state hoisting),`Scaffold` 与 §8.5 两个函数都用它 | 唯一能让 **Dismissed 半边 = 真删除**可测的办法(§3.9-3:host 藏在内部时,外部三种划法全超时)。今天这条半边**零覆盖**(`git grep -n --untracked -i "snackbar" -- feature/conversationlist/src/test` 零命中),而它是不可撤销动作。默认值 = 调用点不传就与现网等价,两个 entry 不需要改 |
 | D15 | **行不铺在 m3 `ListItem` 上**(⑦-r2 追加裁定):`ChatListRow` 的实现体换成 `SubcomposeLayout` 自实现布局(§16),而签名(§5.1)一字不动 | 用户原话:「ListItem 说过参考 stream 这边样式自己实现,不要基于 m3 库的,一方面 m3 布局不能实现一些功能,另一方面 m3 库频繁改动设计」。两条实测撑这条:§3.11 + §16.1(m3 给尾列的是宽松高 → `SpaceBetween` 摊不开,T17 的红样就是它)与 §16.2(56/72/88 与 8dp 内缩都是 m3 的私有常量,漂了不会有人来问本仓,T16 的红样 `expected:<64> but was:<56>`)。**否**:继续用 `ListItem`、把尾列改成手写 offset —— 那是绕开一层布局,而不是自己有一层 |
+| D16 | **触发模型 = reveal-then-tap**(取代 D4):行滑到揭示位后**驻留**,动作挂在动作格自己的 `onClick` 上;组件不再自动回弹,`onTriggered` 整个出局 | 用户原话:「要求像 stream 这边的滑动样式,最终实现的却是 m3 的双侧滑动即触发 action。」—— 这是**规格自己裁错**(§17.1),不是实现方跑偏。**否**:保留 `onTriggered` 再加一层"点击也能触发" = 两个真相,而"滑过线就执行"的行为一个字没改 |
+| D17 | **揭示态外提到 Screen**(受控):组件收 `revealed: ChatSwipeDirection?` + `onRevealedChange: (ChatSwipeDirection?) -> Unit`,Screen 持 `Pair<行 id, 方向>?` ⇒ 同屏至多一行开着 | 用户裁"揭示态外提到 Screen"。"点开这行、那行该自己合上"这种互斥只在 Screen 级表达得出来;而行的**局部**状态随组合销毁而作废(第一轮探针那条"滚出再滚回后揭示格应还在"是红的,`assertIsDisplayed`)。外提之后回收路径改成什么,登记 **R-7**(未实测)。双向同步形状见 §17.3 |
+| D18 | **一侧支持 1–2 个动作**,每格自带 `onClick`;调用点本票**仍每侧 1 个**(§8.2 真值表一字不增) | 用户裁"支持每侧 1–2 个动作"。做能力不做内容:现在没有第二个动作有合法语义,硬塞就是超纲。两格形状的可测面在 §17.4 T20 |
+| D19 | **揭示态下点正文 = 只收回,不进会话**(新增一层只在开着时画的 shield) | 用户裁"只收回,不进会话(推荐)"。尾巴:shield 只挂 `clickable`,所以开着时**长按也没有接收者**,浮层不弹(T21b 钉住)。实测面与形状见 §3.15 |
+| D20 | **单动作维持今天外观**:整条带宽铺满 `revealLimit`、图标按 `backgroundPadding` 内缩;双动作才拆成两格各 `actionCell`、图标各自居中 | 用户裁"维持今天外观(推荐)"。这条把 §3.12/T15 的既有回归锁**原样保住**——单动作路径的像素形状一个都不动 |
+| D21 | 删除确认那道 `SnackbarDuration.Indefinite` 条**原样保留**,只是触发点从"停稳"挪到"点删除图标" | 用户裁"保留确认条(推荐)"。D13/§8.5 的矩阵与 T14 的五步一个字节不改;§8.2 真值表的**语义**不变,变的只是"什么时候执行"(§17.5) |
+| D22 | 内容层 modifier 顺序换成 **`offset` 在前、`anchoredDraggable` 在后**(取代 §6.3 第 5 步与 §15.2) | §3.14 实测:原顺序下拖拽层自身满宽停在原位,把让出来的那一条的 `down` 全吃掉,揭示格与正文**双双收不到点击**。**否**:把揭示层翻到内容层之上——也能点,但拖拽途中就用不透明 96dp 条盖住还没让完的行(§3.14 第 3 轮第 2 行) |
 
 ---
 
@@ -511,6 +600,9 @@ ListItem(
 
 ### 6.1 公开类型（逐字）
 
+> **⑦-r3 更正(2026-10-22):本节整块已被 §17.2 取代。** 下面的 `onTriggered` 形状是 ⑦-a 的
+> 交付原样,留着是因为它记的是"当时为什么那样裁";新契约是每格自带 `onClick` + 揭示态外提(D16/D17)。
+
 ```kotlin
 /** 一次滑动的方向:StartToEnd = 向右(+x),EndToStart = 向左(-x)。裸像素,不随 RTL 翻转(§3.4)。 */
 enum class ChatSwipeDirection { StartToEnd, EndToStart }
@@ -541,6 +633,12 @@ fun ChatSwipeToReveal(
 
 ### 6.2 结构
 
+> **⑦-r3 更正(2026-10-22)**:本图整块被 **§17.3** 取代,且图里三处按今天已经落地的代码算**失实**
+> (清理登记 §17.10,原样留着只为记"当时那样写过"):
+> 1. 背景层的 `fillMaxSize()` → 实测应为 `matchParentSize()`(§3.12,那条"没铺满 + 图标不居中"的 bug);
+> 2. `flingBehavior = fling` → 与下面 §6.3 第 3 步自相矛盾,实测那只阈值是死的,交付里**没有**它(§3.10);
+> 3. 内容层 `anchoredDraggable → offset` 的顺序 → 命中区实测反了,应为 **`offset` 在前**(§3.14 / D22)。
+
 ```
 Box(modifier.fillMaxWidth())               // 容器,给背景层当尺寸参照
  ├─ 背景层(与容器同尺寸,不随偏移动)
@@ -567,6 +665,12 @@ Box(modifier.fillMaxWidth())               // 容器,给背景层当尺寸参照
 
 > **⑦-b 更正(2026-10-22)**:本票原写的第 3 步(`flingBehavior(positionalThreshold = …)`)实测**是
 > 死的**,阈值判定改挂 `confirmValueChange`,理由与逐档数据见 §3.10。下面是交付形状。
+>
+> **⑦-r3 更正(2026-10-22)**:第 1–3 步(`LocalDensity` → 两 px 派生值 → `confirmValueChange` 阈值门)
+> **原样生效**,但有两处要改:第 2 步这里写的 `remember { … }` 与交付不符,真实形状带 key =
+> `remember(limitPx, thresholdPx) { … }`(锚点与阈值都来自**首帧**的 px 快照,少了 key 会在 density
+> 变化时按旧 px 落位——`ChatSwipeToReveal.kt` 的那条注释是证据,清理登记 §17.10);
+> 第 4 步(触发与回弹)整块被 **D16/§17.3** 取代,第 5 步(modifier 顺序)被 **D22/§3.14** 反过来。
 
 1. `val density = LocalDensity.current`;
    `val limitPx = with(density) { revealLimit.toPx() }`;
@@ -602,6 +706,12 @@ Box(modifier.fillMaxWidth())               // 容器,给背景层当尺寸参照
 
 ### 6.4 触发（**关键**：lambda 稳定性 + 恰好一次）
 
+> **⑦-r3 更正(2026-10-22):本节整块出局。** `onTriggered` 这个"停稳即回调 + 自动回弹"的收集器
+> 被 **D16** 换成"停稳驻留 + 每格自己 `onClick`",新收集器(推/拉两条 `LaunchedEffect`)在 §17.3。
+> 本节里仍然活着的两条**手法**结论,原样迁移到新形状上:① lambda 不能当 `LaunchedEffect` 的 key,
+> 要用 `rememberUpdatedState`(§3.3 最后一条);② 一次手势恰好一次回调,靠 `distinctUntilChanged()`
+> 而不是靠 `filter`(T6 的"恰好一次"半边因此继续有效)。
+
 ```kotlin
 val latestOnTriggered by rememberUpdatedState(onTriggered)   // 不用 onTriggered 做 LaunchedEffect 的 key
 val settleScope = rememberCoroutineScope()
@@ -631,6 +741,8 @@ LaunchedEffect(state) {
 
 > 本节的 `MessagingSwipe` 追加照旧交付。**⑦-r2 另外新增一档 `MessagingRow`(行几何基线),
 > 表与契约测试见 §16.3**,不在下面这段原样文本里。
+> **⑦-r3 再追加一档 `MessagingSwipe.actionCell`(一侧两动作时每格宽),见 §17.6**;本节四个值
+> (`threshold` / `backgroundPadding` / `iconSize` / `revealLimit`)一个数字不改。
 
 `MessagingSwipe` 增一档,并**改掉两条死锚点**(C9:`threshold` 与 `backgroundPadding` 的
 provenance 现在指着 `ConversationListScreen.kt` 的字面量,本票把字面量删了):
@@ -679,6 +791,11 @@ object MessagingRowBadge {
 ---
 
 ## 8. 调用点改造表（`feature/conversationlist`）
+
+> **⑦-r3 更正(2026-10-22)**:本节里出现 `onTriggered` 的两处(§8.1 表的那一行、§8.2 的标题)
+> 换成**每格自带的 `onClick`**,新调用点形状在 **§17.5**;§8.2 真值表的**格子内容一个字不改**,
+> 变的只是执行时机("停稳即执行"→"点图标才执行",D16/D21)。资源串(§8.3)、浮层(§8.4)、
+> 反馈链路(§8.5)三节**原样生效**——`Indefinite` 确认条按用户裁定保留。
 
 ### 8.1 行(`ConversationListEntry` → 改名 `ConversationListRowContent`,private)
 
@@ -868,10 +985,17 @@ core/components/src/main/java/dev/bipinnatus/messaging/core/components/ListItem.
 
 ### 10.2 `:core:chatui` 新增 `ChatSwipeToRevealTest`
 
+> **⑦-r3 更正(2026-10-22):本节整表被 §17.4 取代。** 原因在契约层:D16 之后没有 `onTriggered`
+> 可数了,"恰好一次"的观测面从回调计数换成**动作格的 `onClick`**,而"自动回弹"根本不再发生
+> (T7 的后半、T11b 的"回弹后节点消失"、§10.4 的"回弹从子 `launch` 挪回 `collect`"三条变异一起出局)。
+> 表里**仍然有效**的两行:T9(不变式,追加第三条 `revealLimit == 2 × actionCell`)与 T15(揭示层几何,
+> 单动作路径按 D20 一字不改);表里**手法**结论(手势必须打满宽节点、`yieldContentLeftBy` 加 slop、
+> 一次 `setContent`)全部原样迁移到 §17.4。
+
 | # | 断言 | 备注 |
 |---|---|---|
 | T6 | 右滑过线 → `onTriggered` 收到 `StartToEnd` 恰好 1 次 | §3.6-3 的形状 |
-| T7 | 连续两次左滑 → 各 1 次(`fired.size == 2`),第二次后仍回弹到静置位 | 必须在**满宽节点**上打手势(§3.6-2 的坑)。**⑦-b 更正**:回弹的观测面换了——`settledValue` 是组件内部 file-private 状态,测试拿不到;ui-test 1.12.1 又实测**没有** `getBoundsInRoot()` / `positionInRoot()`(§3.5),所以用两处替代:揭示层在 `None` 时什么都不画 → `onNodeWithContentDescription("end-side").assertDoesNotExist()`,加上行右缘像素仍是内容底色(T13 的 `captureToImage()` 手法) |
+| T7 | 连续两次左滑 → 各 1 次(`fired.size == 2`),第二次后仍回弹到静置位 | 必须在**满宽节点**上打手势(§3.6-2 的坑)。**⑦-b 更正**:回弹的观测面换了——`settledValue` 是组件内部 file-private 状态,测试拿不到;当时又误记 ui-test 1.12.1 **没有** `getBoundsInRoot()` / `positionInRoot()`(§3.5,⑦-r3 C-8 已翻案:前者的两个 `getBounds*` 变体一直在,只是漏 import 的编译读数把它当成了 API 缺席;真不存在的是 `positionInRoot`),所以用两处替代:揭示层在 `None` 时什么都不画 → `onNodeWithContentDescription("end-side").assertDoesNotExist()`,加上行右缘像素仍是内容底色(T13 的 `captureToImage()` 手法)。**翻案不改这一行的结论**:bounds 读不到 `offset` 的位移(§3.5),而这一条要读的正是"回没回位"之外的"画没画"。 |
 | T8 | 阈值行为门:行**让出** 55dp 不触发、让出 57dp 触发 | **闭合 ① 的 R12**:以前只能说"56dp 同 m3 默认",现在在本仓可证。手势用 `down(center)` + `moveTo(...)` + `up()` 自己控距(**不要**用 `swipeLeft()`:位移由节点宽度决定,与 dp 阈值无关)。**⑦-b 补**:指针行程还要加一段 `ViewConfiguration.touchSlop`(实测 16.0),它被起手吃掉、不计入让出量 —— 交付写成 `yieldContentLeftBy(55.dp / 57.dp)`,边界实测在指针位移 72dp(§3.10) |
 | T9 | 不变式 `revealLimit > threshold >= revealLimit / 2` 且 `revealLimit >= backgroundPadding + iconSize` | 纯值断言,复用 `DesignTokenContractTest` 的手法。**⑦-b 补的下界**理由是 §3.10:`confirmValueChange` 只能把"过半即吸附"收紧,`threshold < revealLimit/2` 会静默失效 |
 | T10 | `enabled = false` 时左滑 → `onTriggered` 0 次 | 多选态停手势。交付还多钉了一条:行根本没让位(`end-side` 节点不存在) |
@@ -884,6 +1008,9 @@ core/components/src/main/java/dev/bipinnatus/messaging/core/components/ListItem.
 (②b R15-10,别踩第二次 setContent)。
 
 ### 10.3 `feature/conversationlist` 既有测试的改动（动语义相关的两条，其余保持）
+
+> **⑦-r3 更正(2026-10-22):本节所有"滑一下就如何"的测试都要改写成两段式**(滑到揭示位 → 点动作格),
+> 逐条形状见 §17.5;真值表**语义**与 T14 的五步**内容**一字不改,改的是到达那一格的手法。
 
 - `ConversationListScreenTest.longClickTogglesSelection` → **改名拆成两条**:
   - `longClickOpensActionSheet`:长按 → 三个 sheet 项的 tag 可见。
@@ -933,6 +1060,12 @@ core/components/src/main/java/dev/bipinnatus/messaging/core/components/ListItem.
 | 交换 §8.5 矩阵两格(Performed 执行 / Dismissed 放弃) | T14 第 4、5 步 |
 | 确认串里塞回 `$id` | T14 第 2 步 |
 
+> **⑦-r3 更正(2026-10-22)**:上表里三行随 D16 出局——"回弹从子 `launch` 挪回 `collect` 里直接
+> suspend"(没有回弹了)、"`distinctUntilChanged()` 删掉 → 恰好一次"(那条判据换到了推/拉两条效果上,
+> 新锁见 §17.4 T24)、"把 `revealLimit` 锚改成 ±整行宽 → T7"(T7 改写)。新增的四条变异在 §17.4 末,
+> 其中**最重要的一条**是顺序变异:把内容层的 `offset` 挪回 `anchoredDraggable` 之后 → T19 必红
+> (§3.14 第 1 轮那个"双空"现象就是它的原样)。
+
 ### 10.5 一次性探针的处置（写票后**已经删完**，本条是给 B 的说明，不是待办）
 
 写票期 + 2026-10-22 追加裁定回合共立过 **7 个**一次性探针(清单与实测结果见 §15.1),
@@ -958,18 +1091,41 @@ core/components/src/main/java/dev/bipinnatus/messaging/core/components/ListItem.
 
 | # | 门 | 命令 |
 |---|---|---|
-| G1 | 模块删除彻底 | `git grep -n --untracked -E "include\(\":core:components\"\)|project\(\":core:components\"\)|dev\.bipinnatus\.messaging\.core\.components" -- app core feature build-logic '*.kts'` → 零命中 |
-| G2 | m3 dismiss API 不再被 import(语法形态,避开 KDoc 里的解释性文字) | `git grep -n --untracked -E "^import androidx\.compose\.material3\.(SwipeToDismiss|rememberSwipeToDismiss)" -- feature/conversationlist/src/main` → 零命中 |
-| G3 | 死常量声明已删(锚在**行首**,避开 `Dimens.kt` 里那句提到 `SwipeThreshold` 的 provenance 说明——它必须按 §7 一起改掉,但注释行不是声明) | `git grep -n --untracked -E "^(private val SwipeThreshold\|private const val SwipeStartToEnd\|private const val SwipeEndToStart\|internal const val SwipeLogTag)" -- app core feature` → 零命中 |
-| G4 | 选择器 API 不进 chatui 行 | `git grep -n --untracked -E "^import androidx\.compose\.foundation\.selection\.(selectable|toggleable)" -- core/chatui/src/main` → 零命中 |
+| G1 | 模块删除彻底 | `git grep -n --untracked -E -e "include\(\":core:components\"\)" -e "project\(\":core:components\"\)" -e "dev\.bipinnatus\.messaging\.core\.components" -- app core feature build-logic '*.kts'` → 零命中 |
+| G2 | m3 dismiss API 不再被 import(语法形态,避开 KDoc 里的解释性文字) | `git grep -n --untracked -E -e "^import androidx\.compose\.material3\.SwipeToDismiss" -e "^import androidx\.compose\.material3\.rememberSwipeToDismiss" -- feature/conversationlist/src/main` → 零命中 |
+| G3 | 死常量声明已删(每条 `-e` 各自锚在**行首**,避开 `Dimens.kt` 里那句提到 `SwipeThreshold` 的 provenance 说明——它必须按 §7 一起改掉,但注释行不是声明) | `git grep -n --untracked -E -e "^private val SwipeThreshold" -e "^private const val SwipeStartToEnd" -e "^private const val SwipeEndToStart" -e "^internal const val SwipeLogTag" -- app core feature` → 零命中 |
+| G4 | 选择器 API 不进 chatui 行(整包出局,所以不必列具名成员) | `git grep -n --untracked -E "^import androidx\.compose\.foundation\.selection\." -- core/chatui/src/main` → 零命中 |
 | G5 | 行文件裸 dp 清零 | `git grep -n --untracked -E "[0-9]+(\.[0-9]+)?\.dp" -- feature/conversationlist/src/main/kotlin/dev/bipinnatus/messaging/feature/conversationlist/ConversationListScreen.kt` → 零命中 |
-| G6 | 硬编码中文串与行 id 泄漏清零;zh-rCN 同批 | `git grep -n --untracked "你要删除对话" -- app core feature` → 零命中;`git grep -n --untracked -E "conversation_list_swipe_delete_confirm\|conversation_list_action_cancel" -- feature/conversationlist/src/main/res/values-zh-rCN` → **≥ 2**(两个 key 都要有中文,否则回落 en);`git grep -n --untracked "conversation_list_action_cancel" -- feature/conversationlist/src/main/res/values` → ≥ 1 |
+| G6 | 硬编码中文串与行 id 泄漏清零;zh-rCN 同批 | `git grep -n --untracked "你要删除对话" -- app core feature` → 零命中;`git grep -n --untracked -E -e "conversation_list_swipe_delete_confirm" -e "conversation_list_action_cancel" -- feature/conversationlist/src/main/res/values-zh-rCN` → **≥ 2**(两个 key 都要有中文,否则回落 en);`git grep -n --untracked "conversation_list_action_cancel" -- feature/conversationlist/src/main/res/values` → ≥ 1 |
 | G7 | `swipeToDelete` 真的被**分支使用** | `git grep -n --untracked -E "if \(swipeToDelete\)" -- feature/conversationlist/src/main/kotlin/dev/bipinnatus/messaging/feature/conversationlist/ConversationListScreen.kt` → ≥ 1。**别**用裸词计数当门:今天形参 + KDoc + 注释 + 预览宿主已经有 8 处 `swipeToDelete` 字样,计数门先天绿(§3.2) |
 | G8 | 净室 | `git grep -n --untracked -i "getstream" -- app core feature build-logic gradle '*.kts' '*.pro'` → 零命中 |
-| G9 | 探针已删(写票期共 7 个,见 §15.1) | `git grep -n --untracked -E "class Probe[A-Z]" -- core feature` → 零命中 |
+| G9 | 探针已删(写票期共 7 个,见 §15.1;⑦-r3 的四轮另见 G16) | `git grep -n --untracked -E "class Probe[A-Z]" -- core feature` → 零命中 |
 | G10 | 真跑(**三条命令分三次执行**,退出码分别贴) | `./gradlew :core:chatui:testDebugUnitTest --offline`<br>`./gradlew :feature:conversationlist:testDebugUnitTest --offline`<br>`./gradlew :app:assembleDebug --offline` |
 | G11 | **(⑦-r2 翻转,见 §16.6)**选中底色走 `Modifier.background`:行自实现之后不再有 m3 `Surface` 那层遮挡,§3.8 的路 A 成了**唯一正路**,而 `containerColor` 这个 m3 概念整体出局 | `git grep -n --untracked -E "^import androidx\.compose\.foundation\.background" -- core/chatui/src/main/kotlin/dev/bipinnatus/messaging/core/chatui/ChatListRow.kt` → **≥ 1(原为零命中)**;`git grep -n --untracked "ListItemDefaults" -- core/chatui/src/main` → 零命中 |
-| G12 | **(⑦-r2 新增)**chatui 主源不 import m3 的行/列表高层组件——D15 的可执行形式 | `git grep -n --untracked -E "^import androidx\.compose\.material3\.(ListItem\|ListItemDefaults\|ListItemColors)" -- core/chatui/src/main` → 零命中 |
+| G12 | **(⑦-r2 新增)**chatui 主源不 import m3 的行/列表高层组件——D15 的可执行形式。锚写**前缀**不写成员清单:`ListItem` / `ListItemDefaults` / `ListItemColors` 乃至任何 `ListItem*` 都在禁令里 | `git grep -n --untracked -E "^import androidx\.compose\.material3\.ListItem" -- core/chatui/src/main` → 零命中 |
+| G13 | **(⑦-r3 新增)**"滑动即触发"这个旧契约在交付面**一个字节都不留** | `git grep -n --untracked "onTriggered" -- app core feature` → 零命中(形参、KDoc、注释、测试全算)。这条门天生比计数门硬:旧形状连词面都不许存在 |
+| G14 | **(⑦-r3 新增)**揭示态是**受控**的(D17),不是组件私有真相 | `git grep -n --untracked -E "revealed: ChatSwipeDirection\?" -- core/chatui/src/main` → ≥ 1;`git grep -n --untracked -E "revealedRow" -- feature/conversationlist/src/main` → ≥ 1 |
+| G15 | **(⑦-r3 新增,⑦-r3 实现回合改写法:见 §17.10 C-15)**内容层排法确实是 `offset` 在前(D22) | `git grep -n --untracked -A1 -e ".offset { IntOffset(state.requireOffset" -- core/chatui/src/main/kotlin/dev/bipinnatus/messaging/core/chatui/ChatSwipeToReveal.kt` → 输出里**必须**出现 `.anchoredDraggable(`(两行调个位置就当场红)。原写法 `-A8 "\.anchoredDraggable("` + "不得出现 `.offset`" **自打脸**:那段注释里正写着 §3.14 的反面例子(`….anchoredDraggable(…).offset {…}`),正确代码天然让它红——门的禁令范围没变,只是把锚从"拖拽层往下看"换成"偏移行往下看"。顺序本身的行为锁仍是 T19 |
+| G16 | **(⑦-r3 新增)**一次性探针删干净(§3.14 / §3.15 那四轮,文件名 `ScratchRevealTapProbeTest.kt`) | `git grep -n --untracked -E -e "class Probe[A-Z]" -e "class ScratchRevealTapProbe" -- core feature` → 零命中;并核 `git status --short -- core/chatui/src/test` 无未跟踪的 scratch 文件 |
+
+**表内命令一律不含竖线**(⑦-r3 更正,原先 4 条门因此是死的)。这条不是排版洁癖,是两个坑的交集:
+1. markdown 表格用 `|` 分列,单元格里的竖线**必须**写成 `\|` 才不折断这一行;
+2. 但 `git grep -E` 里 `\|` **不是"或",是一个字面竖线**(实测:`-E "class Probe\[A-Z\]\|ScratchRevealTapProbe"`
+   对着含这两种类名的文件返回 exit 1;去掉反斜杠即 exit 0。BRE 才把 `\|` 当或,所以 §3 证据表里那些不带 `-E` 的
+   `\|` 写法是活的(如 `"core\.components\|core:components"`),别照抄到 `-E` 上)。
+于是"为了让表格好看而转义"= **门先天绿**:零命中门永远过,`≥ N` 门永远红。正解是把"或"从竖线挪走——
+多个 `-e` 天然相或(`-E -e "A" -e "B"`),或把锚收到共同前缀(G4/G12 就是这么写的)。
+**每条门要证明它能红**:把该门禁的旧形状写进 pathspec 内的一个临时 `.txt`,新命令必须 exit 0、
+旧命令必须 exit 1,双向都过再删。只跑零命中那一侧,永远看不出一扇门是死的。
+本轮(r3 实现回合)对**本轮新/改的两条**跑了双向(G13、G15),读数:`onTriggered` 在交付面 exit 1(零行),
+把该词写进 `feature/.../gate-inversion-G13.txt` 即 exit 0(1 行),删文件后回 exit 1;G15 的 `-A1` 锚在
+`ChatSwipeToReveal.kt` 上读出的下一行是 `.anchoredDraggable(`(绿),对同一命令指向一个把两行**调了个**的
+临时 `.txt`(同目录 `gate-inversion-G15.txt`,用完已删)读出的下一行是 `) {`(红)。G15 这一对证明它确实有判别力,
+而不是只"在正确代码上碰巧 exit 0"——那正是 C-15 的失效形状。
+收成"整包 / 整族"的两条(G4 `…foundation.selection.` 前缀、G12 `…material3.ListItem` 前缀)
+禁令**比成员清单更宽**,这是有意的(选择器包与 `ListItem*` 全族本就该出局),并已对真实交付面复跑:
+今天各自 exit 1(零命中),不是把 r2 已交付的代码判红。反例记在 ③ 的门禁表:那里的圆角门复活后
+当场命中 6 行,变严的那一半属于 ③ 自己要在交付前裁的事。
 
 G10 的措辞变更(重要):`ConversationListScreenTest.longClickTogglesSelection` 不再是
 "唯一被允许的既有失败"——⑦ 之后两条 feature 测试**必须全绿**。
@@ -985,11 +1141,15 @@ G10 的措辞变更(重要):`ConversationListScreenTest.longClickTogglesSelectio
 | W3 | 删除确认文案换成无占位符的资源串,不再内嵌会话 id,且**措辞按行为重写**(键"撤销"→"取消",正文由疑问句改成"将删除…点取消可保留");两条分支的动作**逐字等价**于现网 `if (Performed) onUndo else onExecute` | 文案变更(D9 + **D13**);执行语义**不变**,由 T14 的第 4、5 步锁死 |
 | W4 | 删除侧滑背景色 `Color.Red` → `colorScheme.error` | 视觉变更(D10) |
 | W5 | 删掉行上那句 `indication(indication = null, …)`,点击波纹是否变化**未实测** | 待真机确认;若变红/变绿都算在 W5 范围内,但要写进交付报告 |
-| W6 | 手势从"整行划出屏"改成"行最多让出 96dp 并自动回弹" | 交互变更(G-C,本票目的本身) |
+| W6 | 手势从"整行划出屏"改成"行最多让出 96dp ~~并自动回弹~~" | 交互变更(G-C,本票目的本身)。**⑦-r3:"自动回弹"这半被 W11 取代**,驻留才是今天的形状 |
 | W7 | 选中行**新增底色** `colorScheme.surfaceVariant`(以前选中一个像素都不变) | **视觉变更**(用户 2026-10-22 裁 R-2 = 用底色;画法与实测落点见 §3.8/D11,T13 锁像素) |
 | W8 | ~~未选中行的底色**不变**~~ | **⑦-r2 作废**(§16.7):行换自实现布局之后**行高必变**(从 m3 的 56/72/88 档换成本仓 64dp 基线),这条整体不成立。仍然成立的那一半是**颜色**:`T13` 的未选半边继续锁 `colorScheme.surface`,一字未改 |
 | W9 | 删掉 trailing `Column` 上的 `Modifier.weight(1f)` —— §8.1 "内容一个不改" 的唯一例外 | **不变**(§3.11:自定义 `Layout` 不读 weight 节点,全图像素锁在 `ChatListRowTest`;实现换成 §16.4 之后该条(T18)仍绿) |
 | W10 | **(⑦-r2 新增)**行几何变更:行高走 `MessagingRow.minHeight`(64dp 基线,44dp 头像行实测 68dp)、尾列从"包裹居中"改成"撑满上下内缩"(时间戳置顶 + 徽标置底)、`Arrangement.SpaceBetween` 自此**真的生效** | **视觉变更**(用户 2026-10-22 追加裁 D15 + §16.3 三条裁定);硬锁 = T16/T17 |
+| W11 | ~~W6 的"并自动回弹"~~ → **(⑦-r3 翻转)** 滑到揭示位后行**停在让位态**,直到点动作格 / 反手一划 / 点正文 / 别行开;`onTriggered` 与自动回弹整体出局,改由动作格 `onClick` 执行 | **交互变更**(D16,用户原话"最终实现的却是 m3 的双侧滑动即触发 action");W6 剩下的那一半("行最多让出 96dp,永不整行划出屏")**不变** |
+| W12 | 揭示态下**点正文不再进入会话**,只把行收回;连带开着时**长按也没有接收者**,浮层不弹 | **行为变更**(D19,用户裁"只收回,不进会话");锁 = T21 / T21b。浮层入口仍然只有"静置态长按"一条(D7 的契约没被削弱) |
+| W13 | 一侧两个动作时,揭示带拆成**两格各 48dp**、图标各自居中(不再按 `backgroundPadding` 内缩) | **视觉变更**(D18/D20);单动作路径**维持今天外观**,所以 §3.12/T15 那条回归锁一字不改。本票调用点仍每侧 1 个动作 ⇒ 现网像素**不变**,只有 chatui 的测试会走到双格形状 |
+| W14 | 同屏至多一行处于揭示态(Screen 持 `Pair<id, 方向>?`) | **交互变更**(D17);多选态进入前 Screen 主动清空揭示态(§17.5),与 §5.3 I-4 的"选中行不可能处于揭示态"同构 |
 
 ---
 
@@ -1017,8 +1177,22 @@ G10 的措辞变更(重要):`ConversationListScreenTest.longClickTogglesSelectio
   要真镜像得同时翻 `contentAlignment`、锚符号与 `ChatSwipeDirection` 的含义,独立小票。
 - **R-4** ③ 的气泡浮层与本页 `SheetItem` 可能形状相同,但**不要现在抽公共组件**:
   等 ③ 落地看第二个真实形状再说(避免投机抽象)。
-- **R-5** `ChatSwipeToReveal` 的 `state` 未外提:将来若需要"滑开状态下展开更多动作",
-  再讨论 hoisting。⑦ 不做。
+- **R-5** ~~`ChatSwipeToReveal` 的 `state` 未外提:将来若需要"滑开状态下展开更多动作",
+  再讨论 hoisting。⑦ 不做。~~ **已裁(2026-10-22 ⑦-r3:"揭示态外提到 Screen")** → D17 + §17.2/§17.3,
+  锁在 T6/T24/T25。**留下的尾巴**:外提的是**揭示态**,不是 `AnchoredDraggableState` 本身
+  (那只 state 仍在组件内,Screen 只见 `ChatSwipeDirection?`)——要真的把 engine state 交出去,
+  得先把 `RevealValue` 从 file-private 提上来,而 §17.2 的受控形状已经够表达互斥与驻留了。
+- **R-7** **滚出屏幕再滚回之后的揭示态**:`LazyColumn` 回收行 → 组合被销毁,而 Screen 手里的
+  `revealedRow` 还在 ⇒ 滚回来时拉 Effect(§17.3 第 4 段)会把它**重新滑开**。
+  这条路径 ⑦-r3 **没有实测**(探针那一版量的是**局部状态**,结论是"滚回来就关了"——见 D17 的读数;
+  外提之后 Screen 仍握着 id,理论上会**重新滑开**,但没测过就别当成结论)。
+  实现期用一次性探针量一次(`--tests "*Scratch*Recycle*"`,跑完即删),然后在两个里面选一个钉死:
+  保留"回来还开着",或在滚动事件里清 `revealedRow`。**不要**两头都写。
+- **R-8** 一侧 **≥3 个动作**不做:现令牌 `revealLimit = 96dp == 2 × actionCell(48dp)`,三格就撞
+  不变式(§17.6),要么改令牌要么改成可横滑——都是另一次裁定。
+- **R-9** 揭示格的**无障碍面**只量到语义层(§3.14 第 1 轮:`assertHasClickAction()` 在合并树与
+  未合并树都过)。TalkBack 怎么念"让位中的行 + 背后的动作格"、shield 那层要不要 `mergeDescendants`
+  或 `hideFromAccessibility`,**未实测**,独立小票。
 - **R-6** 阈值以内的拖拽途中背景**不画**(§3.10 第 3 条实测,是阈值门 `confirmValueChange`
   的连带后果)。要换成"露多少画多少",得把 §6.2 背景层的判据从 `state.targetValue` 换成
   `state.requireOffset()` —— 视觉裁定,需要用户点头,⑦ 按规格原形状交付。
@@ -1040,6 +1214,14 @@ G10 的措辞变更(重要):`ConversationListScreenTest.longClickTogglesSelectio
 当场给的基线与本仓 `MessagingSpacing` 已在位的档位,`MessagingRow.slotGap` 那一档沿用 m3 1.4.0
 的观感并已按 ① R12 标注为仓库外默认值。上游仓库的源码、类名、文件、常量一个都没读、没搬、没引用。
 
+⑦-r3(§17)同样只借**交互结构**:"滑开驻留 + 点图标才执行 + 点正文只收回"是任何邮件/短信类
+列表都有的通用手势语法,不是某个上游的实现细节。本票的所有形状都长在本仓已解析的
+`androidx.compose.foundation` 1.12.1 公开 API 上(`anchoredDraggable` / `offset` /
+`matchParentSize` / `clickable`),三段 modifier 链的次序是**自己测出来的**(§3.14/§3.15),
+`actionCell = 48.dp` 是从本仓 `revealLimit` 与 `iconSize` 的算术推出来的(§17.6)。
+上游的源码、类名、函数名、资源名、常量、包名依旧一个都没读、没搬、没引用;
+门 **G8** 的净室 grep 在 r3 之后仍须零命中。
+
 ---
 
 ## 15. 附录：写票期一次性探针的留存（写票后已删除，实测形状留在本票）
@@ -1055,8 +1237,15 @@ G10 的措辞变更(重要):`ConversationListScreenTest.longClickTogglesSelectio
 | `ProbeSnackbarTest.kt` | §3.9-1/2:Indefinite 的正文与动作键可断言、`dismiss()` 可观测 | `tests="2" failures="0"` |
 | `ProbeSnackbarDismissFromOutsideTest.kt` | §3.9-3:host 藏在内部时,外部 `performTouchInput { swipeRight() }` 能否划走 | `tests="2" failures="2"`(`ComposeTimeoutException`)→ 催生 **D14** |
 | `ProbeSnackbarDismissGestureTest.kt` | §3.9-3:换 `performGesture { swipeRight() }`(正文节点 / host tag 节点两种目标) | `tests="2" failures="2"`(同超时;另实测 `GestureScope` **没有** `swipeEnd`)→ 坐实 **D14** |
+| `ScratchRevealTapProbeTest.kt`(**⑦-r3,四轮迭代同一个文件**) | §3.14 揭示格点不到的归因 + §3.15 shield 层的三条可测面 | 第 1 轮红在"bandTaps/bodyTaps 双空";第 2 轮把"语义有 `OnClick`""单点送得到""右缘确实画着"三条量绿;第 3 轮换 `offset` 前置后 **`tests="10" failures="0"`**;第 4 轮 `tests="7" failures="1"`(唯一那条红是探针自己的缺陷,§3.15 末行)→ 催生 **D16/D19/D22** |
 
 ### 15.2 已验证的实现骨架（`ChatSwipeToReveal` 的核心 12 行，探针实测形状，非示例伪码）
+
+> **⑦-r3 更正(2026-10-22)**:下面 `AnchoredDraggableState` 那半段仍然逐字生效(锚点、初值、
+> `DraggableAnchors` 的符号都不动),但两处已过期:① `AnchoredDraggableDefaults.flingBehavior`
+> 那三行实测**是死的**(§3.10,§6.3 第 3 步已划掉),② 末句"`anchoredDraggable → offset` modifier
+> 顺序"实测**反了**,交付形状与正确顺序在 **§17.3**(D22 / §3.14)。这段留着是因为它记的是写票当时
+> 真跑通的那 12 行,删掉就等于把 §3.10 那条更正的对照物扔了。
 
 ```kotlin
 val state = remember {
@@ -1128,7 +1317,7 @@ class ChatListRowTest {
             val bmp = compose.onNodeWithTag("row").captureToImage().asAndroidBitmap()
             return bmp.getPixel(bmp.width - 2, bmp.height / 2)   // 行右侧空白,不打文字
         }
-        assertEquals(expectedOff.toArgb(), sample())   // 未选中 = 今天的 surface,像素不变(W8)
+        assertEquals(expectedOff.toArgb(), sample())   // 未选中 = 今天的 surface(W8 作废后的颜色半边)
         selected.value = true
         compose.waitForIdle()
         assertEquals(expectedOn.toArgb(), sample())    // 选中 = surfaceVariant(D11)
@@ -1282,4 +1471,317 @@ G1–G10 一条不动,G10 仍是三条命令分三次跑。
 
 见 §14 末段:自实现之后判据不松反紧——样式意图由用户当场给(16/12/64 + 置顶/置底),
 上游源码、类名、资源名、常量一个都没读、没搬、没引用。
+
+---
+
+## 17. 追加裁定 ⑦-r3(2026-10-22):侧滑改成 reveal-then-tap
+
+### 17.0 裁定原文与取代范围
+
+用户原话(本轮的起点,一条):
+
+> 「除此之外还有滑动行为与预期不一致的问题,要求像 stream 这边的滑动样式,
+> 最终实现的却是 m3 的双侧滑动即触发 action。」
+
+追问之后落定的六条裁定(同一天,逐项选定的选项原文):
+
+- 揭示态 = **外提到 Screen**(受控权威,同屏互斥);
+- 点了删除图标之后 = **保留**那道 `Indefinite` 确认条;
+- 一次滑出 = **支持每侧 1–2 个动作**;
+- 审计里那 6 条纯文档/注释失实 = **并进 r3** 一起清(清单 §17.10);
+- 揭示态下点正文 = **"只收回,不进会话"**;
+- 一侧只有一个动作时 = **"维持今天外观"**(底色铺满整条 + 图标距行缘 24dp 内缩)。
+
+| 被取代的东西 | 原节 | 现在的落点 |
+|---|---|---|
+| 触发模型(停稳即回调 + 自动回弹) | D4、§6.4、§15.2 末句 | D16 + §17.3 |
+| `ChatSwipeToReveal` 的公开契约 | §6.1 | §17.2 |
+| 组件结构与三段 modifier 链 | §6.2、§6.3 第 4–5 步 | §17.3(顺序另见 D22/§3.14) |
+| 令牌面 | §7 | §7 + §17.6(`actionCell`) |
+| `ChatSwipeToReveal` 的测试表 | §10.2 整表 | §17.4 |
+| feature 侧"滑一下即执行"的测试手法 | §10.3 | §17.5(两段式) |
+| §10.4 变异表的三行 | 回弹 / `distinctUntilChanged` / T7 | §17.4 末 |
+| "state 未外提"这条登记 | §13.2 R-5 | 已裁 → D17 |
+| W6 的"自动回弹"那一半、"点正文进取会话" | §12 W6 | W11、W12 |
+
+**原节文本一律保留**,只加更正块/指针(§16.0 立的那条仓库惯例同样管本节:规格是决策史)。
+
+### 17.1 这次是**规格自己裁错**,不是实现方跑偏
+
+归因要写清楚,否则下一轮还会踩:
+
+1. ⑦ 的目标 G-C 写的是"reveal-in-place(原地处揭示 + 回弹)",而 D4 把"揭示"和"执行"**焊在同一个
+   时刻**(停稳 → 回调 → 回弹)。于是交付出来的交互逐字符合 §6.4,却与"像 stream 那样的滑动样式"
+   无关——那类样式的承重面正是**驻留**:滑开→看见动作→点一下才执行。
+2. 实现方 B 没有任何偏离:它照 §6.1/§6.4 写的,§12 W6 也把"自动回弹"当预期变更登进白名单了。
+3. 本票那两轮审计(Standards + Spec)也没抓到它,因为它**发生在契约层**——两轴都在问
+   "代码对不对得起规格",而这次是"规格对不对得起需求"。**已经**记进 `docs/spec/README.md`
+   的"⑦-r3 写票期追加"一节:**触发时刻(松手即执行 / 驻留后点执行)是产品级契约,必须写进决定表
+   并单独向用户确认一次**,它不属于"视觉微调"那一档。
+4. 顺带把 §6.3 第 5 步那句"两种顺序的命中区差异本票未实测,不要顺手试另一种排法"记为**写票缺陷**:
+   把一个必错的顺序标成了"未验证但安全"(§3.14)。
+
+### 17.2 新公开契约(取代 §6.1)
+
+```kotlin
+/** 一次滑动的方向:StartToEnd = 向右(+x),EndToStart = 向左(-x)。裸像素,不随 RTL 翻转(§3.4)。 */
+enum class ChatSwipeDirection { StartToEnd, EndToStart }
+
+/** 一侧的一个动作:外观 + **它自己的**点击回调(D16)。 */
+@Immutable
+data class ChatSwipeAction(
+    val icon: ImageVector,
+    val onClick: () -> Unit,
+    val backgroundColor: Color,
+    val contentDescription: String? = null,
+)
+
+@Composable
+fun ChatSwipeToReveal(
+    startToEndActions: List<ChatSwipeAction>,
+    endToStartActions: List<ChatSwipeAction>,
+    revealLimit: Dp,
+    threshold: Dp,
+    revealed: ChatSwipeDirection?,
+    onRevealedChange: (ChatSwipeDirection?) -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    content: @Composable () -> Unit,
+)
+```
+
+- `ChatSwipeAction.onClick` 是**必填**,且插在 `backgroundColor` **之前**:旧的
+  `ChatSwipeAction(Icons.Default.Delete, MaterialTheme.colorScheme.error)` 那种**位置实参**写法
+  当场**编译不过**(第二个实参是 `Color`,而新第二形参是 `() -> Unit`)——要的正是这个结果:
+  编译错比静默换义好。→ 交付面所有构造点一律改用**命名实参**。
+- 两侧列表的不变式 `1 <= size <= 2`(D18)。**代码里不写 `require`、不写 0 的分支**:空表 = 那一格
+  都不画,行照样能滑开——那是调用点的 bug,不是组件要兜的场景(不做投机防御)。
+- `revealed` / `onRevealedChange` **不给默认值**:给了就等于留一条"组件自己持真相"的后路,
+  与 D17 直接冲突。
+- `revealLimit` / `threshold` 继续**无默认值**,调用点点名 `MessagingSwipe.*`(P1/D3,一字不改)。
+- 内部状态值类型仍 file-private:`private enum class RevealValue { StartToEnd, None, EndToStart }`。
+- **双动作的读序是规格定义**(不是实测结论):`actions[0]` = **离静置内容最近**的那一格,
+  `actions.last()` = 贴行边缘的那一格。落到 `Row` 上 = 右侧揭示用原序 + `Arrangement.End`,
+  左侧揭示用反序 + `Arrangement.Start`(两侧都保持"从内容往边缘数"的顺序)。现网调用点每侧只有一个
+  动作,所以这条今天**没有可见后果**,由 §17.4 T20 两侧各锁一次。
+
+### 17.3 结构与 modifier 链(取代 §6.2、§6.3 第 4–5 步、§6.4、§15.2)
+
+容器、`remember(limitPx, thresholdPx)` 的那只 `AnchoredDraggableState`(`confirmValueChange`
+阈值门 + `lateinit var self` 自引用)、以及 §3.10 的整条阈值结论——**原样不动**。改的是四处:
+
+```
+Box(modifier.fillMaxWidth())
+ ├─ 1. 揭示层(画在内容层**之下**;判据仍是 `state.targetValue` ⇒ 拖拽途中就露出,§3.6-4 不变)
+ │      actions.size == 1 →  Box(Modifier.matchParentSize()
+ │                                    .background(color)
+ │                                    .padding(horizontal = MessagingSwipe.backgroundPadding)
+ │                                    .clickable(onClick = actions[0].onClick),
+ │                              contentAlignment = CenterStart | CenterEnd)
+ │                             { Icon(a.icon, a.contentDescription, Modifier.size(iconSize)) }
+ │      actions.size == 2 →  Row(Modifier.matchParentSize(),
+ │                              horizontalArrangement = Arrangement.Start | Arrangement.End)
+ │                             每格 = Box(Modifier.width(actionCell).fillMaxHeight()
+ │                                            .background(a.backgroundColor)
+ │                                            .clickable(onClick = a.onClick),
+ │                                        contentAlignment = Alignment.Center)
+ │                            { Icon(a.icon, a.contentDescription, Modifier.size(iconSize)) }
+ ├─ 2. 内容层(**D22:顺序翻了**)
+ │      Box(Modifier.fillMaxWidth()
+ │             .offset { IntOffset(state.requireOffset().roundToInt(), 0) }        // ← 必须在前
+ │             .anchoredDraggable(state = state, orientation = Orientation.Horizontal,
+ │                                reverseDirection = false, enabled = enabled)) { content() }
+ └─ 3. shield 层(只在 `settledValue != None` 时存在,画在最上;逐字形状见 §3.15 末)
+```
+
+4. **推**(组件 → Screen,取代 §6.4 那个 `filter { it != None }` 收集器):
+
+```kotlin
+val latestOnRevealedChange by rememberUpdatedState(onRevealedChange)
+LaunchedEffect(state) {
+    snapshotFlow { state.settledValue }
+        .distinctUntilChanged()
+        .collect { latestOnRevealedChange(it.toChatSwipeDirectionOrNull()) }  // None -> null
+}
+```
+
+5. **拉**(Screen → 组件,取代 §6.4 那句 `settleScope.launch { animateTo(None, spring()) }`):
+
+```kotlin
+LaunchedEffect(revealed, state) {
+    val target = when (revealed) {
+        ChatSwipeDirection.StartToEnd -> RevealValue.StartToEnd
+        ChatSwipeDirection.EndToStart -> RevealValue.EndToStart
+        null -> RevealValue.None
+    }
+    if (state.settledValue != target) state.animateTo(target, spring())
+}
+```
+
+- **驻留**由这两条 Effect 共同保证:落位后**没有**任何东西把行收回,收回只有四条路——
+  点动作格(动作自己 `onClick` 里办,§17.5)、点正文(shield → `onRevealedChange(null)`,D19)、
+  反手一划(§3.15)、或 Screen 换/清 `revealedRow`(D17 的互斥、T25 的受控开合)。
+- **`onRevealedChange` 的两条实测读数**(调用方要按"幂等写回"来写,不能按"一次点击一个事件"来数):
+  1. **首帧一次 `null`** —— `snapshotFlow` 从初值起算,而 `None` 现在是需要上报的内容(§17.2 的
+     `toChatSwipeDirectionOrNull()`)。
+  2. **点正文收回是两条 `null`** —— shield 的 `clickable` 先报一次(意图),`animateTo(None)`
+     收敛后推 Effect 再报一次(事实)。所以 T21/T21b 的期望序列是 4 元素
+     `[null, EndToStart, null, null]`,不是 3 个;`revealedRow = dir?.let { item.id to it }`
+     对这两次都写成同一个 `null`,幂等。
+- **阈值门不需要为程序驱动的开关开例外**(⑦-r3 实测,原票留的疑账在这里清):库把
+  `confirmValueChange` 问在**两处**(拖/动画途中每次越过两锚点中点一次、动画收敛后落位前一次),
+  途中那次被 `48 < 56` 否决只压住 `currentValue`,收敛后那次读到的实时 offset 已经是锚点值,
+  所以 T25 的受控开合照样过门。为它加一道 `programmaticSettle` 门闩与不加,读数一模一样
+  —— 那道闩是空转的机器,交付面**没有**它。
+- `rememberCoroutineScope` 自此**不再需要**(回弹出局);两条 Effect 都用 `spring()` 的默认规格,
+  不新增动画参数——本仓没有动画令牌,开一个不在 ⑦ 的范围。
+- **删掉的 import**(§6.4 那张清单的连带后果):`kotlinx.coroutines.flow.filter`(不再过滤 `None`)、
+  `kotlinx.coroutines.launch` 与 `androidx.compose.runtime.rememberCoroutineScope`(回弹出局)。
+  `distinctUntilChanged` / `snapshotFlow` / `rememberUpdatedState` / `animateTo` / `spring` **留下**——
+  推 Effect 仍然逐字依赖它们(lambda 稳定性 §3.3 最后一条的手法结论没变)。
+- `RevealValue.toChatSwipeDirectionOrNull()` 取代 §6.4 那个 `toChatSwipeDirection()`:
+  `StartToEnd -> StartToEnd`、`EndToStart -> EndToStart`、`None -> null`。
+  原实现依赖"`filter` 掉了 None"才敢两路分支,现在 None 也要上报,那个前提没了。
+- **I-1(§5.3)仍然成立**:"一个行节点上至多一个 `pointerInput` 来源"——行节点(`ChatListRow`)
+  自己只有 `combinedClickable` 一层。shield 是**组件**在揭示态临时加的**兄弟层**,与正文的命中区
+  不相交(它 `padding` 掉了开的那一侧),这形状实测过三条:轻点归 shield、揭示格仍可达、
+  反手一划仍能关(§3.15)。**AGENTS.md 常见坑 9 的警告针对的是同一节点叠两个 modifier**,不是这个。
+
+### 17.4 测试规格(取代 §10.2 整表;`:core:chatui` `ChatSwipeToRevealTest`)
+
+手法约束一条不改:手势打在**满宽节点**上(§3.6-2)、控距用 `yieldContentLeftBy` 并把 `touchSlop`
+从 composition 读进来(§3.10 第 2 条)、一条测试方法**只调一次** `setContent`(②b R15-10)、
+几何断言面(⑦-r3 C-8 更正,原写"只有像素与语义节点两面"是**漏 import 换来的错**):除那两面,
+`getBoundsInRoot()`(返回 `DpRect`,单位 dp,**不需要** `@GraphicsMode`)与
+`assertWidthIsEqualTo(Dp)` / `assertHeightIsEqualTo(Dp)` 都可用,三个名字都要显式 import。
+**但本票的几何锁仍走像素**,理由是分工不是有无:bounds 面读不到 `Modifier.offset` 的位移(§3.5),
+也读不到颜色,而 T15/T23 要的正是"这一格画没画在这个位置"。尺寸档位类的断言(②的头像档)才是
+`assertHeightIsEqualTo` 的地盘(现成的使用者:`ChatAvatarSizeTest.kt`、`AvatarStackTest.kt`)。
+
+| # | 断言 | 备注 |
+|---|---|---|
+| T6 | 右滑过线 → `onRevealedChange` 收到 `StartToEnd` **恰好 1 次**,且**没有**回弹(见 T23) | 取代旧 T6;`distinctUntilChanged` 半边挪到 T24 |
+| T7 | 连续两次左滑(中间由测试把 `revealed` 置回 `null`)→ 两次各 1 次 | 旧 T7 的"回弹到静置位"半边**删除**,由 T23 反向锁驻留 |
+| T8 | 让出 55dp → 行不驻留(报告 `null`);让出 57dp → 报告该方向 | ① R12 的闭合不变,边界数据仍照 §3.10 |
+| T9 | 不变式**三条**:`revealLimit > threshold >= revealLimit/2`、`revealLimit >= backgroundPadding + iconSize`、`revealLimit == 2 × actionCell` | 第三条来自 §17.6 |
+| T10 | `enabled = false` 时左滑 → 行根本没让位(动作格节点不存在)且**点正文仍归正文**(`onClick` 1 次) | 旧 T10 + shield 不存在的**行为**证据(不靠 tag,§17.2 不给组件加生产 tag) |
+| T11 | 拖拽途中(按住未抬,让出 80dp):该侧格节点已存在、对侧不存在、格的 `onClick` 与 `onRevealedChange` **都未**被调用 | "驻留前不执行"的正面锁;§3.6-4 的揭示时机不变 |
+| T11b | ~~抬指后恰好触发一次,回弹后动作节点消失~~ | **⑦-r3 作废**:回弹不存在。恰好一次 → T24,节点消失 → 收回之后的 T21 |
+| T12 | ~~lambda 稳定性(`onTriggered`)~~ | **⑦-r3 更名成 T26**,形状不变 |
+| T15 | 揭示层几何(单动作) | **一字不改**,D20 就是为了让它继续绿 |
+| T19 | **命中区**:右滑驻留后点在让出的那一条上(`centerRight` 那一侧)→ 该格 `onClick` 恰好 1 次,而 `content()` 里的 `onClick` **0** 次 | r3 **最重要**的一条。变异 = 把 `offset` 挪回 `anchoredDraggable` 之后 → 原样复现 §3.14 第 1 轮的"bandTaps 与 bodyTaps **双空**" |
+| T20 | 双动作:左右两侧各点两格 → 靠内容那格 = `actions[0]`、贴边缘那格 = `actions[1]`,各 1 次不串台 | §17.2 读序定义的唯一可测面 |
+| T21 | 揭示态下点正文区(shield 覆盖范围)→ `onRevealedChange` 收到 `null`,正文自己的 `onClick` **0** 次 | D19/W12;§3.15 第 1 行 |
+| T21b | 揭示态下**长按**正文区 → 正文的 `onLongClick` **不**被调用 | W12 的尾巴钉死(§3.15 末句) |
+| T22 | 揭示态下从正文区**反手一划**,两个行程都要走:让出 60dp(**不过**阈值)→ 收回并报告 `null`;让出 160dp(= `revealLimit + threshold`)→ **换边**驻留,反方向恰好 1 次 | shield 上那只 `anchoredDraggable` 的存在理由(§3.15 第 4 行)。**⑦-r3 实测更正**:换边的行程要从**当前锚点**起算(行已经偏了 96dp),只写"过线"会被人读成"再拖 threshold"——那条只能关回去,换不了边 |
+| T23 | **驻留**:过线停稳 → `waitForIdle()` → 行右缘那一条(`width-2`)仍是格底色、`width-36` 仍是图标色 | W11 的正面锁;像素手法照 T13/§3.12(`@GraphicsMode(NATIVE)` + `captureToImage().asAndroidBitmap()`),采样点两个值都要读(`toArgb()`,**不是** `Color.value.toInt()`)。**⑦-r3 实测更正**:图标中心列 = `backgroundPadding 24 + iconSize/2 12` = 距缘 **36**,原写的 `width-24` 落在图标外缘那一侧,取到的是底色 |
+| T24 | 一次手势只报告一次;落回 `None` 时报告 `null` | 新变异:`distinctUntilChanged()` 删掉 → 报告两次 |
+| T25 | **受控开合**:外部把 `revealed` 由 `null` 置成 `EndToStart` → 行**自己**滑开并驻留 | D17 的拉半边;新变异 = 删掉第 5 段那条 `LaunchedEffect`。**⑦-r3 实测更正**:这条是全表唯一**没有手势参与**的开合,`waitUntil(1000ms)` 在这里收不到报告(行确实开了:节点与像素都在),要改用 `waitForIdle()`(实现里是 1 + `repeat(5)` 轮)再断——**别把"等法"当成契约的探针** |
+| T26 | lambda 稳定性:用 `enabled` 逼一次重组,换一整套 `actions` 与 `onRevealedChange`,再滑一次只报告给**新**的那套、点格只调**新**的 `onClick` | 旧 T12 迁移;新变异 = 推 Effect 直接引用形参 lambda(不 `rememberUpdatedState`) |
+
+`ChatSwipeToRevealTest` 交付后应当是 **16 条**全绿(今天 8 条:`T12` 改名成 `T26`,净新增 8 条
+T19/T20/T21/T21b/T22/T23/T24/T25;`T11b` 从来不是一个方法,只是记账条目)。
+§10.4 的旧表里另有两条随契约一起改写法:"把 `revealLimit` 锚改成 ±整行宽"(→ T7 仍然红,只是
+观测面换成驻留像素)与"`confirmValueChange` 的阈值判定写坏"(→ T8 的红半边换成"报告了方向")。
+
+### 17.5 调用点(`feature/conversationlist`,取代 §8.1 的侧滑行与 §10.3 的手法)
+
+```kotlin
+var revealedRow by remember { mutableStateOf<Pair<String, ChatSwipeDirection>?>(null) }
+LaunchedEffect(selectionMode) { if (selectionMode) revealedRow = null }   // I-4 的同构
+…
+ChatSwipeToReveal(
+    startToEndActions = listOf(if (swipeToDelete) deleteAction(item) else archiveAction(item)),
+    endToStartActions = listOf(archiveAction(item)),
+    revealLimit = MessagingSwipe.revealLimit,
+    threshold = MessagingSwipe.threshold,
+    revealed = revealedRow?.takeIf { it.first == item.id }?.second,
+    onRevealedChange = { dir -> revealedRow = dir?.let { item.id to it } },
+    modifier = Modifier.testTag("conversation_list_reveal_${item.id}"),
+    enabled = swipeable,
+) { ConversationListRowContent(…) }
+```
+
+- **动作格里的 `onClick` 负责收尾**(两件事都做,少一件行就永远开着):
+  `archiveAction(item).onClick = { run{ onSwipeArchive(…) ; announceReversible(…) }; revealedRow = null }` /
+  `deleteAction(item).onClick = { confirmDestructive(…) ; revealedRow = null }`。
+- §8.2 的 **8 格真值表语义一个字不改**,变的只是到达方式:原来"滑过线 = 执行",现在
+  "滑过线 = 驻留,点图标 = 执行"(D16/D21)。`swipeToDelete` 仍然只影响**右侧那一格是哪个动作**。
+- **测试改两段式**:第一段 `yield…` / `swipeLeft()`(过阈值,§3.10 手法)让行驻留,第二段
+  **按坐标点那一格**才断回调。
+  → 组件**不给动作格打 testTag**(公开 API 里没有生产 tag 这一项)。
+  **⑦-r3 实测更正**:原票写"`onNodeWithContentDescription(<动作标签>).performClick()` 才断回调",
+  这条手法**证伪了**。CD 挂在揭示层的 `Icon` 上,`Icon` 是 `clickable` 那层的**子节点**,语义合并
+  之后 `onNodeWithContentDescription` 解析到的是**整只格子**,它的中心 = 行中点 = 正文那一片 shield
+  的覆盖区,于是 `performClick()` 只把行收回、动作**永远不执行**(`:core:chatui` T26 与 feature
+  侧首轮各复现一次)。可用的打点 = 距行缘 `backgroundPadding + iconSize/2` = 36dp 那一列
+  (在 clickable 内、在 shield 外);`conversation_list_reveal_${item.id}` 仍是**手势**目标(满宽节点)。
+  CD 本身照样要点名(它是朗读面,也是 feature 侧唯一写得出的动作标签),只是**不能当命中面**。
+- T14 的五步**内容不改**,第 2 步与第 5 步各补一次"点删除图标";`Dismissed` 半边仍然由
+  `host.currentSnackbarData?.dismiss()` 驱动(D14 不动)。
+- 文件尾的 `@Preview` 宿主(§8.7)同步换形状,四个预览的措辞仍照 §8.2。
+- **交付形状的两条补充**(实现时定,不改裁定):
+  1. `ConversationListRowContent` 从此**只画行**(`ChatListRow`),`ChatSwipeToReveal` 挪到
+     LazyColumn 的调用点。理由就是上面那段代码——包装层留在行里就得多背一次 `(行 id, 方向)` 的往返,
+     而 D17 的真相本来就在 Screen。
+  2. 动作格的 `contentDescription` 由 feature 点名:归档侧走 `archiveSideLabel(archiveMode)`
+     (与 `archiveIcon` 同一条纪律:侧滑格 / 长按浮层 / 预览三处共用一份三元,不各写一遍),
+     删除侧 = `conversation_list_action_delete`。取色与取串都必须发生在 composable 作用域里,
+     所以两个动作工厂是**普通局部函数 + 外面读定的 val**(`@Composable` 局部函数在这一层是多余的)。
+
+### 17.6 令牌追加(`:core:designsystem` `Dimens.kt`)
+
+| 令牌 | 值 | provenance |
+|---|---|---|
+| `MessagingSwipe.actionCell` | `48.dp` | `us`(⑦-r3 D18:一侧两动作时每格宽)。推导 = `revealLimit / 2`,同时它是"图标居中后左右各留 `MessagingSpacing.m`"的最小宽(`iconSize 24 + 2 × 12 = 48`)。**不是**读上游常量(P6) |
+
+不变式追加第三条 `revealLimit == 2 × actionCell`(§17.4 T9 钉死),等式而不是 `>=` 的理由:双格时
+两格**正好**铺满让出来的那一条,不留 leftover;要三格得先动 `revealLimit`(登记 R-8)。
+其余四档(`threshold` / `backgroundPadding` / `iconSize` / `revealLimit`)数字一字不改,
+D20 的"单动作维持今天外观"就靠这个不变式撑着。
+
+### 17.7 门禁翻转 + 新增
+
+见 §11 表内 **G13–G16**。G1–G12 的**禁令内容**一条没变(G10 仍是三条命令分三次跑),但 **C-9 改了其中
+6 行的命令写法**:G3/G12 的旧写法在 `-E` 里把"或"写成 `\|`,那是一个字面竖线,零命中门因此先天绿;
+G6 的 zh-rCN 那一半同一形状,`≥ 2` 于是永远红;G1/G2 用的是裸竖线,命令活着但会折断表格那一行。
+G4/G12 顺带把锚收成共同前缀(整包 / `ListItem*` 整族),禁令只增强不缩小,并已对真实交付面复跑确认为零命中。
+逐条实测与手法见 §11 末的注。
+**G13 是本轮的承重门**:`onTriggered` 在交付面必须**零命中**——"滑动即触发"这个旧契约连词面都不许留。
+
+### 17.8 白名单追加
+
+见 §12:**W11**(驻留 + 点图标执行,W6 的回弹半边作废)、**W12**(揭示态点正文只收回,
+连带开着时长按不弹浮层)、**W13**(双动作的格子视觉;单动作像素不变)、**W14**(同屏至多一行开着)。
+
+### 17.9 净室
+
+见 §14 最后一段:reveal-then-tap 是通用交互语法,本票只借结构不借代码,
+`actionCell` 由本仓令牌算术推出,G8 净室门在 r3 之后仍须零命中。
+
+### 17.10 并进本回合的文档/注释失实清理(用户裁"并进 r3":审计那 6 条 + 写票自查 3 条)
+
+计数说明:审计报出 6 条,即 C-1、C-2、C-4、C-5、C-6、C-7(C-7 有代码与规格**两处**同族残留);
+C-3、C-8、C-9 是本轮改 §6 / 写探针 / 写 G16 时**自查**浮出的,C-9 还外溢到 ③ 的门禁表。
+**C-10–C-15 是 r3 实现回合(#21)再自查浮出的一族**:全是"票里写的**手法**在真机上做不到 / 措辞
+指向旧契约",不是裁定变了。按 C9 的规矩,这类只能就地改文档并留下实测出处,不许改代码去迁就手法。
+
+| # | 失实的东西 | 处置 | 状态 |
+|---|---|---|---|
+| C-1 | `Dimens.kt` 里 `backgroundPadding` 上方那段 KDoc:"24dp = ConversationListScreen.kt 侧滑背景层的 `horizontal = 24.dp`" —— 该字面量早在 §8.1 被令牌取代,锚已**死** | 换成活锚(照同文件 `MessagingSwipe.threshold` 那两条的写法:`git grep -n "MessagingSwipe.backgroundPadding" -- core/chatui`,并明说字面量随 ⑦ 收进令牌后已不在工作区) | **已改**(锚是活的:`ChatSwipeToReveal.kt` 揭示层的 `.padding(horizontal = MessagingSwipe.backgroundPadding)`) |
+| C-2 | §6.2 结构图三处(`fillMaxSize()`、`flingBehavior = fling`、`anchoredDraggable → offset`) | 本节已在图上方加更正块,并把正确顺序写进 §17.3 | **本票已改** |
+| C-3 | §6.3 第 2 步写 `remember { … }`,交付是 `remember(limitPx, thresholdPx) { … }` | 已加更正块 | **本票已改** |
+| C-4 | `ChatSwipeToReveal.kt` 的注释:"`positionalThreshold` 两头都是死的:**4 形参构造器**不接受它" —— §3.5 实测可用的构造形态最多 **3** 形参 | 改成"4 个构造形态里没有一个接受它(§3.5)"或直接引编译原文 | **已改**(交付注释引的是编译原文 `No parameter with name 'positionalThreshold' found.`,不再数形参) |
+| C-5 | AGENTS.md 常见坑 8 说行用"a custom `Layout`",与 §16.4"引擎用 `SubcomposeLayout`,不用 `Layout`"矛盾 | 改成 `SubcomposeLayout`,并把"同一 `Measurable` 只能 `measure()` 一次"(§3.13)那条一起收进 Testing Quirks | **已改**(AGENTS.md 常见坑 8 现写 "a list row is a `SubcomposeLayout`",Testing Quirks 有那条 `measure()` 只许一次的坑;坑 8 里剩下的"custom `Layout`"指的是 m3 `ListItem` 的内部槽位行,那是**证据**不是本仓形状) |
+| C-6 | `docs/spec/README.md` 里"`settle` 是扩展函数"这句**没有证据锚**(§3.5 只证过 `animateTo`/`snapTo`) | 补锚(编译原文或 grep 片段)或删句——不许留无锚断言(P2/C9) | **已改**(`docs/spec/README.md` 现在只把 `animateTo` / `snapTo` 写在实测那条上,`settle` 用删除线标明"探针没量过") |
+| C-7 | `ChatListRowTest` T13 的注释残留"未选中像素不变(W8)",而 W8 已随 §16.7 作废;本票 §15.4 样例里同一句 | 两处都改成"颜色半边成立、行高半边见 W10" | **已改两处**(`ChatListRowTest` T13 的 KDoc 与断言消息 + 本票 §15.4 样例注释) |
+| C-8 | 顺带一条**新浮出的矛盾**,不是审计原有 6 条:AGENTS.md 与 §3.5/本 `README.md` 都记着"ui-test 1.12.1 **没有** `getBoundsInRoot()`"(`Unresolved reference`),而 1.12.1 的 `ui-test` **源码 jar** 里 `BoundsAssertions.kt` 确实声明了 `getBoundsInRoot()` / `getUnclippedBoundsInRoot()`(无 experimental 注解) | **四轮 run,每轮只做这件事**:① 显式 import 两个 `getBounds*` + 两个调用 → `EXIT=0`;② 删掉那两行 import → 原样复现当年那句 `Unresolved reference 'getBoundsInRoot' on receiver of type 'SemanticsNodeInteraction'.`;③ `positionInRoot` / `boundsInRoot` 各试成员写法与 import 写法 → 四行 `e:`,两个名字都不存在;④ 运行时读数(需要 `@Config(sdk = [34])`:漏了它 Robolectric 会去要 `android-all-instrumented-17-…jar`,本机缓存里没有,于是 `Path is not a file` 在任何断言之前就把 run 打死 —— 已记进 AGENTS.md 的 Testing Quirks)→ 返回 `DpRect`、单位 **dp**、不需要 `@GraphicsMode`,而挂了 `.offset { IntOffset(50, 0) }` 的 `Box` 仍报 `left=0.0.dp`。按结果改了六处:§3.5 本行、§3.10 那句、§10.2 T7 的注、§17.4 的手法约束、AGENTS.md 一条、`docs/spec/README.md` 一条,另加 `ChatSwipeToRevealTest` 里重复那句的注释。两个探针文件(`ScratchBoundsApiProbe.kt`、`ScratchBoundsOffsetProbe.kt`)与其 test-results 已删 | **已裁**:两边各对一半——jar 说得对(API 在),AGENTS.md 那句是**漏 import 换来的错读**,再由 §3.5/README 复制传播。**不回滚任何交付测试**:bounds 面读不到 `offset` 位移、也读不到颜色,而本票的几何锁要的正是"画没画";`assertWidth/HeightIsEqualTo` 那一半本仓 ②/②b 早就在用,不构成新事实 |
+| C-9 | **本轮写 G16 时自查浮出的第三类**,也不在审计那 6 条里:`-E` 模式里写成 `\|` 的"或"是一个**字面竖线**,于是这条门永远零命中。⑦ 的 G3/G6/G12/G16 与 ③ 的 G2/G4/G6/G7/G9 共 **9 条门**全是这个形状。失效方向按断言分:**带零命中断言的那一半先天绿**(⑦ G3/G12/G16 + ③ G2/G4/G6/G7/G9 的中文串与圆角两半——这些是危险的那一半,门"过了"其实是空跑);**`≥ N` 的那一半永远红**(⑦ G6 的 `≥ 2` 与 ③ G7 的 `≥ 5`;同一条门里两种断言并存,所以 G6/G7 各占两边)。根因是 markdown 表格拿分列符切列,单元格里的竖线**必须**转义才不折断这一行,而转义之后命令就死了——两个坑互相喂养 | 门命令改用多个 `-e`(天然相或)或把锚收到共同前缀,表内**不再出现竖线**;G4/G12 顺带从"列具名成员"收成"整包/整族出局",禁令只增强不缩小。③ 的 5 条同批改掉(该票未实现,留着就是让 B 对着死门交付)。另算 2 条**不是死门但同批一起改**的:⑦ G1/G2 当初写的是**裸**竖线,命令是活的,但表格那一行会被折断——同一张表里两种写法并存正是这 9 条的成因,所以一并收成 `-e`(改动共 11 行,死门 9 条)。手法与实测数据见 §11 末的注;规则回灌 `docs/spec/README.md` "门禁写法约定" | **本票已清**(纯命令写法,不动代码) |
+| C-10 | §17.5 的测试手法第二条:`onNodeWithContentDescription(<动作标签>).performClick()` 才断回调 —— **实测证伪**。CD 挂在揭示层的 `Icon` 上,`Icon` 是 `clickable` 那层的子节点,语义合并把命中面变成**整只格子**,其中心 = 行中点 = shield 覆盖区,performClick() 于是只收回、不执行 | §17.5 改成**按坐标打点**(距行缘 36dp 那一列 = clickable 内、shield 外),CD 降级为朗读面。出处:`:core:chatui` T26 首轮 + feature 侧 `ConversationListScreenTest` 两段式改造 | **本票已改**(r3 实现回合) |
+| C-11 | §17.4 T22 只写"反手一划过线 → 换边",读起来像"再拖一个 threshold 就换边"。实测:行已在 `-revealLimit`,换边需要**让出 `revealLimit + threshold`**(96 + 56 = 152dp),只拖 threshold 那一段的结果是**关回去** | T22 拆成两个行程各锁一次(短程 = 收回报告 `null` / 长程 160dp = 换边恰好 1 次),§3.15 的"能反手关"与"能换边"是同一只 shield 的两个读数 | **本票已改** |
+| C-12 | §17.4 T23 的采样列写成 `width-24`。实测那一列落在图标**外缘之外**的底色上(图标中心 = `backgroundPadding 24 + iconSize/2 12` = 距缘 36) | 采样点改 `width-36`,并把推导写进表注(T15 的 `h/3`/`2h/3` 两点用的同一列) | **本票已改** |
+| C-13 | §17.4 T25 是**全表唯一没有手势参与**的开合,原票按 T6–T8 的 `waitUntil` 写法会 1000ms 超时(而行确实开了:节点与像素都在)。另留了一笔疑账:"阈值门要不要为程序驱动的 `animateTo` 开例外" | 等法改 `waitForIdle`(实现里 1 + `repeat(5)` 轮),疑账由**源码 + 行为**两侧同批裁定:`confirmValueChange` 被问两处,收敛后那次读到的是锚点值,所以门**不需要**例外——交付面**没有** `programmaticSettle` 那道闩(加与不加读数一模一样,是空转机器)。两条都写进 §17.3/§17.4 | **本票已改** |
+| C-14 | `ConversationListScreen.kt` 的两处注释还按**旧契约**说话:类 KDoc 写"松手回弹、行不落消失位",[ConversationListRowContent] 的 doc 写"`ChatSwipeToReveal` 包 `ChatListRow`" + `@param onTriggered` —— D16 之后这三样都不存在了 | 类 KDoc 换成"滑到揭示位**停住**、点图标才执行",行函数 doc 换成"只画行,侧滑在调用点",`@param onTriggered` 随形参一起消失(G13 的零命中面也包括注释里的这个词) | **本票已改**(r3 实现回合) |
+| C-15 | **G15 这条门自己写得跑不过正确交付面**:`-A8 "\.anchoredDraggable("` 之后断言"不得出现 `.offset`",而内容层那 8 行窗口里既包着 `.offset {`(它本来就在前一行,正是我们要的形状),又包着注释里 §3.14 的反面例子 `….anchoredDraggable(…).offset {…}`。正确代码 → 门红,错误代码 → 也红:一条没有判别力的门 | 锚换成从 `.offset { IntOffset(state.requireOffset` 往下读一行,断言那里必须是 `.anchoredDraggable(`(调位置即红),禁令范围一字不缩。**归因**:这是 C-9 那一族的另一半——同一条门里"匹配"和"禁令"用的是同一个词,写票时只核了命令活着、没核它在**正确交付面**上跑得出绿。复跑数据见 §11 G15 行 | **已改门**(r3 实现回合,`-A1` 写法实测命中两行) |
+
 
