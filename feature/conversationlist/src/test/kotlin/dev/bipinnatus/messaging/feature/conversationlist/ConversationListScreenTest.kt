@@ -21,6 +21,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -31,6 +32,9 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.test.swipeRight
+import androidx.compose.ui.test.swipeUp
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import androidx.paging.compose.collectAsLazyPagingItems
 import androidx.test.core.app.ApplicationProvider
 import dev.bipinnatus.messaging.core.chatui.ChatSwipeDirection
@@ -184,6 +188,21 @@ class ConversationListScreenTest {
         }
         composeRule.waitForIdle()
     }
+
+    /**
+     * 行的**未裁剪**布局位:`left` 在揭示位是 `-revealLimit`、静置时是 `0`(⑦-r5 T21 的读数),
+     * `top` 用来证明那一步拖拽真的滚动了列表。裁剪版 `getBoundsInRoot()` 在这里恒读 `left = 0`
+     * (父容器把越界的那一条裁掉,实测),所以取未裁剪的那只。
+     */
+    private fun bodyLeft(rowId: String): Dp =
+        composeRule.onNodeWithTag("conversation_list_item_$rowId")
+            .getUnclippedBoundsInRoot()
+            .left
+
+    private fun bodyTop(rowId: String): Dp =
+        composeRule.onNodeWithTag("conversation_list_item_$rowId")
+            .getUnclippedBoundsInRoot()
+            .top
 
     @Test
     fun scrolledToNewest_signal_firesTrueForPagedList() {
@@ -597,5 +616,71 @@ class ConversationListScreenTest {
         // 行是可点击的,子节点语义被合并树收编 —— 与同文件未读点/错误徽标同一手法走 unmerged 树。
         composeRule.onNodeWithTag("chat_avatar_stack_layer_0", useUnmergedTree = true).assertExists()
         composeRule.onNodeWithTag("chat_avatar_stack_layer_1", useUnmergedTree = true).assertExists()
+    }
+
+    /**
+     * T21(⑦-r5 §19.4):滚动一发生,开着的那一行必须**当场收回**——三只门里"收回"这一只的唯一硬锁。
+     *
+     * 读数用**未裁剪**左缘:开着的行被 `Modifier.offset` 挪到 `-revealLimit`(实测 `-96.0.dp`),
+     * 收回后回到 `0.0.dp`。裁剪版 `getBoundsInRoot()` 读不到这一位——父容器把越界的那一条裁掉,
+     * 它恒返回 `left = 0.0.dp`(实测);而 [getUnclippedBoundsInRoot] 取的是子节点的布局位,
+     * `offset` 挪得动它。这条比"点同一列看落到谁身上"更直白,后者留作反面读数(同文件 §18 的脸)。
+     *
+     * **滚动窗口必须是多事件拖拽**(§19.1 M-7 实测):同一段 60px 的路,`down → moveTo(一跳)→ up`
+     * 让列表动了,但组合**从没提交过** `isScrollInProgress = true` 的那一帧,行原地不动;把路拆成
+     * 三跳、四跳就观察到并收回了。这是注入事件与帧的节奏问题,不是产品缺陷,所以手势写成多跳——
+     * 把它当契约失败去放宽组件,就退回 §3.1 那个被证死的形状。
+     *
+     * 前提两条,都不写死像素(同一段 60px 的路,三跳实测把行顶从 86 推到 416、四跳推到 304,
+     * fling 距离随分步数变,写死数值只能靠运气绿):
+     * ① 拖拽前 row8 不在组合里、`swipeUp()` 之后在(所以列表确实被手势驱动过);
+     * ② 那一小步之后行顶**变大了**(列表真在动)且这一行还在屏里(所以"收回"不是"根本没滚"的假读数)。
+     */
+    @Test
+    fun scrollingWhileARowIsOpenClosesThatRowBeforeTheCellCanBeTapped() {
+        val rows = List(12) { index -> alice.copy(id = "row$index", name = "Row $index") }
+        var clicked: String? = null
+        var archives = 0
+        setContent(
+            items = rows,
+            onConversationClick = { clicked = it },
+            onSwipeArchive = { archives++ },
+        )
+
+        // 前提①:视口一开始只装得下 row0..row4(行高实测 96dp),row8 连组合都没有。
+        composeRule.onNodeWithTag("conversation_list_item_row8").assertDoesNotExist()
+        composeRule.onNodeWithTag("conversation_list").performTouchInput { swipeUp() }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("conversation_list_item_row8").assertIsDisplayed()
+
+        // 取视口里靠上的那一行:下面还要往同侧再滚一步,靠底的行会被推出视口、节点被回收。
+        revealRow("row8", ChatSwipeDirection.EndToStart)
+        val topBeforeDrag = bodyTop("row8")
+        assertEquals("揭示位 = 整行让出 revealLimit", -MessagingSwipe.revealLimit, bodyLeft("row8"))
+
+        // 一小步纵向拖拽(多跳,见上面 M-7)。手指向下 = 列表往回滚,这一行不会顶出上缘。
+        composeRule.onNodeWithTag("conversation_list").performTouchInput {
+            down(center)
+            moveTo(Offset(center.x, center.y + 15f))
+            moveTo(Offset(center.x, center.y + 30f))
+            moveTo(Offset(center.x, center.y + 45f))
+            moveTo(Offset(center.x, center.y + 60f))
+            up()
+        }
+        composeRule.waitForIdle()
+
+        // 前提②:列表真在动,且这一行还在屏里。
+        assertTrue(
+            "the drag must actually scroll the list (top $topBeforeDrag -> ${bodyTop("row8")})",
+            bodyTop("row8") > topBeforeDrag,
+        )
+        composeRule.onNodeWithTag("conversation_list_item_row8").assertIsDisplayed()
+        // 正面锁:滚动一来就收回。调用点若还只读 `state.selectionMode`,这里仍是 -96dp,当场红。
+        assertEquals("滚动必须已把开着的那一行收回", 0.dp, bodyLeft("row8"))
+
+        // 反面读数:收回之后同一列那一下归正文(动作格不执行)。
+        tapRevealedCell("row8", ChatSwipeDirection.EndToStart)
+        assertEquals(0, archives)
+        assertEquals("row8", clicked)
     }
 }

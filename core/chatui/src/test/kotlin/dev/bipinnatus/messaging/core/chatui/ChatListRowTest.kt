@@ -22,6 +22,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithTag
@@ -77,11 +78,12 @@ class ChatListRowTest {
     }
 
     @Composable
-    private fun rowHost(selected: Boolean = false) {
+    private fun rowHost(selected: Boolean = false, clicksEnabled: Boolean = true) {
         ChatListRow(
             onClick = { fired += "click" },
             onLongClick = { fired += "long" },
             selected = selected,
+            clicksEnabled = clicksEnabled,
             modifier = Modifier.fillMaxWidth().testTag("row"),
             headlineContent = { Text(text = "hello") },
         )
@@ -131,6 +133,32 @@ class ChatListRowTest {
         compose.onNodeWithTag("row").performClick()
         compose.waitForIdle()
 
+        assertEquals(listOf("click"), fired)
+    }
+
+    /**
+     * T19(⑦-r5 §19.4):`clicksEnabled` 单向驱动那一只 `combinedClickable`。
+     * 两半各杀一种写死——`false` 半边杀"形参没接进去/恒可点",`true` 半边杀"恒不可点"。
+     *
+     * 只锁回调计数:按压指示是否随 `enabled = false` 消失属 `clickableWithIndicationIfNeeded`
+     * 的形状,**本票未实测**(§19.2 明写),所以这里不锁语义位也不锁像素。
+     */
+    @Test
+    fun clicksEnabledDrivesBothPointerCallbacksInBothDirections() {
+        val clicksEnabled = mutableStateOf(false)
+        compose.setContent { rowHost(clicksEnabled = clicksEnabled.value) }
+        compose.waitForIdle()
+
+        compose.onNodeWithTag("row").performTouchInput { click() }
+        compose.onNodeWithTag("row").performTouchInput { longClick() }
+        compose.waitForIdle()
+        assertEquals("关档:单击与长按都不该回调", emptyList<String>(), fired)
+
+        fired.clear()
+        clicksEnabled.value = true
+        compose.waitForIdle()
+        compose.onNodeWithTag("row").performTouchInput { click() }
+        compose.waitForIdle()
         assertEquals(listOf("click"), fired)
     }
 

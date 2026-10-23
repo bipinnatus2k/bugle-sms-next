@@ -258,12 +258,19 @@ fun ConversationListScreen(
     // 所有权在 Screen:浮层是 Screen 级的,行只负责把被长按的那一行交上来。
     var sheetRow by remember { mutableStateOf<ConversationListItem?>(null) }
 
+    // ⑦-r5 §19.3:滚动真相上移到揭示态之前——三只门(禁侧滑 / 收回 / 吞点击)共用它一个派生值。
+    // `rememberLazyListState()` 因此从下面 Scaffold 之前挪到这里(纯声明挪动,不改语义)。
+    val listState = rememberLazyListState()
+    val scrolling = listState.isScrollInProgress
     // ⑦-r3 D17/W14:揭示态的所有权在 Screen —— (哪一行, 往哪边开着) 是同屏唯一的真相,
     // 组件只推这个值、只被这个值拉。进多选态立刻清空(与 §8.6 的 `enabled` 门同构:
     // 多选工具条不该挂着一行还开着侧滑)。
     var revealedRow by remember { mutableStateOf<Pair<String, ChatSwipeDirection>?>(null) }
-    LaunchedEffect(state.selectionMode) {
-        if (state.selectionMode) revealedRow = null
+    // ⑦-r5:多选态与滚动是**同一件事的两个来源**,所以仍是一只 Effect、一个写者(§19.3)。
+    // 这里的 `null` 是无条件写:D25 规定调用点自己发起的整屏收回不许按行 id 过滤。
+    val suppressReveal = state.selectionMode || scrolling
+    LaunchedEffect(suppressReveal) {
+        if (suppressReveal) revealedRow = null
     }
 
     // ⑦ §8.2:两侧的揭示外观。图标由 feature 传(chatui 不引图标集,D5);
@@ -298,7 +305,6 @@ fun ConversationListScreen(
         contentDescription = deleteActionLabel,
     )
 
-    val listState = rememberLazyListState()
     val scrolledToNewestState = remember { derivedStateOf { listState.firstVisibleItemIndex == 0 } }
     Scaffold(
         modifier = modifier.testTag("conversation_list_root"),
@@ -390,8 +396,9 @@ fun ConversationListScreen(
                             if (item.id in state.removedIds) return@items
                             // ⑦ §17.5:侧滑在**调用点**包住行——组件不持揭示态,真相是上面那格
                             // `revealedRow`(同屏至多一行开着,W14)。
-                            // 多选态停用手势(与 selectMode 互斥,W5):`enabled` 是旧 `gesturesEnabled` 的同义。
-                            val swipeable = !state.selectionMode
+                            // 多选态停用手势(与 selectMode 互斥,W5);⑦-r5 §19.3 再加上滚动态。
+                            // 两者是同一件事的两个来源,共用上面那只 `suppressReveal`,所以这里不再读第二遍条件。
+                            val swipeable = !suppressReveal
                             ChatSwipeToReveal(
                                 // §8.2 真值表:偏好开 → 右滑那一格 = 删除确认,关 → = 归档侧(W2);
                                 // 左滑那一格恒 = 归档侧(归档页即取消归档)。
@@ -436,6 +443,9 @@ fun ConversationListScreen(
                                     // 而那条路径从来没能真的送达——⑦ §3.1 的 selectable 吞长按)。
                                     // ⑦-r3 W12:行开着的时候这一下归 shield,浮层不弹。
                                     onLongClick = { sheetRow = item },
+                                    // ⑦-r5 §19.3-③:滚动期间整行不吃点击(多选态**照旧**要能吃——
+                                    // 翻选是它的主语义,所以这里只读 `scrolling`,不读 `suppressReveal`)。
+                                    clicksEnabled = !scrolling,
                                 )
                             }
                         }
@@ -734,6 +744,7 @@ private fun ConversationListRowContent(
     selected: Boolean,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
+    clicksEnabled: Boolean = true,
 ) {
     // 测试标签留在行节点上:点选与长按那两条(`performClick` / `longClick()`)打的都是它。
     // 滑动与揭示改打调用点的 `conversation_list_reveal_*`:行坐在会偏移的那一层里,
@@ -926,7 +937,8 @@ private fun sampleEntryItems(): List<ConversationListItem> = listOf(
  * 移除效果预览壳:**滑开驻留 → 点动作图标**该行即从本地列表出队(等价真机里分页把行作废)。
  * archiveMode × swipeToDelete 的**四格**正好是 ⑦ §8.2 真值表的全部行,每格的名字
  * 按那一格里左右滑各自动作写(⑦ §8.7:"右滑=删除"只在偏好开的那两格是真的)。
- * 接线形状照 ⑦ §17.5,与 Screen 那一处同构。
+ * 与 Screen 同构的只有**写回按行 id 过滤**那两处(⑦ §18);⑦-r5 §19.3 的三只滚动门**不接**在
+ * 这里——预览壳看的是静态形状,`enabled = true` 与"恒非多选"是同一条既定取舍。
  */
 @Composable
 private fun SwipeRemovePreviewContent(

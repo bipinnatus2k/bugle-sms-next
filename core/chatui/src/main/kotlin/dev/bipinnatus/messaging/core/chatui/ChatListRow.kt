@@ -41,6 +41,10 @@ import dev.bipinnatus.messaging.core.designsystem.MessagingRow
  *   可空,不写第二条 `clickable` 分支(⑦ §5.2)。
  * @param selected 选中态。它同时驱动读屏语义与选中底色(不变式 I-2),两处只能从这一个
  *   形参派生。
+ * @param clicksEnabled false 时那只 `combinedClickable` 的 `enabled` 位为假,单击与长按**都不回调**
+ *   (⑦-r5 §19.2:滚动期间整行不吃点击)。它只驱动这一处,**不**新开第二层指针输入——
+ *   "指针栈只有一层"(⑦ D1)是本组件存在的理由,叠一层就回到 §3.1 证死的那个形状。
+ *   ⑧(拖拽快速多选)的"拖拽期不吃点击"复用这只形参,不再另找机制。
  */
 @Composable
 fun ChatListRow(
@@ -49,6 +53,7 @@ fun ChatListRow(
     modifier: Modifier = Modifier,
     onLongClick: (() -> Unit)? = null,
     selected: Boolean = false,
+    clicksEnabled: Boolean = true,
     leadingContent: @Composable (() -> Unit)? = null,
     supportingContent: @Composable (() -> Unit)? = null,
     trailingContent: @Composable (() -> Unit)? = null,
@@ -69,7 +74,12 @@ fun ChatListRow(
     SubcomposeLayout(
         modifier = modifier
             .background(containerColor)
-            .combinedClickable(onClick = onClick, onLongClick = onLongClick, role = Role.Button)
+            .combinedClickable(
+                enabled = clicksEnabled,
+                onClick = onClick,
+                onLongClick = onLongClick,
+                role = Role.Button,
+            )
             .semantics { this.selected = selected },
     ) { constraints ->
         val loose = constraints.copy(minWidth = 0, minHeight = 0)
