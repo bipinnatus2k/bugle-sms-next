@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.ui.draw.clip
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
@@ -32,14 +31,10 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Text as M3Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
@@ -67,6 +62,10 @@ import dev.bipinnatus.messaging.core.chatui.ChatBubble
 import dev.bipinnatus.messaging.core.chatui.ChatBubbleAction
 import dev.bipinnatus.messaging.core.chatui.ChatBubbleActionOverlay
 import dev.bipinnatus.messaging.core.chatui.ChatBubbleCluster
+import dev.bipinnatus.messaging.core.chatui.ChatChipRow
+import dev.bipinnatus.messaging.core.chatui.ChatChipSpec
+import dev.bipinnatus.messaging.core.chatui.ChatComposerAccount
+import dev.bipinnatus.messaging.core.chatui.ChatComposerBar
 import dev.bipinnatus.messaging.core.chatui.showsMeta
 import dev.bipinnatus.messaging.core.designsystem.MessagingBubble
 import dev.bipinnatus.messaging.core.designsystem.MessagingShapes
@@ -147,13 +146,28 @@ fun ConversationScreen(
         selectedIds = emptySet()
     }
 
-    // U4:附件入口 = :feature:mediapicker 面板(legacy ConversationInputManager 的
-    // ConversationMediaPicker 承载方式:面板开 → 附件 chips/输入区被面板替换;选中即
-    // 入待发集,确认/收起回输入区)。U4-lite 的系统 Photo Picker/OpenDocument 启动器
-    // 已删(文档口并入面板文档页签)。
-    var showMediaPicker by androidx.compose.runtime.saveable.rememberSaveable {
+    // 规格 ⑤:附件入口 = :feature:mediapicker 面板,但接缝从布尔换成**三态**且状态归本页
+    // 所有(D5/W7——布尔只能表达两态,而面板已经能到三态)。COLLAPSED 时下面根本不组合
+    // 面板;面板把手/惯性手势的收档经 mediaPickerPanel 的上行形参回到这里。
+    var expansion by androidx.compose.runtime.saveable.rememberSaveable {
+        androidx.compose.runtime.mutableStateOf(ComposerPanelExpansion.COLLAPSED)
+    }
+    // 规格 ⑤ D7:账号覆盖层的开关挂在**页面级**——composer 不在 LazyColumn 里,不存在
+    // "滚回来自己重开"的隐患,而"选完卡之后输入框重建会不会关掉"必须是确定的。
+    var accountMenuOpen by androidx.compose.runtime.remember {
         androidx.compose.runtime.mutableStateOf(false)
     }
+    // 规格 ⑤ §9.3:三处文案改为资源串(原字面是硬编码中文,en 侧此前没有回退)。
+    // 账号位的序号经 `context.getString` 取词——它为**非 composable** 的 `(Int) -> String`
+    // 缝供词(纯函数本身不能调 `stringResource`),同时跟随当前 locale 的数字形态。
+    val accountAutoLabel = stringResource(R.string.conversation_compose_account_auto)
+    val accountSlotLabelOf: (Int) -> String = { ordinal ->
+        context.getString(R.string.conversation_compose_account_slot, ordinal)
+    }
+    val attachmentRemoveLabel = stringResource(R.string.conversation_compose_remove_attachment)
+    // 规格 ⑤ D8:多卡可见门——账号位、账号覆盖层与气泡卡号行共用**一处**判定,
+    // 规则本身一字不改(仍 `>= 2`)。
+    val multiSim = selfSubs.size >= 2
 
     // 聚焦生命周期(旧 onWindowFocus/onPause 语义):重入重标已读;离开存草稿+解除聚焦。
     androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
@@ -230,13 +244,7 @@ fun ConversationScreen(
         Column(modifier = Modifier
             .padding(padding)
             .fillMaxSize()) {
-            if (selfSubs.size >= 2) {
-                SimSelectorRow(
-                    subscriptions = selfSubs,
-                    selectedSubId = selectedSubId,
-                    onSelect = viewModel::selectSubId,
-                )
-            }
+            // 规格 ⑤ W5:SIM 选择行从 Column 顶部退役,改成 composer 左端的账号位(见底部)。
             val listState = rememberLazyListState()
             Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
                 LazyColumn(
@@ -278,7 +286,7 @@ fun ConversationScreen(
                                     onOpenAttachment = onOpenAttachment,
                                     simName = simSubscriptionName(
                                         message = row.message,
-                                        multiSim = selfSubs.size >= 2,
+                                        multiSim = multiSim,
                                         selfParticipants = selfParticipants,
                                     ),
                                     cluster = clusterOf(older?.message, row.message, newer?.message),
@@ -305,36 +313,108 @@ fun ConversationScreen(
                     style = defaultMaterialScrollbarStyle(),
                 )
             }
-            if (showMediaPicker) {
-                // U4:附件面板开(面板替位附件 chips/输入区,legacy 输入切换语义);
-                // 面板本体经 mediaPickerPanel 缝由 :app 注入(hygiene T2.2)。
-                mediaPickerPanel(
-                    attachments.map { MediaPick(it.uri, it.contentType) },
-                    { pick -> viewModel.addAttachment(pick.uri, pick.contentType) },
-                    { uri -> viewModel.removeAttachment(uri) },
-                    { showMediaPicker = false },
-                    { showMediaPicker = false },
+            // 规格 ⑤ D4/W2:待发 chips 行**三态常驻**(画在面板之前,与开合无关——
+            // 旧形状下面板一开就整块替掉它们,用户在选图时撤不掉已选的)。
+            // D14:`.imePadding()` 只挂这一处(Activity 已是 adjustResize,键盘由窗口 resize 承担)。
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .imePadding(),
+            ) {
+                ChatChipRow(
+                    chips = attachments.map {
+                        ChatChipSpec(
+                            id = it.uri,
+                            label = attachmentChipLabel(it.contentType),
+                            leadingImageUri = it.uri,
+                        )
+                    },
+                    onRemove = viewModel::removeAttachment,
+                    closeIcon = Icons.Default.Close,
+                    removeLabel = attachmentRemoveLabel,
                 )
-            } else {
-                if (attachments.isNotEmpty()) {
-                    AttachmentChipsRow(
-                        attachments = attachments,
-                        onRemove = viewModel::removeAttachment,
+                // 规格 ⑤ §9.1 写的是具名实参,但 MediaPickerPanelSlot 是**函数类型**别名,而 Kotlin
+                // 禁止对函数类型用具名实参(实测:`Named arguments are prohibited for function types`),
+                // 所以这里只能按位置传——语义与 §9.1 一致(§16 第 10 条)。
+                if (expansion != ComposerPanelExpansion.COLLAPSED) {
+                    mediaPickerPanel(
+                        attachments.map { MediaPick(it.uri, it.contentType) },
+                        { pick -> viewModel.addAttachment(pick.uri, pick.contentType) },
+                        viewModel::removeAttachment,
+                        { expansion = ComposerPanelExpansion.COLLAPSED },
+                        { expansion = ComposerPanelExpansion.COLLAPSED },
+                        expansion,
+                        { reported ->
+                            expansion = reducePanelExpansion(expansion, reported)
+                        },
                     )
                 }
-                ComposeBar(
-                    text = draftText,
-                    onTextChange = viewModel::onDraftTextChange,
-                    onSend = viewModel::send,
-                    onAttach = { showMediaPicker = true },
-                    // S11/T11.3:非默认短信应用禁发(legacy sendEnabledPreferences 同语义)。
-                    enabled = sendAllowed,
-                    disabledHint = if (!sendAllowed) {
-                        stringResource(R.string.conversation_send_disabled_not_default)
-                    } else {
-                        null
-                    },
-                )
+                Box {
+                    ChatComposerBar(
+                        text = draftText,
+                        onTextChange = viewModel::onDraftTextChange,
+                        onSend = viewModel::send,
+                        onAttach = { expansion = ComposerPanelExpansion.HALF },
+                        // 用户 2026-10-23 追加裁定:禁发态下输入框保持禁用(与今天一字不差),
+                        // 所以 `enabled` 回到原语签名上。
+                        enabled = sendAllowed,
+                        // 规格 ⑤ D9/E3+E4:纯附件消息此前发不出去(按钮只看文本,而 VM 允许
+                        // 纯附件)——这是本票要修的现网缺陷。
+                        sendEnabled = sendAllowed &&
+                            (draftText.isNotBlank() || attachments.isNotEmpty()),
+                        placeholder = if (sendAllowed) {
+                            stringResource(R.string.conversation_compose_placeholder)
+                        } else {
+                            stringResource(R.string.conversation_send_disabled_not_default)
+                        },
+                        attachLabel = stringResource(R.string.conversation_compose_attach),
+                        sendLabel = stringResource(R.string.conversation_compose_send),
+                        attachIcon = Icons.Default.Add,
+                        sendIcon = Icons.AutoMirrored.Filled.Send,
+                        // 规格 ⑤ D6/D8:可见门一字不改(仍 `>= 2` 才出现);单卡(含零卡)时
+                        // 整个 slot 不组合。
+                        account = if (multiSim) {
+                            ChatComposerAccount(
+                                label = selectedAccountLabel(
+                                    selectedSubId = selectedSubId,
+                                    subscriptions = selfSubs,
+                                    autoLabel = accountAutoLabel,
+                                    slotLabel = accountSlotLabelOf,
+                                ),
+                                onClick = { accountMenuOpen = !accountMenuOpen },
+                            )
+                        } else {
+                            null
+                        },
+                    )
+                    // 规格 ⑤ §9.2 账号覆盖层。位置不承诺(P5);外点不发 dismiss(P6),所以
+                    // 每条 item 自己关开关——这也是 D7 把状态放页面级的第二个理由。
+                    if (multiSim) {
+                        DropdownMenu(
+                            expanded = accountMenuOpen,
+                            onDismissRequest = { accountMenuOpen = false },
+                        ) {
+                            DropdownMenuItem(
+                                text = { Text(accountAutoLabel) },
+                                onClick = {
+                                    viewModel.selectSubId(null)
+                                    accountMenuOpen = false
+                                },
+                            )
+                            selfSubs.forEachIndexed { index, sub ->
+                                DropdownMenuItem(
+                                    text = {
+                                        Text(accountSlotLabel(sub, index, accountSlotLabelOf))
+                                    },
+                                    onClick = {
+                                        viewModel.selectSubId(sub.subId)
+                                        accountMenuOpen = false
+                                    },
+                                )
+                            }
+                        }
+                    }
+                }
             }
         }
     }
@@ -657,40 +737,6 @@ private fun MessageSelectionTopBar(
 
 
 /**
- * SIM 选择行(B0 接线、B1 修复数据源):数据 = 全局活动 self 订阅(旧选择器语义,
- * 不按会话过滤);≥2 卡时显示。“自动”= 系统默认订阅(旧 DEFAULT_SELF_SUB_ID 语义),
- * 点选 chip 锁定该订阅发送,再点取消回自动。chip 文案 = 订阅名(SubscriptionInfo
- * displayName),空则回退 "SIM n"。
- */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun SimSelectorRow(
-    subscriptions: List<dev.bipinnatus.messaging.core.domain.SelfSubscription>,
-    selectedSubId: Int?,
-    onSelect: (Int?) -> Unit,
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 8.dp, vertical = 2.dp),
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        FilterChip(
-            selected = selectedSubId == null,
-            onClick = { onSelect(null) },
-            label = { Text("自动") },
-        )
-        subscriptions.forEachIndexed { index, sub ->
-            FilterChip(
-                selected = selectedSubId == sub.subId,
-                onClick = { onSelect(sub.subId) },
-                label = { Text(sub.displayName ?: "SIM ${index + 1}") },
-            )
-        }
-    }
-}
-
-/**
  * 气泡卡号名解析(S7a.5 P-C):多卡(活动 self ≥ 2)时按 message.selfId 取所用订阅名
  * (旧 ConversationMessageView.java:429-450 的 sim_name 行取数);未解析返回 null
  * (旧同:displayName 为空不显)。详情对话框 SIM 行同源共用。
@@ -911,64 +957,46 @@ private fun DateSeparatorLabel(dateTimestamp: Long, now: Long) {
     )
 }
 
-@Composable
-private fun AttachmentChipsRow(
-    attachments: List<dev.bipinnatus.messaging.core.domain.OutgoingAttachment>,
-    onRemove: (String) -> Unit,
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 8.dp),
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        attachments.forEach { attachment ->
-            Surface(shape = RoundedCornerShape(8.dp), color = MaterialTheme.colorScheme.surfaceVariant) {
-                Row(modifier = Modifier.padding(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        text = attachment.contentType.substringBefore('/'),
-                        style = MaterialTheme.typography.labelSmall,
-                    )
-                    IconButton(onClick = { onRemove(attachment.uri) }) {
-                        Icon(Icons.Default.Close, contentDescription = "移除附件")
-                    }
-                }
-            }
-        }
+/**
+ * 待发附件 chip 的文本档(规格 ⑤ T13,`internal` 纯函数以便脱离 Compose 单测)。
+ *
+ * 与旧实现 `contentType.substringBefore('/')` 的**可观察差别**:
+ *  - `image/png`:旧值 `image`(整条前缀,占位语义),新值 **空**(图片的身份交给 leading 缩略图,
+ *    规格 ⑤ D12/W3——chip 不再是带 MIME 前缀的文本标签);
+ *  - `application/pdf`:旧值 `application`(前缀),新值 `pdf`(子类型);
+ *  - 没有 `/` 的类型:两条都是整串。
+ */
+internal fun attachmentChipLabel(contentType: String): String =
+    if (contentType.substringBefore('/') == IMAGE_CONTENT_TYPE) {
+        ""
+    } else {
+        contentType.substringAfter('/', contentType)
     }
-}
 
-@Composable
-private fun ComposeBar(
-    text: String,
-    onTextChange: (String) -> Unit,
-    onSend: () -> Unit,
-    onAttach: () -> Unit,
-    enabled: Boolean = true,
-    disabledHint: String? = null,
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .imePadding()
-            .padding(8.dp),
-        verticalAlignment = Alignment.Bottom,
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        // U4:附件入口(旧 ComposeMessageView 的 attach media 按钮;四类型并入面板)。
-        IconButton(onClick = onAttach) {
-            Icon(Icons.Default.Add, contentDescription = "添加附件")
-        }
-        OutlinedTextField(
-            value = text,
-            onValueChange = onTextChange,
-            modifier = Modifier.weight(1f),
-            placeholder = { Text(disabledHint ?: "输入消息") },
-            maxLines = 4,
-            enabled = enabled,
-        )
-        IconButton(onClick = onSend, enabled = enabled && text.isNotBlank()) {
-            Icon(imageVector = Icons.AutoMirrored.Filled.Send, contentDescription = "发送")
-        }
-    }
+private const val IMAGE_CONTENT_TYPE = "image"
+
+/**
+ * 单张卡的显示名:订阅名,空缺时回退 `SIM n`(规格 ⑤ D8)。序号是**列表内序号**
+ * (今天的 `index + 1`),不是 subId——别顺手改成 subId。
+ */
+internal fun accountSlotLabel(
+    subscription: dev.bipinnatus.messaging.core.domain.SelfSubscription,
+    index: Int,
+    slotLabel: (Int) -> String,
+): String = subscription.displayName ?: slotLabel(index + 1)
+
+/**
+ * 账号位当前文案(规格 ⑤ D8):未锁定(`selectedSubId == null`)或该 subId 不在活动列表里
+ * 即回退「自动」,否则是该卡的显示名。可见门(`selfSubs.size >= 2`)由调用点负责——本函数
+ * 只管文案,不改判定。
+ */
+internal fun selectedAccountLabel(
+    selectedSubId: Int?,
+    subscriptions: List<dev.bipinnatus.messaging.core.domain.SelfSubscription>,
+    autoLabel: String,
+    slotLabel: (Int) -> String,
+): String {
+    val index = subscriptions.indexOfFirst { it.subId == selectedSubId }
+    if (index < 0) return autoLabel
+    return accountSlotLabel(subscriptions[index], index, slotLabel)
 }

@@ -177,8 +177,11 @@ fun ChatComposerBar(
     onTextChange: (String) -> Unit,
     onSend: () -> Unit,
     onAttach: () -> Unit,
+    enabled: Boolean,          // §16-6(用户 2026-10-23 追加裁定):禁发态输入框保持禁用
     sendEnabled: Boolean,
     placeholder: String,
+    attachLabel: String,       // §16-1:附件入口的朗读文案(原块漏了它,§9.3 要求资源串)
+    sendLabel: String,         // §16-1:发送键的朗读文案
     attachIcon: ImageVector,
     sendIcon: ImageVector,
     modifier: Modifier = Modifier,
@@ -186,9 +189,9 @@ fun ChatComposerBar(
 )
 ```
 
-**声明顺序就是上面这个顺序**:`account` 在最后且**有默认值**(不画账号位是合法形状),
-`sendEnabled` / `placeholder` / 两个 icon **一律无默认值**——有默认就等于允许调用点不假思索
-(D9/D13 的锁在签名上)。
+**声明顺序就是上面这个顺序**(标注的三枚是落地期按 §16 补的):`account` 在最后且**有默认值**
+(不画账号位是合法形状),`enabled` / `sendEnabled` / `placeholder` / `attachLabel` / `sendLabel` /
+两个 icon **一律无默认值**——有默认就等于允许调用点不假思索(D9/D13 的锁在签名上)。
 
 ### 5.2 实现体约束
 
@@ -196,9 +199,10 @@ fun ChatComposerBar(
   `MessagingComposer.verticalPadding`,间隙走 `MessagingComposer.gap`,
   `verticalAlignment = Alignment.Bottom`。
 - 输入框 = `OutlinedTextField`,`modifier = Modifier.weight(1f)`、`maxLines = MessagingComposer.maxLines`、
-  `placeholder = { Text(placeholder) }`。**组件内不出现 `enabled` 形参**(D13):禁用由调用方
-  通过 `placeholder` 文案 + `sendEnabled=false` 表达。若 PT-1 证明必须留 `enabled`,停下来报告,
-  不要自行加形参。
+  `placeholder = { Text(placeholder) }`、`enabled = enabled`。
+  ~~**组件内不出现 `enabled` 形参**(D13)~~ → **用户 2026-10-23 追加裁定推翻**:不收它会让输入框
+  从"灰掉不可编辑"变成"可编辑",而 §12 白名单没有列这条;裁定 = 保持今天的禁用观感,形参回来且
+  无默认值(§16 第 6 条)。禁用态的提示仍由调用点经 `placeholder` 表达(D13 的文案半边不变)。
 - 发送按钮 enabled = **形参 `sendEnabled` 原样传下去**,组件内**不得**再 `&& text.isNotBlank()`
   (那是 D9 要消掉的第二处真相)。
 - `account != null` 时在**最左**画账号位:`TextButton` 形态、文案 = `account.label`、
@@ -230,6 +234,7 @@ fun ChatChipRow(
     chips: List<ChatChipSpec>,
     onRemove: (String) -> Unit,
     closeIcon: ImageVector,
+    removeLabel: String,      // §16-2:原块漏了它,正文/T11 都要求
     modifier: Modifier = Modifier,
 )
 ```
@@ -568,9 +573,12 @@ P5:**本票不写任何位置契约**。P6:外点不发 dismiss,所以每条 ite
 
 | 探针 | 问题 | 读数 |
 |---|---|---|
-| `ProbeComposerWeightTest.kt` | PT-1 | (待填) |
-| `ProbeComposerMenuHostTest.kt` | PT-2 | (待填) |
-| `ProbeChipRowOverflowTest.kt` | PT-3 | (待填) |
+| `ProbeComposerWeightTest.kt` | PT-1 | **绿(够用)**。有 `weight(1f)`:`rowW=304dp / attachW=40dp / inputW=208dp(inputH=68dp)/ sendW=40dp`,`send.right=308 < row.right=312` → 零溢出。证伪形状:去掉 `weight(1f)` → `inputW=256dp`(固有宽)、`send.left=send.right=312` → **尾按钮被挤成 0 宽**。结论:不需要 `BasicTextField` 手写 decorationBox,也不需要把 `enabled` 留在签名上 |
+| `ProbeComposerMenuHostTest.kt` | PT-2 | **绿(可移植)**。菜单挂 composer 的 `Row` 作用域(`Box { TextButton + DropdownMenu }` 与 `OutlinedTextField(weight=1f)`/尾 `TextButton` 同排):`foundByText=1 / foundByTag=1 / performClick` 后 `clicks=1`,`autoStillThere=0`(item 自己的 onClick 关掉了菜单)。备选宿主(菜单是整条 `Row` 的兄弟、挂在 composer 的 `Box` 里)同样 `found=1 / clicks=1`。结论:③ E10 的结论可移植到 composer 宿主,**不退回裸 `Popup`** |
+| `ProbeChipRowOverflowTest.kt` | PT-3 | **绿(`Row + horizontalScroll` 成立)**。411dp 视口、10 条真实形状 chip(20dp 圆形 leading + 文本 + trailing `IconButton`,`Modifier.height(32.dp)` 收紧):`chipRowH=32.0dp`(== 目标 chip 高)/ `composerH=68.0dp` **不变**(不吃 composer 高度)/ 单条宽 66dp → 内容 660dp **溢出可滚** / `chipsFound=10`(**屏外 chip 仍 findable**)。附带读数:`IconButton` 的 48dp 最小触摸目标被 `Modifier.height(32.dp)` 的紧约束压到 32dp,chip 高因此守得住 |
+
+**三条读数的后果**:PT-1 不改签名(§5.2 的"组件内不出现 `enabled` 形参"保留);PT-2 用 `DropdownMenu`(§9.2 不变);
+PT-3 按 D6 用 `Row + horizontalScroll`(§6 不变)。
 
 **探针不预设结论。**PT-2 若红(菜单在这个宿主里点不动),停下来报告,不要改成裸 `Popup`
 ——③ §3.3-b1 已量过裸 Popup 更差。
@@ -625,6 +633,12 @@ P5:**本票不写任何位置契约**。P6:外点不发 dismiss,所以每条 ite
 - **R-6** composer 的多行增高(今天 `maxLines = 4` 内自动增高,超过即滚)不改;上游那种
   "单行起步、随内容长高"的形状需要 `BasicTextField` 手写 decorationBox,属独立裁决。
 - **R-7** `createComposeRule` 已弃用(ui-test 1.12.1)属独立 hygiene 票(③ §13.2 R-7 同一笔)。
+- **R-8**(落地浮出)`conversation_send_disabled_not_default` 在 `values-zh-rCN` 缺译文,是门 G9
+  先天红的**唯一**原因(§16 第 5 条;legacy `res/values-zh-rCN` 也缺 `requires_default_sms_app_to_send`)。
+  补译文属产品取词 + res 卫生票(R-3 同一族),不在本票。
+- **R-9**(落地浮出)两处规格留白待收敛:① chip 的 trailing IconButton 尺寸档(现借
+  `MessagingChip.leadingSize`);② 非图片附件在 §9.1 的调用形状下会画一个空白 20dp 圆形 leading
+  (D12 的"没有就不画"没有触发面)。两处都属观感收敛,不属本票。
 
 ---
 
@@ -666,3 +680,74 @@ P5:**本票不写任何位置契约**。P6:外点不发 dismiss,所以每条 ite
 6dp/20dp 内部几何都由本仓令牌算术与本票 §3 的实测锚推出来。
 未复制、未移植、未改名引用上游 Stream Chat Android 的任何源码、类名、函数名、资源名、
 字符串字面量或包名。
+
+---
+
+## 16. 落地纪要（2026-10-23，实现方 B；按 §0 的"发现矛盾停下来报告"纪律就地记明，改动均已落地）
+
+五处规格侧与本仓实现面不符,一律按**最小改动**落地并在下面留痕(与 ③ 交付回合"规格侧失实
+就地翻案并留在本票"同一做法)。探针读数见 §11.5。
+
+1. **§5.1 的签名缺两个文案形参**。签名块没给附件/发送两枚图标的朗读文案,但 I-1 说"组件不
+   持有文案与图标"、§9.3 又把 `conversation_compose_attach` / `conversation_compose_send`
+   列为本票要落的资源串,⑦ 的 `ChatSwipeAction(icon, contentDescription)` 也是"图标与朗读
+   文案一起由调用方给"。落地:在 `placeholder` 之后插 `attachLabel: String` / `sendLabel: String`
+   (一律无默认值);其余顺序照 §5.1 一字不动。
+2. **§6 的签名缺 `removeLabel`**。代码块只有 4 个形参,而同一节的正文写着"`contentDescription`
+   由调用方经 `removeLabel: String` 形参传入(不写死中文)",§9.1 的调用点与 T11 都要求它。
+   落地:`chips, onRemove, closeIcon, removeLabel, modifier`。
+3. **D11/§8.2 需要一个新的 project 依赖**。实测 `:feature:mediapicker` 此前**不依赖**
+   `:core:designsystem`(`feature/mediapicker/build.gradle.kts` 的 `dependencies` 里没有任何
+   `project(...)`)。要让面板读 `MessagingAttachmentPanel`(门 G7 要求 mediapicker 零 `215.dp`
+   / 零 `CONFIRM_BAR_HEIGHT`),只能加 `implementation(project(":core:designsystem"))`——
+   feature→core 合法(feature→feature 才禁),catalog 与 `core/chatui/build.gradle.kts` 仍零改动
+   (§13.1 的"两处 build.gradle.kts"因此读作 §10 点名的那两处;G5 exit 0,已复跑)。
+4. **§11.1 T1 假定的 API 不存在**。ui-test 1.12.1 **没有** `assertWidthIsGreaterThan`(实测
+   `Unresolved reference`)。落地:宽度改用 `getUnclippedBoundsInRoot()` 比较;顺带把
+   "整栏高 = 输入框高 + 2 × `MessagingComposer.verticalPadding`"这条令牌关系式钉住——它要求
+   `chat_compose_bar` 的 testTag 落在 `padding` **之前**(落在之后量到的是内缩后的高:实测
+   68dp;挪到之前即输入框高 + 16dp = 84dp)。
+5. **§14 G9 先天红**。`conversation_send_disabled_not_default` 在 `values-zh-rCN` 里**本来就没有**
+   (本票开工前同一条 diff 即 exit 1,不是本次引入;legacy `res/values-zh-rCN` 同样缺
+   `requires_default_sms_app_to_send`)。本票新增的 6 条两边同批(scoped 版 exit 0)。译文内容
+   属产品取词,未自行编造,登记为 res 卫生票 R-8。
+6. **§5.2 的"组件内不出现 `enabled` 形参"被用户裁定推翻(2026-10-23)**。不收 `enabled` 会让
+   输入框从"非默认短信应用时灰掉不可编辑"变成"可编辑、只有发送键禁用"——§12 白名单(W1–W8)
+   没有这一条。用户裁定**保持今天的禁用观感**:`enabled: Boolean`(无默认值)回到签名,调用点传
+   `sendAllowed`;新增 T2b 锁住"`enabled = false` → 输入框不可编辑"。§5.2 原文已就地划线。
+7. **§5.2 的 tag 规则与 `weight` 规则互相打死,按 T3 的需求取后者**。原文说"tag … **不挂**在带
+   `weight` 的节点上",同一节又把 `Modifier.weight(1f)` 定在 `OutlinedTextField` 身上,而 T3 要求
+   `onNodeWithTag("chat_compose_input").performTextInput(…)`。落地:`chat_compose_input` 只能落在
+   那枚输入框(即重量节点);`chat_compose_bar` 落在不带 weight 的外壳 `Row`。另:bar 的 testTag
+   必须排在 `.padding(...)` **之前**,否则量到的是内缩后的高(见第 4 条)。
+8. **§9.1 的 `selectedAccountLabel(selectedSubId, selfSubs)` 署名扩成 4 参**。§11.3 把 T12 归在
+   "纯函数(无 Compose)",而纯函数调不到 `stringResource`;落地改成
+   `selectedAccountLabel(selectedSubId, subscriptions, autoLabel, slotLabel: (Int) -> String)`,
+   T12 因此断言的是**规则**而不是资源串本身——「自动」这条资源改由会话页冒烟测试
+   (`onNodeWithText("Auto")`)覆盖。T13 的取值表同理:图片 → 空串、非图片 → MIME 子类型。
+9. **§10/§7.4 的测试清单有两处失准**(不影响交付):① `PanelExpansionTest` **不需要改**——它只调
+   纯函数 `resolveFlingExpansion`,与展开档的存放位置无关;`PanelExpansion.kt` 本身也一字未动。
+   ② §10 只列了 `MediaPickerPanelTest`,而 7 参 typealias 也强制改了
+   `ConversationBubbleGestureTest`(一个空面板夹具)。另有两处落地期的小补充已在代码里:
+   `ChatChipRow` 的 label 为空时**不组合** Text(§9.1 允许文本档为空),chip 内部间隙复用
+   `MessagingComposer.gap`(不新开档,该令牌 KDoc 已同步写明 chips 也用这一档)。
+10. **§9.1 的调用形状**最后一行**编译不过**:代码块写的是具名实参,但
+    `MediaPickerPanelSlot` 是**函数类型** `typealias`,Kotlin 禁止对函数类型调用具名实参(实测
+    `Named arguments are prohibited for function types`)。落地按**位置**传,语义与 §9.1 一致;
+    `onUnselect` 仍用方法引用(§9.1 的写法保留)。
+
+两处"规格留白"(不是矛盾,是票面没写,现记明选择):
+
+- **chip 的 trailing 尺寸**:§6/§8.3 没给 trailing IconButton 的尺寸档,而 G1 禁止
+  `ChatComposerBar.kt` 出现任何 `N.dp`。取 `MessagingChip.leadingSize`(20dp,chip 私有几何令牌;
+  PT-3 实测 chip 高仍守在 32dp,因为行高的紧约束会把 IconButton 的最小触摸目标压下来)。
+- **非图片附件的 leading**:§9.1 的逐字形状对**所有**附件都传 `leadingImageUri = it.uri`,所以
+  PDF/音频 chip 会画一个空白 20dp 圆形占位(D12 的"没有就不画 leading"在调用点没有触发面)。
+  真正的缩略图取数已在 R-4 登记。
+
+**落地读数**:`:core:chatui` 全绿(新增 `ChatComposerBarTest` 8 条 / `ChatChipRowTest` 5 条 /
+`DesignTokenContractTest` +3 条),`:feature:conversation` 全绿(新增 `ConversationComposerPanelTest`
+5 条),`:feature:mediapicker` 全绿(夹具补两个实参,既有断言零放宽),`:app` 全绿
+(`ConversationMediaPanelTest` 4 条里 3 条改定位方式 + 增 1 条 W2 断言)。G1–G11 逐条复跑,
+其中 9 条 `--untracked` 零命中门已按 README「每条门写完之后要证明它能红」用临时 `.txt` 双向验过
+(临时件已删)。

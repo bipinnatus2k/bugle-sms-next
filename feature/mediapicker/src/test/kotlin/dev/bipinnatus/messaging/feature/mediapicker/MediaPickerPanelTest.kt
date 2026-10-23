@@ -42,9 +42,10 @@ class MediaPickerPanelTest {
         sizeBytes = null,
     )
 
-    /** 宿主态:选中集与事件由测试观察。 */
+    /** 宿主态:选中集、展开档与事件由测试观察(规格 ⑤ §7.4 把展开档外提成形参)。 */
     private class Host {
         val selected = mutableStateOf<List<MediaPickerItem>>(emptyList())
+        val expansion = mutableStateOf(MediaPickerExpansion.HALF)
         val events = mutableListOf<String>()
     }
 
@@ -70,6 +71,8 @@ class MediaPickerPanelTest {
                     },
                     onConfirm = { host.events += "confirm" },
                     onDismiss = { host.events += "dismiss" },
+                    expansion = host.expansion.value,
+                    onExpansionChange = { reported -> host.expansion.value = reported },
                     galleryRepository = repository,
                     permissionGate = galleryGate(),
                 )

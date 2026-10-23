@@ -40,8 +40,9 @@ class ConversationScreenSmokeTest {
     @get:Rule
     val composeRule = createComposeRule()
 
-    // hygiene T2.2:附件面板缝由 :app 注入真面板;本冒烟只验会话屏自身,给空面板。
-    private val noMediaPicker: MediaPickerPanelSlot = { _, _, _, _, _ -> }
+    // hygiene T2.2:附件面板缝由 :app 注入真面板;本冒烟只验会话屏自身,给空面板
+    // (规格 ⑤ §7.2 扩容成 7 参:多出 expansion 下行 + onExpansionChange 上行)。
+    private val noMediaPicker: MediaPickerPanelSlot = { _, _, _, _, _, _, _ -> }
 
     private class FakeRepos : ConversationRepository, MessageRepository {
         override fun observeConversations(archiveMode: ArchiveMode): Flow<List<Conversation>> =
@@ -148,8 +149,11 @@ class ConversationScreenSmokeTest {
                 mediaPickerPanel = noMediaPicker,
             )
         }
-        composeRule.onNodeWithContentDescription("发送").assertExists()
-        composeRule.onNodeWithText("输入消息").performTextInput("hi")
+        // 规格 ⑤ §9.3:三条文案改资源串后,Robolectric 默认 locale(en)取英值;发送键改走
+        // tag(它的朗读文案来自 conversation_compose_send,与 message_action_resend 的 Send 撞词面)。
+        composeRule.onNodeWithTag("chat_compose_send").assertExists()
+        composeRule.onNodeWithText("Type a message").assertExists()
+        composeRule.onNodeWithTag("chat_compose_input").performTextInput("hi")
     }
 
     @Test
@@ -170,16 +174,19 @@ class ConversationScreenSmokeTest {
         }
         // 标题接仓库流(裸 id 修复)。
         composeRule.onNodeWithText("Alice").assertExists()
-        // 单卡不显示选择行。
+        // 单卡(此处零卡)不出现账号位:可见门一字不改(规格 ⑤ D8)。
+        composeRule.onNodeWithTag("chat_compose_account").assertDoesNotExist()
         composeRule.onNodeWithText("SIM 1").assertDoesNotExist()
-        // 双卡显示 自动 + 两个 chip(B0 SIM 选择器接线)。
+        // 双卡:账号位出现,未锁定 → 显示「自动」;各卡名收在覆盖层里(规格 ⑤ D6/§9.2)。
         composeRule.runOnUiThread {
             repos.selfSubIds.value = listOf(
                 dev.bipinnatus.messaging.core.domain.SelfSubscription(2, "卡一"),
                 dev.bipinnatus.messaging.core.domain.SelfSubscription(5, null),
             )
         }
-        composeRule.onNodeWithText("自动").assertExists()
+        composeRule.onNodeWithTag("chat_compose_account").assertExists()
+        composeRule.onNodeWithText("Auto").assertExists()
+        composeRule.onNodeWithTag("chat_compose_account").performClick()
         composeRule.onNodeWithText("卡一").assertExists()
         composeRule.onNodeWithText("SIM 2").assertExists()
     }

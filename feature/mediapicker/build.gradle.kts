@@ -12,6 +12,10 @@ android {
 }
 
 dependencies {
+    // 规格 ⑤ D11/§8.2:面板四档几何与两个速度阈值收进 :core:designsystem 的
+    // MessagingAttachmentPanel,数值真相只留一处(门 G7 要求本模块零 `215.dp` /
+    // 零 `CONFIRM_BAR_HEIGHT`)。feature→core 依赖合法(feature→feature 才禁)。
+    implementation(project(":core:designsystem"))
     implementation(libs.androidx.core) // androidx FileProvider(scratch 体系,MP3 产物落点)
     implementation(libs.androidx.activity.compose) // ActivityResult 契约(TakePicture/CaptureVideo/OpenDocument/权限)
     implementation(libs.androidx.lifecycle.runtime.compose)

@@ -98,4 +98,13 @@
     <string name="message_selection_title">%1$d selected</string>
     <string name="message_selection_clear">Clear selection</string>
     <string name="conversation_send_disabled_not_default">Enable as default SMS app to send</string>
+    <!-- 规格 ⑤ §9.3:输入区与待发 chips 的文案。前三条此前是硬编码中文(en 侧没有回退),
+         这一批把三处文案改资源串;chips 移除的朗读、账号位的自动档与 SIM n 格式串同批。
+         串里不带引号(门 G3 查带引号形态,交付面的注释同样不带引号)。 -->
+    <string name="conversation_compose_placeholder">Type a message</string>
+    <string name="conversation_compose_attach">Add attachment</string>
+    <string name="conversation_compose_send">Send</string>
+    <string name="conversation_compose_remove_attachment">Remove attachment</string>
+    <string name="conversation_compose_account_auto">Auto</string>
+    <string name="conversation_compose_account_slot">SIM %1$d</string>
 </resources>

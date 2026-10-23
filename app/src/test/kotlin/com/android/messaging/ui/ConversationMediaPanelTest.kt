@@ -23,10 +23,12 @@ import dev.bipinnatus.messaging.core.domain.OutgoingMessage
 import dev.bipinnatus.messaging.core.domain.Participant
 import dev.bipinnatus.messaging.core.domain.SelfSubscription
 import dev.bipinnatus.messaging.core.domain.ConversationRepository
+import dev.bipinnatus.messaging.feature.conversation.ComposerPanelExpansion
 import dev.bipinnatus.messaging.feature.conversation.ConversationScreen
 import dev.bipinnatus.messaging.feature.conversation.ConversationViewModel
 import dev.bipinnatus.messaging.feature.conversation.MediaPick
 import dev.bipinnatus.messaging.feature.conversation.MediaPickerPanelSlot
+import dev.bipinnatus.messaging.feature.mediapicker.MediaPickerExpansion
 import dev.bipinnatus.messaging.feature.mediapicker.MediaPickerItem
 import dev.bipinnatus.messaging.feature.mediapicker.MediaPickerPanel
 import kotlinx.coroutines.flow.Flow
@@ -145,15 +147,24 @@ class ConversationMediaPanelTest {
         override suspend fun redownloadMms(messageId: String) = Unit
     }
 
-    /** 与 ConversationAccess.mediaPickerPanelSlot 同形的缝装配(联检映射面)。 */
+    /**
+     * 与 ConversationAccess.mediaPickerPanelSlot 同形的缝装配(联检映射面);
+     * 规格 ⑤ §7.3:两套三态枚举的映射只活在 :app(会话页的 `ComposerPanelExpansion`
+     * ↔ 面板的 `MediaPickerExpansion`,feature→feature 禁令 P7)——映射函数复用生产侧
+     * 那两条 `internal`(同模块可见),避免同一张 `when` 表写两份。
+     */
     private fun mediaPanelSlot(): MediaPickerPanelSlot =
-        { selected, onSelect, onUnselect, onConfirm, onDismiss ->
+        { selected, onSelect, onUnselect, onConfirm, onDismiss, expansion, onExpansionChange ->
             MediaPickerPanel(
                 selected = selected.map { MediaPickerItem(it.uri, it.contentType) },
                 onSelect = { onSelect(MediaPick(it.uri, it.contentType)) },
                 onUnselect = onUnselect,
                 onConfirm = onConfirm,
                 onDismiss = onDismiss,
+                expansion = expansion.toMediaPickerExpansion(),
+                onExpansionChange = { reported ->
+                    onExpansionChange(reported.toComposerPanelExpansion())
+                },
                 modifier = Modifier.fillMaxWidth(),
             )
         }
@@ -177,14 +188,21 @@ class ConversationMediaPanelTest {
     @Test
     fun attachButton_opensPanel_withDocumentTabReachable() {
         val repos = FakeRepos()
-        render(repos)
+        val viewModel = render(repos)
 
-        // 面板未开:点"添加附件"开面板(四页签入口)。
-        composeTestRule.onNodeWithContentDescription("添加附件").performClick()
+        // 面板未开:点附件键开面板(四页签入口)。规格 ⑤ §9.3 后它的朗读文案来自资源,
+        // 命中面改用 tag(与文案解耦)。
+        composeTestRule.onNodeWithTag("chat_compose_attach").performClick()
         composeTestRule.onNodeWithTag("mediapicker_panel").assertExists()
         composeTestRule.onNodeWithTag("mediapicker_tab_document").performClick()
         composeTestRule.onNodeWithTag("mediapicker_pick_documents").assertExists()
         composeTestRule.onNodeWithTag("mediapicker_tab_gallery").performClick()
+
+        // 规格 ⑤ D4/W2:面板开着时待发 chips **仍可见**(旧形状下面板一开就整块替掉
+        // 它们,用户无法在选图时撤掉已选的)。
+        composeTestRule.runOnIdle { viewModel.addAttachment("content://mp/9", "image/jpeg") }
+        composeTestRule.onNodeWithTag("chat_chip_content://mp/9").assertExists()
+        composeTestRule.onNodeWithTag("mediapicker_panel").assertExists()
     }
 
     @Test
@@ -192,7 +210,7 @@ class ConversationMediaPanelTest {
         val repos = FakeRepos()
         val viewModel = render(repos)
 
-        composeTestRule.onNodeWithContentDescription("添加附件").performClick()
+        composeTestRule.onNodeWithTag("chat_compose_attach").performClick()
         composeTestRule.onNodeWithTag("mediapicker_panel").assertExists()
 
         // 选中即入待发集(既有 addAttachment 链;图库/相机/录音共用同一回调)。
@@ -202,9 +220,10 @@ class ConversationMediaPanelTest {
         composeTestRule.onNodeWithTag("mediapicker_confirm_bar").assertExists()
         composeTestRule.onNodeWithTag("mediapicker_confirm").performClick()
 
-        // 确认 = 收面板回输入区(resumeCompose 语义),附件 chips 显示在输入区。
+        // 确认 = 收面板回输入区(resumeCompose 语义),附件 chips 在输入区。
         composeTestRule.onNodeWithTag("mediapicker_panel").assertDoesNotExist()
-        composeTestRule.onNodeWithContentDescription("移除附件").assertExists()
+        composeTestRule.onNodeWithTag("chat_chip_content://mp/1").assertExists()
+        composeTestRule.onNodeWithContentDescription("Remove attachment").assertExists()
     }
 
     @Test
@@ -215,7 +234,7 @@ class ConversationMediaPanelTest {
             viewModel.addAttachment("content://mp/1", "image/jpeg")
         }
 
-        composeTestRule.onNodeWithContentDescription("添加附件").performClick()
+        composeTestRule.onNodeWithTag("chat_compose_attach").performClick()
         // 面板 onUnselect 回调 → removeAttachment(图库取消选择同链)。
         composeTestRule.runOnIdle {
             viewModel.removeAttachment("content://mp/1")

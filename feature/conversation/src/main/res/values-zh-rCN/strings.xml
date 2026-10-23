@@ -72,4 +72,12 @@
     <string name="message_details_sim_label">SIM 卡： </string>
     <string name="message_selection_title">已选 %1$d 项</string>
     <string name="message_selection_clear">清除选择</string>
+    <!-- 规格 ⑤ §9.3:输入区与待发 chips 的中文案。前三条的中文值 = 迁移前硬编码在
+         Kotlin 里的那三个字面量(零漂移);账号位的 SIM n 格式串不译 SIM。 -->
+    <string name="conversation_compose_placeholder">输入消息</string>
+    <string name="conversation_compose_attach">添加附件</string>
+    <string name="conversation_compose_send">发送</string>
+    <string name="conversation_compose_remove_attachment">移除附件</string>
+    <string name="conversation_compose_account_auto">自动</string>
+    <string name="conversation_compose_account_slot">SIM %1$d</string>
 </resources>

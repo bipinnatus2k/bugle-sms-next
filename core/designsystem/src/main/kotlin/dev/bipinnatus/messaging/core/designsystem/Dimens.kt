@@ -18,9 +18,13 @@ import androidx.compose.ui.unit.dp
 /**
  * 间距刻度。全部 provenance = `current-code`:除 `none` 外的五档是 feature 模块现存
  * 字面量的并集里真正在用的档。
- *  4dp  = ConversationScreen.kt 的 `spacedBy(4.dp)`
- *  8dp  = ConversationScreen.kt 的 `PaddingValues(8.dp)` 与 ComposeBar 的 `padding(8.dp)`
- *         (气泡内边距那一半随规格 ③ 移进 `ChatBubble.kt`,改述为令牌使用点)
+ *  4dp  = ConversationScreen.kt 的 LazyColumn `verticalArrangement = Arrangement.spacedBy(4.dp)`
+ *         (composer 与 SIM 行的两处同值字面量已随规格 ⑤ 收进令牌;令牌使用锚 =
+ *         `git grep -n "MessagingComposer.gap" -- core/chatui feature`)
+ *  8dp  = ConversationScreen.kt 的 LazyColumn `PaddingValues(8.dp)`
+ *         (composer 的 `padding(8.dp)` 已随规格 ⑤ 收进令牌;令牌使用锚 =
+ *         `git grep -n "MessagingComposer.verticalPadding" -- core/chatui feature`;
+ *         气泡内边距那一半随规格 ③ 移进 `ChatBubble.kt`,改述为令牌使用点)
  *  12dp = ContactPickerScreen.kt 的 `padding(start = 12.dp)`(头像到文案)
  *  16dp = ContactPickerScreen.kt / PeopleAndOptionsScreen.kt /
  *         BlockedParticipantsScreen.kt / MediaPickerPanel.kt 的 `horizontal = 16.dp`,
@@ -74,6 +78,8 @@ object MessagingCorner {
     /**
      * 收件人/附件 chip。provenance = `structure:stream`(chip 高度 32dp 的
      * 全圆角观感来自被参考实现的交互结构,32/2=16 这个数是按我们的 chip 高度推的)。
+     * 第一个生产调用点 = `ChatChipRow.kt` 的 `MessagingShapes.chip`(规格 ⑤;锚 =
+     * `git grep -nF "MessagingShapes.chip" -- core/chatui/src/main`)。
      */
     val chip: Dp = 16.dp
 }
@@ -254,4 +260,67 @@ object MessagingBubble {
 
     /** 分页未装载占位行高。provenance = `current-code`(原 `Box(…height(56.dp))`)。 */
     val placeholderRowHeight: Dp = 56.dp
+}
+
+/**
+ * 底部输入区几何(规格 ⑤)。方向、内边距、chip 尺寸都从这里取,
+ * 不在 chatui 或 feature 里写裸 dp。
+ *
+ * 每个**数值来源就是本票删掉的那条字面量**,provenance = `current-code`,
+ * 证据锚 = 令牌使用点(`git grep -n "MessagingComposer.<名>"`);
+ * 原始字面量与宿主文件记在规格 ⑤ §3 的 E2/E7/E8 行里(时间切片,允许过期)。
+ */
+object MessagingComposer {
+    /** 输入区左右内缩。原 ConversationScreen.kt 的 `padding(8.dp)`。 */
+    val horizontalPadding: Dp = MessagingSpacing.s
+
+    /** 输入区上下内缩。同上,与 horizontalPadding 同源。 */
+    val verticalPadding: Dp = MessagingSpacing.s
+
+    /** 输入区内三件子节点的间隙,也是待发 chips 行里 chip 之间、chip 内元素之间的间隙
+     (原 `Arrangement.spacedBy(4.dp)`;规格 ⑤ 的 `ChatChipRow` 复用同一档,不另开新档)。 */
+    val gap: Dp = MessagingSpacing.xs
+
+    /** 输入框最大行数。原 `maxLines = 4,`。provenance = `current-code`,类型是 Int 不是 Dp。 */
+    const val maxLines: Int = 4
+
+    /** 账号位标签最大宽。provenance = `us`(取代"整行 FilterChip 一路顶开")。 */
+    val accountLabelMaxWidth: Dp = 96.dp
+}
+
+/**
+ * 附件面板几何(规格 ⑤ 从 `:feature:mediapicker` 的私有常量收上来)。
+ * provenance 全部 `current-code`:数值 = 迁移前 mediapicker 私有常量的值,
+ * 原锚即那四行 `private val …` 声明(规格 ⑤ §3 E9)。
+ */
+object MessagingAttachmentPanel {
+    /** 半屏态内容区高。原 `private val HALF_CONTENT_HEIGHT: … = 215.dp`。 */
+    val halfContentHeight: Dp = 215.dp
+
+    /** 页签条高。原 `private val TAB_STRIP_HEIGHT = 48.dp`。 */
+    val tabStripHeight: Dp = 48.dp
+
+    /** 把手高。原 `private val HANDLE_HEIGHT = 16.dp`。 */
+    val handleHeight: Dp = 16.dp
+
+    /** 确认条高。原 `private val CONFIRM_BAR_HEIGHT = 48.dp`;`selected` 为空时那一档仍是 0dp,由调用点表达。 */
+    val confirmBarHeight: Dp = 48.dp
+
+    /** 上滑进全屏 / 下滑收起的速度阈值,**Float dp**(不是 Dp:它进的是 velocity 比较)。 */
+    const val flingThresholdDp: Float = 150f
+    const val bigFlingThresholdDp: Float = 1000f
+}
+
+/**
+ * 待发附件 chip 几何(规格 ⑤)。`MessagingShapes.chip` 的第一个调用点在 `ChatChipRow`。
+ */
+object MessagingChip {
+    /** chip 高。provenance = `structure:stream`(观感来自被参考实现的交互结构,数值由本仓按 32dp 档定)。 */
+    val height: Dp = 32.dp
+
+    /** 内边距。原 `AttachmentChipsRow` 里的 `Modifier.padding(6.dp)`(规格 ⑤ §3 E8)。 */
+    val innerPadding: Dp = 6.dp
+
+    /** leading 缩略图边长。provenance = `us`(= height 减两倍 innerPadding 的整数档)。 */
+    val leadingSize: Dp = 20.dp
 }

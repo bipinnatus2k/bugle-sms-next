@@ -56,7 +56,7 @@ class ConversationBubbleGestureTest {
     @get:Rule
     val composeRule = createComposeRule()
 
-    private val noMediaPicker: MediaPickerPanelSlot = { _, _, _, _, _ -> }
+    private val noMediaPicker: MediaPickerPanelSlot = { _, _, _, _, _, _, _ -> }
 
     /** 会话 + 消息两面的内存替身(仓库既有惯例:每个测试文件自带 private 同款)。 */
     private class FakeRepos : ConversationRepository, MessageRepository {

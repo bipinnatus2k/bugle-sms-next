@@ -50,6 +50,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import dev.bipinnatus.messaging.core.designsystem.MessagingAttachmentPanel
 import kotlin.math.abs
 
 /**
@@ -78,6 +79,8 @@ enum class MediaPickerTab { GALLERY, CAMERA, AUDIO, DOCUMENT }
  *  - onDismiss = 面板收起。
  *
  * @param selected          待发附件(会话屏 VM 单一事实源)
+ * @param expansion         展开档(规格 ⑤ §7.4:状态**外提**给会话页,这里不再自揣)
+ * @param onExpansionChange 展开档的上行通道(把手/惯性手势报告 HALF/FULL)
  * @param galleryRepository 测试注入缝;null = 平台 MediaStore 实现
  * @param permissionGate    测试注入缝;null = 各页签自建平台权限门
  * @param systemBundle      测试注入缝(相机契约);null = 平台契约
@@ -89,6 +92,8 @@ fun MediaPickerPanel(
     onUnselect: (String) -> Unit,
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
+    expansion: MediaPickerExpansion,
+    onExpansionChange: (MediaPickerExpansion) -> Unit,
     modifier: Modifier = Modifier,
     galleryRepository: GalleryRepository? = null,
     permissionGate: PermissionGate? = null,
@@ -105,7 +110,6 @@ fun MediaPickerPanel(
     )
     val tooManyVideosText = stringResource(R.string.mediapicker_too_many_videos)
 
-    var expansion by rememberSaveable { mutableStateOf(MediaPickerExpansion.HALF) }
     var tabIndex by rememberSaveable { mutableStateOf(MediaPickerTab.GALLERY.ordinal) }
     val activeTab = MediaPickerTab.entries[tabIndex.coerceIn(0, MediaPickerTab.entries.size - 1)]
     val effectiveExpansion = if (isLandscape) MediaPickerExpansion.FULL else expansion
@@ -117,8 +121,8 @@ fun MediaPickerPanel(
     }
 
     // fling 收档(纯函数 resolveFlingExpansion;阈值换算旧 dp 常量)。
-    val flingVelocity = with(density) { FLING_THRESHOLD_DP.dp.toPx() }
-    val bigFlingVelocity = with(density) { BIG_FLING_THRESHOLD_DP.dp.toPx() }
+    val flingVelocity = with(density) { MessagingAttachmentPanel.flingThresholdDp.dp.toPx() }
+    val bigFlingVelocity = with(density) { MessagingAttachmentPanel.bigFlingThresholdDp.dp.toPx() }
     val dragModifier = Modifier.draggable(
         orientation = Orientation.Vertical,
         state = rememberDraggableState { },
@@ -131,8 +135,8 @@ fun MediaPickerPanel(
                 bigFlingVelocity = bigFlingVelocity,
             )
             when (target) {
-                MediaPickerExpansion.HALF -> expansion = MediaPickerExpansion.HALF
-                MediaPickerExpansion.FULL -> expansion = MediaPickerExpansion.FULL
+                MediaPickerExpansion.HALF -> onExpansionChange(MediaPickerExpansion.HALF)
+                MediaPickerExpansion.FULL -> onExpansionChange(MediaPickerExpansion.FULL)
                 MediaPickerExpansion.CLOSED -> onDismiss()
                 // 横屏全屏-only:下滑(任一速度 ≥ fling)直接收起(旧
                 // requiresFullScreen 下 setFullScreenView(false) → setExpanded(false))。
@@ -147,8 +151,11 @@ fun MediaPickerPanel(
 
     BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
         val fullHeight = constraints.maxHeight
-        val confirmBarHeight = if (selected.isEmpty()) 0.dp else CONFIRM_BAR_HEIGHT
-        val halfHeight = HALF_CONTENT_HEIGHT + TAB_STRIP_HEIGHT + HANDLE_HEIGHT + confirmBarHeight
+        val confirmBarHeight = if (selected.isEmpty()) 0.dp else MessagingAttachmentPanel.confirmBarHeight
+        val halfHeight = MessagingAttachmentPanel.halfContentHeight +
+            MessagingAttachmentPanel.tabStripHeight +
+            MessagingAttachmentPanel.handleHeight +
+            confirmBarHeight
         val targetHeight = if (effectiveExpansion == MediaPickerExpansion.FULL) {
             with(density) { fullHeight.toDp() }
         } else {
@@ -177,7 +184,7 @@ fun MediaPickerPanel(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(HANDLE_HEIGHT),
+                        .height(MessagingAttachmentPanel.handleHeight),
                     contentAlignment = Alignment.Center,
                 ) {
                     Box(
@@ -260,7 +267,7 @@ private fun ConfirmBar(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .height(CONFIRM_BAR_HEIGHT)
+            .height(MessagingAttachmentPanel.confirmBarHeight)
             .padding(horizontal = 16.dp)
             .testTag("mediapicker_confirm_bar"),
         verticalAlignment = Alignment.CenterVertically,
@@ -296,7 +303,7 @@ private fun TabStrip(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .height(TAB_STRIP_HEIGHT),
+            .height(MessagingAttachmentPanel.tabStripHeight),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceEvenly,
     ) {
@@ -377,16 +384,7 @@ private fun DocumentTabContent(
 }
 
 // ---- legacy dimen 等价(res/values/dimens.xml) -------------------------------
-
-/** 旧 mediapicker_default_chooser_height(dimens.xml:48)。 */
-private val HALF_CONTENT_HEIGHT: androidx.compose.ui.unit.Dp = 215.dp
-
-/** 旧 mediapicker_fling_threshold(dimens.xml:79)。 */
-private const val FLING_THRESHOLD_DP: Float = 150f
-
-/** 旧 mediapicker_big_fling_threshold(dimens.xml:81)。 */
-private const val BIG_FLING_THRESHOLD_DP: Float = 1000f
-
-private val TAB_STRIP_HEIGHT = 48.dp
-private val HANDLE_HEIGHT = 16.dp
-private val CONFIRM_BAR_HEIGHT = 48.dp
+// 规格 ⑤ §8.2/D11:四个档位与两个速度阈值已收进 `:core:designsystem` 的
+// `MessagingAttachmentPanel`,数值真相只留一处(本文件的私有常量退役)。
+// `HALF_CONTENT_HEIGHT + TAB_STRIP_HEIGHT + HANDLE_HEIGHT + confirmBarHeight` 那条
+// **组装式留在这里**(令牌只给档,不给算式)。

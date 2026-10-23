@@ -29,12 +29,14 @@ import dagger.hilt.components.SingletonComponent
 import dev.bipinnatus.messaging.core.designsystem.BugleTheme
 import dev.bipinnatus.messaging.core.domain.ConversationRepository
 import dev.bipinnatus.messaging.core.domain.MessageRepository
+import dev.bipinnatus.messaging.feature.conversation.ComposerPanelExpansion
 import dev.bipinnatus.messaging.feature.conversation.ConversationScreen
 import dev.bipinnatus.messaging.feature.conversation.ConversationViewModel
 import dev.bipinnatus.messaging.feature.conversation.MediaPick
 import dev.bipinnatus.messaging.feature.conversation.MediaPickerPanelSlot
 import dev.bipinnatus.messaging.feature.contactpicker.ContactPickerScreen
 import dev.bipinnatus.messaging.feature.contactpicker.ContactPickerViewModel
+import dev.bipinnatus.messaging.feature.mediapicker.MediaPickerExpansion
 import dev.bipinnatus.messaging.feature.mediapicker.MediaPickerItem
 import dev.bipinnatus.messaging.feature.mediapicker.MediaPickerPanel
 import androidx.core.net.toUri
@@ -56,18 +58,38 @@ interface ConversationAccessEntryPoint {
 /**
  * U4 面板缝装配(hygiene T2.2):MediaPick ↔ MediaPickerItem 同形映射 + 布局位
  * (fillMaxWidth 与直挂版一致);两处绑定点共用。
+ *
+ * 规格 ⑤ §7.3:三态归会话页所有(`ComposerPanelExpansion`),面板自己那套是
+ * `MediaPickerExpansion`,两套名字不能互相 import(feature→feature 禁令 P7),
+ * 所以映射只活在本文件。
  */
 private val mediaPickerPanelSlot: MediaPickerPanelSlot =
-    { selected, onSelect, onUnselect, onConfirm, onDismiss ->
+    { selected, onSelect, onUnselect, onConfirm, onDismiss, expansion, onExpansionChange ->
         MediaPickerPanel(
             selected = selected.map { MediaPickerItem(it.uri, it.contentType) },
             onSelect = { onSelect(MediaPick(it.uri, it.contentType)) },
             onUnselect = onUnselect,
             onConfirm = onConfirm,
             onDismiss = onDismiss,
+            expansion = expansion.toMediaPickerExpansion(),
+            onExpansionChange = { reported -> onExpansionChange(reported.toComposerPanelExpansion()) },
             modifier = Modifier.fillMaxWidth(),
         )
     }
+
+/** 会话页三态 → 面板三态(下行;COLLAPSED 时页面根本不调到面板,留这条只为穷尽)。 */
+internal fun ComposerPanelExpansion.toMediaPickerExpansion(): MediaPickerExpansion = when (this) {
+    ComposerPanelExpansion.COLLAPSED -> MediaPickerExpansion.CLOSED
+    ComposerPanelExpansion.HALF -> MediaPickerExpansion.HALF
+    ComposerPanelExpansion.FULL -> MediaPickerExpansion.FULL
+}
+
+/** 面板三态 → 会话页三态(上行;把手/惯性手势的收档经此回到页面状态)。 */
+internal fun MediaPickerExpansion.toComposerPanelExpansion(): ComposerPanelExpansion = when (this) {
+    MediaPickerExpansion.CLOSED -> ComposerPanelExpansion.COLLAPSED
+    MediaPickerExpansion.HALF -> ComposerPanelExpansion.HALF
+    MediaPickerExpansion.FULL -> ComposerPanelExpansion.FULL
+}
 
 /** Java 侧翻转桥(仅 [ConversationActivity] 的 onCreate 一处调用,src/ 豁免申报)。 */
 fun ComposeView.bindConversationScreen(activity: ComponentActivity, conversationId: String) {

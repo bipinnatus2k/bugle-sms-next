@@ -2,8 +2,11 @@ package dev.bipinnatus.messaging.core.chatui
 
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.unit.dp
+import dev.bipinnatus.messaging.core.designsystem.MessagingAttachmentPanel
 import dev.bipinnatus.messaging.core.designsystem.MessagingAvatarSize
 import dev.bipinnatus.messaging.core.designsystem.MessagingBubble
+import dev.bipinnatus.messaging.core.designsystem.MessagingChip
+import dev.bipinnatus.messaging.core.designsystem.MessagingComposer
 import dev.bipinnatus.messaging.core.designsystem.MessagingCorner
 import dev.bipinnatus.messaging.core.designsystem.MessagingRow
 import dev.bipinnatus.messaging.core.designsystem.MessagingRowBadge
@@ -127,5 +130,46 @@ class DesignTokenContractTest {
         assertEquals(RoundedCornerShape(MessagingCorner.attachment), MessagingShapes.attachment)
         assertEquals(RoundedCornerShape(MessagingCorner.thumbnail), MessagingShapes.thumbnail)
         assertEquals(RoundedCornerShape(MessagingCorner.chip), MessagingShapes.chip)
+    }
+
+    /**
+     * 输入区几何(规格 ⑤ §8.1 `MessagingComposer`)。前四值就是本票从 `ConversationScreen.kt`
+     * 的 `ComposeBar` 删掉的那批字面量(`padding(8.dp)` / `spacedBy(4.dp)` / `maxLines = 4`),
+     * `accountLabelMaxWidth` 是取代"整行 FilterChip"的 `us` 档——同 [MessagingBubble] 的分工:
+     * **关系式锁不住取值**。
+     */
+    @Test
+    fun `composer geometry scale is 8 8 4 4 96`() {
+        assertEquals(8.dp, MessagingComposer.horizontalPadding)
+        assertEquals(8.dp, MessagingComposer.verticalPadding)
+        assertEquals(4.dp, MessagingComposer.gap)
+        assertEquals(4, MessagingComposer.maxLines)
+        assertEquals(96.dp, MessagingComposer.accountLabelMaxWidth)
+    }
+
+    /**
+     * 附件面板几何(规格 ⑤ §8.2 `MessagingAttachmentPanel`)。四值是 `:feature:mediapicker`
+     * 私有常量的迁移值(规格 ⑤ §3 E9 的原锚);两个 `Float` 是进 velocity 比较的 dp/s 门限,
+     * 用带容差的 `assertEquals` 锁(手法照上面 `maxWidthFraction` 那一条)。
+     */
+    @Test
+    fun `attachment panel scale is 215 48 16 48`() {
+        assertEquals(215.dp, MessagingAttachmentPanel.halfContentHeight)
+        assertEquals(48.dp, MessagingAttachmentPanel.tabStripHeight)
+        assertEquals(16.dp, MessagingAttachmentPanel.handleHeight)
+        assertEquals(48.dp, MessagingAttachmentPanel.confirmBarHeight)
+        assertEquals(150f, MessagingAttachmentPanel.flingThresholdDp, 0f)
+        assertEquals(1000f, MessagingAttachmentPanel.bigFlingThresholdDp, 0f)
+    }
+
+    /**
+     * 待发附件 chip 几何(规格 ⑤ §8.3 `MessagingChip`)。`height` / `innerPadding` 的
+     * `current-code` 半边来自被删掉的 `AttachmentChipsRow`(§3 E8),`leadingSize` 是 `us` 档。
+     */
+    @Test
+    fun `chip scale is 32 6 20`() {
+        assertEquals(32.dp, MessagingChip.height)
+        assertEquals(6.dp, MessagingChip.innerPadding)
+        assertEquals(20.dp, MessagingChip.leadingSize)
     }
 }
