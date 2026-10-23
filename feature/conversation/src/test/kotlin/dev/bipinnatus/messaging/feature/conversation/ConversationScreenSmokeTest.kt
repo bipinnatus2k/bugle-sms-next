@@ -6,14 +6,14 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.printToLog
 import androidx.compose.ui.test.onAllNodesWithTag
-import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
-import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTouchInput
 import dev.bipinnatus.messaging.core.domain.ArchiveMode
 import dev.bipinnatus.messaging.core.domain.Conversation
 import dev.bipinnatus.messaging.core.domain.ConversationDeletion
@@ -336,11 +336,21 @@ class ConversationScreenSmokeTest {
         }
     }
 
-    private fun longPressHello() {
-        composeRule.onAllNodesWithText("hello")[0].performSemanticsAction(
-            androidx.compose.ui.semantics.SemanticsActions.OnLongClick,
-        )
+    /**
+     * ③ §10.3 的形状:真实触摸长按气泡 → 浮层 → 点首项「多选」进选择模式。
+     *
+     * 旧写法把长按作为**语义动作**派发(`performSemanticsAction` 配 `SemanticsActions.OnLongClick`),
+     * 它绕过指针分发,对本票要锁的"正文选择容器抢长按"这类回归零区分度(D2);而长按本身在 ③ 之后
+     * 不再直接进多选,所以进选择模式必须多走浮层那一步(①§9.1 契约)。
+     * `"Select"` 取 en 值:Robolectric 默认 locale 是 en,zh 值见规格 ③ §8.3。
+     */
+    private fun longPressThenSelect(text: String) {
+        composeRule.onNodeWithText(text).performTouchInput { longClick() }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Select").performClick()
     }
+
+    private fun longPressHello() = longPressThenSelect("hello")
 
     @Test
     fun longPress_entersSelection_tapToggles_andCloseExits() {
@@ -350,10 +360,8 @@ class ConversationScreenSmokeTest {
             message("1", dev.bipinnatus.messaging.core.domain.MessageState.INCOMING_COMPLETE, text = "first"),
         )
         setContentScreen(repos)
-        // 长按进选择模式(顶栏换选中工具条,计数标题)。
-        composeRule.onNodeWithText("first").performSemanticsAction(
-            androidx.compose.ui.semantics.SemanticsActions.OnLongClick,
-        )
+        // 长按 → 浮层 → 「多选」进选择模式(顶栏换选中工具条,计数标题)。
+        longPressThenSelect("first")
         composeRule.onNodeWithText("1 selected").assertExists()
         // 点击另一条翻选(多选;单条动作在多选下隐藏)。
         composeRule.onNodeWithText("second").performClick()
@@ -374,9 +382,7 @@ class ConversationScreenSmokeTest {
             message("1", dev.bipinnatus.messaging.core.domain.MessageState.INCOMING_COMPLETE, text = "first"),
         )
         setContentScreen(repos)
-        composeRule.onNodeWithText("first").performSemanticsAction(
-            androidx.compose.ui.semantics.SemanticsActions.OnLongClick,
-        )
+        longPressThenSelect("first")
         composeRule.onNodeWithText("second").performClick()
         // 多选(恰好一条才有的动作全部隐藏;单条语义 = 旧 ActionMode 的单消息形态)。
         composeRule.onNodeWithTag("message_action_share").assertDoesNotExist()

@@ -135,8 +135,10 @@ class ChatListRowTest {
     }
 
     /**
-     * T4:`selected` 真的驱动语义(两半都要)。杀 `semantics { selected = selected }`
-     * 那种**能编译**的自赋值(⑦ §5.2)——只测 true 半边等于没测。
+     * T4:`selected` 真的驱动语义,两半边各杀一种"写死"——true 半边杀"漏挂 semantics / 恒 false",
+     * false 半边杀"恒 true";只测一边等于没测。
+     * (`semantics { this.selected = … }` 里的 `this.` 是编译要求,不是防同义反复:省掉它,
+     * 赋值左边的简单名按词法作用域绑到外层函数的 `selected` 形参,报 `'val' cannot be reassigned`。)
      */
     @Test
     fun selectedDrivesSemanticsInBothDirections() {

@@ -19,9 +19,9 @@ import androidx.compose.ui.unit.dp
  * 间距刻度。全部 provenance = `current-code`:除 `none` 外的五档是 feature 模块现存
  * 字面量的并集里真正在用的档。
  *  4dp  = ConversationScreen.kt 的 `spacedBy(4.dp)`
- *  8dp  = ConversationScreen.kt 的 `PaddingValues(8.dp)` 与 `padding(8.dp)`
- *  12dp = ConversationScreen.kt 的 `RoundedCornerShape(12.dp)`,
- *         ContactPickerScreen.kt 的 `padding(start = 12.dp)`(头像到文案)
+ *  8dp  = ConversationScreen.kt 的 `PaddingValues(8.dp)` 与 ComposeBar 的 `padding(8.dp)`
+ *         (气泡内边距那一半随规格 ③ 移进 `ChatBubble.kt`,改述为令牌使用点)
+ *  12dp = ContactPickerScreen.kt 的 `padding(start = 12.dp)`(头像到文案)
  *  16dp = ContactPickerScreen.kt / PeopleAndOptionsScreen.kt /
  *         BlockedParticipantsScreen.kt / MediaPickerPanel.kt 的 `horizontal = 16.dp`,
  *         SettingsScreens.kt 的 `padding(start = 16.dp, top = 16.dp`
@@ -45,19 +45,30 @@ object MessagingSpacing {
  * 如气泡聚簇的"内侧小圆角/外侧大圆角")。
  */
 object MessagingCorner {
-    /** 气泡主体。provenance = `current-code`(ConversationScreen.kt 的 `RoundedCornerShape(12.dp)`)。 */
+    /**
+     * 气泡主体。provenance = `current-code`,证据锚 = 令牌使用点
+     * (`git grep -n "MessagingCorner.bubble" -- core/chatui`,读它的是 `ChatBubble.kt` 的角组装);
+     * 原字面量 `RoundedCornerShape(12.dp)` 由规格 ③ 收口,快照见 ③ §3.10。
+     */
     val bubble: Dp = 12.dp
 
     /**
      * 聚簇内部相邻气泡的圆角。provenance = `us`(聚簇分组是规格 ③ 的新行为,
      * 数值 4dp 取"明显小于主体、又不贴成直角"的档;③ 落地后允许视觉微调)。
+     * 第一个调用点 = `ChatBubble.kt` 的尾角组装(③ D8),关系由 ③ §10.1 T8 锁。
      */
     val bubbleClustered: Dp = 4.dp
 
-    /** 气泡内附件缩略图。provenance = `current-code`(ConversationScreen.kt 图片附件的 `clip(RoundedCornerShape(8.dp))`)。 */
+    /**
+     * 气泡内附件缩略图。provenance = `current-code`,锚 = 使用点
+     * (`git grep -nF "clip(MessagingShapes.attachment)" -- feature/conversation`)。
+     */
     val attachment: Dp = 8.dp
 
-    /** 更小的行内缩略图。provenance = `current-code`(ConversationScreen.kt 的 `clip(RoundedCornerShape(6.dp))`)。 */
+    /**
+     * 更小的行内缩略图。provenance = `current-code`,锚 = 使用点
+     * (`git grep -nF "clip(MessagingShapes.thumbnail)" -- feature/conversation`)。
+     */
     val thumbnail: Dp = 6.dp
 
     /**
@@ -95,8 +106,9 @@ object MessagingAvatarSize {
     val chip: Dp = 18.dp
 
     /**
-     * 会话屏气泡旁,规格 ③ 起用、当前零调用点。provenance = `us`——退役头像内部把两个分支
-     * 分别硬编码成 28dp(人像字形)与 37dp(首字母圆盘),本档取前者作起点;③ 落地后微调。
+     * 会话屏气泡旁:**③ 未消费,待产品裁**(③ §13.2 R-2——气泡旁画不画头像、群聊画谁是产品
+     * 决定,且要与 ②b 的 `avatarTilesOf` 投影一起设计)。provenance = `us`——退役头像内部把两个
+     * 分支分别硬编码成 28dp(人像字形)与 37dp(首字母圆盘),本档取前者作起点;启用后微调。
      */
     val bubble: Dp = 28.dp
 
@@ -211,4 +223,35 @@ object MessagingRowBadge {
 
     /** 未读实心点边长。 */
     val unreadDot: Dp = 8.dp
+}
+
+/**
+ * 气泡几何(规格 ③)。方向、聚簇、宽度、描边都从这里取,
+ * 不在 chatui 或 feature 里写裸 dp。
+ *
+ * 本对象里每个**数值来源就是本票删掉的那条字面量**的令牌,provenance 一律
+ * `current-code`,证据锚 = 令牌使用点(`git grep -n "MessagingBubble.<名>"`),
+ * 原始字面量与它当时的宿主文件记在 `docs/spec/03-*.md` §3.10 的切片表里。
+ */
+object MessagingBubble {
+    /**
+     * 文本气泡最大宽 = 窗口宽的比例。provenance = `us`(取代"长文本一路顶满行":
+     * 0.78 留出让出对齐侧与 ② 头像档的呼吸位;③ 落地后允许视觉微调)。
+     */
+    const val maxWidthFraction: Float = 0.78f
+
+    /** 图片附件位最大宽。provenance = `current-code`(原 ConversationScreen.kt 的 200.dp)。 */
+    val attachmentMaxWidth: Dp = 200.dp
+
+    /** 图片附件位最大高。provenance = `current-code`(原 ConversationScreen.kt 的 240.dp)。 */
+    val attachmentMaxHeight: Dp = 240.dp
+
+    /** 选中描边宽度。provenance = `current-code`(原 `border(width = 2.dp, …)`)。 */
+    val selectionStroke: Dp = 2.dp
+
+    /** 非图片附件行的下缘间隙。provenance = `current-code`(原 `padding(bottom = 2.dp)`)。 */
+    val attachmentLabelGap: Dp = 2.dp
+
+    /** 分页未装载占位行高。provenance = `current-code`(原 `Box(…height(56.dp))`)。 */
+    val placeholderRowHeight: Dp = 56.dp
 }

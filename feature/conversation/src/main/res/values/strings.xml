@@ -50,6 +50,14 @@
     <string name="message_action_resend">Send</string>
     <string name="message_action_download">Download</string>
     <string name="message_action_delete_message">Delete</string>
+    <!-- ③ §8.3:长按操作浮层(D10 两条动作,「多选」是首项)与气泡内的状态行/附件标签
+         (D16 资源串化——原字面是硬编码中文,这里改英文是修 bug)。en 串不含撇号
+         (⑦ §8.3 同一条),省一次 XML 转义。 -->
+    <string name="message_action_select">Select</string>
+    <string name="conversation_message_failed">Send failed</string>
+    <string name="conversation_message_pending">Sending…</string>
+    <string name="conversation_attachment_image">Image attachment</string>
+    <string name="conversation_attachment_label">Attachment: %1$s</string>
     <string name="message_details_title">Message details</string>
     <string name="message_details_type_label">Type:\u0020</string>
     <string name="message_details_text_message">Text message</string>

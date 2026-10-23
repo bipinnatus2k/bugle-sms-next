@@ -3,6 +3,7 @@ package dev.bipinnatus.messaging.core.chatui
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.unit.dp
 import dev.bipinnatus.messaging.core.designsystem.MessagingAvatarSize
+import dev.bipinnatus.messaging.core.designsystem.MessagingBubble
 import dev.bipinnatus.messaging.core.designsystem.MessagingCorner
 import dev.bipinnatus.messaging.core.designsystem.MessagingRow
 import dev.bipinnatus.messaging.core.designsystem.MessagingRowBadge
@@ -16,7 +17,7 @@ import org.junit.Test
  * 设计令牌契约测试(规格 ① 7.1)。
  *
  * 作用:把 [MessagingSpacing] / [MessagingCorner] / [MessagingAvatarSize] /
- * [MessagingSwipe] / [MessagingRow] / [MessagingRowBadge] 的数值钉成契约,防止后续规格(②③⑤⑥⑦)顺手改值而不改
+ * [MessagingSwipe] / [MessagingRow] / [MessagingRowBadge] / [MessagingBubble] 的数值钉成契约,防止后续规格顺手改值而不改
  * Dimens.kt 里的 provenance 标注——那会让"该动谁"的判断失效。
  *
  * 改这里之前先看 Dimens.kt 的 provenance:标注为 `current-code` 的值有现存
@@ -94,6 +95,22 @@ class DesignTokenContractTest {
         assertEquals(12.dp, MessagingRow.verticalPadding)
         assertEquals(64.dp, MessagingRow.minHeight)
         assertEquals(16.dp, MessagingRow.slotGap)
+    }
+
+    /**
+     * 气泡几何六值(③ §7.1 `MessagingBubble`)。数值就是本票从 `ConversationScreen.kt`
+     * 删掉的那批裸字面量,所以这条锁的是"收口成令牌时没顺手改数"——与 ⑦-r4 给
+     * [MessagingSwipe] 补 `actionCell` 同一分工:**关系式锁不住取值**。
+     * (`maxWidthFraction` 作为比例的行为面由 ③ §10.1 T6 锁。)
+     */
+    @Test
+    fun `bubble geometry scale is 078 200 240 2 2 56`() {
+        assertEquals(0.78f, MessagingBubble.maxWidthFraction, 0f)
+        assertEquals(200.dp, MessagingBubble.attachmentMaxWidth)
+        assertEquals(240.dp, MessagingBubble.attachmentMaxHeight)
+        assertEquals(2.dp, MessagingBubble.selectionStroke)
+        assertEquals(2.dp, MessagingBubble.attachmentLabelGap)
+        assertEquals(56.dp, MessagingBubble.placeholderRowHeight)
     }
 
     /**
