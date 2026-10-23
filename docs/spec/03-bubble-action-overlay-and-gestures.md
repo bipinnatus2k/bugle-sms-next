@@ -1,10 +1,14 @@
 # 规格 ③：气泡操作浮层 + 手势矩阵 + SIM 区段
 
-> 状态:**规格就绪，待实现**。写票日期 2026-10-22，工具链 = Kotlin 2.4.20 / AGP 9.4.1 /
+> 状态:**已交付(2026-10-22/23 两轮:③-a…③-f;规格笔 `1aef6e69`,实现笔 `b1f81d68`)**。写票日期 2026-10-22，工具链 = Kotlin 2.4.20 / AGP 9.4.1 /
 > Gradle wrapper 9.7.1 / compileSdk 37 / Compose BOM 2026.09.00，解析出的实际构件
 > **foundation 1.12.1 / material3 1.4.0 / ui 1.12.1**(⑦ §3.5 已测，本票复用该结论)。
 > 写票期立了 **7 个一次性探针、24 条测试、4 条按预期转红**(清单与原文见 §15.1),
 > 本票每一条 API 断言都指着这些实测结果,不指着文档。
+> 交付侧的失实清理已就地写回本票:P5/§5.2/§10.5 的"`selected = selected` 自赋值能编译"已翻案、
+> §8.5 的 `getOrNull` 与 §8.2 缺的 `showsMeta` import 是**编译实测不过**、§7.2 两处锚点计数已按
+> `git grep -c` 更正、G3/G7 的 pathspec 按 README「只圈交付面」收窄(§13.2 R-8)、
+> §10.4 T16 的形状按变异检验重写、§10.5「删掉「多选」项」一行低报 4 条已按实测更正。
 > 写票人 = 设计方 A。实现方 B 照本票逐字执行;发现规格与代码矛盾 **停下来报告,不要自行改数值**
 > (`docs/adr/0005` 的流程约束)。
 
@@ -83,7 +87,7 @@
 | P2 | provenance 证据 = **可 grep 的字面片段 + 文件名**,绝不写行号;KDoc 每条 provenance 断言打开必须对得上(C9) | ② §13 R13-3 |
 | P3 | `:core:chatui` 只 `api(:core:designsystem)`,**不依赖 `:core:domain`**;域形状→原语形状由调用点映射 | ① 裁决 R8、②b D4 |
 | P4 | 一个可点节点上**不许叠第二个指针输入**:`combinedClickable(...).selectable(...)` 会吃掉长按 | ⑦ §3.1、AGENTS.md 常见坑 9 |
-| P5 | 选中态对外用 `Modifier.semantics { this.selected = … }` 表达;`selected = selected` 这种**自赋值能编译**,只能靠 false 半边杀 | ⑦ §5.2、README"⑦ 回合浮出" |
+| P5 | 选中态对外用 `Modifier.semantics { this.selected = … }` 表达。`this.` 是**编译要求**:与形参同名时省掉它,赋值目标绑到形参,报 `'val' cannot be reassigned`(§10.5 变异 A 实测);`assertIs*Selected` 两半边杀的是"写死" | ⑦ §5.2、README(两处的"自赋值能编译"已由本票翻案) |
 | P6 | m3 1.4.0 的填充类画法:走组件自己的 `color`/`containerColor` 槽,不走 `Modifier.background` | AGENTS.md 常见坑 8、⑦ §3.8 |
 | P7 | 图标由调用方以 `ImageVector` 传入,chatui 不 import 图标集 → chatui 零新增依赖 | ⑦ D5/§13.1 |
 | P8 | 门禁写法:零命中门 `--untracked`;断言**语法形态**不断言词面;pathspec 只圈交付面;净室门永不 `-- .`;命令不接 `tail`/`head`;`test` 与 `assembleDebug` 不写在同一条命令 | `docs/spec/README.md` "门禁写法约定" |
@@ -389,8 +393,17 @@ fun ChatBubble(
 
 - **`Column` 里没有 `verticalArrangement`**:现网气泡的子项靠各自的 `padding(bottom = …)`
   拉开(§8.2),给 Column 加 `spacedBy` 会把每条间隙再算一遍 = 视觉变更。保持"无 arrangement"。
-- `semantics { this.selected = selected }` 的 **`this.` 不能省**:与形参同名,写成
-  `selected = selected` 是**自赋值**,能编译,只能由 T3 的 false 半边杀(P5/⑦ §5.2 同一条坑)。
+- `semantics { this.selected = selected }` 的 **`this.` 不能省**,但失败方式不是"静默同义反复":
+  与形参同名时,赋值左边的简单名按词法作用域绑到那个 `val` 形参(优先级高于隐式接收者
+  `SemanticsPropertyReceiver` 的扩展属性),编译器直接报 `'val' cannot be reassigned`
+  (§10.5 变异 A 实测)。**本票与 P5 早先那句"自赋值能编译,只能由 T3 的 false 半边杀"失实,就地翻案**
+  ——那个变异不存在。T3 两半边照旧要: true 半边杀"漏挂 semantics / 恒 false",false 半边杀"恒 true"。
+- 上面这些**逐字块不含 import 清单**,而 `this.selected = …` 用的 `selected` 是
+  `androidx.compose.ui.semantics.selected` **扩展属性**,必须单独 import——
+  `git grep -n --untracked "^import androidx\.compose\.ui\.semantics\." -- core/chatui/src/main`
+  交付态每个挂 semantics 的文件都带 `semantics` + `selected` 两行(`ChatListRow.kt`/`ChatBubble.kt`)。
+  同理 `cluster.showsMeta` 要 `import dev.bipinnatus.messaging.core.chatui.showsMeta`(§8.2,
+  该条**实测编译不过**:`Unresolved reference 'showsMeta' on receiver of type 'ChatBubbleCluster'`)。
 - 描边**只走 `border =` 形参**,所以 `ChatBubble.kt` 里不该出现 `import androidx.compose.foundation.border`
   (门 G3)。
 - `combinedClickable` **不带 role**:现网气泡就没带(`Role.Button` 是 ⑦ 那条列表行的形状),
@@ -561,11 +574,11 @@ object MessagingBubble {
 | 令牌 | 现在的锚点(会被打死) | 改成 |
 |---|---|---|
 | `MessagingCorner.bubble` | ConversationScreen.kt 的 `RoundedCornerShape(12.dp)` | 证据锚 = 令牌使用点:`ChatBubble.kt` 读 `MessagingCorner.bubble`;原字面量由 ③ 收口 |
-| `MessagingCorner.attachment` | ConversationScreen.kt 图片附件的 `clip(RoundedCornerShape(8.dp))` | 同上,使用点在 `ConversationScreen.kt` 的 `clip(MessagingShapes.attachment)` + `AttachmentChipsRow` 的 `shape = MessagingShapes.attachment` |
+| `MessagingCorner.attachment` | ConversationScreen.kt 图片附件的 `clip(RoundedCornerShape(8.dp))` | 证据锚 = 令牌使用点:`ConversationScreen.kt` 的 `clip(MessagingShapes.attachment)`(交付态命中 1 个调用点)。**本行早先写的"`AttachmentChipsRow` 的 `shape = MessagingShapes.attachment`"失实**:那一处今天仍是 `RoundedCornerShape(8.dp)`,归 ⑤(§13.2 R-8) |
 | `MessagingCorner.thumbnail` | ConversationScreen.kt 的 `clip(RoundedCornerShape(6.dp))` | 证据锚 = `clip(MessagingShapes.thumbnail)` 使用点 |
 | `MessagingSpacing.m`(12dp) | 第一半"ConversationScreen.kt 的 `RoundedCornerShape(12.dp)`" | 删掉那一半,只留 `ContactPickerScreen.kt` 的 `padding(start = 12.dp)`(该锚已核验存活) |
 | `MessagingSpacing.s`(8dp) | 两半都指向 ConversationScreen.kt:一个气泡 `padding(8.dp)`、一个 `PaddingValues(8.dp)` | 气泡那一半移进 `ChatBubble.kt`(改述为令牌使用点);`PaddingValues(8.dp)` 与 `ComposeBar` 的 `padding(8.dp)` 两半**都还活着**,不动 |
-| `MessagingSpacing.xs`(4dp) | `spacedBy(4.dp)` | 仍命中 3 处(SimSelectorRow / AttachmentChipsRow / ComposeBar),**不动** |
+| `MessagingSpacing.xs`(4dp) | `spacedBy(4.dp)` | **本行早先"仍命中 3 处(SimSelectorRow / AttachmentChipsRow / ComposeBar)"失实**:写票时 `ConversationScreen.kt` 里是 **5 处**(`git grep -c -F "spacedBy(4.dp)" HEAD -- <file>` = 5,多一个 LazyColumn 的 `verticalArrangement` 和气泡 meta 行),③ 把 meta 行那一处令牌化成 `spacedBy(MessagingSpacing.xs)`,交付态剩 **4 处**(LazyColumn / SimSelectorRow / AttachmentChipsRow / ComposeBar)。锚仍然活着 → **不动**的结论不变 |
 
 核验命令(C 用):每条 `git grep -n --untracked -F "<新锚>" -- core feature` 命中 ≥ 1。
 
@@ -742,6 +755,10 @@ private fun MessageBubbleRow(
   `stringResource` 是 `@Composable`,非 composable 的 `buildList` lambda 里调不到(编译错)。
   上面这个 `if/else listOf` 形状是**为可编译性**写的,不是风格。
 - 「多选」在**首项**(与 ⑦ D7 的 sheet 首项同一约定),复制在其后。
+- `cluster.showsMeta` 是 `ChatBubble.kt` 里的**扩展 val**,所以调用点必须单独
+  `import dev.bipinnatus.messaging.core.chatui.showsMeta` —— 本票的 import 清单漏了它,交付时
+  编译不过。编译器原文:`Unresolved reference 'showsMeta' on receiver of type 'ChatBubbleCluster'`。
+  同批 import 还要带 `androidx.compose.ui.semantics.selected`(§5.2 的 `semantics { … }` 用它)。
 - `message.text ?: ""` 保留:附件型消息今天也会画一个空 `Text`,改成不画是**视觉变更**,
   不在本票(§12 没有这条,写了就算超纲)。
 - 浮层与气泡**同级**(同在 `MessageBubbleRow` 的组合里)——§3.6 h2/h8 实测的形状。
@@ -804,14 +821,22 @@ private fun clusterOf(older: Message?, current: Message, newer: Message?): ChatB
 `items` lambda 里的调用形状(替换今天那段 `showMeta = !clustersWithNewer(…)`):
 
 ```kotlin
-val older = (rows.getOrNull(index + 1) as? ConversationRow.MessageRow)?.message
-val newer = (rows.getOrNull(index - 1) as? ConversationRow.MessageRow)?.message
+val older = (if (index + 1 < rows.itemCount) rows[index + 1] else null)
+    as? ConversationRow.MessageRow
+val newer = (if (index > 0) rows[index - 1] else null)
+    as? ConversationRow.MessageRow
 …
-cluster = clusterOf(older, row.message, newer),
+cluster = clusterOf(older?.message, row.message, newer?.message),
 ```
 
-- `rows[-1]` 会不会越界:`LazyPagingItems.get(index)` 对越界返回 null,但**负 index** 不在它的
-  契约承诺里,所以两侧统一走 `getOrNull`(`index - 1` 在 index=0 时是 -1)。别写裸的 `rows[index - 1]`。
+- **本票原文这里写的是 `rows.getOrNull(index + 1)` —— 不存在,交付时编译不过**。编译器原文:
+  `Unresolved reference 'getOrNull' on receiver of type 'LazyPagingItems<ConversationRow>'`(×2,
+  两侧各一次)。`LazyPagingItems` 的取用面是 `get(index)` / `itemCount` / `peek(index)`,
+  没有 `List` 那套 `getOrNull`;上面的**外层越界守卫**就是它的替代。
+- `rows[-1]` 会不会越界:`LazyPagingItems.get(index)` 对**上越界**返回 null,但**负 index** 不在它的
+  契约承诺里,所以 `index > 0` 必须在外面挡住(`index - 1` 在 index=0 时是 -1)。别写裸的 `rows[index - 1]`。
+- 取到的是 `ConversationRow`,所以 `as? ConversationRow.MessageRow` 之后才是 `?.message`;
+  分隔行取到 null = 不同簇,这条正是 T21 的锁(§10.4)。
 - meta 抑制规则由 `cluster.showsMeta` 表达(§8.2)——`simSubscriptionName` 的判定
   (`multiSim = selfSubs.size >= 2`、空名不显)**一个都不改**(D12)。
 
@@ -841,6 +866,10 @@ cluster = clusterOf(older, row.message, newer),
 - `feature/conversation/src/main/kotlin/…/ConversationScreen.kt`:§8 全部
 - `feature/conversation/src/main/res/values/strings.xml` + `values-zh-rCN/strings.xml`:§8.3 五条
 - `feature/conversation/src/test/kotlin/…/ConversationScreenSmokeTest.kt`:§10.3
+- `core/chatui/src/test/kotlin/…/DesignTokenContractTest.kt`:追加 `MessagingBubble` 六值契约测试。
+  **本清单早先漏了这一条**:令牌一旦进契约测试就属交付面,漏记会让"改了哪个文件为什么"对不上(§9 是 C 的核对单)。
+- `core/chatui/src/test/kotlin/…/ChatListRowTest.kt`:只改 T4 的 KDoc(P5 翻案:
+  `this.` 是编译要求而非防同义反复),**断言一个字没动**。
 - `docs/spec/README.md`:③ 状态行 + "写后续规格前必须知道的既有事实(③ 回合浮出)"一节
 - `AGENTS.md`:Testing Quirks / Common Gotchas 各补本票浮出的条(§10.5)
 
@@ -860,7 +889,7 @@ cluster = clusterOf(older, row.message, newer),
 |---|---|---|
 | T1 | 真实触摸长按气泡 → `onLongClick` 恰好 1 次 | G-A 的正面锁。**必须**用 `performTouchInput { longClick() }`(D2),`import androidx.compose.ui.test.longClick` 要显式写 |
 | T2 | 单击 → `onClick` 1 次且 `onLongClick` 0 次 | 收口"点击看着还行"的假象(⑦ T3 同法) |
-| T3 | `selected = true` → `assertIsSelected()`;`selected = false` → `assertIsNotSelected()` | **杀 `selected = selected` 自赋值**(§5.2,能编译)。两半边都要(P5) |
+| T3 | `selected = true` → `assertIsSelected()`;`selected = false` → `assertIsNotSelected()` | 两半边各杀一种"写死"(true 半边杀"漏挂 semantics / 恒 false",false 半边杀"恒 true"),只测一边等于没测(P5)。**原写"杀 `selected = selected` 自赋值"失实**——省 `this.` 编译不过,见 §5.2 翻案 |
 | T4 | 入向气泡 `selected = true` 时左缘 `x = 1` 像素 = `colorScheme.primary`,`false` 时 = `colorScheme.surfaceVariant` | 锁 D9 的描边 + I-4 同源。类要 `@GraphicsMode(NATIVE)`;`captureToImage().asAndroidBitmap().getPixel(…)`(**不是** `toBitmap()`);色值从被测 composition 里取进变量(⑦ §15.4 手法) |
 | T5 | 出向 + `cluster = Top` 时 `(w-2, h-2)` = `primaryContainer`;同一节点换 `Isolated` 后该点 **≠** `primaryContainer` | 锁 D7/D8(`bubbleClustered` 首用)。算术见 §3.8;`cluster` 用 `mutableStateOf` 驱动,一次 `setContent`(P9)。**不许**写成"两侧表达式恒等"的断言(① R9) |
 | T6 | 超长正文气泡 `fetchSemanticsNode().boundsInRoot.width` == `screenWidthDp × MessagingBubble.maxWidthFraction`(±1.5px) | 锁 D13。**只断上限这一边**:短文本在 Robolectric 量到 2.0px,任何"短气泡不撑满"的断言先天无意义(§3.7) |
@@ -913,12 +942,12 @@ private fun longPressThenSelect(text: String) {
 | T13 | 非多选态真实长按气泡 → `"Copy text"` 与 `"Select"` 两项存在,**且 `"1 selected"` 不存在** | W1(G-A 的产品可见面:长按不再直接进多选) |
 | T14 | 长按 + 点 `"Select"` → `"1 selected"` 出现 | G-A + D10 首项契约 |
 | T15 | 长按 + 点 `"Copy text"` → clipboard 内容 == 正文,**且**两项随后不存在 | D10/D11 + 关闭语义(唯一可测的关闭路径) |
-| T16 | 多选态下长按另一条 → `"2 selected"`,浮层两项**不存在** | §8.1 多选半边(`expanded = overlayOpen && !selectionMode`) |
+| T16 | **多选态下长按两条(两行浮层同开)→ 点其中一项进多选 → 两条 `"Select"`/`"Copy text"` 计数归 0,再长按第三条 → `"2 selected"`** | §8.1 多选半边(`expanded = overlayOpen && !selectionMode`)。**本节早先写的"多选态下长按另一条 → `"2 selected"` 且浮层两项不存在"测不出这一半**:那条形状里 `overlayOpen` 从未被置起,删掉 `&& !selectionMode` 后照样全绿(实测:四条浮层/多选变异合跑那一次,手势 9 条里只红 3 条,少的正是 T16;单独注入这一条才转红)。必须先让浮层**真的开在多选之外**,再验多选把它关掉。 |
 | T17 | 非多选态长按非图片附件行 → 浮层出现 | D6(h1 形状;选非图片槽是因为它不依赖 Coil 装载) |
 | T18 | 多选态下单击非图片附件行 → 计数 +1,**且** `onOpenAttachment` **不被调用** | W3(D6 的现网缺陷修法) |
-| T19 | SIM/meta 真值表四格,单条 `setContent` + 状态驱动:①单卡 → 卡号不存在、时间存在;②多卡 + 入向 + 有名 → `"to 卡一"` 存在;③多卡 + 出向 + 有名 → `"卡一"` 存在且**不**含 `"to "`;④多卡 + 空订阅名 → 卡号不存在 | D12/G-H(今天**零覆盖**,§0.3) |
-| T20 | 同簇两条(相邻、同发件人、同方向、同 selfId、相差 <1 分钟)→ 上面那条的 meta 区段**整段不显示**(时间文本不存在),下面那条显示 | D7 的调用点半边(`clusterOf` 的 Top/Bottom 推导) |
-| T21 | 被日期分隔行隔开的两条同发件人消息 → 两条都显示 meta(不同簇) | §8.5 的 null 侧(分隔行打断聚簇) |
+| T19 | SIM/meta 真值表四格,单条 `setContent` + 状态驱动:①单卡 → 卡号不存在、时间存在;②多卡 + 入向 + 有名 → `"to 卡一"` 存在;③多卡 + 出向 + 有名 → `"卡一"` 存在且**不**含 `"to "`;④多卡 + 空订阅名 → 卡号不存在 | D12/G-H(今天**零覆盖**,§0.3)。**示例串撞名**:`卡一` 既是 `SelfSubscription` 的 chip 名又是 `Participant.subscriptionName` 的气泡卡号,同一 `setContent` 里 `onNodeWithText("卡一")` 会同时命中两处,第④格"卡号不存在"就失去判据。交付版把 chip 名改 `主卡/副卡`、气泡卡号改 `乙卡`,两个词面互不相干,四格判据各自唯一。 |
+| T20 | 同簇两条(相邻、同发件人、同方向、同 selfId、**同一时间戳**)→ 上面那条的 meta 区段**整段不显示**,下面那条显示 | D7 的调用点半边(`clusterOf` 的 Top/Bottom 推导)。两条时间戳取同一个值,让"跨午夜的假阳性窗口"归零:Robolectric 4.17 的 `System.currentTimeMillis()` 是**真实墙钟**、不可钉(`mainClock.advanceTimeBy` / `ShadowSystemClock.advanceBy` 都不移动它,`ShadowSystemClock.setCurrentTimeMillis` 在 4.17 不存在)。方向性靠 `getBoundsInRoot` 的 y 轴,而它**必须**配 `useUnmergedTree = true`:merged semantics 会把正文与 meta 塌成同一个矩形(实测两条都返回 `DpRect(8,180,35,268)`),不取叶子则"meta 属于下面那条"永远为假。 |
+| T21 | 被日期分隔行隔开的两条同发件人消息(Δ 正好 60 秒,仍在簇窗内)→ 两条都显示 meta(不同簇) | §8.5 的 null 侧(分隔行打断聚簇)。两条锚在**本地午夜两侧**,与运行时刻无关。两个既有事实要认:① 分隔行**成对出现**(`dateSeparatorBetween` 对最旧一组也补头部分隔),所以只能 `onAllNodesWithTag("conversation_date_separator").onFirst()`,写 `onNodeWithTag(…)` 会因"期望恰好 1 个"红;② 标签口径是整 24 小时(`numberOfDaysPassed`)而非日历日,午夜前 30 秒那条也写 `Today` → §13.2 R-9。 |
 
 - T19/T20/T21 都打 `onNodeWithText(…)` 而不是 tag(气泡 tag 在 T4/T5 之后归 chatui 测试用)。
 - 手势落点纪律见 §3.5-g2:**必须在节点内**;`width`/`height`/`center`/`toPx()` 在
@@ -929,7 +958,8 @@ private fun longPressThenSelect(text: String) {
 | 变异 | 必须转红 |
 |---|---|
 | 把 `SelectionContainer` 加回气泡正文 | T1(长按不再送达,直接打死 Robolectric) |
-| `semantics { this.selected = selected }` 写成自赋值 | T3 的 false 半边 |
+| `semantics` 整条写死 `this.selected = false`(或漏挂 `semantics`) | T3 的 true 半边。**注**:早先列在这里的"`selected = selected` 自赋值"**不是可行变异**——省 `this.` 编译期即 `'val' cannot be reassigned`(§10.5 变异 A) |
+| `semantics` 整条写死 `this.selected = true` | T3 的 false 半边 |
 | 描边退回 `Modifier.border(…)` 并再手写一次 12dp 圆角 | 像素同值,**测不出** → 由门 G3 的 import 形态抓(诚实记账:这条不是测试能杀的) |
 | `cluster = Top` 时角组装条件写反(`tightBottom` 用在 top 位) | T5 |
 | `bubbleClustered` 换成 `bubble` 的值 | T5 |
@@ -937,8 +967,11 @@ private fun longPressThenSelect(text: String) {
 | 删掉 `widthIn(max = cap)` | T6 |
 | 附件槽把 `combinedClickable` 退回 `clickable` | T17(回到 g2 那条实测行为) |
 | `onAttachmentTap` 去掉 `selectionMode` 分支 | T18 |
-| 浮层动作里删掉「多选」项 | T14 + 既有 7 条(进不了选择模式,全线红) |
-| `expanded = overlayOpen` 去掉 `&& !selectionMode` | T16 |
+| 浮层动作里删掉「多选」项 | **实测 12 红**:手势 5 条(T13/T14/T16/T17/T18)+ 既有冒烟 7 条(T15 靠复制项独立存活,绿)。本节早先写"T14 + 既有 7 条"**低报了 4 条**——凡是"长按 → 点某项"的形状都依赖首项存在,不止 T14(实测:两个类合跑 22 条,红 12) |
+| 复制项 `onClick` 去掉 `overlayOpen = false` | T15(本表早先没有这行,交付时补测:手势 9 条里独红) |
+| `expanded = overlayOpen` 去掉 `&& !selectionMode` | T16(**重写后的形状**才杀得住:先让浮层真开在多选之外)。四条合跑那一次它独绿,原因就是 §10.4 T16 那一行记的空档 |
+| 长按气泡改回**直接** `onToggleSelection()`(不弹浮层) | 实测 13 红 = 手势 6 条(T13–T18 全红,T19/T20/T21 与浮层无关所以绿)+ 既有冒烟 7 条(实测:整模块 58 条,红 13)。本票存在的理由,双向都锁 |
+| `older`/`newer` 窥视**越过**日期分隔行再看一格(`?: rows[index ± 2]`) | T21(本表早先没有这行,交付时补测:手势 9 条里独红,卡号计数 2 → 1)。**这条就是"按消息下标算邻居"的诱惑**:行模型下标与消息下标只在无分隔行时重合 |
 | 长按改回 `performSemanticsAction(OnLongClick)` | 全绿而产品坏了 → 由门 G5 的语法形态抓(§3.2 已证测试面无区分度) |
 
 ### 10.6 一次性探针的处置（交付时**全部删除**）
@@ -948,6 +981,14 @@ private fun longPressThenSelect(text: String) {
 门 G8(`class Probe[A-Z]` 零命中)是防回归门。§3 的实测结论**不可复跑**,
 C 要复核任何一条,照 §15 的形状重写一次性探针即可。
 
+**交付期另立 1 个探针,同样已删**:时钟探针(为验"能否把 `now` 钉到本地午夜")。结论:
+Robolectric 4.17 里 `System.currentTimeMillis()` 是**真实墙钟**,`mainClock.advanceTimeBy(60_000)`
+与 `ShadowSystemClock.advanceBy(…)` 都不移动它(实测漂移 Δ≈2ms / Δ=0),
+而 `ShadowSystemClock.setCurrentTimeMillis` **不存在**(编译器原文
+`Unresolved reference 'setCurrentTimeMillis'`;`javap` 只给 `currentTimeMillis` / `nanoTime` /
+`setNanoTime` / `advanceBy` / `simulateDeepSleep` / `reset`)。于是 T20 改成"两条取同一时间戳"、
+T21 改成"锚在午夜两侧",跨午夜的假阳性窗口在设计上归零,而不是靠时钟魔法。详见 §10.4 两行。
+
 ---
 
 ## 11. 门禁（交付报告须逐条贴命令与退出码；命令不接管道）
@@ -956,17 +997,17 @@ C 要复核任何一条,照 §15 的形状重写一次性探针即可。
 |---|---|---|
 | G1 | 气泡正文的 `SelectionContainer` 已摘,自由复制活在浮层里 | `git grep -n --untracked -E "^import androidx\.compose\.foundation\.text\.selection\.SelectionContainer" -- feature/conversation/src/main` → 零命中;<br>`git grep -n --untracked "SelectionContainer {" -- core/chatui/src/main/kotlin/dev/bipinnatus/messaging/core/chatui/ChatBubbleActionOverlay.kt` → ≥ 1 |
 | G2 | 指针栈唯一:选择器 API 不进 chatui(整包出局,所以不列具名成员) | `git grep -n --untracked -E "^import androidx\.compose\.foundation\.selection\." -- core/chatui/src/main` → 零命中 |
-| G3 | 描边走 `Surface(border = )`,不挂 `Modifier.border` | `git grep -n --untracked -E "^import androidx\.compose\.foundation\.border" -- core/chatui/src/main feature/conversation/src/main` → 零命中;<br>`git grep -n --untracked "BorderStroke" -- core/chatui/src/main/kotlin/dev/bipinnatus/messaging/core/chatui/ChatBubble.kt` → ≥ 1 |
+| G3 | 描边走 `Surface(border = )`,不挂 `Modifier.border` | `git grep -n --untracked -E "^import androidx\.compose\.foundation\.border" -- core/chatui/src/main/kotlin/dev/bipinnatus/messaging/core/chatui/ChatBubble.kt core/chatui/src/main/kotlin/dev/bipinnatus/messaging/core/chatui/ChatBubbleActionOverlay.kt feature/conversation/src/main` → 零命中;<br>`git grep -n --untracked "BorderStroke" -- core/chatui/src/main/kotlin/dev/bipinnatus/messaging/core/chatui/ChatBubble.kt` → ≥ 1。<br>**pathspec 于 2026-10-22 收窄**:原写法扫整个 `core/chatui/src/main`,而 ②b 的 `AvatarStack.kt` 合法地用 `Modifier.border` 画头像**环**(宽度/形状都走 `MessagingAvatarStack.ringWidth` / `MessagingShapes.avatar`,与本票的气泡选中描边无关),于是门被上一票的交付面打死(实测原写法命中 1 行 = `AvatarStack.kt` 的 import)。按 README「pathspec 只圈交付面」改成点名两个文件,收窄后零命中。 |
 | G4 | 聚簇与 meta 收成单一真相 | `git grep -n --untracked -E -e "showMeta" -e "clustersWithNewer" -- feature/conversation/src/main` → 零命中;<br>`git grep -n --untracked "cluster.showsMeta" -- feature/conversation/src/main` → ≥ 1。<br>**改名前先读这条**:两个断言不互相命中,只是因为新名 `showsMeta` 与旧名 `showMeta` 差一个 `s`(沙盒实测:含 `cluster.showsMeta` 的行不被 `-e "showMeta"` 命中)。把这个 `s` 抹平,零命中门就变成永远红。 |
 | G5 | 长按全部走真实手势 | `git grep -n --untracked -E "performSemanticsAction\(\s*SemanticsActions\.OnLongClick" -- feature/conversation/src/test` → 零命中。`-E` 下 `\s` 在这套 git 里是活的(沙盒实测命中单行写法);但 grep 逐行匹配,格式化折成两行的调用它看不见——这条只是**提前抓抄错的人**,行为锁在测试面。 |
 | G6 | 三条作废 KDoc 已改写(旧裁决的字面陈述不许留) | `git grep -n --untracked -E -e "长按消息进\*\*选择模式\*\*" -e "两手势不打架" -e "BottomSheet 长按菜单与系统长按复制冲突" -- feature/conversation/src/main` → 零命中 |
-| G7 | 硬编码中文串与裸圆角/裸尺寸清零;新串同批带 zh-rCN | `git grep -n --untracked -E -e "发送失败" -e "发送中" -e "图片附件" -- feature/conversation/src/main` → 零命中;<br>`git grep -n --untracked -E -e "RoundedCornerShape\(" -e "200\.dp" -e "240\.dp" -- feature/conversation/src/main/kotlin/dev/bipinnatus/messaging/feature/conversation/ConversationScreen.kt` → 零命中;<br>`git grep -n --untracked -E -e "message_action_select" -e "conversation_message_failed" -e "conversation_message_pending" -e "conversation_attachment_image" -e "conversation_attachment_label" -- feature/conversation/src/main/res/values-zh-rCN` → **≥ 5**(五个 key 都要有中文,否则回落 en);<br>`git grep -n --untracked "message_action_select" -- feature/conversation/src/main/res/values` → ≥ 1。<br>**门复活后变严了,这一半要 #4 裁决**:旧的 `\|` 写法一条都不匹配,而裸 `RoundedCornerShape\(` 现在会数进 `12.dp / 8.dp / 6.dp` 那几处实测存在的圆角(今天该命令 exit 0,命中 6 行)。"裸圆角清零"如果只指 `200/240.dp` 那一处,就把圆角那一条收成两个 `-e`:`-e "RoundedCornerShape\(\s*200" -e "RoundedCornerShape\(\s*240"`。表内仍然一个竖线都不写。 |
+| G7 | 硬编码中文串与裸圆角/裸尺寸清零;新串同批带 zh-rCN | `git grep -n --untracked -E -e "发送失败" -e "发送中" -e "图片附件" -- feature/conversation/src/main/kotlin` → 零命中;<br>`git grep -n --untracked -E -e "RoundedCornerShape\(\s*200" -e "RoundedCornerShape\(\s*240" -- feature/conversation/src/main/kotlin/dev/bipinnatus/messaging/feature/conversation/ConversationScreen.kt` → 零命中;<br>`git grep -n --untracked -E -e "message_action_select" -e "conversation_message_failed" -e "conversation_message_pending" -e "conversation_attachment_image" -e "conversation_attachment_label" -- feature/conversation/src/main/res/values-zh-rCN` → **≥ 5**(五个 key 都要有中文,否则回落 en);<br>`git grep -n --untracked "message_action_select" -- feature/conversation/src/main/res/values` → ≥ 1。<br>**2026-10-22 交付时两处收窄,都记在 §13.2**:① 圆角半边按用户裁只抓 `200/240` 那一处形态(R-8,宽写法今天命中 1 行 = `AttachmentChipsRow` 的 `8.dp`,归 ⑤);② 中文串半边的 pathspec 必须落在 `src/main/kotlin`——写票时的 `src/main` 把 `res/values-zh-rCN/strings.xml` 一起扫进来,而那一支正是 §8.3 要求保留的中文译文,于是 G7 第一半与第四半(G7c 的 ≥5)**互相打死、门永红**(实测:宽 pathspec 命中 3 行,全在 zh-rCN)。收窄后第一半零命中。 |
 | G8 | 探针已删(写票期 7 个,见 §15.1) | `git grep -n --untracked -E "class Probe[A-Z]" -- core feature` → 零命中 |
 | G9 | 气泡本体不许叠第二个 `pointerInput` 选择器,且 `semantics` 走 `this.` 限定 | `git grep -n --untracked "this.selected = selected" -- core/chatui/src/main/kotlin/dev/bipinnatus/messaging/core/chatui/ChatBubble.kt` → ≥ 1;<br>`git grep -n --untracked -E -e "\.selectable\(" -e "\.toggleable\(" -- core/chatui/src/main/kotlin/dev/bipinnatus/messaging/core/chatui/ChatBubble.kt` → 零命中 |
 | G10 | 浮层形态是 `DropdownMenu`,不是裸 `Popup`(§3.3 实测点不动) | `git grep -n --untracked -E "^import androidx\.compose\.ui\.window\.Popup" -- core/chatui/src/main` → 零命中;<br>`git grep -n --untracked "DropdownMenu(" -- core/chatui/src/main/kotlin/dev/bipinnatus/messaging/core/chatui/ChatBubbleActionOverlay.kt` → ≥ 1 |
 | G11 | 附件位真的**转传**了长按(D6 不是写在注释里的) | `git grep -n --untracked "onLongClick = onBubbleLongPress" -- feature/conversation/src/main/kotlin/dev/bipinnatus/messaging/feature/conversation/ConversationScreen.kt` → **≥ 3**(气泡 + 图片槽 + 非图片槽) |
 | G12 | chatui 交付面零裸 dp、零 `android.*` import | `git grep -n --untracked -E "[0-9]+(\.[0-9]+)?\.dp" -- core/chatui/src/main/kotlin/dev/bipinnatus/messaging/core/chatui/ChatBubble.kt core/chatui/src/main/kotlin/dev/bipinnatus/messaging/core/chatui/ChatBubbleActionOverlay.kt` → 零命中;<br>`git grep -n --untracked -E "^import android\." -- core/chatui/src/main` → 零命中 |
-| G13 | 净室 | `git grep -n --untracked -i "getstream" -- app core feature build-logic gradle '*.kts' '*.pro'` → 零命中 |
+| G13 | 净室 | `git grep -n --untracked -i "getstream" -- app core feature build-logic gradle src res assets '*.kts' '*.pro'` → 零命中(**pathspec 于 2026-10-22 加宽**:仓库根 `src/` `res/` `assets/` 经 `app/build.gradle.kts` 的 `srcDirs("../src")` 编进 `:app`,窄写法等于没搜;加宽后实测仍 exit 1。见 README「门禁写法约定」) |
 | G14 | 真跑(**三条命令分三次执行**,退出码分别贴) | `./gradlew :core:chatui:testDebugUnitTest --offline`<br>`./gradlew :feature:conversation:testDebugUnitTest --offline`<br>`./gradlew :app:assembleDebug --offline` |
 
 G14 措辞同 ⑦ G10:**不允许任何既有失败**。Windows 上跑前照 AGENTS.md 先 `./gradlew --stop`
@@ -1025,6 +1066,16 @@ G14 措辞同 ⑦ G10:**不允许任何既有失败**。Windows 上跑前照 AGE
 - **R-7** `createComposeRule` 在 ui-test 1.12.1 **已弃用**(编译器原文指向
   `androidx.compose.ui.test.junit4.v2.createComposeRule`,并说明 v2 改用 `StandardTestDispatcher`)。
   本票全仓继续沿用 v1:换 v2 会波及既有全部 Compose 测试的时序假设,属独立 hygiene 票。
+- **R-8** 门 **G7 的"裸圆角清零"半边按用户裁收窄**(2026-10-22)。交付态 `ConversationScreen.kt`
+  仍剩 1 处 `RoundedCornerShape(8.dp)`,宿主是 `AttachmentChipsRow`——那是 ①§8 分给 ⑤ 的
+  "chip 样式令牌"面,本票不碰。G7 那一行改成两个 `-e`,只抓本票真正收口的形态:
+  `-e "RoundedCornerShape\(\s*200" -e "RoundedCornerShape\(\s*240"`(实测零命中,门绿);
+  旧的宽写法 `-e "RoundedCornerShape\("` 现在命中 1 行(写票时 6 行,③ 打死 5 处)。
+  **留给 ⑤**:把那一处换成 `MessagingShapes.attachment`,与本票的 `clip(MessagingShapes.attachment)` 同源。
+- **R-9** 日期分隔行的**插入判定**用日历日(`ConversationRows` 的 `dayOf`),**标签文案**用整 24 小时
+  (`MessageTimeFormat` 的 `numberOfDaysPassed`)。两口径不重合的直接后果:本地午夜前 30 秒与午夜后
+  30 秒这两条之间**插了分隔行**,而两条标签都写 `Today`(T21 实测,已在该测试 KDoc 记账)。
+  本票不修:改任何一侧都会动既有会话分页/文案语义,且"居中时间分组"的口径是产品裁。
 
 ---
 

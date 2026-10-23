@@ -579,10 +579,14 @@ ListItem(
   dp/形状(P1),这里没有新裸 dp。
 - **不写 `if (onLongClick != null) … else clickable(…)` 两条分支**:`combinedClickable` 的
   `onLongClick` 本就是可空形参,传 null 即"没有长按",第二条 `clickable` 分支是多余形状。
-- `semantics { this.selected = selected }` 里的 **`this.` 不能省**:形参名与被赋值属性同名,
-  写成 `selected = selected` 是**自赋值**(把自己赋给自己,属性从没被外部值驱动过)。
-  这种写法**能编译**,所以由 **T4 的 false 半边**来杀(§10.1)——别指望编译器。
-  (另一种等价写法:把入参改名 `isSelected`,则 `selected = isSelected` 自然无歧义。二选一即可。)
+- `semantics { this.selected = selected }` 里的 **`this.` 不能省**,但省掉之后的失败**不是**"静默
+  同义反复":简单名按词法作用域绑到外层函数的同名形参(优先级高于隐式接收者
+  `SemanticsPropertyReceiver` 上的扩展属性),于是赋值目标是那个 `val` 形参,编译器直接报
+  `'val' cannot be reassigned`(③ §10.5 变异 A 实测)。**本条早先那句"这种写法能编译、只能靠
+  T4 的 false 半边杀、别指望编译器"失实,已由 ③ 翻案**——那个变异不存在。
+  T4 两半边仍然都要,但它们杀的是"写死":true 半边杀"漏挂 semantics / 恒 false",false 半边杀"恒 true"。
+  (另一种等价写法:把入参改名 `isSelected`,则 `selected = isSelected` 自然无歧义 —— 按上面的绑定
+  规则推断,**未实测**。二选一即可。)
 - **本票交付的 `ChatListRow.kt` 不得出现** `import androidx.compose.foundation.selection.selectable`
   与 `import androidx.compose.foundation.selection.toggleable`(门 **G4**)。
 - `combinedClickable` 的 `role = Role.Button`:与今天一致(今天外层就是这个 role),不改成
@@ -982,7 +986,7 @@ core/components/src/main/java/dev/bipinnatus/messaging/core/components/ListItem.
 | T1 | `combinedClickable` 行:长按 → `onLongClick` 恰好 1 次 | task #10 的正面锁 |
 | T2 | 同一行 `selected = true` 时长按仍触发 1 次 | 旧 bug 的触发形状就是"选中态叠 selectable",这是回归面 |
 | T3 | 单击 → `onClick` 1 次,且 `onLongClick` 0 次 | 收口"点击其实一直能用"的假象 |
-| T4 | `selected = true` → `assertIsSelected()`;`selected = false` → `assertIsNotSelected()` | **杀 `selected = selected` 自赋值**(§5.2,那版能编译)。两半都要,只测 true 等于没测 |
+| T4 | `selected = true` → `assertIsSelected()`;`selected = false` → `assertIsNotSelected()` | 两半边各杀一种"写死":true 半边杀"漏挂 semantics / 恒 false",false 半边杀"恒 true";只测 true 等于没测。**本节早先"杀 `selected = selected` 自赋值,那版能编译"失实,③ 已翻案**:省掉 `this.` 赋值目标绑到同名形参,编译直接报 `'val' cannot be reassigned`,那个变异不存在 |
 | T5 | 长按 → `onClick` 不被调用(旧形状下 `selectable` 会把长按尾巴变成点击) | 指针栈唯一性的行为面证据。**⑦-a 落点更正**:长按打在**标题文本子节点**上(`onNodeWithText("hello").performTouchInput { longClick() }`),比规格原本打在整行上更严——它是 §3.1 那个真实回归的形状(子节点抢父节点长按),而 `fired` 记的是"回调种类序列",`== ["long"]` 同时钉住"长按发了"和"点击没被尾巴带出来" |
 | T13 | **选中底色像素锁**:`selected = true` 时行右侧采样 = `colorScheme.surfaceVariant`,`selected = false` 时 = `colorScheme.surface` | G-H/D11 的唯一硬锁。类必须 `@GraphicsMode(GraphicsMode.Mode.NATIVE)`;用 `captureToImage().asAndroidBitmap().getPixel(…)`(**不是** `toBitmap()`,§3.8);两个色值在 composition 里取进变量再比(动态色下不写死十六进制);`selected` 用 `mutableStateOf` 驱动,**一次** `setContent`。形状见 §15.4 |
 
@@ -1055,7 +1059,8 @@ core/components/src/main/java/dev/bipinnatus/messaging/core/components/ListItem.
 | 变异 | 必须转红 |
 |---|---|
 | 把 `combinedClickable` 后再叠一次 `selectable` | T1/T2 |
-| `semantics { selected = selected }` 写成自赋值 | T4 的 false 半边 |
+| `semantics { this.selected = false }`(或整条 `semantics` 漏挂) | T4 的 true 半边 |
+| `semantics { this.selected = true }`(写死) | T4 的 false 半边 |
 | `revealLimit` 锚改成 ±整行宽 | T7 |
 | 回弹从子 `launch` 挪回 `collect` 里直接 suspend | T7 的第二次触发 |
 | `distinctUntilChanged()` 删掉 | T6/T7 的"恰好一次" |
@@ -1480,8 +1485,9 @@ SubcomposeLayout(
 - 底色走 **`Modifier.background`**(§3.8 那条"会被盖住"是 m3 `Surface` 的性质,现在没有那层)
   → 门 **G11 翻转**、新增门 **G12**(§16.6)。
 - §5.2 的其余结论**一条不改**,因为它们与本层无关:`combinedClickable` 的 `onLongClick` 可空形参
-  不写第二条分支;`semantics { this.selected = selected }` 里的 `this.` 不能省(自赋值能编译,
-  由 T4 的 false 半边杀);G4 那两条 selector import 仍零命中;§5.3 的 I-1…I-4 四条不变式原样生效。
+  不写第二条分支;`semantics { this.selected = selected }` 里的 `this.` 不能省(**理由已在 ③ 翻案**:
+  省掉后赋值目标按词法作用域绑到同名形参,编译报 `'val' cannot be reassigned`,而不是"自赋值能编译、
+  由 T4 的 false 半边杀";T4 两半边照旧要,它们杀"写死");G4 那两条 selector import 仍零命中;§5.3 的 I-1…I-4 四条不变式原样生效。
 - `content` 侧不再有"发射顺序 = 索引顺序"的隐式约定(每槽独立子组合),空槽 `subcompose` 返回空表,
   `firstOrNull()` 即"这个槽没东西"。
 
