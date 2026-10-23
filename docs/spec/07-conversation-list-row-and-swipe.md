@@ -1979,5 +1979,166 @@ T8 / T10 / T11 那三条从"只有一条首帧 null"变成"**空表**",顺带比
   不再推首帧 `null`,而 `revealed` 仍由 Screen 握着,所以拉 Effect 会把它**重新滑开**。
   这条仍然**没有实测**,不许把"回来还开着"当结论写进交付面。
 
+## 19. 追加裁定 ⑦-r5(2026-10-23):滚动与侧滑/点击的互斥三件
+
+### 19.0 裁定原文与取代范围
+
+用户原话两轮,以后一轮为准:
+
+- 需求原文:**"conversation list 滚动列表时应当禁止侧滑手势"**。
+- 细则重问(用户答"**禁用 + 收回 + 吞掉点击**",并说明第一次选错)三件全要:
+  1. 滚动期间侧滑手势**不吃**;
+  2. 已经在揭示位的行**立即收回**;
+  3. 滚动期间**整行不吃点击**(点行不打开会话)。
+
+取代范围:§17.5 调用点里 `swipeable` 那一只布尔的**取值来源**(此前只读 `selectionMode`);
+§5.1/§16.4 的 `ChatListRow` 公开契约**新增一只形参**。`ChatSwipeToReveal` 的公开契约**不动**
+——`enabled` 从 §17.2 起就在那里,本票只是第一次把它接到滚动上。
+
+### 19.1 实测依据(每条都给了核验命令)
+
+| # | 读数 | 核验 |
+|---|---|---|
+| M-1 | `LazyListState.isScrollInProgress` 在 foundation 1.12.1 **存在**:`public boolean isScrollInProgress();` | `javap -p -cp <foundation classes.jar> androidx.compose.foundation.lazy.LazyListState` |
+| M-2 | 现网 `enabled` 的唯一来源是**多选态**一只:片段 `val swipeable = !state.selectionMode` | `git grep -nF "val swipeable = !state.selectionMode" -- feature/conversationlist/src/main` → 1 处 |
+| M-3 | 写票时全仓 `isScrollInProgress` **零命中**——本票是第一次接它 | `git grep --untracked -F "isScrollInProgress" -- "*.kt"` → 0 |
+| M-4 | `combinedClickable` 带 `enabled`:读数 `combinedClickable-f5TDLPQ(Modifier, boolean, String, Role, String, Function0, Function0, boolean, Function0)`,紧跟 `Modifier` 的那只 boolean 即它(门面类是 `androidx.compose.foundation.ClickableKt`,**不是** `CombinedClickableKt`,后者不存在) | `javap -p -cp <foundation classes.jar> androidx.compose.foundation.ClickableKt` |
+| M-5 | 既有实测(AGENTS.md 已记):**侧滑层** `enabled = false` 时,横向 `performTouchInput` 会被当成**点击**派发给下面的 `combinedClickable`。本票反过来用这条:滚动期间两层**同时**关,那条手势落到"什么都没有"——于是"吞掉点击"不再只是产品要求,它是这条陷阱的唯一解 | AGENTS.md Testing Quirks,⑦-r3 实测条目 |
+| M-6 | `ChatSwipeToReveal` 的 `enabled = false` **不挡**两条 Effect(KDoc §17.2 原文:"false 时手势被 `anchoredDraggable` 挡掉……两条 Effect 照跑")。所以"收回"能走**写回 `revealed = null` → 拉 Effect 动画**那条既有路,不需要为程序驱动的开关再开门闩(§17.3 已实测门闩是空转的机器) | `git grep -nF "两条 Effect 照跑" -- core/chatui/src/main` |
+| M-7 | **滚动窗口要"多跳"手势才观察得到**(⑦-r5 实现回合一次性探针,12 行 × 96dp)。同一段**向下**的 60px 纵向拖拽:`down → moveTo(一跳)→ up` 让列表动了(行顶 86 → 130,正好 60 − `touchSlop` 16),但开着的那一行**原地不动**(未裁剪左缘仍 −96dp)——那一档里组合从没提交过 `isScrollInProgress = true` 的那一帧;把同一段路拆成**三跳**就观察到并收回了。补充读数:三跳那一档在**列表已到底、位移为 0** 的边界上也照样收回(行顶 86 → 86 而左缘 −96 → 0),所以门读的是 `isScrollInProgress` **本身**,不是位移量。整笔 `swipeUp()`(内部分步)同样收回 | 交付锁 = §19.4 T21;探针文件已按 G16 的形状删净,读数记在本行 |
+| M-8 | **两种 bounds 读数都跟着 `offset` 走,但裁剪版在负方向被裁到 0**(一次性探针实测,同一行 `conversation_list_item_row8`,静置 clip/un 均 `l=0,r=320`):开到 `StartToEnd`(+96)→ clip `l=96,r=320`、un `l=96,r=416`;开到 `EndToStart`(−96)→ clip **`l=0`**`,r=224`、un `l=-96,r=224`。所以 `getBoundsInRoot()` 不是"读不到偏移",而是**归档侧那一档开与关都读 `l=0`**(越界部分被父容器求交裁掉),"收回了没有"在这一档就没有脸 | T21 的 `bodyLeft()` 取 **`getUnclippedBoundsInRoot()`**;与 §3.14、AGENTS 那条"带 `offset` 的 Box 自己仍报 `left=0`"**不冲突**——那两条读的是**挂着 `offset` 的节点自己**,这里读的是它的**子节点**(布局位被父级挪动) |
+| M-9 | **fling 距离随手势分步数变,不许写死位移**(同探针,本环境行高实测 96dp、行顶静置 86dp):三跳 60px 向下拖 → 行顶 86 → **416**(+330);四跳同一段路 → 行顶 86 → **304**(+218)。另有组合基线一条:视口顶部让给 topBar 64dp,初始只组合 row0..row4,`swipeUp()` 一次把 row7..row11 送进屏 | T21 的前提写成不等式 `bodyTop > topBeforeDrag` + `assertIsDisplayed`,两个具体值都不出现在断言里 |
+
+### 19.2 组件面契约(`:core:chatui`)
+
+**`ChatListRow` 新增 `clicksEnabled: Boolean = true`**,单向驱动一处:`combinedClickable(enabled = clicksEnabled, …)`。
+
+- 为什么必须开在组件上,而不是调用点在行外包一层:包一层就得再叠一只 `pointerInput`,
+  那正是 §3.1 的 2×2 探针证死的形状(⑦ D1"指针栈只有一层"是这条组件存在的理由)。
+- **不**新增第二层指针输入,也**不**改底色/几何/槽位规则。
+- 语义:`false` 时单击与长按都不回调。按压指示是否随之消失,是 `clickableWithIndicationIfNeeded`
+  的形状推导,**本票未实测**——所以 T19 只锁"回调不触发",**不锁语义位、不锁像素**;
+  谁想把"没有水波"写进交付面,得先自己量出来。
+
+`ChatSwipeToReveal` 无改动。
+
+### 19.3 调用点契约(`feature/conversationlist`,取代 §17.5 的 `swipeable` 那一行)
+
+**写票原形**(下面这一块是**提出**三件时写的,现网落地看紧随其后的两段更正:`swipeable` 与
+`suppressReveal` 并成一只派生值、Effect 的 key 也随之改名):
+
+```kotlin
+// ⑦-r5:滚动的真相只取一次,三件都用它。
+val scrolling = listState.isScrollInProgress
+// ① 侧滑与滚动互斥(与多选态并列,§17.5 的来源在此扩成一词两指)。
+val swipeable = !state.selectionMode && !scrolling
+// ② 收回是副作用,不是组合期写状态。
+LaunchedEffect(scrolling) {
+    if (scrolling) revealedRow = null
+}
+```
+
+行的那一处(§8.1 的行内容 + §8.6 的两个 entry 实参)加 **③**:`ChatListRow(…, clicksEnabled = !scrolling)`。
+
+**写票后读现网代码更正的一处(本票自己的失实,先记在这里给 B):** 现网 `ConversationListScreen.kt`
+**已经有**一只写 `revealedRow` 的 Effect——片段 `LaunchedEffect(state.selectionMode)` 是 §17.5 D17/W14
+交付的(`git grep -nF "LaunchedEffect(state.selectionMode)" -- feature/conversationlist/src/main` 命中)。
+所以②**不新开一只 Effect**,而是把既有那只的 key 与条件**并成一个派生值**:
+
+```kotlin
+// 一只 Effect、一个写者。多选态(§17.5)与滚动(⑦-r5)是同一件事的两个来源。
+val suppressReveal = state.selectionMode || scrolling
+LaunchedEffect(suppressReveal) {
+    if (suppressReveal) revealedRow = null
+}
+```
+
+另一个现网事实会影响落点顺序:`val listState = rememberLazyListState()` 声明在 `revealedRow` **之后**
+(片段 `val listState = rememberLazyListState()`),而 `scrolling` 要在 `revealedRow` 那只 Effect 之前可读,
+所以 B 要把 `listState` 的声明**上移**到 `revealedRow` 之上。这是同一文件里的纯声明挪动,不改语义。
+
+**D25:`revealedRow = null` 在这里必须无条件写。** 这与 §18 D24 的"按行 id 过滤"是**两条不同的路**,
+不许把过滤器抄过来:
+
+| 路径 | 谁发起 | 处置 | 理由 |
+|---|---|---|---|
+| `onRevealedChange(null)` | **组件**上报(被挤回静置位的那一行也推 null) | **必须按行 id 过滤**(D24) | 无条件写会把刚开的下一行一起抹掉 |
+| `suppressReveal` 那只 Effect(写票原形 `LaunchedEffect(scrolling)`) | **调用点**自己发起的整屏收回 | **无条件写 null** | 滚动开始时任何一行都不该还开着;加了 id 过滤就出现"滚之前开的是另一行 → 清不掉" |
+
+**预览宿主(`SwipeRemovePreviewContent`,§8.7)的处置**:三件**不接**,并把"与 Screen 同构"这句话
+收窄成它真正的范围。现网预览壳那只 `enabled = true` 本来就写着"预览恒非多选才看得到手势"——
+它是给人看静态形状的壳,不是交付路径;§8.7 交付的同构指的是**写回按 id 过滤**那两处
+(`onRevealedChange` 的三路 `when`),不含 ⑦-r5 的滚动门。给预览补一只 `rememberLazyListState()`
+只为让它"看起来同构",是本票没有要求的事,所以这里改注释、不改代码。
+
+### 19.4 测试追加(§10 表的续行)——**交付读数**
+
+- **T19**(`:core:chatui` `ChatListRowTest.clicksEnabledDrivesBothPointerCallbacksInBothDirections`)
+  **已交付**。`mutableStateOf(false)` 起手档:`performTouchInput { click() }` 与 `longClick()` 两条计数
+  **都为 0**;翻 `true` 后单击计数 = 1(反向锁,防"形参根本没接上"这种空门)。
+  红证走 §10.4 的"先红于编译"——`No parameter with name 'clicksEnabled' found.`,加形参后
+  `tests="10" skipped="0" failures="0" errors="0"`。只锁计数,理由见 §19.2 那句"未实测"。
+- **T20**(原写:"滚动进行中一次横向拖拽 → 行不进揭示位且正文点击计数 0")——**未交付,实测确认本环境无可测脸**:
+  `performTouchInput` 的整块就是**一条指针流**,同一次调用里做不到"纵向正在滚 + 横向再拖";而分成两笔
+  (滚 → 抬指 → 再划)时,第二笔落下的那一刻 `isScrollInProgress` 已经回假(M-7 的帧节奏),
+  断言写在假窗口上只能恒绿或恒红,红的原因是手势而不是契约。**不**为此放宽组件、**不**写空转的 latch
+  (§17.3 那条"门闩是空转的机器"的教训)。这只门的覆盖因此是**两半**,不是零:
+  ① `enabled = false` 那一半的行为锁在**组件级**已有——§17.4 T10
+  `disabledRevealKeepsTheBodyClickable`(实测片段"an enabled=false reveal must not report a direction");
+  ② 调用点把 `enabled` 与 `clicksEnabled` 接到滚动态那两行,由 **G17** 的字面门兜。
+  交付面**不许**把 T20 记成"通过"。
+- **T21**(`ConversationListScreenTest.scrollingWhileARowIsOpenClosesThatRowBeforeTheCellCanBeTapped`)
+  **已交付**,是三只门里唯一直接读到 `isScrollInProgress` 的硬锁。形状:12 行 → 前提① `swipeUp()` 之前
+  row8 连组合都没有(`assertDoesNotExist`,M-9:初始只装得下 row0..row4)、之后 `assertIsDisplayed`;
+  开到揭示位断 `bodyLeft = -MessagingSwipe.revealLimit`;再做**四跳**向下的纵向拖拽(M-7:一跳观察不到窗口);
+  前提②断 `bodyTop` **变大**且这一行仍在屏里(M-9:fling 距离按分步数 +218 / +330dp 变,故**不写死数值**);
+  正面锁断 `bodyLeft = 0.dp`;反面读数沿用 §18 双行锁那张脸(同一列那一下现在归正文,`archives` 仍 0)。
+  **本条推翻了写票时给 T21 指定的断言路**——原文写"断言只走两条合法路:像素采样或 `revealed` 上报的 `null`,
+  **不许**用 `getBoundsInRoot()`"。按 M-8 实测:合法路是**未裁剪**那只(`getUnclippedBoundsInRoot()`),
+  原句禁的其实是裁剪那只,而它只在**归档侧**那一档失效(开与关都读 `left = 0`)。这条更正是本票自己的失实,
+  不是实现方的偏离。
+  **变异检验(§10.4)**:把 `val suppressReveal = state.selectionMode || scrolling` 改回
+  `state.selectionMode`(这一改同时摘掉两只门:收回 Effect 与由它派生的 `swipeable`)→
+  `21 tests completed, 1 failed`,红的正是收回那条:
+  `滚动必须已把开着的那一行收回 expected:<0.0.dp> but was:<-96.0.dp>`。
+  **其余 20 条一字不动**——这同时是 T20 那句"零覆盖"的实测形式:全套对"滚动中禁侧滑"没有第二张脸。
+- **不得改坏**:T6–T12、T16–T18 与 §18.4 的两条互斥回归锁原样保留(复跑读数见 §19.5 G18)。
+
+### 19.5 门禁追加 + 白名单追加
+
+> 编号更正:写票时这里写的是 **G13 / G14 / W11**,三个号**都已被前面的回合占用**
+> (G13–G16 见 §11 表,W11–W14 见 §12 表)。本轮实际交付用的是 **G17 / G18 / W15**。
+
+- **G17**(新增,命令不接管道,两条**分两次**独立跑,各贴退出码):
+  `git grep --untracked -F "isScrollInProgress" -- "*.kt"` → **命中 ≥ 1**(M-3 的反向门);
+  `git grep --untracked -F "clicksEnabled = !scrolling" -- feature/conversationlist/src/main` → **≥ 1**。
+- **G18**:复跑三条(`./gradlew --stop` 之后**分三次**执行,不并列):
+  `./gradlew :core:chatui:testDebugUnitTest`、`./gradlew :feature:conversationlist:testDebugUnitTest`、
+  `./gradlew :app:assembleDebug`。
+- 白名单加 **W15**:*滚动期间的行点击不再打开会话*(连带滚动一开始就让位的行当场收回)。
+  这是用户可见行为变更,超出这三件的即为超纲。W14 的"同屏至多一行开着"在本回合多一个来源:
+  清空 `revealedRow` 的触发条件从"进多选态"扩成"进多选态 **或** 列表在滚"(D25)。
+
+**G17 / G18 交付读数(2026-10-23,`./gradlew --stop` 之后分三次跑,命令都不接管道)**:
+
+| 门 | 命令 | 读数 |
+|---|---|---|
+| G17a | `git grep --untracked -F "isScrollInProgress" -- "*.kt"` | RC=**0**,命中 2 处(Screen 的那只派生值 + T21 的 KDoc) |
+| G17b | `git grep --untracked -F "clicksEnabled = !scrolling" -- feature/conversationlist/src/main` | RC=**0**,命中 1 处 |
+| G18-1 | `./gradlew :core:chatui:testDebugUnitTest --offline` | RC=**0**,8 个类合计 **73** 条,`failures="0" errors="0"`(其中 `ChatListRowTest` `tests="10"`) |
+| G18-2 | `./gradlew :feature:conversationlist:testDebugUnitTest --offline` | RC=**0**,5 个类合计 **45** 条,`failures="0" errors="0"`(其中 `ConversationListScreenTest` `tests="21"`) |
+| G18-3 | `./gradlew :app:assembleDebug --offline` | RC=**0** |
+| G16 | 一次性探针删净 | 本轮两只探针 `ScratchScrollProbeTest.kt` / `ScratchBoundsProbeTest.kt` 跑完即删,`git status --porcelain -- feature/conversationlist/src/test` 只剩既有的 `ConversationListScreenTest.kt` 一处 M |
+
+### 19.6 与 ⑧ 的接口(预防第二次手术)
+
+⑧(拖拽快速多选,用户裁"**都不改 grid,自研拖拽**")的"拖拽期间不吃点击"与本票第③件是**同一只形参**:
+⑧ 必须复用 `ChatListRow.clicksEnabled`,**不**另开第二套吞点击的真相。本票因此先落,⑧ 在其上接线。
+
+### 19.7 净室
+
+本票**零新增依赖**(§13.1 的门在本轮继续成立):drag-select 探针的全部产物已回退,
+`gradle/libs.versions.toml` 与 `core/chatui/build.gradle.kts` 对 `HEAD` 的 diff 为空。
+
 
 
