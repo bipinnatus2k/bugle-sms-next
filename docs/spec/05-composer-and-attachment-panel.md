@@ -751,3 +751,19 @@ PT-3 按 D6 用 `Row + horizontalScroll`(§6 不变)。
 (`ConversationMediaPanelTest` 4 条里 3 条改定位方式 + 增 1 条 W2 断言)。G1–G11 逐条复跑,
 其中 9 条 `--untracked` 零命中门已按 README「每条门写完之后要证明它能红」用临时 `.txt` 双向验过
 (临时件已删)。
+
+### 16.1 追加（2026-10-23，预览回合）
+
+两个原语后来补了 8 条 `@Preview`(`core/chatui/src/main/kotlin/…/ChatComposerPreviews.kt`:
+四种输入区态 + 三种 chips 态 + 会话页底部组合态)。两条后果记在这里:
+
+- `core/chatui/build.gradle.kts` 加了 `debugImplementation(ui-tooling)` +
+  `implementation(ui-tooling-preview)`(照 `:feature:conversationlist` 的先例)。
+  ⇒ **G5(零新增依赖)从此对该模块 exit 1**。这不是 §16-3 被推翻:§16-3 记的是 ⑤ 交付那一刻
+  (交付笔 `359fea20`)的状态,那一刻 G5 确实 exit 0;预览是**后续**请求,其固有代价就是注解
+  artifact 要进编译类路径。
+- 预览**不与组件同文件**(那边 conversationlist 的先例是同文件尾):G1/G3/G4 的 pathspec 恰好
+  只圈 `ChatComposerBar.kt`,而预览要 import 图标并写样例文案,同文件会把这三道门先天打红。
+  预览落地后 G1/G3/G4 复跑仍 **exit 1**。
+- 预览里 Coil 拿不到 `ContentResolver`,带 `leadingImageUri` 的 chip 画的是那个 20dp 空白占位
+  (D12 的加载/失败分支),不是渲染错误。

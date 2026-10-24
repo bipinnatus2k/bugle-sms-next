@@ -30,6 +30,12 @@ dependencies {
     // needed here (that glyph set is spec 07's territory).
     implementation(libs.androidx.compose.material.icons.core)
 
+    // 规格 ⑤ 的 @Preview(同 :feature:conversationlist 的先例):渲染器只在 debug 变体,
+    // 注解本身出现在 main 源集的 ChatComposerPreviews.kt,所以注解 artifact 必须走
+    // implementation(release 否则 Unresolved reference)。
+    debugImplementation(libs.androidx.compose.ui.tooling)
+    implementation(libs.androidx.compose.ui.tooling.preview)
+
     testImplementation(libs.junit4)
 
     // Robolectric + Compose measurement tests (spec 02 §9). junit4 already present.
