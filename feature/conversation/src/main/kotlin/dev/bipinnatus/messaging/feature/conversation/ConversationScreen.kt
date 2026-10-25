@@ -1,5 +1,8 @@
 package dev.bipinnatus.messaging.feature.conversation
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -39,6 +42,7 @@ import androidx.compose.material3.Text as M3Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.getValue
@@ -50,6 +54,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
@@ -71,6 +76,7 @@ import dev.bipinnatus.messaging.core.designsystem.MessagingBubble
 import dev.bipinnatus.messaging.core.designsystem.MessagingShapes
 import dev.bipinnatus.messaging.core.designsystem.MessagingSpacing
 import dev.bipinnatus.messaging.core.domain.Message
+import dev.bipinnatus.messaging.core.util.isKeyboardVisibleAsState
 import io.github.oikvpqya.compose.fastscroller.VerticalScrollbar
 import io.github.oikvpqya.compose.fastscroller.material3.defaultMaterialScrollbarStyle
 import kotlinx.coroutines.launch
@@ -98,10 +104,7 @@ fun ConversationScreen(
     // U4 面板缝(hygiene T2.2):附件选择器 UI 由 :app 注入(见 MediaPickerPanelSlot)。
     mediaPickerPanel: MediaPickerPanelSlot,
 ) {
-    // S10/T10.2:消息流分页读面(LazyPagingItems)——数据契约不变(DESC 新→旧,
-    // reverseLayout 承载视觉翻转),跨日分隔行在 VM 的 insertSeparators 派生;
-    // FastScroll 快滚条挂同列表状态(见下方消息流 Box)。
-    val rows = viewModel.pagedRows.collectAsLazyPagingItems()
+
     val draftText by viewModel.draftText.collectAsStateWithLifecycle()
     val attachments by viewModel.attachments.collectAsStateWithLifecycle()
     val title by viewModel.title.collectAsStateWithLifecycle()
@@ -113,7 +116,7 @@ fun ConversationScreen(
     val otherParticipant by viewModel.otherParticipant.collectAsStateWithLifecycle()
     val participants by viewModel.participants.collectAsStateWithLifecycle()
     val selfParticipants by viewModel.selfParticipants.collectAsStateWithLifecycle()
-    val context = androidx.compose.ui.platform.LocalContext.current
+    val context = LocalContext.current
     val scope = androidx.compose.runtime.rememberCoroutineScope()
 
     // S7a.5 P-B(用户裁决改版)→ ③ 改版:长按气泡 = 弹操作浮层,浮层首项「多选」才进多选
@@ -124,6 +127,10 @@ fun ConversationScreen(
         androidx.compose.runtime.mutableStateOf<Set<String>>(emptySet())
     }
     val inSelectionMode = selectedIds.isNotEmpty()
+    // S10/T10.2:消息流分页读面(LazyPagingItems)——数据契约不变(DESC 新→旧,
+    // reverseLayout 承载视觉翻转),跨日分隔行在 VM 的 insertSeparators 派生;
+    // FastScroll 快滚条挂同列表状态(见下方消息流 Box)。
+    val rows = viewModel.pagedRows.collectAsLazyPagingItems()
     // 选中消息从分页快照取(多选必然先长按可见气泡,选中集 ⊆ 已装载页;跨页 id 集)。
     val selectedMessages = rows.itemSnapshotList.items
         .filterIsInstance<ConversationRow.MessageRow>()
@@ -139,9 +146,11 @@ fun ConversationScreen(
     var showDeleteConversationDialog by androidx.compose.runtime.remember {
         androidx.compose.runtime.mutableStateOf(false)
     }
+
     fun toggleSelection(id: String) {
         selectedIds = if (id in selectedIds) selectedIds - id else selectedIds + id
     }
+
     fun clearSelection() {
         selectedIds = emptySet()
     }
@@ -149,9 +158,7 @@ fun ConversationScreen(
     // 规格 ⑤:附件入口 = :feature:mediapicker 面板,但接缝从布尔换成**三态**且状态归本页
     // 所有(D5/W7——布尔只能表达两态,而面板已经能到三态)。COLLAPSED 时下面根本不组合
     // 面板;面板把手/惯性手势的收档经 mediaPickerPanel 的上行形参回到这里。
-    var expansion by androidx.compose.runtime.saveable.rememberSaveable {
-        androidx.compose.runtime.mutableStateOf(ComposerPanelExpansion.COLLAPSED)
-    }
+    var expansion by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(ComposerPanelExpansion.COLLAPSED) }
     // 规格 ⑤ D7:账号覆盖层的开关挂在**页面级**——composer 不在 LazyColumn 里,不存在
     // "滚回来自己重开"的隐患,而"选完卡之后输入框重建会不会关掉"必须是确定的。
     var accountMenuOpen by androidx.compose.runtime.remember {
@@ -241,12 +248,19 @@ fun ConversationScreen(
             }
         },
     ) { padding ->
-        Column(modifier = Modifier
-            .padding(padding)
-            .fillMaxSize()) {
-            // 规格 ⑤ W5:SIM 选择行从 Column 顶部退役,改成 composer 左端的账号位(见底部)。
-            val listState = rememberLazyListState()
-            Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+        Column(
+            modifier = Modifier
+                .padding(padding)
+                .fillMaxSize()
+        ) {
+
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+            ) {
+                // 规格 ⑤ W5:SIM 选择行从 Column 顶部退役,改成 composer 左端的账号位(见底部)。
+                val listState = rememberLazyListState()
                 LazyColumn(
                     state = listState,
                     modifier = Modifier.fillMaxSize(),
@@ -266,7 +280,11 @@ fun ConversationScreen(
                     items(count = rows.itemCount, key = rows.itemKey { it.key }) { index ->
                         val row = rows[index]
                         if (row == null) {
-                            Box(modifier = Modifier.fillMaxWidth().height(MessagingBubble.placeholderRowHeight))
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(MessagingBubble.placeholderRowHeight)
+                            )
                             return@items
                         }
                         when (row) {
@@ -277,10 +295,11 @@ fun ConversationScreen(
                                 // 外层挡住:`LazyPagingItems` 没有 `getOrNull`(编译器原文见
                                 // 交付报告),而裸 `rows[-1]` 不在它的契约里;`rows[i]` 本身
                                 // 对占位/未装载返回 null。
-                                val older = (if (index + 1 < rows.itemCount) rows[index + 1] else null)
-                                    as? ConversationRow.MessageRow
+                                val older =
+                                    (if (index + 1 < rows.itemCount) rows[index + 1] else null)
+                                            as? ConversationRow.MessageRow
                                 val newer = (if (index > 0) rows[index - 1] else null)
-                                    as? ConversationRow.MessageRow
+                                        as? ConversationRow.MessageRow
                                 MessageBubbleRow(
                                     message = row.message,
                                     onOpenAttachment = onOpenAttachment,
@@ -289,12 +308,17 @@ fun ConversationScreen(
                                         multiSim = multiSim,
                                         selfParticipants = selfParticipants,
                                     ),
-                                    cluster = clusterOf(older?.message, row.message, newer?.message),
+                                    cluster = clusterOf(
+                                        older?.message,
+                                        row.message,
+                                        newer?.message
+                                    ),
                                     selected = row.message.id in selectedIds,
                                     selectionMode = inSelectionMode,
                                     onToggleSelection = { toggleSelection(row.message.id) },
                                 )
                             }
+
                             is ConversationRow.DateSeparator -> DateSeparatorLabel(
                                 row.dateTimestamp,
                                 now = System.currentTimeMillis(),
@@ -313,42 +337,30 @@ fun ConversationScreen(
                     style = defaultMaterialScrollbarStyle(),
                 )
             }
-            // 规格 ⑤ D4/W2:待发 chips 行**三态常驻**(画在面板之前,与开合无关——
-            // 旧形状下面板一开就整块替掉它们,用户在选图时撤不掉已选的)。
-            // D14:`.imePadding()` 只挂这一处(Activity 已是 adjustResize,键盘由窗口 resize 承担)。
+//            // 规格 ⑤ D4/W2:待发 chips 行**三态常驻**(画在面板之前,与开合无关——
+//            // 旧形状下面板一开就整块替掉它们,用户在选图时撤不掉已选的)。
+//            // D14:`.imePadding()` 只挂这一处(Activity 已是 adjustResize,键盘由窗口 resize 承担)。
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .imePadding(),
             ) {
-                ChatChipRow(
-                    chips = attachments.map {
-                        ChatChipSpec(
-                            id = it.uri,
-                            label = attachmentChipLabel(it.contentType),
-                            leadingImageUri = it.uri,
-                        )
-                    },
-                    onRemove = viewModel::removeAttachment,
-                    closeIcon = Icons.Default.Close,
-                    removeLabel = attachmentRemoveLabel,
-                )
-                // 规格 ⑤ §9.1 写的是具名实参,但 MediaPickerPanelSlot 是**函数类型**别名,而 Kotlin
-                // 禁止对函数类型用具名实参(实测:`Named arguments are prohibited for function types`),
-                // 所以这里只能按位置传——语义与 §9.1 一致(§16 第 10 条)。
-                if (expansion != ComposerPanelExpansion.COLLAPSED) {
-                    mediaPickerPanel(
-                        attachments.map { MediaPick(it.uri, it.contentType) },
-                        { pick -> viewModel.addAttachment(pick.uri, pick.contentType) },
-                        viewModel::removeAttachment,
-                        { expansion = ComposerPanelExpansion.COLLAPSED },
-                        { expansion = ComposerPanelExpansion.COLLAPSED },
-                        expansion,
-                        { reported ->
-                            expansion = reducePanelExpansion(expansion, reported)
-                        },
-                    )
-                }
+//                ChatChipRow(
+//                    chips = attachments.map {
+//                        ChatChipSpec(
+//                            id = it.uri,
+//                            label = attachmentChipLabel(it.contentType),
+//                            leadingImageUri = it.uri,
+//                        )
+//                    },
+//                    onRemove = viewModel::removeAttachment,
+//                    closeIcon = Icons.Default.Close,
+//                    removeLabel = attachmentRemoveLabel,
+//                )
+//                // 规格 ⑤ §9.1 写的是具名实参,但 MediaPickerPanelSlot 是**函数类型**别名,而 Kotlin
+//                // 禁止对函数类型用具名实参(实测:`Named arguments are prohibited for function types`),
+//                // 所以这里只能按位置传——语义与 §9.1 一致(§16 第 10 条)。
+//
                 Box {
                     ChatComposerBar(
                         text = draftText,
@@ -361,7 +373,7 @@ fun ConversationScreen(
                         // 规格 ⑤ D9/E3+E4:纯附件消息此前发不出去(按钮只看文本,而 VM 允许
                         // 纯附件)——这是本票要修的现网缺陷。
                         sendEnabled = sendAllowed &&
-                            (draftText.isNotBlank() || attachments.isNotEmpty()),
+                                (draftText.isNotBlank() || attachments.isNotEmpty()),
                         placeholder = if (sendAllowed) {
                             stringResource(R.string.conversation_compose_placeholder)
                         } else {
@@ -414,6 +426,41 @@ fun ConversationScreen(
                             }
                         }
                     }
+                }
+
+                // Dismiss the keyboard when the attachments picker is shown (if instructed by ChatTheme).
+                val focusManager = LocalFocusManager.current
+                LaunchedEffect(expansion != ComposerPanelExpansion.COLLAPSED) {
+                    if (expansion != ComposerPanelExpansion.COLLAPSED) {
+                        focusManager.clearFocus()
+                    }
+                }
+
+                // Dismiss the attachments picker when the keyboard becomes visible.
+                val isKeyboardVisible by isKeyboardVisibleAsState()
+                LaunchedEffect(isKeyboardVisible) {
+                    if (isKeyboardVisible) {
+                        expansion = ComposerPanelExpansion.COLLAPSED
+                    }
+                }
+
+
+                AnimatedVisibility(
+                    expansion != ComposerPanelExpansion.COLLAPSED,
+                    enter = expandVertically(expandFrom = Alignment.Top),
+                    exit = shrinkVertically(shrinkTowards = Alignment.Top)
+                ) {
+                    mediaPickerPanel(
+                        attachments.map { MediaPick(it.uri, it.contentType) },
+                        { pick -> viewModel.addAttachment(pick.uri, pick.contentType) },
+                        viewModel::removeAttachment,
+                        { expansion = ComposerPanelExpansion.COLLAPSED },
+                        { expansion = ComposerPanelExpansion.COLLAPSED },
+                        expansion,
+                        { reported ->
+                            expansion = reducePanelExpansion(expansion, reported)
+                        },
+                    )
                 }
             }
         }
@@ -534,7 +581,11 @@ private fun ConversationTopBar(
             }
         },
         actions = {
-            var menuOpen by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+            var menuOpen by androidx.compose.runtime.remember {
+                androidx.compose.runtime.mutableStateOf(
+                    false
+                )
+            }
             IconButton(onClick = { menuOpen = true }) {
                 Icon(imageVector = Icons.Default.MoreVert, contentDescription = "更多选项")
             }
@@ -686,7 +737,11 @@ private fun MessageSelectionTopBar(
                     )
                 }
             }
-            var menuOpen by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+            var menuOpen by androidx.compose.runtime.remember {
+                androidx.compose.runtime.mutableStateOf(
+                    false
+                )
+            }
             IconButton(
                 onClick = { menuOpen = true },
                 modifier = Modifier.testTag("message_action_overflow"),
@@ -762,15 +817,15 @@ private const val CLUSTER_WINDOW_MILLIS = 60_000L
  */
 private fun isDialableNumber(destination: String): Boolean =
     destination.any { it.isDigit() } &&
-        destination.all { it.isDigit() || it in "+()-. " }
+            destination.all { it.isDigit() || it in "+()-. " }
 
 /** 两条消息是否同簇(旧 ConversationMessageData.canClusterWithMessage 的判定面,内容零改动)。 */
 private fun sameCluster(a: Message?, b: Message?): Boolean =
     a != null && b != null &&
-        a.senderParticipantId == b.senderParticipantId &&
-        a.state.isIncoming == b.state.isIncoming &&
-        a.selfId == b.selfId &&
-        kotlin.math.abs(a.receivedTimestamp - b.receivedTimestamp) <= CLUSTER_WINDOW_MILLIS
+            a.senderParticipantId == b.senderParticipantId &&
+            a.state.isIncoming == b.state.isIncoming &&
+            a.selfId == b.selfId &&
+            kotlin.math.abs(a.receivedTimestamp - b.receivedTimestamp) <= CLUSTER_WINDOW_MILLIS
 
 /**
  * 由两侧邻居窥视推出聚簇位置。视觉轴:reverseLayout 下 index 越大越靠上,
@@ -905,7 +960,11 @@ private fun MessageBubbleRow(
                     )
                 }
                 Text(
-                    text = messageTimeString(context, message.receivedTimestamp, System.currentTimeMillis()),
+                    text = messageTimeString(
+                        context,
+                        message.receivedTimestamp,
+                        System.currentTimeMillis()
+                    ),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
