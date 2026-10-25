@@ -189,7 +189,8 @@
   ⚠ 这一条与 ③-r2 的「同一个下拉窗口内共存」实测(PT-T1)形状不同:新形态里
   选择菜单是否随预览进全屏窗、locals 是否穿透 Dialog,是**待实测**(§10 PT-N1)。
 - 预览**不复用列表行组件**:它没有手势、没有选中态、没有 meta 聚簇推导以外的状态;
-  只复用气泡三层原语 + 附件/文本内容。
+  只复用气泡三层原语 + 附件/文本内容。正文的"按 body != null 渲染(空串也画)"既定
+  行为(`3599af6c`,⑤ 手改登记见 05 草案 §8)由预览的气泡原语继承。
 
 ### 4.2 ② 原理
 
@@ -380,15 +381,15 @@
 - 反应排(C11-B)、引用回复气泡、失败角标外置(§3.2)、高亮淡出底色(§3.2)、
   长按 haptic 入口化(§3.2/§10)、`createComposeRule` v1→v2(③ §13.2 R-7 沿袭)。
 
-## 10. 待实测清单(落地前先量,读数回填)
+## 10. 待实测清单(落地前先量,读数回填;2026-10-25 实现方探针已回填,探针文件删净)
 
-| # | 问题 | 死法预告 |
+| # | 问题 | 读数(2026-10-25 落地前探针,`:core:chatui` Robolectric sdk34 NATIVE) |
 |---|---|---|
-| PT-N1 | 全屏窗体里 locals(文本选择菜单两只 provider)是否穿透 Dialog 组合树 | 不透 → provider 作用域挂窗内根部,不挂气泡作用域 |
-| PT-N2 | 40dp 视觉行 + 48dp 命中补偿的语义/查询面 | 合并语义把补偿面并给谁 |
-| PT-N3 | `SharedTransitionLayout` 与 Dialog 窗体是否同渲染树可用 | 否 → C6-B 手动插值退路 |
-| PT-N4 | 窗面压暗的淡入是否需要自绘动画 | 窗体自带则零成本 |
-| PT-N5 | 长按 haptic 在 Robolectric 的观测面 | 无 → 真机复核条款 |
+| PT-N1 | 全屏窗体里 locals(文本选择菜单两只 provider)是否穿透 Dialog 组合树 | **穿透**:根组合 `CompositionLocalProvider` 提供的自定义 local,Dialog 内容里读到原值(`inside=passed-from-root`)。→ provider 作用域将来可挂屏根;本票不实施 provider(登记 §9) |
+| PT-N2 | 40dp 视觉行 + 48dp 命中补偿的语义/查询面 | 48 命中容器 + 40 视觉行(内容居中):合并语义把补偿面并给**可点容器**(merged 文本节点 bounds = 48 档;视觉 40 档只在 unmerged 树,tag 不上收)。48 面上 4dp 带(视觉外)真实触摸**命中**。→ 命中补偿用「48 命中容器 + 40 视觉内容居中」表达,tag 查询一律 unmerged |
+| PT-N3 | `SharedTransitionLayout` 与 Dialog 窗体是否同渲染树可用 | **不可用**:Dialog 侧挂 `sharedElement` 在 lookahead 放置期抛 `IllegalArgumentException: layouts are not part of the same hierarchy`(`findCommonAncestor`→`localLookaheadPositionOf`)→ **采 C6-B 手动插值退路**。机制补读:`onGloballyPositioned` 放在 `graphicsLayer` **之前**的观测点不含层位移(读数 0,0,60,30,translationX=100 未计入)→ 插值量测点放层前;另实测 Dialog 全窗面绝对坐标真实触摸可命中(`dimBounds=(0,0,320,470)`,边(1,1)触摸命中) |
+| PT-N4 | 窗面压暗的淡入是否需要自绘动画 | **需要自绘**:compose Dialog 窗体自带平台压暗 `dimAmount=0.6` + `FLAG_DIM_BEHIND` + 平台窗动画(`windowAnimations=16974591`),与裁定(0.7 压暗、平台窗动画关、淡入组合层承担)不符 → 组合内清零窗体属性(`windowAnimations=0`、`dimAmount=0`),压暗 0.7 自绘、淡入淡出同位移动画轨(300ms/80+300ms,`us`) |
+| PT-N5 | 长按 haptic 在 Robolectric 的观测面 | 组合内 `LocalHapticFeedback` 发出的触觉在 `ShadowView.lastHapticFeedbackPerformed` **读不到**(-1),而直接 `View.performHapticFeedback` 可读(=0)→ compose 触觉路径在 Robolectric 无观测面,**真机复核条款**;本票现有触觉行为不动(无触觉代码) |
 
 ---
 
