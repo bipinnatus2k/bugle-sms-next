@@ -11,6 +11,11 @@ plugins {
 
 android {
     namespace = "dev.bipinnatus.messaging.feature.widgets"
+    // 模块暂无测试文件(仅 junit 依赖占位)——AGP 9 默认把"注册了测试源集但零测试"
+    // 当失败;测试面待补前先豁免,否则全量门无法跑通。
+    testOptions {
+        unitTests.all { it.failOnNoDiscoveredTests = false }
+    }
 }
 
 dependencies {
