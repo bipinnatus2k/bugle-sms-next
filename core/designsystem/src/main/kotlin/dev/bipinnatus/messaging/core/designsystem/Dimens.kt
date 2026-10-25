@@ -65,7 +65,11 @@ object MessagingCorner {
     /**
      * 聚簇内部相邻气泡的圆角。provenance = `us`(聚簇分组是规格 ③ 的新行为,
      * 数值 4dp 取"明显小于主体、又不贴成直角"的档;③ 落地后允许视觉微调)。
-     * 第一个调用点 = `ChatBubble.kt` 的尾角组装(③ D8),关系由 ③ §10.1 T8 锁。
+     *
+     * **已退档(③草案 §0 C2,2026-10-25 裁定)**:聚簇角语义改为「基线圆角 + 组内最新一条
+     * 尾角 0(见 [MessagingBubble.tailCorner])」,四档双缘收紧退役——本档现网**零调用点**,
+     * 保留取值与 `DesignTokenContractTest` 的契约锁是为了锁历史(③ D8 的第一调用点记录),
+     * 不是活几何。不得在新代码里恢复消费。
      */
     val bubbleClustered: Dp = 4.dp
 
@@ -114,6 +118,20 @@ object MessagingShapes {
      * 它是**百分比**圆角,不对应任何 [MessagingCorner] 的 Dp 档——契约测试里单列。
      */
     val pill: Shape = RoundedCornerShape(50)
+
+    /**
+     * composer 输入胶囊(规格 ⑤草案 §3):**dp 档**圆角,组装自 [MessagingComposer.capsuleCorner]
+     * (24dp;⑤草案 §0 C1——与百分比档的 [pill] 不同族,C1 把圆角钉在输入最小高 48 的一半)。
+     * 第一个生产调用点 = `ChatComposerBar` 的胶囊容器;取值锁 = `DesignTokenContractTest`。
+     */
+    val capsule: Shape = RoundedCornerShape(MessagingComposer.capsuleCorner)
+
+    /**
+     * 长按操作浮层的动作卡(③草案 §4/§4.3):**dp 档**圆角,组装自 [MessagingOverlay.cardCorner]
+     * (8dp;③草案 §0 C8 裁定换参照组)。provenance = `stream-measured`,证据 = ③草案 §4.1/§4.3;
+     * 取值锁 = `DesignTokenContractTest`。第一个生产调用点 = `ChatBubbleActionOverlay` 的动作卡 `Surface`。
+     */
+    val overlayCard: Shape = RoundedCornerShape(MessagingOverlay.cardCorner)
 }
 
 /**
@@ -277,11 +295,155 @@ object MessagingBubble {
     /** 选中描边宽度。provenance = `current-code`(原 `border(width = 2.dp, …)`)。 */
     val selectionStroke: Dp = 2.dp
 
-    /** 非图片附件行的下缘间隙。provenance = `current-code`(原 `padding(bottom = 2.dp)`)。 */
+    /**
+     * 非图片附件行的下缘间隙。provenance = `current-code`(原 `padding(bottom = 2.dp)`)。
+     * **已退档(③草案 §3.3,2026-10-25)**:分区间隙改归分区顶距([sectionGap]),
+     * 下缘间隙消费点(非图片附件行)随之移除——现网零调用点,取值保留锁历史。
+     */
     val attachmentLabelGap: Dp = 2.dp
 
     /** 分页未装载占位行高。provenance = `current-code`(原 `Box(…height(56.dp))`)。 */
     val placeholderRowHeight: Dp = 56.dp
+
+    // ---- ③草案(2026-10-25 裁定生效)新增:聚簇细粒度几何。provenance 见各条 ----
+
+    /**
+     * 聚簇**尾角**半径:只有组内最新一条(`ChatBubbleCluster.Bottom`)在对齐侧的**底角**
+     * 收到这一档,其余三角保持 [MessagingCorner.bubble](③草案 §0 C2 裁定;
+     * [MessagingCorner.bubbleClustered] 的四档双缘收紧随之退档)。
+     * provenance = `stream-measured`,证据 = ③草案 §3.1/§3.3(「组末一条对齐侧底角为 0」);
+     * 取值锁 = `DesignTokenContractTest`。
+     */
+    val tailCorner: Dp = 0.dp
+
+    /**
+     * 正文左右边距。provenance = `stream-measured`(③草案 §3.3「正文左右 12dp」),
+     * 证据 = ③草案 §3.1 分区自述;取值 = [MessagingSpacing.m] 别名档(同值复用,防漂走)。
+     */
+    val bodyPaddingH: Dp = MessagingSpacing.m
+
+    /**
+     * 分区间距(图片附件位/附件行/正文/状态行/meta 各分区之间的顶距;首个分区贴内容区不取此档)。
+     * provenance = `stream-measured`(③草案 §3.3「分区间距 8dp」),证据 = ③草案 §3.1;
+     * 取值 = [MessagingSpacing.s] 别名档。
+     */
+    val sectionGap: Dp = MessagingSpacing.s
+
+    /**
+     * 底部垫高:组末(`Bottom`)/隔离(`Isolated`)档。provenance = `stream-measured`
+     * (③草案 §3.3「底部垫高 组末/隔离 4dp」),证据 = ③草案 §3.1;
+     * 取值 = [MessagingSpacing.xs] 别名档。
+     */
+    val bottomLift: Dp = MessagingSpacing.xs
+
+    /**
+     * 底部垫高:组内(`Top`/`Middle`)档。provenance = `stream-measured`
+     * (③草案 §3.3「组内 2dp」),证据 = ③草案 §3.1;取值 = [MessagingSpacing.xxs] 别名档。
+     */
+    val bottomLiftClustered: Dp = MessagingSpacing.xxs
+
+    /**
+     * 组内行距:同簇相邻两行之间让出的距离(列表行自带顶距表达,组外行距 = [rowGap])。
+     * provenance = `stream-measured`(③草案 §3.3「同簇相邻行上下各 2dp,组首顶 8dp」),
+     * 证据 = ③草案 §3.1;取值 = [MessagingSpacing.xxs] 别名档。
+     */
+    val clusterRowGap: Dp = MessagingSpacing.xxs
+
+    /**
+     * 组外行距:不同簇(含隔日期分隔行)的相邻行之间让出的距离。provenance = `stream-measured`
+     * (③草案 §3.3「组外 8dp」),证据 = ③草案 §3.1;取值 = [MessagingSpacing.s] 别名档。
+     */
+    val rowGap: Dp = MessagingSpacing.s
+}
+
+/**
+ * 长按操作浮层几何(规格 ③草案 §4,2026-10-25 裁定生效):全屏覆盖窗(压暗 + 消息预览 +
+ * 动作卡)。窗体压暗/平台窗动画是**平台常量面**(PT-N4 探针:窗体自带 dimAmount 0.6 与
+ * 平台窗动画,组合内清零后由本对象的 [dimAlpha] 自绘承担),在此申报,不落调用点。
+ *
+ * `stream-measured` 各格的证据形态 = ③草案 §4.1/§4.3 的结构自述与数值表(票内自述,
+ * 非可 grep 锚);动画五值 = ③草案 §5.3 的**裁定值**(整体调慢 ~1.2×,provenance `us`)。
+ * 取值锁 = `DesignTokenContractTest`。
+ */
+object MessagingOverlay {
+    /**
+     * 窗面压暗 alpha,**组合层承担**(压暗层背景 = 黑 × 此档;PT-N4:窗体自带 0.6 已清零)。
+     * provenance = `stream-measured`(③草案 §4.3「窗面压暗 0.7」;平台常量申报位)。
+     */
+    const val dimAlpha: Float = 0.7f
+
+    /** 全屏列四周内缩。provenance = `stream-measured`(③草案 §4.3);取值 = [MessagingSpacing.s] 别名档。 */
+    val windowMargin: Dp = MessagingSpacing.s
+
+    /** 入向预览起点侧内缩(参照给反应排留的呼吸距;C11 本票无反应排,几何照钉)。provenance = `stream-measured`(③草案 §4.3)。 */
+    val previewStartInset: Dp = 56.dp
+
+    /** 出向预览终点侧内缩。provenance = `stream-measured`(③草案 §4.3)。 */
+    val previewEndInset: Dp = 16.dp
+
+    /** 预览与动作卡间距。provenance = `stream-measured`(③草案 §4.3);取值 = [MessagingSpacing.s] 别名档。 */
+    val previewCardGap: Dp = MessagingSpacing.s
+
+    /** 动作卡圆角半径(C8 裁定换参照组)。provenance = `stream-measured`(③草案 §4.3);Shape 组装 = [MessagingShapes.overlayCard]。 */
+    val cardCorner: Dp = 8.dp
+
+    /** 动作卡投影(shadowElevation;③-r2 的 6dp 是探针渲染参数,随 C8 作废)。provenance = `stream-measured`(③草案 §4.3)。 */
+    val cardShadow: Dp = 4.dp
+
+    /**
+     * 动作卡发丝描边宽(次级描边色;色映射 = `us` → `outlineVariant`)。
+     * provenance = `stream-measured`(③草案 §4.3)。分隔线行的厚度草案未给,复用本档
+     * (同族"发丝",不另开数);上下间距另见 [dividerSpacing]。
+     */
+    val cardStroke: Dp = 1.2.dp
+
+    /** 动作项最小宽。provenance = `stream-measured`(③草案 §4.3)。 */
+    val itemMinWidth: Dp = 250.dp
+
+    /** 动作项最小高(**视觉**档)。provenance = `stream-measured`(③草案 §4.3);命中面另见 [itemHitTarget]。 */
+    val itemMinHeight: Dp = 40.dp
+
+    /**
+     * 动作项命中补偿(§4.4 触达分离:视觉 40 < 48 触达档)。
+     * provenance = `us`,证据 = ③草案 §10 PT-N2 探针(48 命中容器 + 40 视觉内容居中,
+     * 4dp 带真实触摸命中)。
+     */
+    val itemHitTarget: Dp = 48.dp
+
+    /** 动作项图标边长(C8 连带:18dp 退役换参照 24dp/m3 默认档)。provenance = `stream-measured`(③草案 §4.3)。 */
+    val itemIconSize: Dp = 24.dp
+
+    /** 动作项水平内缩(在命中面**内**,点击区含它)。provenance = `stream-measured`(③草案 §4.3);取值 = [MessagingSpacing.m] 别名档。 */
+    val itemPaddingH: Dp = MessagingSpacing.m
+
+    /** 项内图标-文本间距。provenance = `stream-measured`(③草案 §4.3);取值 = [MessagingSpacing.s] 别名档。 */
+    val iconTextGap: Dp = MessagingSpacing.s
+
+    /** 分隔线上下间距(左右满宽)。provenance = `stream-measured`(③草案 §4.3);取值 = [MessagingSpacing.xs] 别名档。 */
+    val dividerSpacing: Dp = MessagingSpacing.xs
+
+    /** 附随轨滑入偏移(上下各 24dp;距离量,未随 C7 调速)。provenance = `stream-measured`(③草案 §5.3)。 */
+    val attachedSlideOffset: Dp = 24.dp
+
+    /** 项禁用内容色的 alpha。provenance = `m3-default`(m3 1.4.0 禁用内容色 0.38 档,① 裁决 R12 口径)。 */
+    const val itemDisabledAlpha: Float = 0.38f
+
+    // ---- 动画(③草案 §5.3 裁定值:参照原值整体调慢 ~1.2×,provenance `us`;曲线族 = 快出慢入标准曲线) ----
+
+    /** 位移动画时长(参照原值 250ms ×1.2)。 */
+    const val durationMoveMs: Int = 300
+
+    /** 附随淡入时长(参照原值 150ms ×1.2)。 */
+    const val attachedFadeInMs: Int = 180
+
+    /** 附随延迟(进;参照原值 120ms ×1.2)。 */
+    const val attachedDelayMs: Int = 150
+
+    /** 附随淡出时长(参照原值 100ms ×1.2)。 */
+    const val attachedFadeOutMs: Int = 120
+
+    /** 位移退场延迟(「卡片先走,气泡归位」的一拍;参照原值 60ms ×1.2)。 */
+    const val moveExitDelayMs: Int = 80
 }
 
 /**
@@ -308,6 +470,60 @@ object MessagingComposer {
 
     /** 账号位标签最大宽。provenance = `us`(取代"整行 FilterChip 一路顶开")。 */
     val accountLabelMaxWidth: Dp = 96.dp
+
+    /**
+     * 胶囊圆角半径(规格 ⑤草案 §0 C1:48dp 最小高下的正胶囊定义值)。
+     * provenance = `stream-measured`,证据 = ⑤草案 §2.1/§2.3 的结构自述与数值表
+     * (`stream-measured` 的证据形态 = 票内自述,非可 grep 锚);Shape 组装 =
+     * [MessagingShapes.capsule],取值锁 = `DesignTokenContractTest`。
+     */
+    val capsuleCorner: Dp = 24.dp
+
+    /**
+     * 胶囊描边宽,**恒定**(无焦点态,⑤草案 §0 C2/C6)。provenance = `stream-measured`,
+     * 证据 = ⑤草案 §2.3。
+     */
+    val capsuleStroke: Dp = 1.dp
+
+    /**
+     * 胶囊**容器**水平内缩(描边内呼吸层;与 [textPaddingH] 的文本行距层叠加,两层各司其职,
+     * ⑤草案 §2.1)。provenance = `stream-measured`,证据 = ⑤草案 §2.3。
+     */
+    val capsulePaddingH: Dp = 16.dp
+
+    /** 胶囊容器垂直内缩(描边内呼吸层)。provenance = `stream-measured`,证据 = ⑤草案 §2.3。 */
+    val capsulePaddingV: Dp = 8.dp
+
+    /**
+     * 胶囊 decoration 盒水平内边距(文本行距层)。provenance = `stream-measured`,
+     * 证据 = ⑤草案 §2.1("起 16 / 终 16")。
+     */
+    val textPaddingH: Dp = 16.dp
+
+    /**
+     * 胶囊 decoration 盒垂直内边距(文本行距层,"上 12 / 下 12")。provenance =
+     * `stream-measured`,证据 = ⑤草案 §2.1。
+     */
+    val textPaddingV: Dp = 12.dp
+
+    /**
+     * 输入最小高(下限档;正文的自然行高可以把它顶过这条线)。provenance = `stream-measured`,
+     * 证据 = ⑤草案 §2.3 / T-05-1。
+     */
+    val inputMinHeight: Dp = 48.dp
+
+    /**
+     * 动作键槽位:发送键槽、附件键圆、账号位最小触达高共用(§2.4-3 视觉/触达分离:
+     * 发送键视觉 32dp 圆 = 槽 48 − 2×8 内缩,内缩档走 [MessagingSpacing.s])。
+     * provenance = `stream-measured`,证据 = ⑤草案 §2.3("48dp(内缩 8dp → 视觉 32dp)")。
+     */
+    val actionSlot: Dp = 48.dp
+
+    /**
+     * 附件键图标旋转角(面板请求态,加号→叉观感;Float 度,进 [androidx.compose.ui.graphics.graphicsLayer])。
+     * provenance = `stream-measured`,证据 = ⑤草案 §0 C4/§2.3。
+     */
+    const val attachIconRotation: Float = 225.0f
 }
 
 /**
@@ -325,7 +541,9 @@ object MessagingAttachmentPanel {
     /** 把手高。原 `private val HANDLE_HEIGHT = 16.dp`。 */
     val handleHeight: Dp = 16.dp
 
-    /** 确认条高。原 `private val CONFIRM_BAR_HEIGHT = 48.dp`;`selected` 为空时那一档仍是 0dp,由调用点表达。 */
+    /** 确认条高。原 `private val CONFIRM_BAR_HEIGHT = 48.dp`。确认条**常驻**(54d6a52c 裁定):
+     *  原「`selected` 为空时这一档记 0dp、由调用点表达」的算式特例已随 S15 T15.3 退役,
+     *  半屏组装式恒含本档(此前恒组合的确认条与 0dp 特例差出一整条确认条的高度,真布局错位)。 */
     val confirmBarHeight: Dp = 48.dp
 
     /** 上滑进全屏 / 下滑收起的速度阈值,**Float dp**(不是 Dp:它进的是 velocity 比较)。 */
@@ -412,4 +630,16 @@ object MessagingPeopleOptions {
 
     /** 参与者行垂向内缩。原 `vertical = 10.dp`。 */
     val participantRowVerticalPadding: Dp = 10.dp
+}
+
+/**
+ * 会话屏日期分隔行几何(S15 T15.3b 收档)。
+ * provenance = `current-code`,证据锚 = 令牌使用点
+ * (`git grep -n "MessagingDateSeparator" -- feature/conversation`)。
+ */
+object MessagingDateSeparator {
+    /** 分隔行文案的垂向内缩。原 `ConversationScreen.kt` 的 `padding(vertical = 6.dp)`
+     *  (6dp 不在 [MessagingSpacing] 的通用刻度上,照 [MessagingPeopleOptions] 的
+     *  屏内一档先例开屏面对象,不扩通用刻度)。 */
+    val verticalPadding: Dp = 6.dp
 }
