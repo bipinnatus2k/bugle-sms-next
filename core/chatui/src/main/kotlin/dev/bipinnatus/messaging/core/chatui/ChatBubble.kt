@@ -45,9 +45,9 @@ enum class ChatBubbleCluster {
 }
 
 /**
- * 是否与**更新一条**同簇(下缘相邻)。③草案 C2 之后它**只**喂 meta 抑制
- * ([showsMeta]),不再参与角收紧——「meta 抑制」与「收紧」就此脱钩
- * (③草案 §3.1:`Top` 档角不收紧但 meta 仍隐藏)。
+ * 是否与**更新一条**同簇(下缘相邻)。③草案 C2 之后它喂两处:**meta 抑制**
+ * ([showsMeta])与**底部垫高档**(组内 2dp vs 组末/隔离 4dp),不再参与角收紧——
+ * 「meta 抑制/垫高」与「收紧」就此脱钩(③草案 §3.1:`Top` 档角不收紧但 meta 仍隐藏)。
  */
 internal val ChatBubbleCluster.tightBottom: Boolean
     get() = this == ChatBubbleCluster.Middle || this == ChatBubbleCluster.Top

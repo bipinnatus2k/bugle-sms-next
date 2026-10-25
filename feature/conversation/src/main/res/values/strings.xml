@@ -117,4 +117,7 @@
          装载完仍无行 = 空态文案)。 -->
     <string name="conversation_messages_loading_text">Loading messages&#8230;</string>
     <string name="conversation_empty_text">No messages yet</string>
+    <string name="conversation_action_back">Back</string>
+    <string name="conversation_action_more_options">More options</string>
+    <string name="conversation_action_more_actions">More actions</string>
 </resources>

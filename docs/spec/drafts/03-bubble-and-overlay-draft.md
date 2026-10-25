@@ -390,6 +390,7 @@
 | PT-N3 | `SharedTransitionLayout` 与 Dialog 窗体是否同渲染树可用 | **不可用**:Dialog 侧挂 `sharedElement` 在 lookahead 放置期抛 `IllegalArgumentException: layouts are not part of the same hierarchy`(`findCommonAncestor`→`localLookaheadPositionOf`)→ **采 C6-B 手动插值退路**。机制补读:`onGloballyPositioned` 放在 `graphicsLayer` **之前**的观测点不含层位移(读数 0,0,60,30,translationX=100 未计入)→ 插值量测点放层前;另实测 Dialog 全窗面绝对坐标真实触摸可命中(`dimBounds=(0,0,320,470)`,边(1,1)触摸命中) |
 | PT-N4 | 窗面压暗的淡入是否需要自绘动画 | **需要自绘**:compose Dialog 窗体自带平台压暗 `dimAmount=0.6` + `FLAG_DIM_BEHIND` + 平台窗动画(`windowAnimations=16974591`),与裁定(0.7 压暗、平台窗动画关、淡入组合层承担)不符 → 组合内清零窗体属性(`windowAnimations=0`、`dimAmount=0`),压暗 0.7 自绘、淡入淡出同位移动画轨(300ms/80+300ms,`us`) |
 | PT-N5 | 长按 haptic 在 Robolectric 的观测面 | 组合内 `LocalHapticFeedback` 发出的触觉在 `ShadowView.lastHapticFeedbackPerformed` **读不到**(-1),而直接 `View.performHapticFeedback` 可读(=0)→ compose 触觉路径在 Robolectric 无观测面,**真机复核条款**;本票现有触觉行为不动(无触觉代码) |
+| PT-N12 | 预览"透明点击面"的实现形态(草案 §4.1 原文 = 兄弟层覆盖) | **实现裁定:点击面与滚动共栖同一节点**(`pointerInput` 挂滚动容器;兄弟层会盖住滚动手势)。§4.1 的"上盖一层"措辞以此为准修订;语义面结论不变(点击面不进语义树) |
 
 ---
 

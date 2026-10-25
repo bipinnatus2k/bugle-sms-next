@@ -228,6 +228,7 @@
 | PT-N9 | 文本方向随内容的写法在本工具链的可测面 | 无脸 → 真机复核条款 | `TextDirection.Content` 已落地;RTL 占位组合不崩、typing 正常(轻探);无方向断言脸,真机复核开放 |
 | PT-N10 | 空态占位是否自动进 BasicTextField 语义 | 否 → 手挂占位语义 | **是**:占位经合并语义进了文本字段节点(字段 `Text = [占位]`、`EditableText = ''`,merged/unmerged 树各 1 节点)——不手挂,m3 等价面自然成立 |
 | PT-N11 | 旋转 225° 的测试脸 | 无像素差 → 只锁显隐,旋转记「真机复核」 | **有像素脸**:`@GraphicsMode(NATIVE)` 下点击翻转面板请求态后位图逐像素不同(waitForIdle 后捕获,涟漪已收敛);T-05-3 锁位图差 + `selected` 位,旋转角取值锁进契约测试 |
+| PT-N13 | 键盘互斥的注入测试缝(T-05-5 的行为面) | `rememberKeyboardVisibleState()` 无注入参,feature 侧零测试面 → 注入缝(状态源参数化)+ 注入态测试**另窗登记**;组件侧 `selected` 位已锁,真机复核条款 | 组件内 `panelRequested` 的"拖拽收起后叉观感保留"限界已登记(实现方 KDoc;D5 接口约束下的合法形状) |
 
 ---
 

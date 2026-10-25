@@ -567,13 +567,19 @@ private fun ConversationTopBar(
         title = { Text(text = title) },
         navigationIcon = {
             IconButton(onClick = onBack) {
-                Icon(imageVector = Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                    contentDescription = stringResource(R.string.conversation_action_back),
+                )
             }
         },
         actions = {
             var menuOpen by remember { mutableStateOf(false) }
-            IconButton(onClick = { menuOpen = true }) {
-                Icon(imageVector = Icons.Default.MoreVert, contentDescription = "更多选项")
+            IconButton(onClick = { menuOpen = true }, modifier = Modifier.testTag("conversation_top_bar_overflow")) {
+                Icon(
+                    imageVector = Icons.Default.MoreVert,
+                    contentDescription = stringResource(R.string.conversation_action_more_options),
+                )
             }
             // S7a.5 P-A:顶栏菜单补全为 legacy 全集(res/menu/conversation_menu.xml;
             // 原先的 设置/已归档会话/屏蔽的联系人 是列表屏入口,回归 ConversationListScreen)。
@@ -719,7 +725,10 @@ private fun MessageSelectionTopBar(
                 onClick = { menuOpen = true },
                 modifier = Modifier.testTag("message_action_overflow"),
             ) {
-                Icon(imageVector = Icons.Default.MoreVert, contentDescription = "更多动作")
+                Icon(
+                    imageVector = Icons.Default.MoreVert,
+                    contentDescription = stringResource(R.string.conversation_action_more_actions),
+                )
             }
             DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                 if (single?.canForwardMessage == true) {
@@ -918,6 +927,13 @@ private fun MessageBubbleRow(
     } else {
         listOf(selectAction)
     }
+    // C10-A 收场面:经浮层「多选」进入选择态时把行局部开关落回——否则选择态
+    // 退出(清选/删除/分享等)后这一行的浮层会被陈旧的 true 原样重开。
+    LaunchedEffect(selectionMode) {
+        if (selectionMode) {
+            overlayOpen = false
+        }
+    }
     ChatBubbleActionOverlay(
         expanded = overlayOpen && !selectionMode,
         onDismissRequest = { overlayOpen = false },
@@ -1030,7 +1046,7 @@ private fun ColumnScope.BubbleMessageSections(
                     .padding(MessagingSpacing.xs),
             )
         }
-    if (!message.text.isNullOrEmpty()) {
+    if (message.text != null) {
         Text(
             text = message.text.orEmpty(),
             style = MaterialTheme.typography.bodyMedium,

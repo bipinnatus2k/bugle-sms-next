@@ -221,7 +221,7 @@ class ConversationScreenSmokeTest {
     fun topMenu_showsLegacySet_withoutPeerEntries_whenNoOtherParticipant() {
         val repos = FakeRepos()
         setContentWithMenu(repos)
-        composeRule.onNodeWithContentDescription("更多选项").performClick()
+        composeRule.onNodeWithTag("conversation_top_bar_overflow").performClick()
         // People & options / 归档 / 删除 三项常驻(Robolectric 默认 en,取英值断言)。
         composeRule.onNodeWithText("People & options").assertExists()
         composeRule.onNodeWithText("Archive").assertExists()
@@ -251,7 +251,7 @@ class ConversationScreenSmokeTest {
             onDial = { dialed = it },
             onAddContact = { addedContact = it },
         )
-        composeRule.onNodeWithContentDescription("更多选项").performClick()
+        composeRule.onNodeWithTag("conversation_top_bar_overflow").performClick()
         composeRule.onNodeWithText("Make a call").assertExists()
         composeRule.onNodeWithText("Add contact").assertExists()
         composeRule.onNodeWithText("Make a call").performClick()
@@ -263,7 +263,7 @@ class ConversationScreenSmokeTest {
         val repos = FakeRepos()
         var backCount = 0
         setContentWithMenu(repos, onBack = { backCount++ })
-        composeRule.onNodeWithContentDescription("更多选项").performClick()
+        composeRule.onNodeWithTag("conversation_top_bar_overflow").performClick()
         composeRule.onNodeWithText("Archive").performClick()
         composeRule.runOnUiThread {
             assertEquals(listOf(true), repos.archivedCalls)
@@ -275,7 +275,7 @@ class ConversationScreenSmokeTest {
                 conversationId = "conv-smoke", archived = false, sortTimestamp = 99L,
             )
         }
-        composeRule.onNodeWithContentDescription("更多选项").performClick()
+        composeRule.onNodeWithTag("conversation_top_bar_overflow").performClick()
         composeRule.onNodeWithText("Delete").performClick()
         composeRule.onNodeWithText("Delete this conversation?").assertExists()
         composeRule.onNodeWithText("Delete").performClick()
@@ -380,7 +380,7 @@ class ConversationScreenSmokeTest {
         composeRule.onNodeWithText("1 selected").assertExists()
         composeRule.onNodeWithContentDescription("Clear selection").performClick()
         composeRule.onNodeWithText("1 selected").assertDoesNotExist()
-        composeRule.onNodeWithContentDescription("更多选项").assertExists()
+        composeRule.onNodeWithTag("conversation_top_bar_overflow").assertExists()
     }
 
     @Test

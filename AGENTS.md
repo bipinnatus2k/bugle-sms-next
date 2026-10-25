@@ -93,10 +93,10 @@ typealias MediaPickerPanelSlot = @Composable (
 ```
 
 `:app` 侧实现曾是同名 `private val mediaPickerPanelSlot`(原 5 参示例已过时)——
-7e9b1929 起内联进 ConversationAccess 绑定层;S14/T14.3 又恢复为单一
-`private val mediaPickerPanelSlot: MediaPickerPanelSlot`(app/ConversationAccess.kt,
-两个绑定点共用,含 `ComposerPanelExpansion ↔ MediaPickerExpansion` 双向映射)。
-**示例以 ConversationAccess 绑定层现状为准,不在本文维护逐行副本。**
+7e9b1929 起内联进 ConversationAccess 绑定层;S14/T14.3 按 Q9 裁定把 ConversationAccess
+按职能拆散删除(slot 实现 + 三态映射 + 两个绑定归 `ConversationScreenBindings.kt`,
+意图桥归 `ConversationIntents.kt`)。**示例以 ConversationScreenBindings.kt 现状为准,
+不在本文维护逐行副本。**
 
 ### Adding a New Shared Component
 **Chat UI primitives (avatar / bubble / list row / swipe / composer) → `:core:chatui`** (sizing comes from the `:core:designsystem` tokens; see `docs/spec/README.md`).
@@ -123,7 +123,7 @@ typealias MediaPickerPanelSlot = @Composable (
 
 ## Testing Quirks
 - **Robolectric** + Compose `createComposeRule` (ui-test-manifest registers test Activity)
-- **K2 IR limitation(OBSOLETE since c0d8bfb2, 2026-10-20;S14/T14.2 复核)**: Nested `viewModel()` inside composable lambdas crashes compiler — this绕道不再需要。Workaround superseded: settings 三屏 (c0d8bfb2) 与会话/选人/People&Options 各屏 (S14/T14.2) 均在 `@AndroidEntryPoint` Activity 的 `setContent` 内组合期 `hiltViewModel()`(assisted 参数走 `creationCallback { factory.create(...) }`,见 PerSubscriptionSettingsActivity / ConversationAccess)。Current rule: VM 优先组合内 `hiltViewModel()`;只有"点按时以当下状态点火、每次新实例"的延迟创建(如 PeopleAndOptions 加参与者流)才在回调中以注入的 `@AssistedFactory` 构造。
+- **K2 IR limitation(OBSOLETE since c0d8bfb2, 2026-10-20;S14/T14.2 复核;S14/T14.3 终版)**: Nested `viewModel()` inside composable lambdas crashes compiler — this绕道不再需要。Workaround superseded: settings 三屏 (c0d8bfb2) 与会话/选人/People&Options 各屏 (S14/T14.2) 均在 `@AndroidEntryPoint` Activity 的 `setContent` 内组合期 `hiltViewModel()`(assisted 参数走 `creationCallback { factory.create(...) }`,见 PerSubscriptionSettingsActivity / ConversationScreenBindings.kt)。Current rule: VM 一律组合内 `hiltViewModel()`;"点按时以当下状态点火、每次新实例"的延迟创建(如 PeopleAndOptions 加参与者流)用 **keyed `hiltViewModel`(每次点火递增 generation 作 key)** 在组合内解析。**AssistedFactory 不可注入图**(`@Inject`/EntryPoint 暴露它 = `hiltJavaCompileDebug` 直接报 "Injection of an assisted factory for Hilt ViewModel is prohibited";S14/T14.3 实测,PeopleAndOptionsActivity 曾踩)。
 - **Windows file locks**: Run `./gradlew --stop` + delete `app/build/intermediates` before full test suite.
 - **One `setContent` per Compose test method**: a second `setContent` in the same Robolectric test throws `ComponentActivity … has already set content`. Loop over input tiers by holding them in a `mutableStateOf` the composable reads, then `waitForIdle()` before each assertion.
 - **`assertTextEquals` has no `includeSubtree`** (Compose ui 1.12.1): a tagged container node does not carry its child `Text`'s text, so assert in two steps — `onNodeWithTag(…).assertExists()` + `onNodeWithText(…).assertExists()`.
