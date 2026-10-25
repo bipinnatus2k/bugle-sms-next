@@ -198,10 +198,10 @@ class ConversationMediaPanelTest {
         composeTestRule.onNodeWithTag("mediapicker_pick_documents").assertExists()
         composeTestRule.onNodeWithTag("mediapicker_tab_gallery").performClick()
 
-        // 规格 ⑤ D4/W2:面板开着时待发 chips **仍可见**(旧形状下面板一开就整块替掉
-        // 它们,用户无法在选图时撤掉已选的)。
+        // 4ff2fb01(用户裁定):待发 chips 行停用——面板开着时不再渲染 chips,附件全部
+        // 收在 VM 待发集与面板选中态里(规格 ⑤ 的"chips 常驻"形状作废)。
         composeTestRule.runOnIdle { viewModel.addAttachment("content://mp/9", "image/jpeg") }
-        composeTestRule.onNodeWithTag("chat_chip_content://mp/9").assertExists()
+        composeTestRule.onNodeWithTag("chat_chip_content://mp/9").assertDoesNotExist()
         composeTestRule.onNodeWithTag("mediapicker_panel").assertExists()
     }
 
@@ -220,10 +220,11 @@ class ConversationMediaPanelTest {
         composeTestRule.onNodeWithTag("mediapicker_confirm_bar").assertExists()
         composeTestRule.onNodeWithTag("mediapicker_confirm").performClick()
 
-        // 确认 = 收面板回输入区(resumeCompose 语义),附件 chips 在输入区。
+        // 确认 = 收面板回输入区(resumeCompose 语义);chips 行停用(4ff2fb01),附件只留
+        // 在 VM 待发集,输入区与"移除附件"控件都不再出现。
         composeTestRule.onNodeWithTag("mediapicker_panel").assertDoesNotExist()
-        composeTestRule.onNodeWithTag("chat_chip_content://mp/1").assertExists()
-        composeTestRule.onNodeWithContentDescription("Remove attachment").assertExists()
+        composeTestRule.onNodeWithTag("chat_chip_content://mp/1").assertDoesNotExist()
+        composeTestRule.onNodeWithContentDescription("Remove attachment").assertDoesNotExist()
     }
 
     @Test
@@ -239,7 +240,8 @@ class ConversationMediaPanelTest {
         composeTestRule.runOnIdle {
             viewModel.removeAttachment("content://mp/1")
         }
-        composeTestRule.onNodeWithTag("mediapicker_confirm_bar").assertDoesNotExist()
+        // 54d6a52c(用户裁定):确认条常驻——空选中也渲染,不再按选中数显隐。
+        composeTestRule.onNodeWithTag("mediapicker_confirm_bar").assertExists()
         composeTestRule.onNodeWithTag("mediapicker_panel").assertExists()
     }
 
