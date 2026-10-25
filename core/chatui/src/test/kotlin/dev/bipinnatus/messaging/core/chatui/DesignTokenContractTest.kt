@@ -5,9 +5,13 @@ import androidx.compose.ui.unit.dp
 import dev.bipinnatus.messaging.core.designsystem.MessagingAttachmentPanel
 import dev.bipinnatus.messaging.core.designsystem.MessagingAvatarSize
 import dev.bipinnatus.messaging.core.designsystem.MessagingBubble
+import dev.bipinnatus.messaging.core.designsystem.MessagingCamera
 import dev.bipinnatus.messaging.core.designsystem.MessagingChip
 import dev.bipinnatus.messaging.core.designsystem.MessagingComposer
+import dev.bipinnatus.messaging.core.designsystem.MessagingContactPicker
 import dev.bipinnatus.messaging.core.designsystem.MessagingCorner
+import dev.bipinnatus.messaging.core.designsystem.MessagingGallery
+import dev.bipinnatus.messaging.core.designsystem.MessagingPeopleOptions
 import dev.bipinnatus.messaging.core.designsystem.MessagingRow
 import dev.bipinnatus.messaging.core.designsystem.MessagingRowBadge
 import dev.bipinnatus.messaging.core.designsystem.MessagingShapes
@@ -30,8 +34,9 @@ import org.junit.Test
 class DesignTokenContractTest {
 
     @Test
-    fun `spacing scale is 0 4 8 12 16 24`() {
+    fun `spacing scale is 0 2 4 8 12 16 24`() {
         assertEquals(0.dp, MessagingSpacing.none)
+        assertEquals(2.dp, MessagingSpacing.xxs)
         assertEquals(4.dp, MessagingSpacing.xs)
         assertEquals(8.dp, MessagingSpacing.s)
         assertEquals(12.dp, MessagingSpacing.m)
@@ -40,12 +45,13 @@ class DesignTokenContractTest {
     }
 
     @Test
-    fun `corner radius scale is 12 4 8 6 16`() {
+    fun `corner radius scale is 12 4 8 6 16 4`() {
         assertEquals(12.dp, MessagingCorner.bubble)
         assertEquals(4.dp, MessagingCorner.bubbleClustered)
         assertEquals(8.dp, MessagingCorner.attachment)
         assertEquals(6.dp, MessagingCorner.thumbnail)
         assertEquals(16.dp, MessagingCorner.chip)
+        assertEquals(4.dp, MessagingCorner.galleryCell)
     }
 
     @Test
@@ -130,6 +136,17 @@ class DesignTokenContractTest {
         assertEquals(RoundedCornerShape(MessagingCorner.attachment), MessagingShapes.attachment)
         assertEquals(RoundedCornerShape(MessagingCorner.thumbnail), MessagingShapes.thumbnail)
         assertEquals(RoundedCornerShape(MessagingCorner.chip), MessagingShapes.chip)
+        assertEquals(RoundedCornerShape(MessagingCorner.galleryCell), MessagingShapes.galleryCell)
+    }
+
+    /**
+     * 胶囊 Shape(`MessagingShapes.pill`,S15 T15.3a)。它是**百分比**圆角
+     * (原 `RoundedCornerShape(50)` = 50%),不对应任何 [MessagingCorner] 的 Dp 档,
+     * 所以单列一条锁取值。
+     */
+    @Test
+    fun `pill shape is 50 percent rounded`() {
+        assertEquals(RoundedCornerShape(50), MessagingShapes.pill)
     }
 
     /**
@@ -171,5 +188,41 @@ class DesignTokenContractTest {
         assertEquals(32.dp, MessagingChip.height)
         assertEquals(6.dp, MessagingChip.innerPadding)
         assertEquals(20.dp, MessagingChip.leadingSize)
+    }
+
+    /**
+     * 图库网格几何(S15 T15.3a/T15.5 `MessagingGallery`)。`gutter`/`checkIconPadding`
+     * 是 [MessagingSpacing.xxs] 的别名档(数值锁定在此防止别名漂走);
+     * `scrimAlpha` 是 `us` 档(over-image 角标 scrim)。
+     */
+    @Test
+    fun `gallery scale is 2 3 16 2 04`() {
+        assertEquals(2.dp, MessagingGallery.gutter)
+        assertEquals(3.dp, MessagingGallery.selectionStroke)
+        assertEquals(16.dp, MessagingGallery.badgeIconSize)
+        assertEquals(2.dp, MessagingGallery.checkIconPadding)
+        assertEquals(0.4f, MessagingGallery.scrimAlpha, 0f)
+    }
+
+    /** 相机快门几何(S15 T15.3a `MessagingCamera`)。 */
+    @Test
+    fun `camera scale is 64 52`() {
+        assertEquals(64.dp, MessagingCamera.shutterDiameter)
+        assertEquals(52.dp, MessagingCamera.shutterInnerDisc)
+    }
+
+    /** 选人屏行几何(S15 T15.3a `MessagingContactPicker`)。 */
+    @Test
+    fun `contact picker scale is 60 14 10`() {
+        assertEquals(60.dp, MessagingContactPicker.placeholderRowHeight)
+        assertEquals(14.dp, MessagingContactPicker.closeIconSize)
+        assertEquals(10.dp, MessagingContactPicker.contactRowVerticalPadding)
+    }
+
+    /** People & Options 行几何(S15 T15.3a `MessagingPeopleOptions`)。 */
+    @Test
+    fun `people options scale is 14 10`() {
+        assertEquals(14.dp, MessagingPeopleOptions.optionRowVerticalPadding)
+        assertEquals(10.dp, MessagingPeopleOptions.participantRowVerticalPadding)
     }
 }

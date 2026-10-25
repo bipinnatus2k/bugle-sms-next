@@ -1,5 +1,6 @@
 package dev.bipinnatus.messaging.feature.contactpicker
 
+import android.widget.Toast
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,6 +14,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Send
@@ -24,16 +26,19 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
+import androidx.compose.ui.text.input.ImeAction
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.paging.compose.LazyPagingItems
 import com.dokar.chiptextfield.Chip
@@ -43,6 +48,8 @@ import androidx.paging.compose.collectAsLazyPagingItems
 import androidx.paging.compose.itemKey
 import dev.bipinnatus.messaging.core.chatui.ChatAvatar
 import dev.bipinnatus.messaging.core.designsystem.MessagingAvatarSize
+import dev.bipinnatus.messaging.core.designsystem.MessagingContactPicker
+import dev.bipinnatus.messaging.core.designsystem.MessagingSpacing
 import dev.bipinnatus.messaging.core.domain.ContactEntry
 import io.github.oikvpqya.compose.fastscroller.VerticalScrollbar
 import io.github.oikvpqya.compose.fastscroller.material3.defaultMaterialScrollbarStyle
@@ -70,9 +77,7 @@ fun ContactPickerScreen(
     val context = LocalContext.current
 
     // S7a.5 用户裁决:TooManyParticipants 不用 Toast → Snackbar(挂本 Scaffold 宿主)。
-    val snackbarHostState = androidx.compose.runtime.remember {
-        androidx.compose.material3.SnackbarHostState()
-    }
+    val snackbarHostState = remember { SnackbarHostState() }
     LaunchedEffect(viewModel) {
         viewModel.events.collect { event ->
             when (event) {
@@ -80,16 +85,16 @@ fun ContactPickerScreen(
                     snackbarHostState.showSnackbar(context.getString(R.string.too_many_participants))
 
                 is ContactPickerEvent.InvalidDestination ->
-                    android.widget.Toast.makeText(
+                    Toast.makeText(
                         context,
                         context.getString(R.string.invalid_destination, event.raw),
-                        android.widget.Toast.LENGTH_SHORT,
+                        Toast.LENGTH_SHORT,
                     ).show()
 
                 ContactPickerEvent.CreateFailed ->
-                    android.widget.Toast.makeText(
+                    Toast.makeText(
                         context, context.getString(R.string.create_failed),
-                        android.widget.Toast.LENGTH_SHORT,
+                        Toast.LENGTH_SHORT,
                     ).show()
 
                 is ContactPickerEvent.ConversationCreated -> onConversationCreated(event.conversationId)
@@ -98,7 +103,7 @@ fun ContactPickerScreen(
     }
 
     Scaffold(
-        snackbarHost = { androidx.compose.material3.SnackbarHost(snackbarHostState) },
+        snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             TopAppBar(
                 title = {
@@ -106,7 +111,10 @@ fun ContactPickerScreen(
                 },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
+                        Icon(
+                            Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = stringResource(R.string.contact_picker_action_back),
+                        )
                     }
                 },
             )
@@ -124,7 +132,7 @@ fun ContactPickerScreen(
                 onRemove = viewModel::removeChip,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 4.dp),
+                    .padding(horizontal = MessagingSpacing.l, vertical = MessagingSpacing.xs),
             )
             ContactList(
                 state = state,
@@ -135,7 +143,7 @@ fun ContactPickerScreen(
             Button(
                 onClick = viewModel::confirmCreate,
                 enabled = state.chips.isNotEmpty() && !state.creating,
-                modifier = Modifier.fillMaxWidth().padding(16.dp),
+                modifier = Modifier.fillMaxWidth().padding(MessagingSpacing.l),
             ) {
                 Icon(Icons.AutoMirrored.Filled.Send, contentDescription = null)
                 Text(
@@ -143,7 +151,7 @@ fun ContactPickerScreen(
                         if (state.creating) R.string.creating_conversation
                         else R.string.start_conversation,
                     ),
-                    modifier = Modifier.padding(start = 8.dp),
+                    modifier = Modifier.padding(start = MessagingSpacing.s),
                 )
             }
         }
@@ -193,8 +201,8 @@ private fun RecipientChipField(
             null
         },
         placeholder = { Text(stringResource(R.string.recipient_hint)) },
-        keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
-            imeAction = androidx.compose.ui.text.input.ImeAction.Done,
+        keyboardOptions = KeyboardOptions(
+            imeAction = ImeAction.Done,
         ),
         leadingIcon = { Icon(Icons.Default.PersonAdd, contentDescription = null) },
         chipLeadingIcon = { chip ->
@@ -214,7 +222,7 @@ private fun RecipientChipField(
                 Icon(
                     Icons.Default.Close,
                     contentDescription = null,
-                    modifier = Modifier.size(14.dp),
+                    modifier = Modifier.size(MessagingContactPicker.closeIconSize),
                 )
             }
         },
@@ -244,7 +252,7 @@ private fun ContactList(
                     // 快滚条适配:enablePlaceholders 下未装载行取 null——渲染固定高度
                     // 占位维持滚动几何(空行使快滚条按平均行高估算的全量高度塌缩)。
                     if (entry == null) {
-                        Box(modifier = Modifier.fillMaxWidth().height(60.dp))
+                        Box(modifier = Modifier.fillMaxWidth().height(MessagingContactPicker.placeholderRowHeight))
                     } else {
                         ContactRow(entry = entry, onPick = onPick)
                     }
@@ -263,7 +271,7 @@ private fun ContactList(
                 ) { index ->
                     val entry = contactItems[index]
                     if (entry == null) {
-                        Box(modifier = Modifier.fillMaxWidth().height(60.dp))
+                        Box(modifier = Modifier.fillMaxWidth().height(MessagingContactPicker.placeholderRowHeight))
                     } else {
                         ContactRow(entry = entry, onPick = onPick)
                     }
@@ -289,7 +297,11 @@ private fun SectionHeader(title: String) {
         text = title,
         style = MaterialTheme.typography.titleSmall,
         color = MaterialTheme.colorScheme.primary,
-        modifier = Modifier.padding(start = 16.dp, top = 12.dp, bottom = 4.dp),
+        modifier = Modifier.padding(
+            start = MessagingSpacing.l,
+            top = MessagingSpacing.m,
+            bottom = MessagingSpacing.xs,
+        ),
     )
 }
 
@@ -297,7 +309,10 @@ private fun SectionHeader(title: String) {
 private fun ContactRow(entry: ContactEntry, onPick: (ContactEntry) -> Unit) {
     Row(
         modifier = Modifier.fillMaxWidth().clickable { onPick(entry) }
-            .padding(horizontal = 16.dp, vertical = 10.dp),
+            .padding(
+                horizontal = MessagingSpacing.l,
+                vertical = MessagingContactPicker.contactRowVerticalPadding,
+            ),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         ChatAvatar(
@@ -305,7 +320,7 @@ private fun ContactRow(entry: ContactEntry, onPick: (ContactEntry) -> Unit) {
             photoUri = entry.photoUri,
             size = MessagingAvatarSize.picker,
         )
-        Column(modifier = Modifier.padding(start = 12.dp)) {
+        Column(modifier = Modifier.padding(start = MessagingSpacing.m)) {
         Text(text = entry.displayName, style = MaterialTheme.typography.bodyLarge)
         Text(
             text = entry.destination,

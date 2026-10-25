@@ -11,4 +11,7 @@
     <string name="create_failed">无法开始会话</string>
     <string name="add_participants_title">添加更多参与者</string>
     <string name="confirm_participants">确认参与者</string>
+
+    <!-- S15 T15.3b:与英文集同批(原硬编码中文词原样)。 -->
+    <string name="contact_picker_action_back">返回</string>
 </resources>

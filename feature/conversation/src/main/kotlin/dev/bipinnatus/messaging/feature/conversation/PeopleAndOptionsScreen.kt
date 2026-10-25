@@ -56,10 +56,11 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.bipinnatus.messaging.core.chatui.ChatAvatar
 import dev.bipinnatus.messaging.core.designsystem.MessagingAvatarSize
+import dev.bipinnatus.messaging.core.designsystem.MessagingPeopleOptions
+import dev.bipinnatus.messaging.core.designsystem.MessagingSpacing
 import dev.bipinnatus.messaging.core.domain.Participant
 
 /**
@@ -103,7 +104,7 @@ fun PeopleAndOptionsScreen(
                     IconButton(onClick = onBack) {
                         Icon(
                             Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = "返回",
+                            contentDescription = stringResource(R.string.people_options_action_back),
                         )
                     }
                 },
@@ -253,7 +254,11 @@ private fun SectionHeader(title: String) {
         color = MaterialTheme.colorScheme.primary,
         modifier = Modifier
             .fillMaxWidth()
-            .padding(start = 16.dp, top = 16.dp, bottom = 4.dp),
+            .padding(
+                start = MessagingSpacing.l,
+                top = MessagingSpacing.l,
+                bottom = MessagingSpacing.xs,
+            ),
     )
 }
 
@@ -269,12 +274,15 @@ private fun OptionRow(
             modifier = Modifier
                 .fillMaxWidth()
                 .clickable(onClick = onClick)
-                .padding(horizontal = 16.dp, vertical = 14.dp)
+                .padding(
+                    horizontal = MessagingSpacing.l,
+                    vertical = MessagingPeopleOptions.optionRowVerticalPadding,
+                )
                 .testTag(testTag),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Box(modifier = Modifier.size(24.dp), contentAlignment = Alignment.Center) { icon() }
-            Spacer(modifier = Modifier.width(24.dp))
+            Box(modifier = Modifier.size(MessagingSpacing.xl), contentAlignment = Alignment.Center) { icon() }
+            Spacer(modifier = Modifier.width(MessagingSpacing.xl))
             Text(
                 text = title,
                 style = MaterialTheme.typography.bodyLarge,
@@ -300,7 +308,10 @@ private fun ParticipantRow(participant: Participant) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 10.dp)
+                .padding(
+                    horizontal = MessagingSpacing.l,
+                    vertical = MessagingPeopleOptions.participantRowVerticalPadding,
+                )
                 .testTag("people_participant_${participant.id}"),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -309,7 +320,7 @@ private fun ParticipantRow(participant: Participant) {
                 photoUri = participant.profilePhotoUri,
                 size = MessagingAvatarSize.picker,
             )
-            Spacer(modifier = Modifier.width(12.dp))
+            Spacer(modifier = Modifier.width(MessagingSpacing.m))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = displayName,

@@ -29,4 +29,9 @@
     <string name="advanced_category">高级</string>
     <string name="delivery_reports_row">短信送达情况报告</string>
     <string name="delivery_reports_summary">了解您发的每条短信的送达情况</string>
+
+    <!-- S15 T15.3b:与英文集同批(原硬编码中文词原样)。 -->
+    <string name="settings_action_back">返回</string>
+    <string name="settings_action_more_options">更多选项</string>
+    <string name="debug_tools_action">调试工具</string>
 </resources>

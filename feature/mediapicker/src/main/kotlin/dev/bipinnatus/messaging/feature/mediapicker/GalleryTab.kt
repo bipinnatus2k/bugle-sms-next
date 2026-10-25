@@ -20,7 +20,6 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.PlayArrow
@@ -30,25 +29,19 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
-import androidx.compose.runtime.withFrameNanos
 import coil3.compose.AsyncImage
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
+import dev.bipinnatus.messaging.core.designsystem.MessagingGallery
+import dev.bipinnatus.messaging.core.designsystem.MessagingShapes
+import dev.bipinnatus.messaging.core.designsystem.MessagingSpacing
 
 /** 图库网格页大小(增量加载页;Paging 3 薄化差异见 GalleryRepository KDoc)。 */
 private const val PAGE_SIZE: Int = 60
@@ -63,6 +56,10 @@ private const val LOAD_MORE_THRESHOLD: Int = 12
  * 权限:API 33+ 需 READ_MEDIA_IMAGES + READ_MEDIA_VIDEO,以下 READ_EXTERNAL_STORAGE;
  * 缺权态 = legacy missing_permission_view 同位(描述 + 允许按钮),进页签自动请求
  * (legacy chooser 选中即请求的语义,CameraMediaChooser.setSelected 同型)。
+ *
+ * 分页状态(S15 T15.2 状态上提):items/loading/endReached 与滚动位持在注入的
+ * [GalleryGridState] 里(缺省 = 会话级共享实例),页签来回切、面板收起重开都不丢;
+ * [state] 缝供测试自持实例保证隔离。
  */
 @Composable
 fun GalleryTabContent(
@@ -73,6 +70,7 @@ fun GalleryTabContent(
     modifier: Modifier = Modifier,
     repository: GalleryRepository? = null,
     gate: PermissionGate = rememberPermissionGate(),
+    state: GalleryGridState? = null,
 ) {
     val mediaPermissions = remember {
         if (Build.VERSION.SDK_INT >= 33) {
@@ -83,14 +81,19 @@ fun GalleryTabContent(
     }
     val mediaGranted = gate.areGranted(*mediaPermissions.toTypedArray())
     val effectiveRepository = repository ?: rememberDefaultGalleryRepository()
+    val grid = state ?: DefaultGalleryGridState
 
-    // 进入页签即请求(legacy 选中 chooser 即请求同语义);拿到权限后复位加载。
+    // 进入页签即请求(legacy 选中 chooser 即请求同语义);权限纪元翻转 → 复位分页
+    // 状态(旧 remember(mediaGranted) 的复位语义,holder 持久后改为显式比对)。
     LaunchedEffect(mediaGranted) {
+        if (grid.permissionEpoch != mediaGranted) {
+            grid.reset()
+            grid.permissionEpoch = mediaGranted
+        }
         if (!mediaGranted) {
             gate.request(mediaPermissions)
         }
     }
-
     if (!mediaGranted) {
         MissingPermissionView(
             text = stringResource(R.string.mediapicker_missing_media_permission),
@@ -100,36 +103,16 @@ fun GalleryTabContent(
         return
     }
 
-    var items by remember(mediaGranted) { mutableStateOf<List<GalleryItem>>(emptyList()) }
-    var endReached by remember(mediaGranted) { mutableStateOf(false) }
-    var loading by remember(mediaGranted) { mutableStateOf(false) }
-    val scope = rememberCoroutineScope()
-
     fun loadMore() {
-        if (loading || endReached) return
-        loading = true
-        val offset = items.size
-        scope.launch(Dispatchers.IO) {
-            val page = try {
-                effectiveRepository.loadPage(offset, PAGE_SIZE)
-            } catch (ignored: SecurityException) {
-                emptyList()
-            }
-            withContext(Dispatchers.Main) {
-                loading = false
-                if (page.isEmpty()) {
-                    endReached = true
-                } else {
-                    items = items + page
-                }
-            }
-        }
+        grid.loadMore(effectiveRepository, PAGE_SIZE)
     }
 
-    // 首帧装载。
-    LaunchedEffect(Unit) { loadMore() }
+    // 首帧装载(holder 已有数据/在途/翻尽则跳过:页签回来与面板重开保持原状)。
+    LaunchedEffect(Unit) {
+        if (grid.items.isEmpty()) loadMore()
+    }
 
-    if (items.isEmpty() && endReached) {
+    if (grid.items.isEmpty() && grid.endReached) {
         Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             Text(
                 text = stringResource(R.string.mediapicker_gallery_chooser_description),
@@ -146,14 +129,15 @@ fun GalleryTabContent(
 
         LazyVerticalGrid(
             columns = GridCells.Fixed(3),
+            state = grid.listState,
             modifier = modifier
                 .fillMaxSize()
                 .testTag("mediapicker_gallery_grid"),
-            contentPadding = PaddingValues(2.dp),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
-            horizontalArrangement = Arrangement.spacedBy(2.dp),
+            contentPadding = PaddingValues(MessagingGallery.gutter),
+            verticalArrangement = Arrangement.spacedBy(MessagingGallery.gutter),
+            horizontalArrangement = Arrangement.spacedBy(MessagingGallery.gutter),
         ) {
-            itemsIndexed(items, key = { _, item -> item.uri }) { index, item ->
+            itemsIndexed(grid.items, key = { _, item -> item.uri }) { index, item ->
                 GalleryCell(
                     item = item,
                     selected = selected.any { it.uri == item.uri },
@@ -167,8 +151,8 @@ fun GalleryTabContent(
                         }
                     },
                 )
-                if (index >= items.size - LOAD_MORE_THRESHOLD) {
-                    LaunchedEffect(items.size) { loadMore() }
+                if (index >= grid.items.size - LOAD_MORE_THRESHOLD) {
+                    LaunchedEffect(grid.items.size) { loadMore() }
                 }
             }
         }
@@ -184,7 +168,7 @@ private fun GalleryCell(
     Box(
         modifier = Modifier
             .aspectRatio(1f)
-            .clip(RoundedCornerShape(4.dp))
+            .clip(MessagingShapes.galleryCell)
             .background(MaterialTheme.colorScheme.surfaceVariant)
             .testTag("mediapicker_gallery_item:${item.uri}")
             .clickable(onClick = onClick),
@@ -196,23 +180,27 @@ private fun GalleryCell(
             modifier = Modifier.fillMaxSize(),
         )
         if (item.isVideo) {
+            // over-image 角标:白字/白图标压在缩略图上,补半透明 scrim(S15 T15.5,
+            // provenance = us,见 MessagingGallery.scrimAlpha;White 仅存于 over-image 面)。
             Row(
                 modifier = Modifier
                     .align(Alignment.BottomStart)
-                    .padding(4.dp),
+                    .padding(MessagingSpacing.xs)
+                    .background(Color.Black.copy(alpha = MessagingGallery.scrimAlpha))
+                    .padding(horizontal = MessagingSpacing.xs, vertical = MessagingSpacing.xxs),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Icon(
                     Icons.Filled.PlayArrow,
                     contentDescription = null,
-                    tint = androidx.compose.ui.graphics.Color.White,
-                    modifier = Modifier.size(16.dp),
+                    tint = Color.White,
+                    modifier = Modifier.size(MessagingGallery.badgeIconSize),
                 )
                 item.durationMs?.let { duration ->
                     Text(
                         text = formatDuration(duration),
                         style = MaterialTheme.typography.labelSmall,
-                        color = androidx.compose.ui.graphics.Color.White,
+                        color = Color.White,
                     )
                 }
             }
@@ -221,7 +209,7 @@ private fun GalleryCell(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .border(3.dp, MaterialTheme.colorScheme.primary),
+                    .border(MessagingGallery.selectionStroke, MaterialTheme.colorScheme.primary),
             )
             Icon(
                 Icons.Filled.Check,
@@ -229,13 +217,13 @@ private fun GalleryCell(
                 tint = MaterialTheme.colorScheme.primary,
                 modifier = Modifier
                     .align(Alignment.TopEnd)
-                    .padding(4.dp)
+                    .padding(MessagingSpacing.xs)
                     .background(
                         MaterialTheme.colorScheme.surface,
                         CircleShape,
                     )
-                    .padding(2.dp)
-                    .size(16.dp),
+                    .padding(MessagingGallery.checkIconPadding)
+                    .size(MessagingGallery.badgeIconSize),
             )
         }
     }
@@ -251,7 +239,7 @@ internal fun MissingPermissionView(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .padding(24.dp)
+            .padding(MessagingSpacing.xl)
             .testTag("mediapicker_missing_permission"),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
@@ -261,7 +249,7 @@ internal fun MissingPermissionView(
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        Spacer(modifier = Modifier.size(16.dp))
+        Spacer(modifier = Modifier.size(MessagingSpacing.l))
         Button(onClick = onAllow) {
             Text(stringResource(R.string.mediapicker_grant_permission))
         }

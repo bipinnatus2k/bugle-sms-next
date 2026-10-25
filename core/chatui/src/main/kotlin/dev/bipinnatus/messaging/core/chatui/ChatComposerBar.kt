@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -47,9 +46,10 @@ data class ChatComposerAccount(
 /**
  * 底部输入区原语(规格 ⑤):账号位 / 输入框 / 附件 / 发送。
  *
- * 不变式(规格 ⑤ §5.3):
+ * 不变式(规格 ⑤ §5.3;I-2 已按 7d02824e 的用户裁定改写):
  *  - [I-1] 组件不持有文案与图标:两者全部来自形参。新增需求若需要第三个图标,改签名,不改内部。
- *  - [I-2] [sendEnabled] 是发送可达性的**唯一**输入。任何"还要看文本"的逻辑都属于调用点。
+ *  - [I-2] 发送键的可见性 = `text.isNotEmpty()`(显隐,非透明度);[sendEnabled] 是它
+ *    enabled 态的唯一输入。旧口径"组件不看文本"作废。
  *  - [I-3] [account] 为 null 时账号位节点**不存在**,不是"存在但隐藏"。
  *
  * 组件内**不收** `disabledHint` 这类文案形参(规格 ⑤ D13):禁用态的提示由调用点经
@@ -109,7 +109,7 @@ fun ChatComposerBar(
             placeholder = { Text(placeholder) },
             maxLines = MessagingComposer.maxLines,
             enabled = enabled,
-            shape = RoundedCornerShape(50),
+            shape = MessagingShapes.pill,
             trailingIcon = {
                 Row(
                     verticalAlignment = Alignment.CenterVertically

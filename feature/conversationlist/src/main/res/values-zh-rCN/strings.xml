@@ -28,4 +28,7 @@
     <string name="conversation_list_action_show_archived">已归档</string>
     <string name="conversation_list_action_block">屏蔽</string>
     <string name="conversation_list_selection_title">已选择 %1$d 条</string>
+
+    <!-- S15 T15.3b:与英文集同批(原硬编码中文词原样;标题品牌词回落 en)。 -->
+    <string name="conversation_list_action_more_options">更多选项</string>
 </resources>

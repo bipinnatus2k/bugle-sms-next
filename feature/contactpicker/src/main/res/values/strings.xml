@@ -13,4 +13,7 @@
     <!-- S7a P4 加参与者模式(旧 compose_menu 的 add_more/confirm_participants 语义)。 -->
     <string name="add_participants_title">Add more participants</string>
     <string name="confirm_participants">Confirm participants</string>
+
+    <!-- S15 T15.3b:返回钮描述(原硬编码字面量)。 -->
+    <string name="contact_picker_action_back">Back</string>
 </resources>

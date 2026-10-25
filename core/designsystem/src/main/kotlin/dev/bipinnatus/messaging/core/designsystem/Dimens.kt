@@ -16,8 +16,11 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 /**
- * 间距刻度。全部 provenance = `current-code`:除 `none` 外的五档是 feature 模块现存
+ * 间距刻度。全部 provenance = `current-code`:除 `none` 外的六档是 feature 模块现存
  * 字面量的并集里真正在用的档。
+ *  2dp  = S15 T15.3a 收档:GalleryTab.kt 的 `PaddingValues(2.dp)` / `spacedBy(2.dp)`(网格缝)、
+ *         SettingsScreens.kt RadioRow 的 `vertical = 2.dp`、MessageActions.kt 详情行的
+ *         `padding(vertical = 2.dp)`(锚 = `git grep -n "MessagingSpacing.xxs" -- feature`)
  *  4dp  = ConversationScreen.kt 的 LazyColumn `verticalArrangement = Arrangement.spacedBy(4.dp)`
  *         (composer 与 SIM 行的两处同值字面量已随规格 ⑤ 收进令牌;令牌使用锚 =
  *         `git grep -n "MessagingComposer.gap" -- core/chatui feature`)
@@ -37,6 +40,9 @@ import androidx.compose.ui.unit.dp
  */
 object MessagingSpacing {
     val none: Dp = 0.dp
+
+    /** 极小缝(网格缝/单选行与详情行的垂向内缩)。provenance = `current-code`,锚见文件头 2dp 条。 */
+    val xxs: Dp = 2.dp
     val xs: Dp = 4.dp
     val s: Dp = 8.dp
     val m: Dp = 12.dp
@@ -82,6 +88,13 @@ object MessagingCorner {
      * `git grep -nF "MessagingShapes.chip" -- core/chatui/src/main`)。
      */
     val chip: Dp = 16.dp
+
+    /**
+     * 图库网格单元。provenance = `current-code`,锚 = 使用点
+     * (`git grep -nF "MessagingShapes.galleryCell" -- feature/mediapicker`);
+     * 原字面量 `RoundedCornerShape(4.dp)` 随 S15 T15.3a 收口。
+     */
+    val galleryCell: Dp = 4.dp
 }
 
 /** 由 [MessagingCorner] 组装的现成 Shape。不要在调用点重新手写 RoundedCornerShape。 */
@@ -91,7 +104,16 @@ object MessagingShapes {
     val attachment: Shape = RoundedCornerShape(MessagingCorner.attachment)
     val thumbnail: Shape = RoundedCornerShape(MessagingCorner.thumbnail)
     val chip: Shape = RoundedCornerShape(MessagingCorner.chip)
+    val galleryCell: Shape = RoundedCornerShape(MessagingCorner.galleryCell)
     val avatar: Shape = CircleShape
+
+    /**
+     * 百分比全圆角(胶囊)。provenance = `current-code`,锚 =
+     * `git grep -nF "MessagingShapes.pill" -- core/chatui`;原字面量
+     * `RoundedCornerShape(50)`(50 = 百分比,不是 dp)随 S15 T15.3a 收口。
+     * 它是**百分比**圆角,不对应任何 [MessagingCorner] 的 Dp 档——契约测试里单列。
+     */
+    val pill: Shape = RoundedCornerShape(50)
 }
 
 /**
@@ -323,4 +345,71 @@ object MessagingChip {
 
     /** leading 缩略图边长。provenance = `us`(= height 减两倍 innerPadding 的整数档)。 */
     val leadingSize: Dp = 20.dp
+}
+
+/**
+ * 图库网格几何(S15 T15.3a/T15.5 从 `GalleryTab.kt` 的裸字面量收上来)。
+ * provenance = `current-code`(数值 = 迁移前本票删掉的字面量),证据锚 = 令牌使用点
+ * (`git grep -n "MessagingGallery\." -- feature/mediapicker`)。
+ */
+object MessagingGallery {
+    /** 网格缝:`contentPadding` 与行/列间距同值。原 `PaddingValues(2.dp)` / `spacedBy(2.dp)`。 */
+    val gutter: Dp = MessagingSpacing.xxs
+
+    /** 选中描边宽。原 `border(3.dp, primary)`。 */
+    val selectionStroke: Dp = 3.dp
+
+    /** 角标图标边长(视频播放/选中对勾)。原 `size(16.dp)` 两处。 */
+    val badgeIconSize: Dp = 16.dp
+
+    /** 选中对勾与白圆底的内缩。原 `padding(2.dp)`。 */
+    val checkIconPadding: Dp = MessagingSpacing.xxs
+
+    /**
+     * over-image 角标 scrim 的 alpha。provenance = `us`(S15 T15.5 审查推荐:
+     * 缩略图上的白色播放/时长角标补半透明黑 scrim,0.4 取"压得住亮图、不糊死缩略图"档)。
+     */
+    const val scrimAlpha: Float = 0.4f
+}
+
+/**
+ * 相机页签专属尺寸(S15 T15.3a 从 `CameraTab.kt` 的快门字面量收上来)。
+ * provenance = `current-code`,证据锚 = 令牌使用点
+ * (`git grep -n "MessagingCamera\." -- feature/mediapicker`)。
+ */
+object MessagingCamera {
+    /** 快门外圈直径。原 `size(64.dp)`。 */
+    val shutterDiameter: Dp = 64.dp
+
+    /** 快门内盘直径(拍照态白盘)。原 `size(52.dp)`。 */
+    val shutterInnerDisc: Dp = 52.dp
+}
+
+/**
+ * 选人屏(ContactPickerScreen)行几何(S15 T15.3a 收档)。
+ * provenance = `current-code`,证据锚 = 令牌使用点
+ * (`git grep -n "MessagingContactPicker\." -- feature/contactpicker`)。
+ */
+object MessagingContactPicker {
+    /** 分页未装载占位行高(快滚条几何)。原 `Box(…height(60.dp))` 两处。 */
+    val placeholderRowHeight: Dp = 60.dp
+
+    /** chip 移除钮 × 图标边长。原 `size(14.dp)`。 */
+    val closeIconSize: Dp = 14.dp
+
+    /** 联系人行垂向内缩。原 `vertical = 10.dp`。 */
+    val contactRowVerticalPadding: Dp = 10.dp
+}
+
+/**
+ * People & Options 屏行几何(S15 T15.3a 收档)。
+ * provenance = `current-code`,证据锚 = 令牌使用点
+ * (`git grep -n "MessagingPeopleOptions\." -- feature/conversation`)。
+ */
+object MessagingPeopleOptions {
+    /** 选项行(通知/拉黑/归档/删除)垂向内缩。原 `vertical = 14.dp`。 */
+    val optionRowVerticalPadding: Dp = 14.dp
+
+    /** 参与者行垂向内缩。原 `vertical = 10.dp`。 */
+    val participantRowVerticalPadding: Dp = 10.dp
 }

@@ -34,9 +34,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.PopupProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.bipinnatus.messaging.core.designsystem.MessagingSpacing
 import dev.bipinnatus.messaging.core.domain.MmsTransportPreference
 
 /**
@@ -59,7 +59,10 @@ private fun SettingsScaffold(
                 title = { Text(title) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
+                        Icon(
+                            Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = stringResource(R.string.settings_action_back),
+                        )
                     }
                 },
                 actions = {
@@ -139,7 +142,11 @@ private fun SectionHeader(title: String) {
         text = title,
         style = MaterialTheme.typography.titleSmall,
         color = MaterialTheme.colorScheme.primary,
-        modifier = Modifier.padding(start = 16.dp, top = 16.dp, bottom = 4.dp),
+        modifier = Modifier.padding(
+            start = MessagingSpacing.l,
+            top = MessagingSpacing.l,
+            bottom = MessagingSpacing.xs,
+        ),
     )
 }
 
@@ -154,7 +161,7 @@ private fun RadioRow(
     Row(
         modifier = Modifier.fillMaxWidth()
             .then(if (enabled) Modifier.clickable(onClick = onClick) else Modifier)
-            .padding(horizontal = 8.dp, vertical = 2.dp),
+            .padding(horizontal = MessagingSpacing.s, vertical = MessagingSpacing.xxs),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         RadioButton(selected = selected, onClick = onClick, enabled = enabled)
@@ -227,7 +234,10 @@ fun GeneralSettingsScreen(
         overflowContent = {
             var menuOpen by remember { mutableStateOf(false) }
             IconButton(onClick = { menuOpen = true }) {
-                Icon(Icons.Default.MoreVert, contentDescription = "更多选项")
+                Icon(
+                    Icons.Default.MoreVert,
+                    contentDescription = stringResource(R.string.settings_action_more_options),
+                )
             }
             DropdownMenu(
                 expanded = menuOpen,
@@ -239,7 +249,7 @@ fun GeneralSettingsScreen(
                 )
                 if (showDebugTools) {
                     DropdownMenuItem(
-                        text = { Text("调试工具") },
+                        text = { Text(stringResource(R.string.debug_tools_action)) },
                         onClick = { menuOpen = false; onOpenDebugTools() },
                     )
                 }

@@ -107,4 +107,7 @@
     <string name="conversation_compose_remove_attachment">Remove attachment</string>
     <string name="conversation_compose_account_auto">Auto</string>
     <string name="conversation_compose_account_slot">SIM %1$d</string>
+
+    <!-- S15 T15.3b:People &amp; Options 返回钮描述(原硬编码字面量)。 -->
+    <string name="people_options_action_back">Back</string>
 </resources>

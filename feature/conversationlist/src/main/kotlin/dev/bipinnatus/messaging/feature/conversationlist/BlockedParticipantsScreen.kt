@@ -41,9 +41,9 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
 import dev.bipinnatus.messaging.core.chatui.ChatAvatar
 import dev.bipinnatus.messaging.core.designsystem.MessagingAvatarSize
+import dev.bipinnatus.messaging.core.designsystem.MessagingSpacing
 import dev.bipinnatus.messaging.core.domain.Participant
 
 /**
@@ -75,7 +75,9 @@ fun BlockedParticipantsScreen(
                     IconButton(onClick = onBack) {
                         Icon(
                             Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = "返回",
+                            contentDescription = stringResource(
+                                R.string.conversation_list_action_back,
+                            ),
                         )
                     }
                 },
@@ -90,12 +92,12 @@ fun BlockedParticipantsScreen(
                     .padding(padding)
                     .fillMaxSize()
                     .testTag("blocked_participants_empty"),
-                contentAlignment = androidx.compose.ui.Alignment.Center,
+                contentAlignment = Alignment.Center,
             ) {
                 Text(
                     stringResource(R.string.blocked_participants_empty),
-                    style = androidx.compose.material3.MaterialTheme.typography.bodyMedium,
-                    color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
             else -> LazyColumn(
@@ -129,7 +131,7 @@ private fun BlockedParticipantRow(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onUnblock)
-            .padding(horizontal = 16.dp, vertical = 12.dp)
+            .padding(horizontal = MessagingSpacing.l, vertical = MessagingSpacing.m)
             .testTag("blocked_participant_${participant.id}"),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -138,7 +140,7 @@ private fun BlockedParticipantRow(
             photoUri = participant.profilePhotoUri,
             size = MessagingAvatarSize.picker,
         )
-        Spacer(modifier = Modifier.width(12.dp))
+        Spacer(modifier = Modifier.width(MessagingSpacing.m))
         Text(
             text = displayName,
             style = MaterialTheme.typography.bodyLarge,
@@ -147,7 +149,7 @@ private fun BlockedParticipantRow(
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
         )
-        Spacer(modifier = Modifier.width(12.dp))
+        Spacer(modifier = Modifier.width(MessagingSpacing.m))
         Text(
             text = stringResource(R.string.blocked_participants_unblock),
             style = MaterialTheme.typography.labelMedium,

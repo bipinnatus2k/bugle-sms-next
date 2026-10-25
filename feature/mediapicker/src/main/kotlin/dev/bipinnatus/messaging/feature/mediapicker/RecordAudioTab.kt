@@ -31,8 +31,12 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -44,6 +48,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 
@@ -130,7 +135,7 @@ private fun RecordStage(
         state.phase == AudioRecordStateMachine.Phase.BUFFERING
 
     // 计时(RECORDING 段每 200ms 刷新;BUFFERING 停格等待收尾)。
-    var nowTick by remember { mutableStateOf(System.currentTimeMillis()) }
+    var nowTick by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(recording) {
         if (recording) {
             while (true) {
@@ -145,7 +150,7 @@ private fun RecordStage(
     // level > current 时 current += (level-current)/4,否则 current *= 0.95;半径 =
     // min + (1-min) * volume/100。
     val amplitude by machine.amplitude.collectAsState()
-    var displayLevel by remember { mutableStateOf(0f) }
+    var displayLevel by remember { mutableFloatStateOf(0f) }
     LaunchedEffect(recording) {
         if (recording) {
             while (true) {
@@ -163,19 +168,24 @@ private fun RecordStage(
     }
 
     Box(contentAlignment = Alignment.Center) {
+        // 振幅圆原为 Color.White 压主题 surface(亮色主题下几乎不可见,S15 T15.5):
+        // 改 primary(provenance = us——录制电平读作录音 affordance 的一部分,与下方
+        // 按住麦键的主色圆一致),其上的麦克风图标随之取 onPrimary(两主题都可读)。
+        // 色值在组合期取出(Canvas 的 DrawScope 非 composable 域,不能读 MaterialTheme)。
+        val amplitudeColor = MaterialTheme.colorScheme.primary
         Canvas(modifier = Modifier.size(160.dp)) {
             val minFraction = MIN_LEVEL_FRACTION
             val radius =
                 (minFraction + (1f - minFraction) * displayLevel / 100f) * (size.minDimension / 2f)
             drawCircle(
-                color = androidx.compose.ui.graphics.Color.White,
+                color = amplitudeColor,
                 radius = radius,
             )
         }
         Icon(
             Icons.Filled.Mic,
             contentDescription = null,
-            tint = androidx.compose.ui.graphics.Color.White,
+            tint = MaterialTheme.colorScheme.onPrimary,
             modifier = Modifier.size(28.dp),
         )
     }
@@ -191,11 +201,7 @@ private fun RecordStage(
         Text(
             text = stringResource(R.string.audio_picker_hint_text),
             style = MaterialTheme.typography.bodyLarge,
-            fontWeight = if (state.hintBold) {
-                androidx.compose.ui.text.font.FontWeight.Bold
-            } else {
-                androidx.compose.ui.text.font.FontWeight.Normal
-            },
+            fontWeight = if (state.hintBold) FontWeight.Bold else FontWeight.Normal,
             modifier = Modifier.testTag("mediapicker_audio_hint"),
         )
     }
@@ -253,7 +259,7 @@ private fun PreviewStage(
         }
     }
     // 播放失败 toast(旧 audio_recording_replay_failed)。
-    var playbackErrors by remember { mutableStateOf(0) }
+    var playbackErrors by remember { mutableIntStateOf(0) }
     LaunchedEffect(playbackErrors) {
         if (playbackErrors > 0) {
             Toast.makeText(
@@ -345,7 +351,7 @@ fun rememberAudioRecordMachine(): AudioRecordStateMachine {
             createOutput = { MediaScratchFiles.create(context, AUDIO_SCRATCH_EXTENSION) },
         )
     }
-    androidx.compose.runtime.SideEffect {
+    SideEffect {
         // 录音器线程事件 → 状态机(MutableStateFlow 写线程安全;UI 组合期装配)。
         recorder.listener = object : AudioRecorder.Listener {
             override fun onMaxFileSizeReached() {

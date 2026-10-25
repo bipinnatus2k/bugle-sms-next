@@ -80,4 +80,7 @@
     <string name="conversation_compose_remove_attachment">移除附件</string>
     <string name="conversation_compose_account_auto">自动</string>
     <string name="conversation_compose_account_slot">SIM %1$d</string>
+
+    <!-- S15 T15.3b:与英文集同批(原硬编码中文词原样)。 -->
+    <string name="people_options_action_back">返回</string>
 </resources>

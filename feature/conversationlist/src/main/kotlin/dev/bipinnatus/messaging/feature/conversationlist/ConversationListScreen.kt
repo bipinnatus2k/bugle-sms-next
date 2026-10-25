@@ -572,7 +572,7 @@ private fun ListTopBar(
     TopAppBar(
         title = {
             when (archiveMode) {
-                ACTIVE -> Text("Messaging")
+                ACTIVE -> Text(stringResource(R.string.conversation_list_title))
                 ARCHIVED -> Text(stringResource(R.string.archived_list_title))
             }
         },
@@ -598,7 +598,12 @@ private fun ListTopBar(
                     onClick = { menuOpen = true },
                     modifier = Modifier.testTag("conversation_list_overflow_menu"),
                 ) {
-                    Icon(imageVector = Icons.Default.MoreVert, contentDescription = "更多选项")
+                    Icon(
+                        imageVector = Icons.Default.MoreVert,
+                        contentDescription = stringResource(
+                            R.string.conversation_list_action_more_options,
+                        ),
+                    )
                 }
                 DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                     DropdownMenuItem(

@@ -48,5 +48,10 @@
     <string name="blocked_participants_title">Blocked contacts</string>
     <string name="blocked_participants_unblock">UNBLOCK</string>
     <string name="blocked_participants_empty">No blocked contacts</string>
+
+    <!-- S15 T15.3b:主列表标题(原硬编码 Text("Messaging");品牌词,不译)与
+         溢出钮描述(原硬编码字面量)。 -->
+    <string name="conversation_list_title" translatable="false">Messaging</string>
+    <string name="conversation_list_action_more_options">More options</string>
 </resources>
 

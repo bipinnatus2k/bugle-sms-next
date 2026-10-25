@@ -42,8 +42,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import dev.bipinnatus.messaging.core.designsystem.MessagingCamera
+import dev.bipinnatus.messaging.core.designsystem.MessagingSpacing
 
 /** scratch 产物扩展名(contentType 语义见常量注释)。 */
 private const val PHOTO_EXTENSION: String = "jpg"
@@ -240,12 +241,12 @@ fun CameraTabContent(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
-                .padding(bottom = 12.dp),
+                .padding(bottom = MessagingSpacing.m),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                horizontalArrangement = Arrangement.spacedBy(MessagingSpacing.l),
             ) {
                 FilterChip(
                     selected = cameraMode == CameraMode.PHOTO,
@@ -260,10 +261,10 @@ fun CameraTabContent(
                     modifier = Modifier.testTag("mediapicker_mode_video"),
                 )
             }
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(MessagingSpacing.m))
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(24.dp),
+                horizontalArrangement = Arrangement.spacedBy(MessagingSpacing.xl),
             ) {
                 IconButton(
                     onClick = { launchSystemPhoto() },
@@ -280,7 +281,7 @@ fun CameraTabContent(
                 // 快门(拍照模拍照;录像模起/停)。
                 Box(
                     modifier = Modifier
-                        .size(64.dp)
+                        .size(MessagingCamera.shutterDiameter)
                         .clip(CircleShape)
                         .background(MaterialTheme.colorScheme.primary)
                         .testTag("mediapicker_shutter")
@@ -291,13 +292,13 @@ fun CameraTabContent(
                     if (cameraMode == CameraMode.VIDEO && isRecording) {
                         Box(
                             Modifier
-                                .size(24.dp)
+                                .size(MessagingSpacing.xl)
                                 .background(Color.White, CircleShape),
                         )
                     } else {
                         Box(
                             Modifier
-                                .size(52.dp)
+                                .size(MessagingCamera.shutterInnerDisc)
                                 .background(Color.White, CircleShape),
                         )
                     }
