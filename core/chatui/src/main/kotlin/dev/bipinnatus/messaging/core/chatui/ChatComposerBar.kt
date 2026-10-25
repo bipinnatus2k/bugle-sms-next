@@ -1,5 +1,6 @@
 package dev.bipinnatus.messaging.core.chatui
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
@@ -8,14 +9,19 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedIconButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TextField
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -81,21 +87,19 @@ fun ChatComposerBar(
             .padding(
                 horizontal = MessagingComposer.horizontalPadding,
                 vertical = MessagingComposer.verticalPadding,
-            ),
-        verticalAlignment = Alignment.Bottom,
-        horizontalArrangement = Arrangement.spacedBy(MessagingComposer.gap),
+            )
+        ,
+        verticalAlignment = Alignment.CenterVertically
+//        verticalAlignment = Alignment.Bottom,
+//        horizontalArrangement = Arrangement.spacedBy(MessagingComposer.gap),
     ) {
-        if (account != null) {
-            TextButton(
-                onClick = account.onClick,
-                modifier = Modifier
-                    .widthIn(max = MessagingComposer.accountLabelMaxWidth)
-                    .testTag("chat_compose_account"),
-            ) {
-                Text(text = account.label, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-        }
-        IconButton(onClick = onAttach, modifier = Modifier.testTag("chat_compose_attach")) {
+        OutlinedIconButton(
+            onClick = onAttach,
+            enabled = enabled,
+            modifier = Modifier
+                .wrapContentHeight()
+                .testTag("chat_compose_attach")
+        ) {
             Icon(imageVector = attachIcon, contentDescription = attachLabel)
         }
         OutlinedTextField(
@@ -105,14 +109,36 @@ fun ChatComposerBar(
             placeholder = { Text(placeholder) },
             maxLines = MessagingComposer.maxLines,
             enabled = enabled,
+            shape = RoundedCornerShape(50),
+            trailingIcon = {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (account != null) {
+                        TextButton(
+                            onClick = account.onClick,
+                            modifier = Modifier
+                                .widthIn(max = MessagingComposer.accountLabelMaxWidth)
+                                .testTag("chat_compose_account"),
+                        ) {
+                            Text(text = account.label, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                    AnimatedVisibility(text.isNotEmpty()) {
+                        FilledIconButton(
+                            onClick = onSend,
+                            enabled = sendEnabled,
+                            modifier = Modifier.testTag("chat_compose_send"),
+                        ) {
+                            Icon(imageVector = sendIcon, contentDescription = sendLabel)
+                        }
+                    }
+
+                }
+
+            }
         )
-        IconButton(
-            onClick = onSend,
-            enabled = sendEnabled,
-            modifier = Modifier.testTag("chat_compose_send"),
-        ) {
-            Icon(imageVector = sendIcon, contentDescription = sendLabel)
-        }
+
     }
 }
 
