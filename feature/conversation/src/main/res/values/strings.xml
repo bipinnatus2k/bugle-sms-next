@@ -54,6 +54,8 @@
          (D16 资源串化——原字面是硬编码中文,这里改英文是修 bug)。en 串不含撇号
          (⑦ §8.3 同一条),省一次 XML 转义。 -->
     <string name="message_action_select">Select</string>
+    <!-- ③草案 §4.4:全屏浮层窗面的 paneTitle(动作菜单语义的朗读标题)。 -->
+    <string name="message_action_overlay_pane_title">Message actions</string>
     <string name="conversation_message_failed">Send failed</string>
     <string name="conversation_message_pending">Sending…</string>
     <string name="conversation_attachment_image">Image attachment</string>
@@ -110,4 +112,9 @@
 
     <!-- S15 T15.3b:People &amp; Options 返回钮描述(原硬编码字面量)。 -->
     <string name="people_options_action_back">Back</string>
+
+    <!-- S15 T15.6:消息流分页空态/加载位(refresh Loading 且无行 = 加载位,
+         装载完仍无行 = 空态文案)。 -->
+    <string name="conversation_messages_loading_text">Loading messages&#8230;</string>
+    <string name="conversation_empty_text">No messages yet</string>
 </resources>

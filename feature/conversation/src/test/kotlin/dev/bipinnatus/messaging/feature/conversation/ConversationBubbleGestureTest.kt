@@ -223,6 +223,22 @@ class ConversationBubbleGestureTest {
     }
 
     /**
+     * ③草案 §4.5 新锁:预览正文可命中(正文 = 列表行 + 预览副本共 2 份)而**页脚不出现**
+     * (meta 只剩列表行那 1 份——预览态页脚关闭,③草案 §4.1)。
+     */
+    @Test
+    fun overlayPreviewShowsBodyCopy_withoutFooter() {
+        val repos = FakeRepos()
+        repos.messagesFlow.value = listOf(
+            message("1", MessageState.INCOMING_COMPLETE, text = "hello"),
+        )
+        setContentScreen(repos)
+        longPress("hello")
+        composeRule.onAllNodesWithText("hello").assertCountEquals(2)
+        composeRule.onAllNodesWithText("Now").assertCountEquals(1)
+    }
+
+    /**
      * T15/D11:浮层次项写剪贴板,且**点项即关**(`onClick` 里先落 `overlayOpen = false`)。
      * 关闭只有这一条可测路径——点外部没有任何测试面(§3.3 b4/b5、§3.6 h10)。
      */

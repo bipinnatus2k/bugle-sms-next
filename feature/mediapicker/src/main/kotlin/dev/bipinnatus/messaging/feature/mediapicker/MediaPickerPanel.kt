@@ -6,7 +6,6 @@ import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
@@ -22,8 +21,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.Description
@@ -50,7 +47,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -70,7 +66,8 @@ enum class MediaPickerTab { GALLERY, CAMERA, AUDIO, DOCUMENT }
  * 附件选择器面板(MP1:底部面板 ↔ 拖拽全屏 + 四页签 + 选中集确认条)。
  *
  * 尺寸/手势语义对齐 legacy MediaPickerPanel:
- *  - 半屏 = 旧 R.dimen.mediapicker_default_chooser_height(215dp)+ 页签条;
+ *  - 半屏 = 旧 R.dimen.mediapicker_default_chooser_height(215dp)+ 页签条 + 把手档 +
+ *    确认条(常驻,54d6a52c——S15 T15.3 起算式恒含这一档);
  *  - 上滑(fling ≥ 150dp/s)→ 全屏;下滑全屏且速度 ≥ 1000dp/s → 收起,其余回半屏;
  *    半屏下滑 → 收起(旧 TouchHandler ACTION_UP,MediaPickerPanel.java:477-505);
  *  - 横屏强制全屏且下滑即收起(旧 requiresFullScreen,:268-269);
@@ -159,11 +156,12 @@ fun MediaPickerPanel(
 
     BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
         val fullHeight = constraints.maxHeight
-        val confirmBarHeight = if (selected.isEmpty()) 0.dp else MessagingAttachmentPanel.confirmBarHeight
+        // 确认条常驻(54d6a52c 裁定;S15 T15.3:原「空选中 = 0dp」算式特例随之退役——
+        // 确认条恒组合,半屏档位必须恒含 confirmBarHeight,否则与实际布局差一条确认条)。
         val halfHeight = MessagingAttachmentPanel.halfContentHeight +
             MessagingAttachmentPanel.tabStripHeight +
             MessagingAttachmentPanel.handleHeight +
-            confirmBarHeight
+            MessagingAttachmentPanel.confirmBarHeight
         val targetHeight = if (effectiveExpansion == MediaPickerExpansion.FULL) {
             with(density) { fullHeight.toDp() }
         } else {
@@ -172,10 +170,7 @@ fun MediaPickerPanel(
         val animatedHeight by animateDpAsState(targetHeight, label = "mediapicker-height")
 
         Surface(
-//            shape = RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp),
             color = MaterialTheme.colorScheme.surface,
-//            tonalElevation = 4.dp,
-//            shadowElevation = 8.dp,
             modifier = Modifier
                 .fillMaxWidth()
                 .then(
@@ -188,28 +183,14 @@ fun MediaPickerPanel(
                 .testTag("mediapicker_panel"),
         ) {
             Column(modifier = dragModifier) {
-                // 拖拽把手(视觉柄 + 手势面)。
-//                Box(
-//                    modifier = Modifier
-//                        .fillMaxWidth()
-//                        .height(MessagingAttachmentPanel.handleHeight),
-//                    contentAlignment = Alignment.Center,
-//                ) {
-//                    Box(
-//                        modifier = Modifier
-//                            .width(40.dp)
-//                            .height(4.dp)
-//                            .clip(RoundedCornerShape(2.dp))
-//                            .background(MaterialTheme.colorScheme.onSurfaceVariant),
-//                    )
-//                }
-                // 确认条(选中集非空;onConfirmItemSelection → resumeCompose 同语义)。
-//                if (selected.isNotEmpty()) {
-                    ConfirmBar(
-                        count = selected.size,
-                        onConfirm = onConfirm,
-                    )
-//                }
+                // S15 T15.3:Surface 圆角/投影与拖拽把手的注释停用块在此清点删除
+                // (把手几何退档后未再回来,git 留底)。
+                // 确认条(54d6a52c 裁定**常驻**,选中集为空也组合;onConfirmItemSelection →
+                // resumeCompose 同语义)。
+                ConfirmBar(
+                    count = selected.size,
+                    onConfirm = onConfirm,
+                )
                 // 页签内容(旧 offscreenPageLimit=0 同语义:只组合当前 chooser,
                 // 相机等重资源页签切走即释放)。
                 Box(

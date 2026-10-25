@@ -27,7 +27,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -43,6 +42,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.bipinnatus.messaging.core.designsystem.MessagingCamera
 import dev.bipinnatus.messaging.core.designsystem.MessagingSpacing
 
@@ -220,7 +220,9 @@ fun CameraTabContent(
 
     Box(modifier.fillMaxSize().testTag("mediapicker_camera_tab")) {
         // 预览(应用内默认模;SurfaceRequest 未到/绑定失败 → 黑底占位)。
-        val surfaceRequest by capture.surfaceRequest.collectAsState()
+        // S15 T15.7:collectAsState → collectAsStateWithLifecycle(组合域控制器,
+        // 后台不收集;StateFlow 语义不变)。
+        val surfaceRequest by capture.surfaceRequest.collectAsStateWithLifecycle()
         val request = surfaceRequest
         if (request != null) {
             CameraXViewfinder(
@@ -288,7 +290,7 @@ fun CameraTabContent(
                         .clickable { handleShutter() },
                     contentAlignment = Alignment.Center,
                 ) {
-                    val isRecording by capture.isRecording.collectAsState()
+                    val isRecording by capture.isRecording.collectAsStateWithLifecycle()
                     if (cameraMode == CameraMode.VIDEO && isRecording) {
                         Box(
                             Modifier

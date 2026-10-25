@@ -6,11 +6,13 @@ import dev.bipinnatus.messaging.core.designsystem.MessagingAttachmentPanel
 import dev.bipinnatus.messaging.core.designsystem.MessagingAvatarSize
 import dev.bipinnatus.messaging.core.designsystem.MessagingBubble
 import dev.bipinnatus.messaging.core.designsystem.MessagingCamera
+import dev.bipinnatus.messaging.core.designsystem.MessagingDateSeparator
 import dev.bipinnatus.messaging.core.designsystem.MessagingChip
 import dev.bipinnatus.messaging.core.designsystem.MessagingComposer
 import dev.bipinnatus.messaging.core.designsystem.MessagingContactPicker
 import dev.bipinnatus.messaging.core.designsystem.MessagingCorner
 import dev.bipinnatus.messaging.core.designsystem.MessagingGallery
+import dev.bipinnatus.messaging.core.designsystem.MessagingOverlay
 import dev.bipinnatus.messaging.core.designsystem.MessagingPeopleOptions
 import dev.bipinnatus.messaging.core.designsystem.MessagingRow
 import dev.bipinnatus.messaging.core.designsystem.MessagingRowBadge
@@ -150,6 +152,15 @@ class DesignTokenContractTest {
     }
 
     /**
+     * composer 输入胶囊 Shape(⑤草案 §3 `MessagingShapes.capsule`):**dp 档**,组装自
+     * [MessagingComposer.capsuleCorner](与百分比档的 [MessagingShapes.pill] 不同族)。
+     */
+    @Test
+    fun `capsule shape is assembled from the composer capsule corner`() {
+        assertEquals(RoundedCornerShape(MessagingComposer.capsuleCorner), MessagingShapes.capsule)
+    }
+
+    /**
      * 输入区几何(规格 ⑤ §8.1 `MessagingComposer`)。前四值就是本票从 `ConversationScreen.kt`
      * 的 `ComposeBar` 删掉的那批字面量(`padding(8.dp)` / `spacedBy(4.dp)` / `maxLines = 4`),
      * `accountLabelMaxWidth` 是取代"整行 FilterChip"的 `us` 档——同 [MessagingBubble] 的分工:
@@ -162,6 +173,26 @@ class DesignTokenContractTest {
         assertEquals(4.dp, MessagingComposer.gap)
         assertEquals(4, MessagingComposer.maxLines)
         assertEquals(96.dp, MessagingComposer.accountLabelMaxWidth)
+    }
+
+    /**
+     * 胶囊自绘几何九值(⑤草案 §3 的 `stream-measured` 新令牌)。这些值的证据 = ⑤草案
+     * §2.1/§2.2 的结构自述(参照树只有设计方可读),所以这条契约是"自绘实现没顺手改数"的
+     * 唯一锁——关系式锁不住取值(⑦-r4 C-22,同 [MessagingSwipe.actionCell] 的分工)。
+     * `attachIconRotation` 是 Float 度数,用带容差的 `assertEquals` 锁(手法照
+     * `maxWidthFraction` 那一条)。
+     */
+    @Test
+    fun `composer capsule scale is 24 1 16 8 16 12 48 48 225`() {
+        assertEquals(24.dp, MessagingComposer.capsuleCorner)
+        assertEquals(1.dp, MessagingComposer.capsuleStroke)
+        assertEquals(16.dp, MessagingComposer.capsulePaddingH)
+        assertEquals(8.dp, MessagingComposer.capsulePaddingV)
+        assertEquals(16.dp, MessagingComposer.textPaddingH)
+        assertEquals(12.dp, MessagingComposer.textPaddingV)
+        assertEquals(48.dp, MessagingComposer.inputMinHeight)
+        assertEquals(48.dp, MessagingComposer.actionSlot)
+        assertEquals(225.0f, MessagingComposer.attachIconRotation, 0f)
     }
 
     /**
@@ -224,5 +255,61 @@ class DesignTokenContractTest {
     fun `people options scale is 14 10`() {
         assertEquals(14.dp, MessagingPeopleOptions.optionRowVerticalPadding)
         assertEquals(10.dp, MessagingPeopleOptions.participantRowVerticalPadding)
+    }
+
+    /** 会话屏日期分隔行几何(S15 T15.3b `MessagingDateSeparator`)。 */
+    @Test
+    fun `date separator scale is 6`() {
+        assertEquals(6.dp, MessagingDateSeparator.verticalPadding)
+    }
+
+    /**
+     * 聚簇细粒度几何七值(③草案 §3.3,2026-10-25 裁定生效)。`tailCorner` 是 C2 的
+     * 尾角档(0dp 直角);内边距四档是 `stream-measured` 的别名锁(同 [MessagingGallery]
+     * 的别名分工:数值锁定在此防止别名漂走)。既有取值([MessagingCorner.bubble] 12dp、
+     * [MessagingCorner.bubbleClustered] 4dp、`maxWidthFraction` 0.78)由上面的既有条锁,
+     * C1/C3 裁定**不变**,此处不重复。
+     */
+    @Test
+    fun `bubble cluster scale is 0 12 8 4 2 2 8`() {
+        assertEquals(0.dp, MessagingBubble.tailCorner)
+        assertEquals(12.dp, MessagingBubble.bodyPaddingH)
+        assertEquals(8.dp, MessagingBubble.sectionGap)
+        assertEquals(4.dp, MessagingBubble.bottomLift)
+        assertEquals(2.dp, MessagingBubble.bottomLiftClustered)
+        assertEquals(2.dp, MessagingBubble.clusterRowGap)
+        assertEquals(8.dp, MessagingBubble.rowGap)
+    }
+
+    /**
+     * 长按操作浮层几何(③草案 §4/§5.3,2026-10-25 裁定生效;`MessagingShapes.overlayCard`
+     * 的取值同锁在此,不动既有 shapes 条)。动画五值 = 裁定值(参照原值整体调慢 ~1.2×,
+     * provenance `us`);`dimAlpha` 的平台常量申报位在 Dimens.kt 的 [MessagingOverlay] KDoc。
+     */
+    @Test
+    fun `overlay scale is 07 8 56 16 8 8 4 12 250 40 48 24 12 8 4 24 038 and 300 180 150 120 80`() {
+        assertEquals(0.7f, MessagingOverlay.dimAlpha, 0f)
+        assertEquals(8.dp, MessagingOverlay.windowMargin)
+        assertEquals(56.dp, MessagingOverlay.previewStartInset)
+        assertEquals(16.dp, MessagingOverlay.previewEndInset)
+        assertEquals(8.dp, MessagingOverlay.previewCardGap)
+        assertEquals(8.dp, MessagingOverlay.cardCorner)
+        assertEquals(4.dp, MessagingOverlay.cardShadow)
+        assertEquals(1.2.dp, MessagingOverlay.cardStroke)
+        assertEquals(250.dp, MessagingOverlay.itemMinWidth)
+        assertEquals(40.dp, MessagingOverlay.itemMinHeight)
+        assertEquals(48.dp, MessagingOverlay.itemHitTarget)
+        assertEquals(24.dp, MessagingOverlay.itemIconSize)
+        assertEquals(12.dp, MessagingOverlay.itemPaddingH)
+        assertEquals(8.dp, MessagingOverlay.iconTextGap)
+        assertEquals(4.dp, MessagingOverlay.dividerSpacing)
+        assertEquals(24.dp, MessagingOverlay.attachedSlideOffset)
+        assertEquals(0.38f, MessagingOverlay.itemDisabledAlpha, 0f)
+        assertEquals(300, MessagingOverlay.durationMoveMs)
+        assertEquals(180, MessagingOverlay.attachedFadeInMs)
+        assertEquals(150, MessagingOverlay.attachedDelayMs)
+        assertEquals(120, MessagingOverlay.attachedFadeOutMs)
+        assertEquals(80, MessagingOverlay.moveExitDelayMs)
+        assertEquals(RoundedCornerShape(MessagingOverlay.cardCorner), MessagingShapes.overlayCard)
     }
 }

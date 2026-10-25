@@ -1,6 +1,7 @@
 package dev.bipinnatus.messaging.core.chatui
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -35,15 +36,18 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 /**
- * `ChatBubble` 的规格 ③ 测试(§10.1 T1–T8)。
+ * `ChatBubble` 的规格 ③草案测试(§3.5 T5/T8 重写 + ③ §10.1 沿用项)。
  *
  * 手势一律**真实触摸**(`performTouchInput { longClick() }`,D2):§3.2 实测
- * `performSemanticsAction(OnLongClick)` 绕过指针分发,对本票要锁的"SelectionContainer 抢走
- * 长按"这类回归零区分度——全绿而产品坏了。
+ * `performSemanticsAction(OnLongClick)` 绕过指针分发,对手势回归零区分度。
  *
- * 像素断言靠 `@GraphicsMode(NATIVE)` + `captureToImage().asAndroidBitmap()`(不是 `toBitmap()`,
- * 本工具链不可用);期望色**从被测 composition 里取**,所以改主题不用改测试,而组件没照
- * 令牌排版就红。
+ * **tag 查询一律 `useUnmergedTree = true`**(③草案 §3.1,PT-B9):手势层上提满宽行容器后,
+ * `modifier` 上的 TestTag 只留在气泡本体的 unmerged 树(tag 不上收),而 `selected` 上收进
+ * 合并可点节点——unmerged 的气泡节点同时持有两者,断言与像素捕获都打它
+ * (unmerged 捕获仍是气泡尺寸,PT-B9)。
+ *
+ * 像素断言靠 `@GraphicsMode(NATIVE)` + `captureToImage().asAndroidBitmap()`;期望色**从被测
+ * composition 里取**,所以改主题不用改测试,而组件没照令牌排版就红。
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
@@ -88,20 +92,25 @@ class ChatBubbleTest {
             cluster = cluster,
             modifier = Modifier.testTag("bubble"),
         ) {
-            Text(text = body, style = MaterialTheme.typography.bodyMedium)
+            // 调用点结构镜像(③草案 §3.3):正文自带左右 bodyPaddingH——内容列已无水平内边距。
+            Text(
+                text = body,
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.padding(horizontal = MessagingBubble.bodyPaddingH),
+            )
         }
     }
 
     /**
      * T1(G-A 的正面锁):真实长按气泡 → `onLongClick` 恰好 1 次,且不带点击。
      *
-     * 这条同时是 §10.5 第一条变异的红证:把 `SelectionContainer` 加回正文,长按不再送达
-     * (而且在本工具链里它会把整个 Robolectric run 打死在系统放大镜,§3.1 a2/a5)。
+     * 手势层住满宽行容器(③草案 §3.1),触摸气泡本体的中心即落在行容器的指针层
+     * (PT-B7:真实长按可达父级手势层)。
      */
     @Test
     fun longPressOnBubbleInvokesOnLongClickExactlyOnce() {
         compose.setContent { bubbleHost() }
-        compose.onNodeWithTag("bubble").performTouchInput { longClick() }
+        compose.onNodeWithTag("bubble", useUnmergedTree = true).performTouchInput { longClick() }
         compose.waitForIdle()
 
         assertEquals(listOf("long"), fired)
@@ -111,27 +120,21 @@ class ChatBubbleTest {
     @Test
     fun tapOnBubbleInvokesOnClickNotOnLongClick() {
         compose.setContent { bubbleHost() }
-        compose.onNodeWithTag("bubble").performClick()
+        compose.onNodeWithTag("bubble", useUnmergedTree = true).performClick()
         compose.waitForIdle()
 
         assertEquals(listOf("tap"), fired)
     }
 
     /**
-     * T3(P5 的形状):`selected` 两半边都要。
-     *
-     * 两半边各杀一种"写死":`assertIsSelected` 杀"漏挂 semantics / 恒 false",
-     * `assertIsNotSelected` 杀"恒 true"。只测一边等于没测。
-     *
-     * `this.` 限定不是防同义反复,而是编译要求:省掉它赋值左边的简单名按词法作用域绑到
-     * 外层函数的 `selected` 形参(优先于隐式接收者 `SemanticsPropertyReceiver` 的扩展属性),
-     * 于是 `'val' cannot be reassigned` 直接编译失败(③ §10.5 变异 A 实测)。
+     * T3(P5 的形状):`selected` 两半边都要,查询走 unmerged(tag 只在 unmerged 树,
+     * PT-B9;`selected` 由组件直接设在气泡本体上,unmerged 节点自己就有)。
      */
     @Test
     fun selectedBubbleReportsSelectedSemantics() {
         compose.setContent { bubbleHost(selected = true) }
 
-        compose.onNodeWithTag("bubble").assertIsSelected()
+        compose.onNodeWithTag("bubble", useUnmergedTree = true).assertIsSelected()
     }
 
     /** T3 的另一半边:杀"恒 true"(那种写法 true 半边看不出来)。 */
@@ -139,13 +142,13 @@ class ChatBubbleTest {
     fun unselectedBubbleReportsNotSelectedSemantics() {
         compose.setContent { bubbleHost(selected = false) }
 
-        compose.onNodeWithTag("bubble").assertIsNotSelected()
+        compose.onNodeWithTag("bubble", useUnmergedTree = true).assertIsNotSelected()
     }
 
     /**
      * T4(D9 + I-4 同源):入向气泡选中时左缘第 1 像素 = `primary`,未选中 = `surfaceVariant`。
      *
-     * 采样点选 `y = h/2`,那里是直边,不受 12dp 圆角影响;`x = 1` 落在 2dp 描边带内。
+     * 采样点选 `y = h/2`,那里是直边,不受圆角影响;`x = 1` 落在 2dp 描边带内。
      * 未选中那一半同时钉住"描边不加底色"(否则 mid 像素会被 primary 污染)。
      */
     @Test
@@ -157,7 +160,8 @@ class ChatBubbleTest {
         compose.waitForIdle()
 
         fun leftEdgePixel(): Int {
-            val bitmap = compose.onNodeWithTag("bubble").captureToImage().asAndroidBitmap()
+            val bitmap = compose.onNodeWithTag("bubble", useUnmergedTree = true)
+                .captureToImage().asAndroidBitmap()
             return bitmap.getPixel(1, bitmap.height / 2)
         }
 
@@ -171,44 +175,51 @@ class ChatBubbleTest {
     }
 
     /**
-     * T5(D7/D8,`bubbleClustered` 的**第一个**调用点):出向 + `Top` 时尾角
-     * `(w-2, h-2)` = 容器色;同一节点换 `Isolated` 后该点**不是**容器色。
+     * T5(③草案 §3.5 重写,C1/C2 裁定落地):尾角 = **组内最新一条**对齐侧底角收到
+     * [MessagingBubble.tailCorner](0,直角)→ 2px 内缩采样点**在形内**;换 `Isolated`
+     * (12dp 圆角)后同一点被切到形外;`Top` 档**不再收紧任何角**(C2 与 meta 抑制脱钩的
+     * 像素半边),同一点同样形外。
      *
-     * 算术:12dp 角的圆心在 `(w-12, h-12)`,采样点到它 `√(10²+10²) ≈ 14.1 > 12` → 角外;
-     * 4dp 角的圆心在 `(w-4, h-4)`,`√(2²+2²) ≈ 2.8 < 4` → 角内。两侧都从**同一个**节点上读
-     * (`cluster` 由状态驱动,一次 `setContent`,P9),所以"两侧表达式恒等"那种假断言写不出来。
+     * 采样算术照 ③ §3.8-h3:12dp 角的圆心在 `(w-12, h-12)`,采样点到它
+     * `√(10²+10²) ≈ 14.1 > 12` → 角外;0dp 角是直边 → 角内。两侧都从**同一个**节点上读
+     * (`cluster` 由状态驱动,一次 `setContent`,P9),"两侧表达式恒等"那种假断言写不出来。
      */
     @Test
-    fun tailCornerTightensInsideAClusterAndStaysRoundWhenIsolated() {
-        val cluster = mutableStateOf(ChatBubbleCluster.Top)
+    fun tailCornerOnlyOnTheNewestRowAndTheIsolatedAndTopTiersStayRound() {
+        val cluster = mutableStateOf(ChatBubbleCluster.Bottom)
         compose.setContent {
             bubbleHost(outgoing = true, cluster = cluster.value)
         }
         compose.waitForIdle()
 
         fun tailPixel(): Int {
-            val bitmap = compose.onNodeWithTag("bubble").captureToImage().asAndroidBitmap()
+            val bitmap = compose.onNodeWithTag("bubble", useUnmergedTree = true)
+                .captureToImage().asAndroidBitmap()
             return bitmap.getPixel(bitmap.width - 2, bitmap.height - 2)
         }
 
-        assertEquals("a clustered tail corner (4dp) must still be filled at 2px in",
+        assertEquals("the newest row's aligned bottom corner is the 0dp tail (filled at 2px in)",
             outgoingContainerArgb, tailPixel())
 
         cluster.value = ChatBubbleCluster.Isolated
         compose.waitForIdle()
         assertNotEquals("an isolated tail corner (12dp) must cut that pixel away",
             outgoingContainerArgb, tailPixel())
+
+        // C2 的脱钩像素脸:`Top` 与更新一条同簇(meta 隐藏)但**角不收紧**——同一点仍是 12dp 角。
+        cluster.value = ChatBubbleCluster.Top
+        compose.waitForIdle()
+        assertNotEquals("the Top tier must not tighten any corner (decoupled from meta suppression)",
+            outgoingContainerArgb, tailPixel())
     }
 
     /**
-     * T5b:除 `bottomEnd` 以外的三个角(§5.2 的四个角组装表达式各要有牙)。
-     *
-     * 单开一条的理由是实测:§10.5 的"把 `topEnd` 读成 `tightBottom`"变异在 T5 面前**原样绿**
-     * (EXIT=0),因为 T5 只看右下那一个像素。采样算术与 T5 同(2px 内缩 → 4dp 角内 2.8 < 4,
-     * 12dp 角外 14.1 > 12),尾侧由 `outgoing` 选(出向收 end 侧,入向收 start 侧,D8)。
+     * T5b(四角表达式各有牙,C2 新语义):`Bottom` 只有对齐侧**底角**是尾角,其余三角
+     * 保持 12dp;入向镜像;`Isolated` 四角全圆。单开一条的理由同 ③ §10.1:单像素断言
+     * 对"把某个角写错"零区分度。
      */
     @Test
-    fun everyTailSideCornerTightensAndTheOtherSideStaysRound() {
+    fun onlyTheAlignedBottomCornerCarriesTheTail() {
         val outgoing = mutableStateOf(true)
         val cluster = mutableStateOf(ChatBubbleCluster.Bottom)
         compose.setContent {
@@ -219,44 +230,39 @@ class ChatBubbleTest {
         fun containerArgb(): Int =
             if (outgoing.value) outgoingContainerArgb else surfaceVariantArgb
 
-        /** 尾侧的那个角(`topEdge` 选上缘还是下缘),按当前 `outgoing` 换边。 */
-        fun tailCorner(topEdge: Boolean): Int {
-            val bitmap = compose.onNodeWithTag("bubble").captureToImage().asAndroidBitmap()
-            val x = if (outgoing.value) bitmap.width - 2 else 2
+        fun cornerPixel(topEdge: Boolean, startSide: Boolean): Int {
+            val bitmap = compose.onNodeWithTag("bubble", useUnmergedTree = true)
+                .captureToImage().asAndroidBitmap()
+            val x = if (startSide) 2 else bitmap.width - 2
             val y = if (topEdge) 2 else bitmap.height - 2
             return bitmap.getPixel(x, y)
         }
 
-        /** 与尾侧相对的那一个角(它在这一档必须仍是 12dp 圆角)。 */
-        fun oppositeCorner(topEdge: Boolean): Int {
-            val bitmap = compose.onNodeWithTag("bubble").captureToImage().asAndroidBitmap()
-            val x = if (outgoing.value) 2 else bitmap.width - 2
-            val y = if (topEdge) 2 else bitmap.height - 2
-            return bitmap.getPixel(x, y)
-        }
+        // 出向 + Bottom:尾角在 bottomEnd,其余三角都是 12dp 圆角。
+        assertEquals(containerArgb(), cornerPixel(topEdge = false, startSide = false))
+        assertNotEquals(containerArgb(), cornerPixel(topEdge = false, startSide = true))
+        assertNotEquals(containerArgb(), cornerPixel(topEdge = true, startSide = false))
+        assertNotEquals(containerArgb(), cornerPixel(topEdge = true, startSide = true))
 
-        // 出向 + Bottom(上缘收紧)→ 右上角收紧(T5 看不到的那个表达式)。
-        assertEquals(containerArgb(), tailCorner(topEdge = true))
-        // 同档换 Isolated → 同一像素被 12dp 圆角切掉。
-        cluster.value = ChatBubbleCluster.Isolated
-        compose.waitForIdle()
-        assertNotEquals(containerArgb(), tailCorner(topEdge = true))
-        // 入向 + Bottom → 左上角收紧,右上(相对侧)仍圆。
-        cluster.value = ChatBubbleCluster.Bottom
-        compose.waitForIdle()
+        // 入向 + Bottom:镜像——尾角在 bottomStart,其余三角 12dp。
         outgoing.value = false
         compose.waitForIdle()
-        assertEquals(containerArgb(), tailCorner(topEdge = true))
-        assertNotEquals(containerArgb(), oppositeCorner(topEdge = true))
-        // 入向 + Top(下缘收紧)→ 左下角收紧,右下仍圆。
-        cluster.value = ChatBubbleCluster.Top
+        assertEquals(containerArgb(), cornerPixel(topEdge = false, startSide = true))
+        assertNotEquals(containerArgb(), cornerPixel(topEdge = false, startSide = false))
+        assertNotEquals(containerArgb(), cornerPixel(topEdge = true, startSide = true))
+
+        // Isolated:四角全圆(C1 基线维持;I-5 的像素半边)。
+        cluster.value = ChatBubbleCluster.Isolated
         compose.waitForIdle()
-        assertEquals(containerArgb(), tailCorner(topEdge = false))
-        assertNotEquals(containerArgb(), oppositeCorner(topEdge = false))
+        assertNotEquals(containerArgb(), cornerPixel(topEdge = false, startSide = true))
+        assertNotEquals(containerArgb(), cornerPixel(topEdge = false, startSide = false))
+        assertNotEquals(containerArgb(), cornerPixel(topEdge = true, startSide = true))
+        assertNotEquals(containerArgb(), cornerPixel(topEdge = true, startSide = false))
     }
 
     /**
-     * T6(D13):超长正文的气泡**停在** `窗口宽 × MessagingBubble.maxWidthFraction`。
+     * T6(D13):超长正文的气泡**停在** `窗口宽 × MessagingBubble.maxWidthFraction`
+     * (C3 裁定 B:比例上限维持)。
      *
      * 只断上限这一边:短文本在 Robolectric 量到 2.0px,"短气泡不撑满"的断言先天无意义(§3.7)。
      */
@@ -267,16 +273,15 @@ class ChatBubbleTest {
         }
         compose.waitForIdle()
 
-        val width = compose.onNodeWithTag("bubble").fetchSemanticsNode().boundsInRoot.width
+        val width = compose.onNodeWithTag("bubble", useUnmergedTree = true)
+            .fetchSemanticsNode().boundsInRoot.width
         assertTrue("bubble must stop at the cap: $width vs $capPx",
             kotlin.math.abs(width - capPx) <= 1.5f)
     }
 
     /**
-     * T7(I-2 的方向对齐,今天零锁):出向右缘贴行右缘,入向左缘贴行左缘。
-     *
-     * 行是满宽 Box,气泡在里面按 `outgoing` 一侧对齐——这条把"对齐侧由 outgoing 单向驱动"
-     * 钉成可观测事实,而不是组件注释里的承诺。
+     * T7(I-2 的方向对齐):出向右缘贴行右缘,入向左缘贴行左缘——这也正是 ③草案 §5.2
+     * 「入向对左缘插值、出向对右缘插值」在快照形态下成立的前提(行贴边 = 气泡贴边)。
      */
     @Test
     fun bubbleAlignsToTheSideOutgoingNames() {
@@ -296,48 +301,58 @@ class ChatBubbleTest {
         compose.waitForIdle()
 
         val row = compose.onNodeWithTag("row").fetchSemanticsNode().boundsInRoot
-        val outgoingBubble = compose.onNodeWithTag("bubble").fetchSemanticsNode().boundsInRoot
+        val outgoingBubble = compose.onNodeWithTag("bubble", useUnmergedTree = true)
+            .fetchSemanticsNode().boundsInRoot
         assertTrue("outgoing bubble's right edge must sit on the row's right edge",
             kotlin.math.abs(outgoingBubble.right - row.right) <= 1.5f)
 
         outgoing.value = false
         compose.waitForIdle()
-        val incoming = compose.onNodeWithTag("bubble").fetchSemanticsNode().boundsInRoot
+        val incoming = compose.onNodeWithTag("bubble", useUnmergedTree = true)
+            .fetchSemanticsNode().boundsInRoot
         val rowAgain = compose.onNodeWithTag("row").fetchSemanticsNode().boundsInRoot
         assertTrue("incoming bubble's left edge must sit on the row's left edge",
             kotlin.math.abs(incoming.left - rowAgain.left) <= 1.5f)
     }
 
     /**
-     * T8(D7/I-3):四档的 `tightBottom`/`showsMeta` 真值表 + 令牌关系。
+     * T8(③草案 §3.5 重写,C2 派生真值表):四档的 `hasTailCorner`/`showsMeta`。
      *
-     * "只有 `Isolated` 与 `Bottom` 显示 meta"就是今天那句"与更新一条同簇则整段隐藏"的同一句话,
-     * 只是搬到派生属性上;`showsMeta` 若被改成 `!tightTop`,这一格当场红(§10.5)。
+     * 关键新增 = **脱钩断言**:`Top` 档角不收紧(`hasTailCorner == false`)但 meta 仍隐藏
+     * (`showsMeta == false`)——meta 抑制(与更新一条同簇则隐藏,`tightBottom`)与
+     * 「收紧」在 C2 后是两条独立派生。令牌取值不变(C1):基线圆角仍 12dp、
+     * `bubbleClustered` 已退档且零消费;垫高关系:组内档 < 组末/隔离档。
      */
     @Test
-    fun clusterDerivesCornerSidesAndMetaVisibility() {
+    fun clusterDerivesTailCornerAndMetaVisibilityDecoupled() {
         val table = ChatBubbleCluster.entries
-            .associateWith { "${it.tightTop}/${it.tightBottom}/${it.showsMeta}" }
+            .associateWith { "${it.hasTailCorner}/${it.showsMeta}" }
 
         assertEquals(
             mapOf(
-                ChatBubbleCluster.Isolated to "false/false/true",
-                ChatBubbleCluster.Top to "false/true/false",
-                ChatBubbleCluster.Middle to "true/true/false",
-                ChatBubbleCluster.Bottom to "true/false/true",
+                ChatBubbleCluster.Isolated to "false/true",
+                ChatBubbleCluster.Top to "false/false",
+                ChatBubbleCluster.Middle to "false/false",
+                ChatBubbleCluster.Bottom to "true/true",
             ),
             table,
         )
-        assertTrue("the clustered radius must stay the smaller tier",
-            MessagingCorner.bubbleClustered < MessagingCorner.bubble)
+        assertTrue(
+            "the Top tier must hide meta WITHOUT tightening any corner (C2 decoupling)",
+            !ChatBubbleCluster.Top.hasTailCorner && !ChatBubbleCluster.Top.showsMeta,
+        )
+        assertTrue("the tail tier must be a right angle under the baseline radius",
+            MessagingBubble.tailCorner < MessagingCorner.bubble)
+        assertTrue("the in-cluster bottom lift must stay the smaller tier",
+            MessagingBubble.bottomLiftClustered < MessagingBubble.bottomLift)
     }
 
     /**
-     * 补一条内容面锁(不是 §10.1 的编号项):气泡正文没有 `SelectionContainer` 之后,
-     * 长按**文本子节点**仍归气泡(§15.2 h5 实测形状)。T1 打的是节点本体,这条打的是子树。
+     * 补一条内容面锁(③ §10.1 沿用):长按**文本子节点**仍归行容器手势层(PT-B7 的实测
+     * 形状)。T1 打的是节点本体,这条打的是子树。
      */
     @Test
-    fun longPressOnBodyTextStillBelongsToTheBubble() {
+    fun longPressOnBodyTextStillReachesTheRowGestureLayer() {
         compose.setContent { bubbleHost() }
         compose.onNodeWithText("hello").performTouchInput { longClick() }
         compose.waitForIdle()

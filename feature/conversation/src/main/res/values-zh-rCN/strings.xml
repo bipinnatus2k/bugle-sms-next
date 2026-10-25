@@ -33,6 +33,8 @@
     <!-- ③ §8.3:长按操作浮层(D10 两条动作,「多选」是首项)与气泡内的状态行/附件标签
          (D16 资源串化;本票之前是硬编码在 Kotlin 里的中文字面量,中文值保持原字面)。 -->
     <string name="message_action_select">多选</string>
+    <!-- ③草案 §4.4:全屏浮层窗面的 paneTitle(动作菜单语义的朗读标题)。 -->
+    <string name="message_action_overlay_pane_title">消息操作</string>
     <string name="conversation_message_failed">发送失败</string>
     <string name="conversation_message_pending">发送中…</string>
     <string name="conversation_attachment_image">图片附件</string>
@@ -83,4 +85,8 @@
 
     <!-- S15 T15.3b:与英文集同批(原硬编码中文词原样)。 -->
     <string name="people_options_action_back">返回</string>
+
+    <!-- S15 T15.6:与英文集同批(消息流分页空态/加载位)。 -->
+    <string name="conversation_messages_loading_text">消息加载中&#8230;</string>
+    <string name="conversation_empty_text">暂无消息</string>
 </resources>

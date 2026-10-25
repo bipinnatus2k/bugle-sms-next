@@ -32,7 +32,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -50,6 +49,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.delay
 
 /**
@@ -84,7 +84,9 @@ fun RecordAudioTabContent(
         return
     }
 
-    val state by machine.state.collectAsState()
+    // S15 T15.7:collectAsState → collectAsStateWithLifecycle(组合域控制器,
+    // 后台不收集;StateFlow 语义不变)。
+    val state by machine.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
 
     // 一次性错误 toast(旧 UiUtils.showToastAtBottom 的平替)。
@@ -149,7 +151,7 @@ private fun RecordStage(
     // 振幅圆:legacy SoundLevels.onDraw 的缓动数学(SoundLevels.java:126-137)——
     // level > current 时 current += (level-current)/4,否则 current *= 0.95;半径 =
     // min + (1-min) * volume/100。
-    val amplitude by machine.amplitude.collectAsState()
+    val amplitude by machine.amplitude.collectAsStateWithLifecycle()
     var displayLevel by remember { mutableFloatStateOf(0f) }
     LaunchedEffect(recording) {
         if (recording) {

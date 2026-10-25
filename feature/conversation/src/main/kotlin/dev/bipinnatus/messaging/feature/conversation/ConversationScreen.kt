@@ -1,65 +1,71 @@
 package dev.bipinnatus.messaging.feature.conversation
 
+import android.content.Context
+import android.content.pm.PackageManager
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.layout.defaultMinSize
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.sizeIn
-import androidx.compose.foundation.layout.wrapContentHeight
-import androidx.compose.ui.draw.clip
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.DeleteOutline
-import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.Text as M3Text
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.paging.LoadState
 import androidx.paging.compose.collectAsLazyPagingItems
 import androidx.paging.compose.itemKey
 import coil3.compose.AsyncImage
@@ -67,18 +73,21 @@ import dev.bipinnatus.messaging.core.chatui.ChatBubble
 import dev.bipinnatus.messaging.core.chatui.ChatBubbleAction
 import dev.bipinnatus.messaging.core.chatui.ChatBubbleActionOverlay
 import dev.bipinnatus.messaging.core.chatui.ChatBubbleCluster
-import dev.bipinnatus.messaging.core.chatui.ChatChipRow
-import dev.bipinnatus.messaging.core.chatui.ChatChipSpec
 import dev.bipinnatus.messaging.core.chatui.ChatComposerAccount
 import dev.bipinnatus.messaging.core.chatui.ChatComposerBar
 import dev.bipinnatus.messaging.core.chatui.showsMeta
 import dev.bipinnatus.messaging.core.designsystem.MessagingBubble
+import dev.bipinnatus.messaging.core.designsystem.MessagingDateSeparator
 import dev.bipinnatus.messaging.core.designsystem.MessagingShapes
 import dev.bipinnatus.messaging.core.designsystem.MessagingSpacing
+import dev.bipinnatus.messaging.core.domain.ConversationOptions
 import dev.bipinnatus.messaging.core.domain.Message
+import dev.bipinnatus.messaging.core.domain.Participant
+import dev.bipinnatus.messaging.core.domain.SelfSubscription
 import dev.bipinnatus.messaging.core.util.rememberKeyboardVisibleState
 import io.github.oikvpqya.compose.fastscroller.VerticalScrollbar
 import io.github.oikvpqya.compose.fastscroller.material3.defaultMaterialScrollbarStyle
+import kotlin.math.abs
 import kotlinx.coroutines.launch
 
 /**
@@ -117,35 +126,34 @@ fun ConversationScreen(
     val participants by viewModel.participants.collectAsStateWithLifecycle()
     val selfParticipants by viewModel.selfParticipants.collectAsStateWithLifecycle()
     val context = LocalContext.current
-    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val scope = rememberCoroutineScope()
 
     // S7a.5 P-B(用户裁决改版)→ ③ 改版:长按气泡 = 弹操作浮层,浮层首项「多选」才进多选
     // (①§9.1 的契约;旧单消息 ActionMode 的语义仍由选择模式顶栏承载,
     // ConversationFragment.java:270-362)——顶栏换选中工具条,点击翻选,支持多选;单条动作
     // 仅对恰好选中一条时可见,删除对任意选中集生效。
-    var selectedIds by androidx.compose.runtime.remember {
-        androidx.compose.runtime.mutableStateOf<Set<String>>(emptySet())
-    }
+    var selectedIds by remember { mutableStateOf<Set<String>>(emptySet()) }
     val inSelectionMode = selectedIds.isNotEmpty()
     // S10/T10.2:消息流分页读面(LazyPagingItems)——数据契约不变(DESC 新→旧,
     // reverseLayout 承载视觉翻转),跨日分隔行在 VM 的 insertSeparators 派生;
     // FastScroll 快滚条挂同列表状态(见下方消息流 Box)。
     val rows = viewModel.pagedRows.collectAsLazyPagingItems()
-    // 选中消息从分页快照取(多选必然先长按可见气泡,选中集 ⊆ 已装载页;跨页 id 集)。
-    val selectedMessages = rows.itemSnapshotList.items
-        .filterIsInstance<ConversationRow.MessageRow>()
-        .map { it.message }
-        .filter { it.id in selectedIds }
+    // S15 T15.7:「现在」读一次沉进组合(原两处 `System.currentTimeMillis()` 直读组合:
+    // 时间标签冻结到下次重组是既有产品行为;下沉后冻结到本屏组合,读数语义不变)。
+    val nowMillis = remember { System.currentTimeMillis() }
+    // S15 T15.1:选中消息从分页快照取(多选必然先长按可见气泡,选中集 ⊆ 已装载页;跨页
+    // id 集)。remember(选中集, 快照列表) 包裹——否则每次键击 draftText 变化都对全量
+    // 分页快照重跑 filterIsInstance+map+filter(票面 T15.1)。
+    val selectedMessages = remember(selectedIds, rows.itemSnapshotList.items) {
+        rows.itemSnapshotList.items
+            .filterIsInstance<ConversationRow.MessageRow>()
+            .map { it.message }
+            .filter { it.id in selectedIds }
+    }
     val singleSelected = selectedMessages.singleOrNull()
-    var detailsMessage by androidx.compose.runtime.remember {
-        androidx.compose.runtime.mutableStateOf<Message?>(null)
-    }
-    var deleteCandidates by androidx.compose.runtime.remember {
-        androidx.compose.runtime.mutableStateOf<Set<String>?>(null)
-    }
-    var showDeleteConversationDialog by androidx.compose.runtime.remember {
-        androidx.compose.runtime.mutableStateOf(false)
-    }
+    var detailsMessage by remember { mutableStateOf<Message?>(null) }
+    var deleteCandidates by remember { mutableStateOf<Set<String>?>(null) }
+    var showDeleteConversationDialog by remember { mutableStateOf(false) }
 
     fun toggleSelection(id: String) {
         selectedIds = if (id in selectedIds) selectedIds - id else selectedIds + id
@@ -158,12 +166,10 @@ fun ConversationScreen(
     // 规格 ⑤:附件入口 = :feature:mediapicker 面板,但接缝从布尔换成**三态**且状态归本页
     // 所有(D5/W7——布尔只能表达两态,而面板已经能到三态)。COLLAPSED 时下面根本不组合
     // 面板;面板把手/惯性手势的收档经 mediaPickerPanel 的上行形参回到这里。
-    var expansion by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(ComposerPanelExpansion.COLLAPSED) }
+    var expansion by rememberSaveable { mutableStateOf(ComposerPanelExpansion.COLLAPSED) }
     // 规格 ⑤ D7:账号覆盖层的开关挂在**页面级**——composer 不在 LazyColumn 里,不存在
     // "滚回来自己重开"的隐患,而"选完卡之后输入框重建会不会关掉"必须是确定的。
-    var accountMenuOpen by androidx.compose.runtime.remember {
-        androidx.compose.runtime.mutableStateOf(false)
-    }
+    var accountMenuOpen by remember { mutableStateOf(false) }
     // 规格 ⑤ §9.3:三处文案改为资源串(原字面是硬编码中文,en 侧此前没有回退)。
     // 账号位的序号经 `context.getString` 取词——它为**非 composable** 的 `(Int) -> String`
     // 缝供词(纯函数本身不能调 `stringResource`),同时跟随当前 locale 的数字形态。
@@ -171,16 +177,15 @@ fun ConversationScreen(
     val accountSlotLabelOf: (Int) -> String = { ordinal ->
         context.getString(R.string.conversation_compose_account_slot, ordinal)
     }
-    val attachmentRemoveLabel = stringResource(R.string.conversation_compose_remove_attachment)
     // 规格 ⑤ D8:多卡可见门——账号位、账号覆盖层与气泡卡号行共用**一处**判定,
     // 规则本身一字不改(仍 `>= 2`)。
     val multiSim = selfSubs.size >= 2
 
     // 聚焦生命周期(旧 onWindowFocus/onPause 语义):重入重标已读;离开存草稿+解除聚焦。
-    androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         viewModel.onResumedUi()
     }
-    androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_PAUSE) {
+    LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) {
         viewModel.onPausedUi()
     }
 
@@ -261,106 +266,115 @@ fun ConversationScreen(
             ) {
                 // 规格 ⑤ W5:SIM 选择行从 Column 顶部退役,改成 composer 左端的账号位(见底部)。
                 val listState = rememberLazyListState()
-                LazyColumn(
-                    state = listState,
-                    modifier = Modifier.fillMaxSize(),
-                    // reverseLayout 必须保留:分页数据契约是 DESC 新→旧,index 0 停靠
-                    // 视觉底部 = 最新在底(旧码游标翻转语义由它承载)。此前为对齐快滚
-                    // 条方向去掉它,最新消息跑到顶部、显示错乱;正确解是快滚条适配器
-                    // 反向(ReverseScrollbarAdapter),列表方向不动。
-                    reverseLayout = true,
-                    contentPadding = androidx.compose.foundation.layout.PaddingValues(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    // S7a.5 P-D:跨日插居中日期分隔行(S10/T10.2 起由 VM 的
-                    // insertSeparators 派生,判定与 deriveConversationRows 同源)。
-                    // 快滚条适配:enablePlaceholders=true 后行数 = 全量,未装载行取到
-                    // null——渲染固定高度占位保持几何(滚动条按平均行高估算全量高度,
-                    // 空行会使其塌缩);远跳由 jumpThreshold 环绕落点装载。
-                    items(count = rows.itemCount, key = rows.itemKey { it.key }) { index ->
-                        val row = rows[index]
-                        if (row == null) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(MessagingBubble.placeholderRowHeight)
-                            )
-                            return@items
-                        }
-                        when (row) {
-                            is ConversationRow.MessageRow -> {
-                                // ③ §8.5:reverseLayout 下 index 越大越靠上,所以 older = index + 1
-                                // (上方)、newer = index - 1(下方);任一侧取到 null(流首、占位未
-                                // 装载、日期分隔行)即不同簇。越界(含 index = 0 时的 -1)先在
-                                // 外层挡住:`LazyPagingItems` 没有 `getOrNull`(编译器原文见
-                                // 交付报告),而裸 `rows[-1]` 不在它的契约里;`rows[i]` 本身
-                                // 对占位/未装载返回 null。
-                                val older =
-                                    (if (index + 1 < rows.itemCount) rows[index + 1] else null)
+                // S15 T15.6:分页空态/加载位(抄 ConversationListScreen 的 EmptyList 同款:
+                // 分页代际切换(refresh Loading)期间旧行持续可见,只在"无行可画"时才落
+                // 空态/加载位,避免每次库写闪空)。
+                if (rows.itemCount == 0) {
+                    EmptyMessageList(
+                        loading = rows.loadState.refresh is LoadState.Loading,
+                        modifier = Modifier.matchParentSize(),
+                    )
+                } else {
+                    LazyColumn(
+                        state = listState,
+                        modifier = Modifier.fillMaxSize(),
+                        // reverseLayout 必须保留:分页数据契约是 DESC 新→旧,index 0 停靠
+                        // 视觉底部 = 最新在底(旧码游标翻转语义由 reverseLayout 承载)。此前为对齐快滚
+                        // 条方向去掉它,最新消息跑到顶部、显示错乱;正确解是快滚条适配器
+                        // 反向(ReverseScrollbarAdapter),列表方向不动。
+                        reverseLayout = true,
+                        // ③草案 §3.3「组内行距 2dp / 组外 8dp」:间距改由**行自带顶距**表达
+                        // (MessageBubbleRow 的 rowTopGap,按聚簇派生),列表级等距 spacedBy 退役。
+                        contentPadding = PaddingValues(MessagingSpacing.s),
+                    ) {
+                        // S7a.5 P-D:跨日插居中日期分隔行(S10/T10.2 起由 VM 的
+                        // insertSeparators 派生,判定与 deriveConversationRows 同源)。
+                        // 快滚条适配:enablePlaceholders=true 后行数 = 全量,未装载行取到
+                        // null——渲染固定高度占位保持几何(滚动条按平均行高估算全量高度,
+                        // 空行会使其塌缩);远跳由 jumpThreshold 环绕落点装载。
+                        items(
+                            count = rows.itemCount,
+                            key = rows.itemKey { it.key },
+                            // S15 T15.6:contentType 行型分档——消息行/分隔行各一档复用组合,
+                            // 未装载占位(null 行)= null 档(固定高度占位,自成一族)。
+                            contentType = { index ->
+                                when (rows[index]) {
+                                    is ConversationRow.MessageRow -> "message"
+                                    is ConversationRow.DateSeparator -> "separator"
+                                    null -> null
+                                }
+                            },
+                        ) { index ->
+                            val row = rows[index]
+                            if (row == null) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(MessagingBubble.placeholderRowHeight)
+                                )
+                                return@items
+                            }
+                            when (row) {
+                                is ConversationRow.MessageRow -> {
+                                    // ③ §8.5:reverseLayout 下 index 越大越靠上,所以 older = index + 1
+                                    // (上方)、newer = index - 1(下方);任一侧取到 null(流首、占位未
+                                    // 装载、日期分隔行)即不同簇。越界(含 index = 0 时的 -1)先在
+                                    // 外层挡住:`LazyPagingItems` 没有 `getOrNull`(编译器原文见
+                                    // 交付报告),而裸 `rows[-1]` 不在它的契约里;`rows[i]` 本身
+                                    // 对占位/未装载返回 null。
+                                    val older =
+                                        (if (index + 1 < rows.itemCount) rows[index + 1] else null)
+                                                as? ConversationRow.MessageRow
+                                    val newer = (if (index > 0) rows[index - 1] else null)
                                             as? ConversationRow.MessageRow
-                                val newer = (if (index > 0) rows[index - 1] else null)
-                                        as? ConversationRow.MessageRow
-                                MessageBubbleRow(
-                                    message = row.message,
-                                    onOpenAttachment = onOpenAttachment,
-                                    simName = simSubscriptionName(
+                                    MessageBubbleRow(
                                         message = row.message,
-                                        multiSim = multiSim,
-                                        selfParticipants = selfParticipants,
-                                    ),
-                                    cluster = clusterOf(
-                                        older?.message,
-                                        row.message,
-                                        newer?.message
-                                    ),
-                                    selected = row.message.id in selectedIds,
-                                    selectionMode = inSelectionMode,
-                                    onToggleSelection = { toggleSelection(row.message.id) },
+                                        onOpenAttachment = onOpenAttachment,
+                                        simName = simSubscriptionName(
+                                            message = row.message,
+                                            multiSim = multiSim,
+                                            selfParticipants = selfParticipants,
+                                        ),
+                                        cluster = clusterOf(
+                                            older?.message,
+                                            row.message,
+                                            newer?.message
+                                        ),
+                                        selected = row.message.id in selectedIds,
+                                        selectionMode = inSelectionMode,
+                                        onToggleSelection = { toggleSelection(row.message.id) },
+                                        now = nowMillis,
+                                    )
+                                }
+
+                                is ConversationRow.DateSeparator -> DateSeparatorLabel(
+                                    row.dateTimestamp,
+                                    now = nowMillis,
                                 )
                             }
-
-                            is ConversationRow.DateSeparator -> DateSeparatorLabel(
-                                row.dateTimestamp,
-                                now = System.currentTimeMillis(),
-                            )
                         }
                     }
+                    // S10/T10.2:FastScroll 快滚条(fastscroller 0.3.x;拖拽滚动,无
+                    // press-to-scroll 跳转语义)。reverseLayout 列表用反向适配器:进度轴
+                    // 从顶(最旧端)度量,与视觉一致(见 ReverseScrollbarAdapter KDoc)。
+                    VerticalScrollbar(
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .fillMaxHeight(),
+                        adapter = rememberReverseScrollbarAdapter(listState),
+                        style = defaultMaterialScrollbarStyle(),
+                    )
                 }
-                // S10/T10.2:FastScroll 快滚条(fastscroller 0.3.x;拖拽滚动,无
-                // press-to-scroll 跳转语义)。reverseLayout 列表用反向适配器:进度轴
-                // 从顶(最旧端)度量,与视觉一致(见 ReverseScrollbarAdapter KDoc)。
-                VerticalScrollbar(
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .fillMaxHeight(),
-                    adapter = rememberReverseScrollbarAdapter(listState),
-                    style = defaultMaterialScrollbarStyle(),
-                )
             }
-//            // 规格 ⑤ D4/W2:待发 chips 行**三态常驻**(画在面板之前,与开合无关——
-//            // 旧形状下面板一开就整块替掉它们,用户在选图时撤不掉已选的)。
-//            // D14:`.imePadding()` 只挂这一处(Activity 已是 adjustResize,键盘由窗口 resize 承担)。
+            // D14(规格 ⑤):`.imePadding()` 只挂这一处(Activity 已是 adjustResize,键盘由
+            // 窗口 resize 承担)。S15 T15.3:其上待发 chips 行的注释停用块(ChatChipRow 调用 +
+            // 函数类型具名实参注记)在此清点删除——chips 行的宿主面已被 composer 胶囊取代
+            // (F-bubble/F-composer 重写后的现状),git 留底。
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .imePadding(),
             ) {
-//                ChatChipRow(
-//                    chips = attachments.map {
-//                        ChatChipSpec(
-//                            id = it.uri,
-//                            label = attachmentChipLabel(it.contentType),
-//                            leadingImageUri = it.uri,
-//                        )
-//                    },
-//                    onRemove = viewModel::removeAttachment,
-//                    closeIcon = Icons.Default.Close,
-//                    removeLabel = attachmentRemoveLabel,
-//                )
-//                // 规格 ⑤ §9.1 写的是具名实参,但 MediaPickerPanelSlot 是**函数类型**别名,而 Kotlin
-//                // 禁止对函数类型用具名实参(实测:`Named arguments are prohibited for function types`),
-//                // 所以这里只能按位置传——语义与 §9.1 一致(§16 第 10 条)。
-//
                 Box {
                     ChatComposerBar(
                         text = draftText,
@@ -469,40 +483,28 @@ fun ConversationScreen(
     // S7a.5 P-B(选择模式版):删除选中消息确认框(旧 deleteMessage 确认,
     // ConversationFragment.java:1112-1128)+ 删除会话确认框(P-A)。
     deleteCandidates?.let { ids ->
-        androidx.compose.material3.AlertDialog(
+        AlertDialog(
             onDismissRequest = { deleteCandidates = null },
             title = {
-                Text(
-                    androidx.compose.ui.res.stringResource(
-                        R.string.message_delete_confirmation_title,
-                    )
-                )
+                Text(stringResource(R.string.message_delete_confirmation_title))
             },
             text = {
-                Text(
-                    androidx.compose.ui.res.stringResource(
-                        R.string.message_delete_confirmation_text,
-                    )
-                )
+                Text(stringResource(R.string.message_delete_confirmation_text))
             },
             confirmButton = {
-                androidx.compose.material3.TextButton(
+                TextButton(
                     onClick = {
                         deleteCandidates = null
                         viewModel.deleteMessages(ids)
                     },
                 ) {
-                    Text(
-                        androidx.compose.ui.res.stringResource(
-                            R.string.message_action_delete_message,
-                        )
-                    )
+                    Text(stringResource(R.string.message_action_delete_message))
                 }
             },
             dismissButton = {
-                androidx.compose.material3.TextButton(
+                TextButton(
                     onClick = { deleteCandidates = null },
-                ) { Text(androidx.compose.ui.res.stringResource(android.R.string.cancel)) }
+                ) { Text(stringResource(android.R.string.cancel)) }
             },
         )
     }
@@ -516,39 +518,27 @@ fun ConversationScreen(
         )
     }
     if (showDeleteConversationDialog) {
-        androidx.compose.material3.AlertDialog(
+        AlertDialog(
             onDismissRequest = { showDeleteConversationDialog = false },
             title = {
-                Text(
-                    androidx.compose.ui.res.stringResource(
-                        R.string.people_options_delete_confirmation_title,
-                    )
-                )
+                Text(stringResource(R.string.people_options_delete_confirmation_title))
             },
             confirmButton = {
-                androidx.compose.material3.TextButton(
+                TextButton(
                     onClick = {
                         showDeleteConversationDialog = false
                         viewModel.deleteConversation()
                         onBack()
                     },
                 ) {
-                    Text(
-                        androidx.compose.ui.res.stringResource(
-                            R.string.people_options_delete_confirm,
-                        )
-                    )
+                    Text(stringResource(R.string.people_options_delete_confirm))
                 }
             },
             dismissButton = {
-                androidx.compose.material3.TextButton(
+                TextButton(
                     onClick = { showDeleteConversationDialog = false },
                 ) {
-                    Text(
-                        androidx.compose.ui.res.stringResource(
-                            R.string.people_options_delete_cancel,
-                        )
-                    )
+                    Text(stringResource(R.string.people_options_delete_cancel))
                 }
             },
         )
@@ -565,9 +555,9 @@ private fun ConversationTopBar(
     title: String,
     onBack: () -> Unit,
     viewModel: ConversationViewModel,
-    options: dev.bipinnatus.messaging.core.domain.ConversationOptions?,
-    otherParticipant: dev.bipinnatus.messaging.core.domain.Participant?,
-    context: android.content.Context,
+    options: ConversationOptions?,
+    otherParticipant: Participant?,
+    context: Context,
     onOpenPeopleAndOptions: () -> Unit,
     onDial: (destination: String) -> Unit,
     onAddContact: (destination: String) -> Unit,
@@ -581,11 +571,7 @@ private fun ConversationTopBar(
             }
         },
         actions = {
-            var menuOpen by androidx.compose.runtime.remember {
-                androidx.compose.runtime.mutableStateOf(
-                    false
-                )
-            }
+            var menuOpen by remember { mutableStateOf(false) }
             IconButton(onClick = { menuOpen = true }) {
                 Icon(imageVector = Icons.Default.MoreVert, contentDescription = "更多选项")
             }
@@ -598,17 +584,15 @@ private fun ConversationTopBar(
                 // .java:654-663 的 isPhoneNumber 门,此处以字符集代理)。
                 // 票据裁决用 ACTION_DIAL(桥内组装),无紧急号拦截需求(不直接呼出)。
                 val voiceCapable = context.packageManager.hasSystemFeature(
-                    android.content.pm.PackageManager.FEATURE_TELEPHONY,
+                    PackageManager.FEATURE_TELEPHONY,
                 )
                 val peerPhone = otherParticipant?.sendDestination
                     ?.takeUnless { it.isBlank() || !isDialableNumber(it) }
                 if (voiceCapable && peerPhone != null) {
                     DropdownMenuItem(
                         text = {
-                            M3Text(
-                                androidx.compose.ui.res.stringResource(
-                                    R.string.conversation_action_call,
-                                )
+                            Text(
+                                stringResource(R.string.conversation_action_call)
                             )
                         },
                         onClick = { menuOpen = false; onDial(peerPhone) },
@@ -620,10 +604,8 @@ private fun ConversationTopBar(
                 if (addContactTarget != null) {
                     DropdownMenuItem(
                         text = {
-                            M3Text(
-                                androidx.compose.ui.res.stringResource(
-                                    R.string.conversation_action_add_contact,
-                                )
+                            Text(
+                                stringResource(R.string.conversation_action_add_contact)
                             )
                         },
                         onClick = {
@@ -636,11 +618,8 @@ private fun ConversationTopBar(
                 // 菜单 action_people_and_options,ConversationFragment.java:766-769)。
                 DropdownMenuItem(
                     text = {
-                        M3Text(
-                            androidx.compose.ui.res.stringResource(
-                                dev.bipinnatus.messaging.feature.conversation
-                                    .R.string.people_and_options_title,
-                            )
+                        Text(
+                            stringResource(R.string.people_and_options_title)
                         )
                     },
                     onClick = { menuOpen = false; onOpenPeopleAndOptions() },
@@ -649,8 +628,8 @@ private fun ConversationTopBar(
                 // 归档后关屏 = 旧 closeConversation 语义)。
                 DropdownMenuItem(
                     text = {
-                        M3Text(
-                            androidx.compose.ui.res.stringResource(
+                        Text(
+                            stringResource(
                                 if (options?.archived == true) R.string.people_options_unarchive
                                 else R.string.people_options_archive,
                             )
@@ -669,10 +648,8 @@ private fun ConversationTopBar(
                 // 删除会话(旧 action_delete:816-826:确认框 → 入队 → 关屏)。
                 DropdownMenuItem(
                     text = {
-                        M3Text(
-                            androidx.compose.ui.res.stringResource(
-                                R.string.conversation_action_delete,
-                            )
+                        Text(
+                            stringResource(R.string.conversation_action_delete)
                         )
                     },
                     onClick = { menuOpen = false; onRequestDeleteConversation() },
@@ -737,11 +714,7 @@ private fun MessageSelectionTopBar(
                     )
                 }
             }
-            var menuOpen by androidx.compose.runtime.remember {
-                androidx.compose.runtime.mutableStateOf(
-                    false
-                )
-            }
+            var menuOpen by remember { mutableStateOf(false) }
             IconButton(
                 onClick = { menuOpen = true },
                 modifier = Modifier.testTag("message_action_overflow"),
@@ -799,7 +772,7 @@ private fun MessageSelectionTopBar(
 internal fun simSubscriptionName(
     message: Message,
     multiSim: Boolean,
-    selfParticipants: List<dev.bipinnatus.messaging.core.domain.Participant>,
+    selfParticipants: List<Participant>,
 ): String? {
     if (!multiSim) return null
     return selfParticipants
@@ -825,7 +798,7 @@ private fun sameCluster(a: Message?, b: Message?): Boolean =
             a.senderParticipantId == b.senderParticipantId &&
             a.state.isIncoming == b.state.isIncoming &&
             a.selfId == b.selfId &&
-            kotlin.math.abs(a.receivedTimestamp - b.receivedTimestamp) <= CLUSTER_WINDOW_MILLIS
+            abs(a.receivedTimestamp - b.receivedTimestamp) <= CLUSTER_WINDOW_MILLIS
 
 /**
  * 由两侧邻居窥视推出聚簇位置。视觉轴:reverseLayout 下 index 越大越靠上,
@@ -844,16 +817,22 @@ private fun clusterOf(older: Message?, current: Message, newer: Message?): ChatB
 }
 
 /**
- * 会话页的一行气泡(规格 ③ §8.2):气泡本体是 [ChatBubble],本函数只拥有**手势归口**与
- * **浮层装配**。手势矩阵(③ §8.1)的全部实现就是下面三个 lambda,格子不再就地发挥:
+ * 会话页的一行气泡(规格 ③ §8.2 + ③草案 §3/§4):气泡本体是 [ChatBubble],本函数只拥有
+ * **手势归口**、**锚点快照**与**浮层装配**。手势矩阵(③ §8.1 + §16.7.5)的全部实现就是
+ * 下面三个 lambda,格子不再就地发挥:
  *  - 单击正文/内边距/状态行/meta:非多选态**无动作**,多选态翻选;
  *  - 长按:非多选态**打开浮层**(①§9.1 —— 长按不再直接进多选),多选态翻选;
  *  - 附件槽(图片与非图片)单击:多选态翻选,否则开大图(D6 修掉"多选态点缩略图跑出选择模式");
  *  - 附件槽长按:转传同一个 [onBubbleLongPress](D6;否则嵌套 clickable 把父级长按吞成自己的
  *    点击,③ §3.5-g2)。
  *
+ * 长按归口在打开浮层**之前**取行容器的窗口坐标矩形为**值**(③草案 §4.2:布局回调挂行容器,
+ * 快照随打开事件上交;浮层开着期间列表滚动不追随——预览是复制品)。
+ *
+ * 行自带顶距(③草案 §3.3):与上方邻居同簇让 [MessagingBubble.clusterRowGap](组内 2dp),
+ * 否则 [MessagingBubble.rowGap](组外 8dp;组首顶 8dp、组末底 8dp 由相邻行各出一次)。
  * 正文不再包 `SelectionContainer`(D1)——容器在场时长按永远到不了指针栈(③ §3.1),
- * 自由复制搬进浮层(③ D14)。
+ * 自由复制的菜单 provider 面(③-r2 D21)登记另段实施。
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -865,128 +844,75 @@ private fun MessageBubbleRow(
     selected: Boolean,
     selectionMode: Boolean,
     onToggleSelection: () -> Unit,
+    now: Long,
 ) {
-    var overlayOpen by remember { mutableStateOf(false) }        // D5:行局部
+    var overlayOpen by remember { mutableStateOf(false) }   // D5:行局部
+    // 行容器的窗口坐标矩形(布局回调持续刷新)与长按瞬间的**快照**(值,③草案 §4.2)。
+    var rowRect by remember { mutableStateOf<Rect?>(null) }
+    var anchor by remember { mutableStateOf<Rect?>(null) }
     val context = LocalContext.current
     val onBubbleTap: () -> Unit = { if (selectionMode) onToggleSelection() }
     val onBubbleLongPress: () -> Unit = {
-        if (selectionMode) onToggleSelection() else overlayOpen = true
+        if (selectionMode) {
+            onToggleSelection()
+        } else {
+            anchor = rowRect
+            overlayOpen = true
+        }
     }
 
     fun onAttachmentTap(uri: String, contentType: String) {
         if (selectionMode) onToggleSelection() else onOpenAttachment(uri, contentType)
     }
 
-    ChatBubble(
-        outgoing = message.state.isOutgoing,
-        onLongClick = onBubbleLongPress,
-        onClick = onBubbleTap,
-        modifier = Modifier.testTag("message_bubble"),
-        selected = selected,
-        cluster = cluster,
-    ) {
-        message.attachments
-            .filter { it.contentType.startsWith("image/") }
-            .forEach { attachment ->
-                AsyncImage(
-                    model = attachment.uri,
-                    contentDescription = stringResource(R.string.conversation_attachment_image),
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier
-                        .padding(bottom = MessagingSpacing.xs)
-                        .sizeIn(
-                            maxWidth = MessagingBubble.attachmentMaxWidth,
-                            maxHeight = MessagingBubble.attachmentMaxHeight,
-                        )
-                        .clip(MessagingShapes.attachment)
-                        .combinedClickable(
-                            onClick = { onAttachmentTap(attachment.uri, attachment.contentType) },
-                            onLongClick = onBubbleLongPress,
-                        ),
-                )
-            }
-        message.attachments
-            .filter { !it.contentType.startsWith("image/") }
-            .forEach { attachment ->
-                Text(
-                    text = stringResource(
-                        R.string.conversation_attachment_label,
-                        attachment.contentType,
-                    ),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier
-                        .padding(bottom = MessagingBubble.attachmentLabelGap)
-                        .clip(MessagingShapes.thumbnail)
-                        .combinedClickable(
-                            onClick = { onAttachmentTap(attachment.uri, attachment.contentType) },
-                            onLongClick = onBubbleLongPress,
-                        )
-                        // 与 §8.2 代码块的有意偏差:现网这一行末尾还有 4dp 内边距(标签文字
-                        // 不贴着裁切边)。删掉它是视觉变更,而 §8.2 自己写着"改就是视觉变更",
-                        // 所以保留、只把它令牌化(用户裁决)。
-                        .padding(MessagingSpacing.xs),
-                )
-            }
-        Text(text = message.text ?: "", style = MaterialTheme.typography.bodyMedium)
-        if (message.state.isFailed) {
-            Text(
-                text = stringResource(R.string.conversation_message_failed),
-                color = MaterialTheme.colorScheme.error,
-                style = MaterialTheme.typography.labelSmall,
-            )
-        } else if (message.state.isPending) {
-            Text(
-                text = stringResource(R.string.conversation_message_pending),
-                style = MaterialTheme.typography.labelSmall,
-                modifier = Modifier.align(Alignment.End),
-            )
+    // ③草案 §3.3:与上方邻居同簇(Middle/Bottom 的上方是同簇较旧一条)= 组内 2dp;否则组外 8dp。
+    val rowTopGap =
+        if (cluster == ChatBubbleCluster.Middle || cluster == ChatBubbleCluster.Bottom) {
+            MessagingBubble.clusterRowGap
+        } else {
+            MessagingBubble.rowGap
         }
-        if (cluster.showsMeta) {                                  // D7:唯一真相
-            Row(
-                modifier = Modifier.align(Alignment.End),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(MessagingSpacing.xs),
-            ) {
-                if (simName != null) {
-                    Text(
-                        text = if (message.state.isIncoming) {
-                            stringResource(R.string.conversation_incoming_sim_name, simName)
-                        } else {
-                            simName
-                        },
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                Text(
-                    text = messageTimeString(
-                        context,
-                        message.receivedTimestamp,
-                        System.currentTimeMillis()
-                    ),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = rowTopGap)
+            .onGloballyPositioned { rowRect = it.boundsInWindow() },
+    ) {
+        ChatBubble(
+            outgoing = message.state.isOutgoing,
+            onLongClick = onBubbleLongPress,
+            onClick = onBubbleTap,
+            modifier = Modifier.testTag("message_bubble"),
+            selected = selected,
+            cluster = cluster,
+        ) {
+            BubbleMessageSections(
+                message = message,
+                simName = simName,
+                showStatus = true,
+                showMeta = cluster.showsMeta,             // D7:唯一真相
+                interactive = true,
+                onAttachmentTap = ::onAttachmentTap,
+                onBubbleLongPress = onBubbleLongPress,
+                now = now,
+            )
         }
     }
 
-    val selectAction = ChatBubbleAction(
-        label = stringResource(R.string.message_action_select),
-        onClick = { overlayOpen = false; onToggleSelection() },
-    )
     // 不能写成 buildList { add(ChatBubbleAction(label = stringResource(…), …)) }:
     // stringResource 是 @Composable,非 composable 的 lambda 里调不到(③ §8.2)。
+    // 动作 onClick **不再关 expanded**:关闭由浮层相位机承担,出窗动画播完才回调
+    // onDismissRequest(③草案 §4.2;在这里直落会绕过出窗动画)。
+    val selectAction = ChatBubbleAction(
+        label = stringResource(R.string.message_action_select),
+        onClick = { onToggleSelection() },
+    )
     val actions = if (message.canCopyToClipboard()) {
         listOf(
             selectAction,
             ChatBubbleAction(
                 label = stringResource(R.string.message_action_copy_text),
-                onClick = {
-                    overlayOpen = false
-                    copyMessageText(context, message.text.orEmpty())
-                },
+                onClick = { copyMessageText(context, message.text.orEmpty()) },
             ),
         )
     } else {
@@ -996,24 +922,207 @@ private fun MessageBubbleRow(
         expanded = overlayOpen && !selectionMode,
         onDismissRequest = { overlayOpen = false },
         actions = actions,
-        body = message.text,
+        outgoing = message.state.isOutgoing,
+        cluster = cluster,
+        anchor = anchor,
+        paneTitle = stringResource(R.string.message_action_overlay_pane_title),
+        preview = {
+            // 预览(③草案 §4.1):页脚(meta)关闭、无状态行、无手势;聚簇位置按快照条目。
+            BubbleMessageSections(
+                message = message,
+                simName = null,
+                showStatus = false,
+                showMeta = false,
+                interactive = false,
+                onAttachmentTap = { _, _ -> },
+                onBubbleLongPress = {},
+                now = now,
+            )
+        },
     )
+}
+
+/**
+ * 气泡内容列的分区装配(列表行与浮层预览共用,③草案 §3.1/§4.1):
+ * 图片附件位 → 非图片附件行 → 正文 → 状态行(可选)→ meta 行(可选)。
+ *
+ * 分区间隙归**分区顶距**(首个分区贴内容区,其余 [MessagingBubble.sectionGap];
+ * ③草案 §3.1:内容列无 verticalArrangement,间隙由分区自带,避免双算);正文左右
+ * [MessagingBubble.bodyPaddingH]。
+ *
+ * @param interactive 列表行 = true:附件槽带单击/长按转传(D6);浮层预览 = false:无手势。
+ * @param showStatus 失败/待发状态行(预览态关闭——预览没有 meta 聚簇推导以外的状态,
+ *   ③草案 §4.1);行内右对齐(③草案 §3.1 层级树)。
+ * @param showMeta meta 行(时间 + 卡号;聚簇抑制的真相在调用点 = `cluster.showsMeta`,D7)。
+ * @param now 时间标签的「现在」(S15 T15.7:由调用点从组合外层下沉的 [remember] 读数传入,
+ *   不在行内直读时钟——读数语义 = 冻结到本屏组合,与既有产品行为同族)。
+ */
+@Composable
+private fun ColumnScope.BubbleMessageSections(
+    message: Message,
+    simName: String?,
+    showStatus: Boolean,
+    showMeta: Boolean,
+    interactive: Boolean,
+    onAttachmentTap: (uri: String, contentType: String) -> Unit,
+    onBubbleLongPress: () -> Unit,
+    now: Long,
+) {
+    val context = LocalContext.current
+    var firstSection = true
+    // 分区顶距:首个分区贴内容区,其余 sectionGap(③草案 §3.3「分区间距 8dp」)。
+    fun sectionTop(): Modifier =
+        if (firstSection) {
+            firstSection = false
+            Modifier
+        } else {
+            Modifier.padding(top = MessagingBubble.sectionGap)
+        }
+
+    message.attachments
+        .filter { it.contentType.startsWith("image/") }
+        .forEach { attachment ->
+            AsyncImage(
+                model = attachment.uri,
+                contentDescription = stringResource(R.string.conversation_attachment_image),
+                contentScale = ContentScale.Crop,
+                modifier = sectionTop()
+                    .sizeIn(
+                        maxWidth = MessagingBubble.attachmentMaxWidth,
+                        maxHeight = MessagingBubble.attachmentMaxHeight,
+                    )
+                    .clip(MessagingShapes.attachment)
+                    .then(
+                        if (interactive) {
+                            Modifier.combinedClickable(
+                                onClick = { onAttachmentTap(attachment.uri, attachment.contentType) },
+                                onLongClick = onBubbleLongPress,
+                            )
+                        } else {
+                            Modifier
+                        },
+                    ),
+            )
+        }
+    message.attachments
+        .filter { !it.contentType.startsWith("image/") }
+        .forEach { attachment ->
+            Text(
+                text = stringResource(
+                    R.string.conversation_attachment_label,
+                    attachment.contentType,
+                ),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = sectionTop()
+                    .clip(MessagingShapes.thumbnail)
+                    .then(
+                        if (interactive) {
+                            Modifier.combinedClickable(
+                                onClick = { onAttachmentTap(attachment.uri, attachment.contentType) },
+                                onLongClick = onBubbleLongPress,
+                            )
+                        } else {
+                            Modifier
+                        },
+                    )
+                    // 与 ③ §8.2 的有意偏差(用户裁决保留):标签文字不贴着裁切边的 4dp 内呼吸。
+                    .padding(MessagingSpacing.xs),
+            )
+        }
+    if (!message.text.isNullOrEmpty()) {
+        Text(
+            text = message.text.orEmpty(),
+            style = MaterialTheme.typography.bodyMedium,
+            modifier = sectionTop().padding(horizontal = MessagingBubble.bodyPaddingH),
+        )
+    }
+    if (showStatus && message.state.isFailed) {
+        Text(
+            text = stringResource(R.string.conversation_message_failed),
+            color = MaterialTheme.colorScheme.error,
+            style = MaterialTheme.typography.labelSmall,
+            modifier = sectionTop().align(Alignment.End),
+        )
+    } else if (showStatus && message.state.isPending) {
+        Text(
+            text = stringResource(R.string.conversation_message_pending),
+            style = MaterialTheme.typography.labelSmall,
+            modifier = sectionTop().align(Alignment.End),
+        )
+    }
+    if (showMeta) {
+        Row(
+            modifier = sectionTop().align(Alignment.End),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(MessagingSpacing.xs),
+        ) {
+            if (simName != null) {
+                Text(
+                    text = if (message.state.isIncoming) {
+                        stringResource(R.string.conversation_incoming_sim_name, simName)
+                    } else {
+                        simName
+                    },
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Text(
+                text = messageTimeString(
+                    context,
+                    message.receivedTimestamp,
+                    now
+                ),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
 }
 
 /** 居中日期分隔行(S7a.5 P-D;文案见 [dateSeparatorLabel])。 */
 @Composable
 private fun DateSeparatorLabel(dateTimestamp: Long, now: Long) {
-    val context = androidx.compose.ui.platform.LocalContext.current
+    val context = LocalContext.current
     Text(
         text = dateSeparatorLabel(context, dateTimestamp, now),
         style = MaterialTheme.typography.labelMedium,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 6.dp)
+            .padding(vertical = MessagingDateSeparator.verticalPadding)
             .testTag("conversation_date_separator"),
-        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+        textAlign = TextAlign.Center,
     )
+}
+
+/**
+ * 消息流空态/加载位(S15 T15.6,抄 ConversationListScreen 的 EmptyList 同款):
+ * 居中一行说明文字。分页 refresh Loading 且无行 = 加载位;装载完仍无行 = 空态文案。
+ */
+@Composable
+private fun EmptyMessageList(
+    loading: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier.testTag("conversation_messages_empty"),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(
+            text = stringResource(
+                if (loading) {
+                    R.string.conversation_messages_loading_text
+                } else {
+                    R.string.conversation_empty_text
+                },
+            ),
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
 }
 
 /**
@@ -1039,7 +1148,7 @@ private const val IMAGE_CONTENT_TYPE = "image"
  * (今天的 `index + 1`),不是 subId——别顺手改成 subId。
  */
 internal fun accountSlotLabel(
-    subscription: dev.bipinnatus.messaging.core.domain.SelfSubscription,
+    subscription: SelfSubscription,
     index: Int,
     slotLabel: (Int) -> String,
 ): String = subscription.displayName ?: slotLabel(index + 1)
@@ -1051,7 +1160,7 @@ internal fun accountSlotLabel(
  */
 internal fun selectedAccountLabel(
     selectedSubId: Int?,
-    subscriptions: List<dev.bipinnatus.messaging.core.domain.SelfSubscription>,
+    subscriptions: List<SelfSubscription>,
     autoLabel: String,
     slotLabel: (Int) -> String,
 ): String {
