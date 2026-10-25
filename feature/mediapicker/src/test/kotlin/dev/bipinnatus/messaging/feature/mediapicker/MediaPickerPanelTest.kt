@@ -5,6 +5,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.runtime.mutableStateOf
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -18,6 +19,10 @@ import org.robolectric.annotation.Config
  * 面板态机冒烟(Robolectric + Compose):页签切换/图库渲染与选择/多选上限拒绝/确认条/
  * 缺权限态。相机与录音页签在 Robolectric 默认无权限 → 走 missing_permission_view
  * (正是 legacy 缺权限语义的冒烟路径)。
+ *
+ * 分页状态持久(S15 T15.2):图库 items/loading/endReached 与滚动位持在注入的
+ * [GalleryGridState](缺省 = 会话级共享实例,Robolectric 每用例独立 sandbox 隔离),
+ * 页签来回切、面板收起重开都不丢、不重查。
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
@@ -56,7 +61,16 @@ class MediaPickerPanelTest {
             permission == android.Manifest.permission.READ_EXTERNAL_STORAGE
     }
 
+    /**
+     * 复位会话级共享 holder(S15 T15.2)。Robolectric 对同配置用例池化 sandbox/类加载器,
+     * 顶层单例的静态态会跨用例存活——每个面板用例起手先归零,隔离与"新装一手"等价。
+     */
+    private fun resetSharedHolder() {
+        DefaultGalleryGridState.reset()
+    }
+
     private fun setContent(host: Host, repository: GalleryRepository) {
+        resetSharedHolder()
         composeRule.setContent {
             MaterialTheme {
                 MediaPickerPanel(
@@ -128,6 +142,13 @@ class MediaPickerPanelTest {
         }
         setContent(host, FakeGallery(listOf(galleryItem(99))))
 
+        // 分页装载是异步(holder scope;S15 T15.2):点击前先等首项渲染(panelRenders 同款)。
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule
+                .onAllNodesWithTag("mediapicker_gallery_item:content://media/image/99")
+                .fetchSemanticsNodes()
+                .isNotEmpty()
+        }
         composeRule.onNodeWithTag("mediapicker_gallery_item:content://media/image/99")
             .performClick()
         composeRule.runOnIdle {
@@ -170,10 +191,12 @@ class MediaPickerPanelTest {
     }
 
     @Test
-    fun noSelection_noConfirmBar() {
+    fun noSelection_confirmBarStillRendered() {
+        // 54d6a52c(用户裁定):确认条常驻——空选中也渲染(高度算式那一档的错位随
+        // s15 批2 修,见 docs/tickets/s15-compose-conformance.md T15.3)。
         val host = Host()
         setContent(host, FakeGallery(emptyList()))
-        composeRule.onNodeWithTag("mediapicker_confirm_bar").assertDoesNotExist()
+        composeRule.onNodeWithTag("mediapicker_confirm_bar").assertExists()
     }
 
     @Test
@@ -212,5 +235,122 @@ class MediaPickerPanelTest {
         setContent(host, FakeGallery(emptyList()))
         composeRule.onNodeWithTag("mediapicker_tab_document").performClick()
         composeRule.onNodeWithTag("mediapicker_pick_documents").assertExists()
+    }
+
+    // ---- 分页状态持久(S15 T15.2) ------------------------------------------
+
+    private fun itemTag(id: Int) = "mediapicker_gallery_item:content://media/image/$id"
+
+    private fun awaitItem(id: Int) {
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodesWithTag(itemTag(id)).fetchSemanticsNodes().isNotEmpty()
+        }
+    }
+
+    /** 页签来回切:图库分页状态保留,不重查 MediaStore(重开 = 旧实现全量重查,即本票要修的回归)。 */
+    @Test
+    fun galleryPagination_survivesTabSwitch_withoutReload() {
+        val host = Host()
+        val fake = FakeGallery((1..130).map { galleryItem(it) })
+        setContent(host, fake)
+
+        awaitItem(1)
+        composeRule.onNodeWithTag("mediapicker_tab_audio").performClick()
+        composeRule.onNodeWithTag("mediapicker_missing_permission").assertExists()
+        composeRule.onNodeWithTag("mediapicker_tab_gallery").performClick()
+        awaitItem(1)
+
+        composeRule.runOnIdle {
+            // 只有首屏一页:切回来没有重新 loadPage(0, 60)。
+            assertEquals(listOf(0 to 60), fake.loaded)
+        }
+    }
+
+    /** 面板收起再开(收起 = 整块出组合):分页状态保留,不重查。 */
+    @Test
+    fun galleryPagination_survivesPanelCollapseAndReopen_withoutReload() {
+        val host = Host()
+        val fake = FakeGallery((1..130).map { galleryItem(it) })
+        resetSharedHolder()
+        val panelVisible = mutableStateOf(true)
+        composeRule.setContent {
+            MaterialTheme {
+                if (panelVisible.value) {
+                    MediaPickerPanel(
+                        selected = host.selected.value,
+                        onSelect = { item ->
+                            host.selected.value = host.selected.value + item
+                            host.events += "select:${item.uri}|${item.contentType}"
+                        },
+                        onUnselect = { uri ->
+                            host.selected.value = host.selected.value.filterNot { it.uri == uri }
+                            host.events += "unselect:$uri"
+                        },
+                        onConfirm = { host.events += "confirm" },
+                        onDismiss = { host.events += "dismiss" },
+                        expansion = host.expansion.value,
+                        onExpansionChange = { reported -> host.expansion.value = reported },
+                        galleryRepository = fake,
+                        permissionGate = galleryGate(),
+                    )
+                }
+            }
+        }
+
+        awaitItem(1)
+        composeRule.runOnIdle { panelVisible.value = false }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("mediapicker_panel").assertDoesNotExist()
+        composeRule.runOnIdle { panelVisible.value = true }
+        awaitItem(1)
+
+        composeRule.runOnIdle {
+            assertEquals(listOf(0 to 60), fake.loaded)
+        }
+    }
+
+    /** 网格滚动位(注入 holder 的 LazyGridState)在页签离开再回来后保留。 */
+    @Test
+    fun galleryScrollPosition_survivesTabLeaveAndReenter() {
+        val fake = FakeGallery((1..130).map { galleryItem(it) })
+        val grid = GalleryGridState()
+        val galleryShown = mutableStateOf(true)
+        composeRule.setContent {
+            MaterialTheme {
+                if (galleryShown.value) {
+                    GalleryTabContent(
+                        selected = emptyList(),
+                        onSelect = { },
+                        onUnselect = { },
+                        onRejected = { },
+                        repository = fake,
+                        gate = galleryGate(),
+                        state = grid,
+                    )
+                }
+            }
+        }
+
+        awaitItem(1)
+        // 两段滚动:先滚近尾(格 index ≥ items-12 组合时续载第二页),翻页后再深滚。
+        composeRule.onNodeWithTag("mediapicker_gallery_grid").performScrollToIndex(55)
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            fake.loaded.size >= 2
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("mediapicker_gallery_grid").performScrollToIndex(100)
+        composeRule.waitForIdle()
+
+        composeRule.runOnIdle { galleryShown.value = false }
+        composeRule.waitForIdle()
+        composeRule.runOnIdle { galleryShown.value = true }
+        composeRule.waitForIdle()
+
+        composeRule.runOnIdle {
+            assertTrue(
+                "expected restored scroll deep in the grid, got ${grid.listState.firstVisibleItemIndex}",
+                grid.listState.firstVisibleItemIndex >= 96,
+            )
+        }
     }
 }

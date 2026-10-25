@@ -120,8 +120,9 @@ class ChatBubbleActionOverlayTest {
         body.value = ""
         compose.waitForIdle()
         compose.onNodeWithText("SelectAction").assertExists()
-        // 空串半边也要有牙:它若在组件里留下一个 `Text("")`,菜单里就是一行空白。
-        compose.onAllNodesWithText("").assertCountEquals(0)
+        // 3599af6c(用户裁定):正文按 body != null 渲染——空串也画一个空 Text 行(保持
+        // 预览卡片的体量锚);旧"空串半边也要有牙"的零节点断言作废。
+        compose.onAllNodesWithText("").assertCountEquals(1)
     }
 
     /**

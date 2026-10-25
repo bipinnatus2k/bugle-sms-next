@@ -88,17 +88,22 @@ class ChatComposerBarTest {
         assertTrue("输入框未撑开剩余宽: ${input.w()}", input.w() > 0.dp)
     }
 
-    /** T2 前半:[sendEnabled] 为 false 即禁用。 */
+    /** T2 前半:[sendEnabled] 为 false 即禁用;发送键空文本不组合(7d02824e 显隐),先有文本再断言。 */
     @Test
     fun sendEnabledFalse_disablesSend() {
-        setBar(sendEnabled = false)
+        val text = setBar(sendEnabled = false)
+        compose.onNodeWithTag("chat_compose_send").assertDoesNotExist()
+        compose.runOnIdle { text.value = "hi" }
         compose.onNodeWithTag("chat_compose_send").assertIsNotEnabled()
     }
 
-    /** T2 后半:空文本 + `sendEnabled = true` **仍 enabled**——组件不再自己看文本(规格 ⑤ D9)。 */
+    /** T2 后半(7d02824e 推翻规格 ⑤ D9 的"组件不看文本"):空文本发送键**不存在**;
+     *  有文本且 `sendEnabled = true` 时 enabled。 */
     @Test
-    fun sendEnabledTrue_withEmptyText_staysEnabled() {
-        setBar(initial = "", sendEnabled = true)
+    fun sendKey_composedOnlyWithText_andEnabledWhenSendEnabled() {
+        val text = setBar(initial = "", sendEnabled = true)
+        compose.onNodeWithTag("chat_compose_send").assertDoesNotExist()
+        compose.runOnIdle { text.value = "hi" }
         compose.onNodeWithTag("chat_compose_send").assertIsEnabled()
     }
 
@@ -149,7 +154,9 @@ class ChatComposerBarTest {
     /** T7:五个 tag 在**同一次**组合里全部到位(零依赖面:整棵子树不需要第二次 setContent)。 */
     @Test
     fun allFiveTagsExistInOneComposition() {
-        setBar(account = ChatComposerAccount(label = "Auto", onClick = {}))
+        val text = setBar(account = ChatComposerAccount(label = "Auto", onClick = {}))
+        // 发送键随文本显隐(7d02824e):先给文本,五件套才同时在组合里。
+        compose.runOnIdle { text.value = "hi" }
         listOf(
             "chat_compose_bar",
             "chat_compose_input",
