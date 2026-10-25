@@ -27,3 +27,18 @@ U6 入口杂项翻转(Share/Class0/RemoteInput/WidgetPick/PermissionCheck)(等 U
 | U5 | :feature:settings:应用设置+按订阅设置(写委托 legacy BuglePrefs;**含 MMS 传输模式开关接 Z1 TransportModeStore**);归档列表/拉黑列表 Nav3 目的地 | 设置读写测试;全仓绿 |
 | U6 | 入口翻转:ShareIntentActivity(分享进新会话页)、ClassZeroActivity(Compose 模态,保留 singleTask/noHistory 语义)、RemoteInputEntrypointActivity、WidgetPickConversationActivity、PermissionCheckActivity | 各入口冒烟;全仓绿 |
 | V | 全绿 + 两轴评审 + 修复 + 回写 + 真机清单更新 | 全绿 |
+
+## 实施回写(2026-10-25 审计补记)
+
+U1/U2 当时完成;U3-U6 当时延后,现已由后续票全部兑现,逐条对账:
+
+- **U1**:ef50d505(Nav3 脚手架 + :feature:conversationlist 列表翻转 + 委托缝模式确立)。
+- **U2**:fd1a745e(:feature:conversation 会话页翻转 + 发送走引擎委托缝)。
+- **U3**:由 S2 兑现为 **:feature:contactpicker**(ffcbea7b:自写 chips、常联/全部/搜索、
+  GetOrCreateConversation 委托桥)——模块名与票面「:feature:contacts」不一致,以实际为准。
+- **U4**:由 u4-mediapicker 票兑现(5d1c91d2 起 :feature:mediapicker 面板+图库,
+  相机/录音/文档随该票后续提交,详见其完成回写)。
+- **U5**:由 S1 兑现(dfeaf6dd:设置三屏 Compose 翻转,**含票面挂起的 MMS 传输模式
+  手动开关 UI**;写路径 legacy BuglePrefs 键零漂移)。
+- **U6**:由 S3b 兑现(ShareIntentActivity = ComposeView setContentView 宿主、
+  ClassZeroActivity = setContent 模态,均翻转完成,见该票交付面)。

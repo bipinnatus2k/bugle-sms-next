@@ -24,10 +24,10 @@
 | 11 | ~~会话列表 Paging 懒加载~~ | ConversationListViewModel UiState.items + ConversationListScreen | **已销账(S10/T10.1,1abe916a)**:DAO PagingSource + 选中快照 |
 | 12 | ~~联系人列表 Paging 懒加载 + FastScroll~~ | ContactPickerViewModel UiState + ContactList;库:github.com/oikvpqya/fastscroller-compose-multiplatform | **已销账(S10/T10.3,253aae22)**:自写 ContentResolver PagingSource(LIMIT 参数窗口化)+ 搜索分页 + FastScroll |
 | 13 | ~~收件人输入换 ChipTextField~~ | ContactPickerScreen(chips 区,现 ChipsRow 标注"弃用");库:github.com/dokar3/ChipTextField | **已销账(S10/T10.4,7794e4f6)**:0.7.3 源码 vendor(:core:chiptextfield;maven 构件 Kotlin/material3 不兼容,票据预授权);RecipientChip 模型不变 |
-| 14 | TooManyParticipants 不用 Toast | ContactPickerScreen events 分支 | 改行内错误/chips 上标红,事件语义保留 |
-| 15 | 消息多选功能(对照 legacy 菜单) | ConversationScreen 两处:res/menu/conversation_menu.xml(单条菜单)+ conversation_fragment_select_menu.xml(选择模式) | 对话框动作:复制/删除/查看详情/转发 |
-| 16 | 气泡补发送时间 + 卡号(SIM)标识 | MessageBubble 尾注 //TODO | 对照 legacy ConversationMessageView 元信息行;时间格式复用 legacy |
-| 17 | 居中时间分组(日期分隔行) | ConversationScreen items 前 //TODO | 按 received_timestamp 分组插分隔项 |
+| 14 | ~~TooManyParticipants 不用 Toast~~ | ContactPickerScreen events 分支 | **2026-10-25 审计销账:实现已在 HEAD**:ContactPickerScreen「TooManyParticipants 不用 Toast → Snackbar」(S7a.5 用户裁决注释,挂 Scaffold 宿主),events 分支保留。出入:票面 remedy"行内错误/chips 上标红"实落为 Snackbar 形态 |
+| 15 | ~~消息多选功能(对照 legacy 菜单)~~ | ConversationScreen 两处:res/menu/conversation_menu.xml(单条菜单)+ conversation_fragment_select_menu.xml(选择模式) | **2026-10-25 审计销账:实现已在 HEAD**:长按浮层首项「多选」进入选择模式(S7a.5 P-B 门控)+ MessageSelectionTopBar 顶栏(旧 ActionMode 同款承载:Close+计数+动作+溢出;单条动作恰选一条时按可见性显示,删除对任意选中集生效)+ ConversationViewModel「批量删除选中消息(多选动作条;逐条入队)」。出入:票面 remedy"对话框动作:复制/删除/查看详情/转发"实落为选择顶栏形态,动作集更全(含分享/保存附件/重发/下载) |
+| 16 | ~~气泡补发送时间 + 卡号(SIM)标识~~ | MessageBubble 尾注 //TODO | **2026-10-25 审计销账:实现已在 HEAD**:ChatBubble「是否显示 meta 区段(时间 + SIM 卡号)」(showsMeta,与更新一条同簇整段抑制,同旧 ConversationMessageView);卡名解析 = ConversationScreen「气泡卡号名解析(S7a.5 P-C)」,时间格式复用 legacy getMessageTimeString 语义(MessageTimeFormat「气泡时间行(S7a.5 P-C)」) |
+| 17 | ~~居中时间分组(日期分隔行)~~ | ConversationScreen items 前 //TODO | **2026-10-25 审计销账:实现已在 HEAD**:ConversationScreen「居中日期分隔行(S7a.5 P-D)」(fillMaxWidth 居中 + conversation_date_separator tag);分组派生 = ConversationRows 的 deriveConversationRows/dateSeparatorBetween(跨日判定单一语义源) |
 | 18 | ~~会话列表多选菜单对照~~ | ConversationListScreen 顶栏:res/menu/conversation_list_fragment_select_menu.xml | **已销账(S10/T10.5,4cd522f8)**:单选 block(→ setDestinationBlocked)+ add_contact(→ UIIntents)+ 顶栏 guard 修复 |
 | 19 | ~~ConversationListEntry 改 SwipeToDismissBox 重构~~ | ConversationListEntry //TODO | **已销账(S10/T10.6,81592c44,与 #2 合并)** |
 

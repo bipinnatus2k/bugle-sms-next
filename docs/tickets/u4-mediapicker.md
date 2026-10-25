@@ -68,6 +68,12 @@ MediaStore 查询(Paging 3 分页)+ Coil 缩略图;多选上限接 MmsConfig
   (U4-lite 的 PickVisualMedia/OpenDocument 启动器已删,文档口并入面板);选中即
   `addAttachment`、取消 `removeAttachment`、确认/收起回输入区。OutgoingAttachment 链
   零改动(attachments combine 链、send() 原样)。
+  > **更正(2026-10-25 审计)**:上句「`:feature:conversation` 新增对 mediapicker 的
+  > 依赖」已不成立——提交 7e9b1929 改回 **:app slot 聚合模式**:feature/conversation/
+  > build.gradle.kts 现无 mediapicker 依赖,消费点 = app 侧 ConversationAccess.kt 的
+  > mediaPickerPanel 槽位实现(Slot 类型 `MediaPickerPanelSlot` 在 :feature:conversation
+  > 定义、:app 注入 `MediaPickerPanel`),与 AGENTS.md 跨 feature 依赖禁令一致。
+  > 原句保留作历史,不回改。
 - 测试:mediapicker 43(Selection 9 / Expansion 7 / 录音态机 9 / Scratch 3 / 面板
   Compose 10 / 相机契约链 Compose 5)+ 会话屏对接冒烟 4;全仓 `gradlew test` 全绿。
 

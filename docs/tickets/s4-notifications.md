@@ -80,3 +80,18 @@
   - 通知面新增"手动触发失败通知检查"按钮(当场验证守卫/年龄过滤行为)。
   下次复现:先看调试页 flag 值 → 若 false 则 flag 维护断链(继续查列表回调时序);
   若 true 仍弹则守卫代码路径另有问题。
+
+### 回写更正(2026-10-25 审计,账实同步)
+- **上节"该条 128 天的失败消息自此彻底安静"已不成立,更正为:已上线后因 ISSUE-001
+  排障被手动禁用,当前不生效**——2026-10-04 起 e9164148 注释、f2c06903 处置登记
+  (自用排障需看到任意年龄的失败通知,属刻意决定;open-issues.md ISSUE-001 已登记
+  此口径)。年龄过滤两行(`ageCutoff = …` + `rows = rows.filter { … }`)以注释体
+  保留在 :app 的 MessagingNotifierImpl,常量 `FAILURE_NOTIFY_MAX_AGE_MS` 仍在;
+  当前陈年失败通知照常弹出,恢复指引见 open-issues.md ISSUE-001 与代码内注释。
+  禁用位置在 :app 通知实现;core/data 侧 `NOTIFICATION_MAX_AGE_MS`(未读通知行
+  cutoff)是另一条线,未受影响。
+- **票面其余"未读 = status∈{100,101} AND seen=0"语义(见"新面"一节旧口径)已由
+  S11/T11.5 改写**:通知存活锚改 read + 3 天 cutoff——NotificationDao 未读查询现为
+  `WHERE message_status IN (100,101) AND read = 0 AND received_timestamp >= :cutoffMillis`
+  (调用方传 now − NOTIFICATION_MAX_AGE_MS;"进会话或手动已读才清,列表进入不清";
+  seen 降为提醒门输入)。

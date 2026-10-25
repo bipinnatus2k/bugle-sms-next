@@ -597,3 +597,21 @@ getBindingId() 为 null 时 equals 处必然 NPE 的同位路径;lambda 内两�
 - ConversationImagePartsView 删除与 Room view 同步、SchemaParityTest 纯 Room 化(L4 前已
   登记不变,归 P8/桥消失批次);
 - send_sound_pref_key、self 号码 legacy 键(DataStore 迁移面)——UI/产品裁决后置。
+
+## 追记(2026-10-25 审计补记):mmslib 模块抽取
+
+提交 c9034e8e(2026-10-06)把 P8 pdu 资产面抽成独立模块,本票正文未登记,补记:
+
+- 新模块 `:mmslib`(当时 settings.gradle.kts 根 include,今挂载 `:core:mmslib`):
+  android/support/v7/mms 全量 26 件(CarrierConfigValuesLoader/MmsManager/
+  UserAgentInfoLoader 三 Kotlin + pdu/ 23 Java)+ 自包含编码器
+  com.android.messaging.mmslib.pdu.PduComposer 迁入,合计 27 件;依赖收窄为
+  androidx.collection(提交信息写"pdu/ 24 Java"与 name-status 实数差一,以实数为准)。
+- :app 侧 mmslib 代码 PduPersister 族 8 件(Downloads/SqliteWrapper/PduPersister +
+  util AbstractCache/DownloadDrmHelper/DrmConvertSession/PduCache/PduCacheEntry)
+  迁 app/src/main/java/com/android/messaging/mmslib(依赖 :app 工具类,不入模块);
+  旧 src/ 树对应位置清空,文件零改动纯移动。
+- :core:mms-protocol 撤销 Z1 的 srcDirs 外部指针与 PduPersister exclude hack,
+  改 `api(project(":mmslib"))`;:app 撤销同源 duplicate-class 编译排除块。
+- 性质同 s8 评审追认表 c9034e8e 行:越出 P8"Java 原样零改动"约束(仅移动非改写),
+  ADR-0001 已补记。
