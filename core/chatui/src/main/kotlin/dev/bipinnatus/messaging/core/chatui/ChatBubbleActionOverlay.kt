@@ -50,7 +50,7 @@ fun ChatBubbleActionOverlay(
         onDismissRequest = onDismissRequest,
         modifier = modifier,
     ) {
-        if (!body.isNullOrEmpty()) {
+        if (body != null) {
             SelectionContainer {
                 Text(
                     text = body,
