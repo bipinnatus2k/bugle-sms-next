@@ -76,7 +76,7 @@ import dev.bipinnatus.messaging.core.designsystem.MessagingBubble
 import dev.bipinnatus.messaging.core.designsystem.MessagingShapes
 import dev.bipinnatus.messaging.core.designsystem.MessagingSpacing
 import dev.bipinnatus.messaging.core.domain.Message
-import dev.bipinnatus.messaging.core.util.isKeyboardVisibleAsState
+import dev.bipinnatus.messaging.core.util.rememberKeyboardVisibleState
 import io.github.oikvpqya.compose.fastscroller.VerticalScrollbar
 import io.github.oikvpqya.compose.fastscroller.material3.defaultMaterialScrollbarStyle
 import kotlinx.coroutines.launch
@@ -428,7 +428,7 @@ fun ConversationScreen(
                     }
                 }
 
-                // Dismiss the keyboard when the attachments picker is shown (if instructed by ChatTheme).
+                // 附件面板展开即收键盘(S4 交互面;原 Stream 注释句已按 ADR-0005 净室门改写)。
                 val focusManager = LocalFocusManager.current
                 LaunchedEffect(expansion != ComposerPanelExpansion.COLLAPSED) {
                     if (expansion != ComposerPanelExpansion.COLLAPSED) {
@@ -436,8 +436,8 @@ fun ConversationScreen(
                     }
                 }
 
-                // Dismiss the attachments picker when the keyboard becomes visible.
-                val isKeyboardVisible by isKeyboardVisibleAsState()
+                // 键盘一弹出就收附件面板。
+                val isKeyboardVisible by rememberKeyboardVisibleState()
                 LaunchedEffect(isKeyboardVisible) {
                     if (isKeyboardVisible) {
                         expansion = ComposerPanelExpansion.COLLAPSED
