@@ -30,13 +30,20 @@ import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material3.Button
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SecondaryTabRow
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Tab
+import androidx.compose.material3.TabRow
+import androidx.compose.material3.TabRowDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -47,6 +54,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -110,7 +118,7 @@ fun MediaPickerPanel(
     )
     val tooManyVideosText = stringResource(R.string.mediapicker_too_many_videos)
 
-    var tabIndex by rememberSaveable { mutableStateOf(MediaPickerTab.GALLERY.ordinal) }
+    var tabIndex by rememberSaveable { mutableIntStateOf(MediaPickerTab.GALLERY.ordinal) }
     val activeTab = MediaPickerTab.entries[tabIndex.coerceIn(0, MediaPickerTab.entries.size - 1)]
     val effectiveExpansion = if (isLandscape) MediaPickerExpansion.FULL else expansion
 
@@ -164,10 +172,10 @@ fun MediaPickerPanel(
         val animatedHeight by animateDpAsState(targetHeight, label = "mediapicker-height")
 
         Surface(
-            shape = RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp),
+//            shape = RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp),
             color = MaterialTheme.colorScheme.surface,
-            tonalElevation = 4.dp,
-            shadowElevation = 8.dp,
+//            tonalElevation = 4.dp,
+//            shadowElevation = 8.dp,
             modifier = Modifier
                 .fillMaxWidth()
                 .then(
@@ -181,27 +189,27 @@ fun MediaPickerPanel(
         ) {
             Column(modifier = dragModifier) {
                 // 拖拽把手(视觉柄 + 手势面)。
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(MessagingAttachmentPanel.handleHeight),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .width(40.dp)
-                            .height(4.dp)
-                            .clip(RoundedCornerShape(2.dp))
-                            .background(MaterialTheme.colorScheme.onSurfaceVariant),
-                    )
-                }
+//                Box(
+//                    modifier = Modifier
+//                        .fillMaxWidth()
+//                        .height(MessagingAttachmentPanel.handleHeight),
+//                    contentAlignment = Alignment.Center,
+//                ) {
+//                    Box(
+//                        modifier = Modifier
+//                            .width(40.dp)
+//                            .height(4.dp)
+//                            .clip(RoundedCornerShape(2.dp))
+//                            .background(MaterialTheme.colorScheme.onSurfaceVariant),
+//                    )
+//                }
                 // 确认条(选中集非空;onConfirmItemSelection → resumeCompose 同语义)。
-                if (selected.isNotEmpty()) {
+//                if (selected.isNotEmpty()) {
                     ConfirmBar(
                         count = selected.size,
                         onConfirm = onConfirm,
                     )
-                }
+//                }
                 // 页签内容(旧 offscreenPageLimit=0 同语义:只组合当前 chooser,
                 // 相机等重资源页签切走即释放)。
                 Box(
@@ -226,6 +234,7 @@ fun MediaPickerPanel(
                                     Toast.makeText(context, it, Toast.LENGTH_SHORT).show()
                                 }
                             },
+                            modifier = dragModifier,
                             repository = galleryRepository,
                             gate = permissionGate ?: rememberPermissionGate(),
                         )

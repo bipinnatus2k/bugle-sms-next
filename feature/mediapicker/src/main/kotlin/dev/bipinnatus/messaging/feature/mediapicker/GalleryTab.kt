@@ -8,6 +8,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
@@ -73,7 +74,6 @@ fun GalleryTabContent(
     repository: GalleryRepository? = null,
     gate: PermissionGate = rememberPermissionGate(),
 ) {
-    val context = LocalContext.current
     val mediaPermissions = remember {
         if (Build.VERSION.SDK_INT >= 33) {
             listOf(Manifest.permission.READ_MEDIA_IMAGES, Manifest.permission.READ_MEDIA_VIDEO)
@@ -140,31 +140,36 @@ fun GalleryTabContent(
         return
     }
 
-    LazyVerticalGrid(
-        columns = GridCells.Fixed(3),
-        modifier = modifier
-            .fillMaxSize()
-            .testTag("mediapicker_gallery_grid"),
-        contentPadding = androidx.compose.foundation.layout.PaddingValues(2.dp),
-        verticalArrangement = Arrangement.spacedBy(2.dp),
-        horizontalArrangement = Arrangement.spacedBy(2.dp),
+    Column(
+        modifier
     ) {
-        itemsIndexed(items, key = { _, item -> item.uri }) { index, item ->
-            GalleryCell(
-                item = item,
-                selected = selected.any { it.uri == item.uri },
-                onClick = {
-                    val pickerItem = MediaPickerItem(item.uri, item.contentType)
-                    when (val result = MediaSelection.canAdd(selected, pickerItem)) {
-                        MediaSelection.AddResult.Accepted -> onSelect(pickerItem)
-                        // 已选中 = 点按取消(旧 onItemUnselected)。
-                        MediaSelection.AddResult.Duplicate -> onUnselect(pickerItem.uri)
-                        else -> onRejected(result)
-                    }
-                },
-            )
-            if (index >= items.size - LOAD_MORE_THRESHOLD) {
-                LaunchedEffect(items.size) { loadMore() }
+
+        LazyVerticalGrid(
+            columns = GridCells.Fixed(3),
+            modifier = modifier
+                .fillMaxSize()
+                .testTag("mediapicker_gallery_grid"),
+            contentPadding = PaddingValues(2.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            itemsIndexed(items, key = { _, item -> item.uri }) { index, item ->
+                GalleryCell(
+                    item = item,
+                    selected = selected.any { it.uri == item.uri },
+                    onClick = {
+                        val pickerItem = MediaPickerItem(item.uri, item.contentType)
+                        when (val result = MediaSelection.canAdd(selected, pickerItem)) {
+                            MediaSelection.AddResult.Accepted -> onSelect(pickerItem)
+                            // 已选中 = 点按取消(旧 onItemUnselected)。
+                            MediaSelection.AddResult.Duplicate -> onUnselect(pickerItem.uri)
+                            else -> onRejected(result)
+                        }
+                    },
+                )
+                if (index >= items.size - LOAD_MORE_THRESHOLD) {
+                    LaunchedEffect(items.size) { loadMore() }
+                }
             }
         }
     }
