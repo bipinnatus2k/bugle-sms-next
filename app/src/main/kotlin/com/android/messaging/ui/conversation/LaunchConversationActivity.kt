@@ -88,9 +88,9 @@ class LaunchConversationActivity : Activity(),
                 }
             }
             if (recipients != null) {
-                // S13 ①:binding 壳拆除——宿主直接持有数据对象。nohistory 页 onCreate 即
-                // finish,创建回调经数据对象持有的监听器在主线程 post 回来;旧 bindingId
-                // 校验在唯一宿主上恒真,由 mPending + 监听器判空承接。
+                // S13 ①:binding 壳拆除——onCreate 就地创建数据对象并点火(本页 nohistory、
+                // 即刻 finish,创建回调经数据对象持有的监听器在主线程 post 回来);旧
+                // bindingId 校验在唯一宿主上恒真,由 mPending + 监听器判空承接。
                 DataModel.get().createLaunchConversationData(this)
                     .getOrCreateConversation(recipients)
             } else {

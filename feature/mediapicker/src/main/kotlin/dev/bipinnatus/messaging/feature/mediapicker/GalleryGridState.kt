@@ -75,13 +75,22 @@ class GalleryGridState(
         val offset = items.size
         val gen = generation
         scope.launch {
-            val page = try {
-                withContext(Dispatchers.IO) { repository.loadPage(offset, pageSize) }
-            } catch (ignored: SecurityException) {
-                emptyList()
+            val page: List<GalleryItem>
+            try {
+                page = try {
+                    withContext(Dispatchers.IO) { repository.loadPage(offset, pageSize) }
+                } catch (ignored: SecurityException) {
+                    emptyList()
+                }
+            } finally {
+                // 复审修复:任何异常路径都要放下 loading——holder 是进程级单例,旧
+                // remember 版靠组合销毁自愈,这里不自愈,楔死 = 图库永久空转。代次
+                // 守卫避免清掉 reset 之后新一代装载的旗标。
+                if (gen == generation) {
+                    loading = false
+                }
             }
             if (gen != generation) return@launch
-            loading = false
             if (page.isEmpty()) {
                 endReached = true
             } else {
