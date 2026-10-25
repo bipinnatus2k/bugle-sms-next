@@ -1,6 +1,9 @@
 # 规格 ③：气泡操作浮层 + 手势矩阵 + SIM 区段
 
-> 状态:**已交付(2026-10-22/23 两轮:③-a…③-f;规格笔 `1aef6e69`,实现笔 `14af939f`,文档笔 `6c7eed67`)**。写票日期 2026-10-22，工具链 = Kotlin 2.4.20 / AGP 9.4.1 /
+> 状态:**已交付(2026-10-22/23 两轮:③-a…③-f;规格笔 `1aef6e69`,实现笔 `14af939f`,文档笔 `6c7eed67`)**。
+> **③-r2 追加票见 §16**(2026-10-23 写票:整行命中 / 选中底色分侧 / 浮层重做 / 自绘选择菜单 provider;
+> 它**部分翻案** §4 的 D9 与 D15,并改写 §5.2/§6.2 的逐字代码——冲突以 §16 为准)。
+> 写票日期 2026-10-22，工具链 = Kotlin 2.4.20 / AGP 9.4.1 /
 > Gradle wrapper 9.7.1 / compileSdk 37 / Compose BOM 2026.09.00，解析出的实际构件
 > **foundation 1.12.1 / material3 1.4.0 / ui 1.12.1**(⑦ §3.5 已测，本票复用该结论)。
 > 写票期立了 **7 个一次性探针、24 条测试、4 条按预期转红**(清单与原文见 §15.1),
@@ -1207,3 +1210,531 @@ assertTrue("bubble must stop at the cap: ${node.boundsInRoot.width} vs $cap",
 | `mutableStateOf` 写在 `setContent` **里**且不 `remember` | 每次重组重建,写入永不生效(g4 曾因此假绿不成立) |
 | `SelectionContainer` 无 `enabled` 形参 | 现网 KDoc 已记;多选态的关闭只能靠不渲染(§6.2) |
 | `createComposeRule` 已弃用 | 编译器指向 `…ui.test.junit4.v2`;R-7,继续沿用 v1 |
+
+---
+
+## 16. ③-r2 追加裁定：整行命中 / 选中底色分侧 / 浮层重做 / 自绘选择菜单（2026-10-23 写票）
+
+**本节是本票的增量规格，与 §4/§5.2/§6.2/§8.1/§8.2/§10/§11/§12 冲突时以本节为准。**
+它推翻的是**裁决**（D9 的半句、D15 的后半句、D10 的项集），不是 §3 的实测事实；
+§3 所有读数仍然成立，只是不再是"最终形状"的证据。本节自己的证据全部记在 §16.2–§16.6，
+每条都是 2026-10-23 的一手读数（`--offline`，复跑命令见 §16.13）。
+
+### 16.0 需求原文与逐条裁决
+
+用户 2026-10-23 的原文（逐字）：
+
+> conversation screen气泡浮层与stream这边的样式及实现相比差太多了,并且根本没有为selectioncontainer提供菜单选项。
+> 选择态不仅要为气泡添加线框,还要改变选中的气泡底色,还有点击选择不能只点到气泡上才能选择,
+> 而是点到气泡所在的那一行就算选中了气泡。
+
+| 需求 | 用户裁决（原文选项） | 落点 |
+|---|---|---|
+| ① 整行命中："点到气泡所在的那一行就算选中" | **"与点气泡完全一致"**——同一手势层：长按弹浮层、多选态翻选；附件/图片子节点仍然优先 | D17 |
+| ② 选中改底色 | **"primary / secondaryContainer 分侧"**：出向 container→`primary`、文字→`onPrimary`；入向→`secondaryContainer` | D18（翻案 D9 半句） |
+| ③ 出向选中后描边与底色同色不可辨 | **"描边改 `onPrimary`"**（只改出向半边；入向仍 `primary`） | D18 |
+| ④ 浮层样式与实现"差太多" | **重做实现**：卡片化（容器色/圆角/ elevation）+ 逐项图标 | D19/D20（翻案 D15 后半句） |
+| ⑤ "根本没有为 `SelectionContainer` 提供菜单选项" | **"自绘 provider（推荐）"**——在实测纠正"flag 本来就开着、旧 `TextToolbar` 没有加项钩子"之后重新裁定 | D21/D22 |
+| ⑤-b `appendTextContextMenuComponents` 的自定义 append 项 | **先不加** | D22 + 门 G21 |
+
+### 16.1 追加裁定
+
+| # | 决定 | 理由 / 被否的方案 |
+|---|---|---|
+| D17 | `combinedClickable` 从气泡 `Surface` **上提**到满宽 `Box`；`semantics { selected }` **留在** `Surface` | §16.2：上提后整行空白实测 `[row-tap]`/`[row-long]`（PT-B1），现网形状实测**无回调**（PT-B2 `[]`、PT-R2 `selectionCleared=false`）。**只搬手势、不搬 `selected`** 是实测决定的：`TestTag` 不会上收（PT-B9 `mergedCount=0`），而 `selected` 会上收（PT-B6 `row=true`），所以 `selected` 留在气泡节点上时**两棵树都有脸**。**否**：两处都上提——那会让 `onNodeWithTag(气泡, useUnmergedTree=true).assertIsSelected()` 消失，现网 T3 只剩行节点可打，而行没有 tag。**否**：再叠一个 `selectable`（gotcha 9：`combinedClickable(…).selectable(…)` 吞掉长按） |
+| D18 | 选中态改**底色 + 文字色 + 描边色**三处，四分支显式映射，全部走 `MaterialTheme.colorScheme` 角色 | 翻案 D9 那句"描边不加底色"。D9 当时的理由是"入向 container 恰是 ⑦ 的选中色 `surfaceVariant`，同色不可辨"——这条**理由**成立，但结论错在只补描边：§16.3 实测现网选中`inside(h-5)=ffe7e0ec == surfaceVariant`，即**底色一格确实没动**，用户要的"改变选中的气泡底色"在今天零实现。四分支写法（`when`）而非 `if/else` 套 `contentColorFor`：后者是 m3 的**内部推导表**，本票没测过它给 `primary`/`secondaryContainer` 配什么文字色，写进逐字代码就是猜（PT-S2 只测了 11 只角色存在）。八只角色值实测：`secondaryContainer=ffe8def8`、`primary=ff6750a4`、`surfaceVariant=ffe7e0ec`（PT-B5） |
+| D19 | 浮层卡片化：`containerColor = surfaceContainerHigh` + `shape = RoundedCornerShape(MessagingOverlay.cardCorner)` + `tonalElevation` / `shadowElevation` 走令牌 | §16.6：PT-S4 实测这组形参可编译、可渲染，且菜单内容节点的像素捕获**带上祖先卡片背景**（`card=ffece6f0`，三个采样点同值）⇒ 卡片样式有像素测试脸。**不写"这组数值是 m3 默认值"**：那是没测过的断言，数值来源是探针 + `us` 视觉裁定 |
+| D20 | `ChatBubbleAction` 加 `icon: ImageVector` 形参，每项画 `leadingIcon` | 翻案 D15 后半句"浮层不放图标"。**类型选 `ImageVector` 而不是 `Icon`/`Painter`** 有两个实测理由：(a) `:core:chatui` 只有 `material-icons-core`（build 文件第 31 行注释自陈"extended 那套是 ⑦ 的地盘"），`Icons.Filled.ContentCopy` / `Icons.AutoMirrored.Filled.Forward` 在 chatui `Unresolved reference`，而 ⑦ 的 `ChatSwipeAction(icon = …)` 已经是同一个形状；(b) 框架项的 `leadingIcon` 是**Int drawable id** 且解不动（PT-T2），把 id 传进组件就是自找崩溃。图标由调用点传（`Icons.Filled.*` 来自 `:feature:conversation` 已声明的 extended 集，PT-F1 实测 7 只全解析）⇒ 零新增依赖 |
+| D21 | 自绘 `ChatTextContextMenuState : TextContextMenuProvider`，经 `LocalTextContextMenuToolbarProvider` + `LocalTextContextMenuDropdownProvider` 两只 Local 注入，项集**就地渲染进浮层自己那一个 `DropdownMenu`** | §16.4：flag 默认就是 `true`（PT-D1），新路径**不再**调 `LocalTextToolbar`（PT-A4 `toolbarShows=0`），所以"给旧 `TextToolbar` 加项"这条路根本不存在（PT-D2：`TextToolbar` 只有 `showMenu`/`hide`/`status`，没有任何 append 钩子）。§16.5：自绘 provider 的渲染 + 派发 + "不关就留着、关了才收"三条都有程序化测试脸（PT-A6/PT-T1 绿）。**否**：再开第二个 popup 装选择菜单——两个窗口各自的"点外关闭"会互相顶掉，而 `onDismissRequest` 本来就不可测（§3.3 b4/b5、§3.6 h10） |
+| D22 | **不**调 `Modifier.appendTextContextMenuComponents { item(…) }`（"先不加"）；自绘菜单**只画标签**，不画 `leadingIcon` | append 面实测可用（PT-A4 的 `components` 尾部确实多出 `TextContextMenuItem(key=ProbeKey, label="probe 多选")` 并自带一条 separator），但用户裁"先不加"→ 门 G21 抓零命中。`leadingIcon` 不画是实测：PT-T2 红，`Resources$NotFoundException: Resource ID #0x1010312`（stderr `Resource 01010312 is a complex map type.`），16843538/16843646 落在 framework **attr** 段，`painterResource` 解不动 ⇒ 画了就崩，门 G18 抓 `painterResource` 零命中 |
+| D23 | `SelectionContainer` **仍**在浮层正文里（D1/D14 一个字不翻），provider 的作用面**只圈浮层正文**（`CompositionLocalProvider` 包 `SelectionContainer`，不包整个 `DropdownMenu`） | 用户 ① §9.1 的裁决（自由复制在浮层）没被本轮推翻，本轮推翻的是"浮层不给它菜单选项"。圈在正文而不是整层：动作项不需要可选文本，把 Local 撒大只会让"哪一段文本可选"变成第二个真相 |
+| D24 | 整行命中的**产品测试面**用绝对坐标打（`onRoot().performTouchInput { down(Offset(…)); up() }`），不从 `getBoundsInRoot` 反推命中点 | §16.2 PT-R1/R2 实测：该打法在真实会话页可用（气泡 `DpRect(left=282…)`、root `…right=320`，打 6dp 处即行内空白），且**现网**打同一位置 `selectionCleared=false` ⇒ 需求①的红线有现网反证。**否**：`performClick()` 打行节点——行节点在合并树里没有 tag（D17），要打到空白侧只能靠坐标 |
+
+### 16.2 实测：整行命中会把现网测试面改成什么样
+
+`combinedClickable` 自带 `MergeDescendants`。把手势放到满宽 `Box` 上，气泡 `Surface`
+就成了**合并祖先的后代**，于是 tag 查询、`selected`、像素捕获、宽度读数四件事必须重测。
+
+| 读数 | 原文 | 结论 |
+|---|---|---|
+| PT-B1（手势已上提的形状，行空白处） | `empty-side tap -> [row-tap]` / `node-center longClick -> [row-long]` | 整行命中**画得出来** |
+| PT-B2（**现网**形状，同一落点） | `current shape, empty side -> []` | 现网整行空白没有任何回调（需求①的红线） |
+| PT-B3 | `child performClick -> [child-tap]` | 子节点（附件槽）仍优先，D6 的转传不受影响 |
+| PT-B6 合并树 tag 查询 | `mergedTag=false`<br>`mergedTagWhy=java.lang.AssertionError: Failed: assertExists.`<br>`Reason: Expected exactly '1' node but could not find any node that satisfies: (TestTag = 'hoist_bubble')`<br>`However, the unmerged tree contains '1' node that matches. Are you missing \`useUnmergedNode = true\` in your finder?` | 子 tag 在合并树**查不到**；框架自己的提示词是 `useUnmergedNode`（拼写与形参 `useUnmergedTree` 不一致，照抄别改） |
+| PT-B9（**交付形状**：父节点自己不带 tag） | `mergedCount=0 unmergedCount=1` | 不是"父值顶掉子值"——**`TestTag` 一律不上收**，父节点带不带 tag 都一样。现网所有 `onNodeWithTag(气泡)` 必加 `useUnmergedTree = true` |
+| PT-B6 `selected` | `selected[merged=false unmerged=true row=true]` | `selected` **会**上收：读子节点要 unmerged，读行节点（父 tag）直接可读 ⇒ D17 让两棵树都有脸 |
+| PT-B9 宽度 | `width[merged=crash:AssertionError unmerged=50.0 textQuery=320.0]` | 气泡宽度只有 unmerged 能读；而 `onNodeWithText(正文)` 在合并树读到的是**整行**（320.0 = `screenWidthDp`） |
+| PT-B6/B9 像素捕获 | `bubblePxUnmerged=65x16 rowPx=320x16` / `capture[merged=crash:java.lang.IllegalArgumentException: Failed to capture a node to bitmap. unmerged=50x16]` | unmerged 捕获量到的仍是**气泡** ⇒ T4/T5 的 `h-2 / h-5 / w-2` 算术**不用改**，只加 `useUnmergedTree = true`；merged 查询的捕获**直接崩**（异常类型是 `IllegalArgumentException`，不是 `AssertionError`，两条都要按原文记账） |
+| PT-B7 / PT-B9 手势送达 | `longClickViaUnmerged=[row-long]` / `longClickOnRowNode=[row-long]` / `longPressOnTextNode=[row-long]` | 打在**子节点中心**或**文本节点**的真实长按都送达上提后的父级手势层 ⇒ 现网 T1/T2/T13–T18 的手势写法不变，只有 tag 查询那 11 处要加 `useUnmergedTree`（§16.8.0） |
+| PT-R1（真实会话页，绝对坐标） | `bubble=DpRect(left=282.0.dp, top=124.0.dp, right=312.0.dp, bottom=212.0.dp) root=DpRect(left=0.0.dp, top=0.0.dp, right=320.0.dp, bottom=470.0.dp)` / `tap inside bubble centre -> selectionCleared=true` | 打法可用（对照组：打进气泡中心必须有效） |
+| PT-R2（**现网**） | `bubble left=282.0.dp tap at 6dp, centre y=168.0.dp` / `empty-side tap -> selectionCleared=false (现网期望 false)` | 需求①的红线在**产品面**也成立，不只是组件面 |
+| PT-B10 空侧长按（2026-10-23 11:26Z 补测，`3 tests 1 failure`，唯一红的是 PT-B9 那条故意转红的 `mergedCount == 1`） | `empty-side longClick -> [row-long]` / `bubble-side longClick -> [row-long]` | **`longClick(Offset(x, centerY))` 这支带形参的写法能编译、能打中**（无参版只有节点中心，而节点中心落在气泡上，量不到空侧）。这一针补的是 §16.7.5 手势矩阵"整行空白 + 长按 → 打开浮层"那一格的测试脸：PT-B1 只证了空侧**单击**与节点中心**长按**，两者合起来推不出这一格。`width` 在注入块里可直接解析（第二针用它算右缘） |
+
+一条 API 坑（编译器原文，§16.8 的测试写法受它约束）：`getBoundsInRoot()` 返回的是
+`DpRect`，而 **`DpRect` 没有 `center`** ——
+`Unresolved reference 'center' on receiver of type 'DpRect'.`（×4，px 版 `Rect` 才有）。
+要中心点自己写 Dp 算术扩展（`left + (right - left) / 2f`）。
+
+### 16.3 实测：选中底色与描边的可测面（现网反证）
+
+PT-B5（**现网** `ChatBubble`，入向 + `selected = true`，NATIVE 图形模式）：
+
+```
+selected incoming: bottom2=ff6750a4 inside(h-5)=ffe7e0ec surfaceVariant=ffe7e0ec
+secondaryContainer=ffe8def8 primary=ff6750a4 size=128x32
+```
+
+- `bottom2`（`(w/2, h-2)`）= `ff6750a4` = `primary` ⇒ 描边带确实画在底缘 2dp（= `MessagingBubble.selectionStroke`）。
+- `inside(h-5)`（`(w/2, h-5)`）= `ffe7e0ec` = `surfaceVariant` = **未选中时同一个值** ⇒
+  **现网选中态对底色一格都没动**。这就是需求②的实现缺口，也是 D18 的红线：改完之后同一个点必须读 `secondaryContainer`（`ffe8def8`）。
+- 采样点算术 `(w/2, h-2)` / `(w/2, h-5)` 由这条实测固定，T22/T24 直接沿用（**不**沿用 `x = 1`：那一格是 T4 在 `ChatBubbleTest` 自己的气泡上量的，出向一侧的本票没量过，见 §16.8 的记账）。
+- 同一只探针文件里的 **PT-B4**（`ScratchRowHitProbeTest.probeB4_…`，无 `println`，绿本身即读数；
+  2026-10-23 11:24Z 复跑 `5 tests 0 failures`，`build/log-3r2-rerun-B.txt` BUILD SUCCESSFUL）证的是
+  **写法面**：`Surface(color = if (selected) s.primary else s.primaryContainer, contentColor = if (selected) s.onPrimary else s.onPrimaryContainer)`
+  编译通过、渲染生效，且同一个采样点在两档之间**读得出差别**（三条断言：未选中档、选中档、两档不等）。
+  ⇒ T23 的出向四分支写法有脸，且 `primaryContainer ≠ primary` 不是推断。**采样点别照抄**：
+  PT-B4 那只 `Surface` 没有 `border`，`(w/2, h-2)` 是容器内部；交付面选中态有 2dp 描边带，
+  底色一律读 `(w/2, h-5)`（上面 PT-B5 固定的算术）。
+
+### 16.4 实测：foundation 1.12.1 的系统选择菜单面
+
+PT-D（`ScratchContextMenuDefaultProbeTest`，4 tests 0 failures）——"到底有没有 flag 可翻、
+旧 `TextToolbar` 到底能不能加项"：
+
+| 读数 | 原文 | 结论 |
+|---|---|---|
+| PT-D1 | `isNewContextMenuEnabled(default)=true isSmartSelectionEnabled=true` | **新菜单路径默认就是开的**，`BugleApplication` 里没有任何 flag 要翻（写票前那句"要先开 flag"是**失实**，就地作废） |
+| PT-D2 | `TextToolbar methods=[access$showMenu$jd, getStatus, hide, showMenu, showMenu, showMenu$default, showMenu$default]` | 旧 `TextToolbar` 的公开面只有 `showMenu` / `hide` / `status`，**没有任何加项钩子** ⇒ 需求⑤不可能"在旧 toolbar 上挂项"，只能换 provider |
+| PT-D3 | `toolbarCurrent=null dropdownCurrent=null textToolbarDefault=androidx.compose.ui.platform.AndroidTextToolbar` | 两只 Local **默认值就是 null**（框架走 internal 默认 provider），所以"自绘 provider"是唯一的公开入口 |
+| PT-D4 | `TextToolbarStatus=[Shown, Hidden]` | 枚举只有两档，没有"菜单内容"可读 |
+
+PT-A（`ScratchTextToolbarProbeTest`，7 tests **5 failures**；红的 5 条**全是长按手势路**）：
+
+| 读数 | 原文 | 结论 |
+|---|---|---|
+| PT-A1 | `crash=java.lang.NullPointerException: Cannot invoke "android.view.Surface.isValid()" because "this.mSurface" is null shows=0 hides=0 status=Hidden copy=false selectAll=false paste=false cut=false rect=null` | 长按 `SelectionContainer` 这条手势路在 Robolectric **必炸**（magnifier 前科，gotcha 14） |
+| PT-A2 | 同一 crash，`shows=0 status=Hidden` | 炸在 `DropdownMenu` 里也一样 |
+| PT-A3（绿） | `fired=[ui-copy, ui-select-all] toolbarShows=1` | 把菜单项**程序化**渲染出来再点，派发面完整可读 ⇒ 自绘菜单有测试脸 |
+| PT-A4 | `composed ok. providerShown=0 toolbarShows=0 components=0` → 长按后 `providerShown=1 toolbarShows=0 components=[TextContextMenuItem(key=java.lang.Object@…, label="Copy", leadingIcon=16843538), TextContextMenuItem(key=…, label="Select all", leadingIcon=16843646), androidx.compose.foundation.text.contextmenu.data.TextContextMenuSeparator@…, TextContextMenuItem(key=ProbeKey, label="probe 多选", leadingIcon=0)]` | 三件事一次证明：新路径**不再**调 `LocalTextToolbar`（`toolbarShows=0`）、provider 收得到项集、`appendTextContextMenuComponents` 的自定义项**确实并入**（末项 + 自带 separator）。`components` 非空 ⇒ `SelectionContainer(modifier = …)` 的 append 挂点位置正确 |
+| PT-A5 / PT-A7 | `providerShown=1`（项集读数跨运行**不稳**，A5 曾读到空） | 只采信 `providerShown=1`：**项集不作为契约**（诚实记账，见 §16.12 R-16） |
+| PT-C1（`ScratchNativeSelectionProbeTest`，1 test 1 failure） | `crash=java.lang.NullPointerException: Cannot invoke "android.view.Surface.destroy()" because "this.mSurface" is null shown=0 components=`，栈顶 `android.widget.Magnifier$InternalPopupWindow.destroy(Magnifier.java:1280)` | `@GraphicsMode(NATIVE)` **救不了**长按选中路 ⇒ "系统菜单真的显示"在本工具链**无测试脸**（登记 R-16，交付报告须写"真机复核"） |
+
+### 16.5 实测：自绘 provider 的两块地基
+
+| 读数 | 原文 | 契约 |
+|---|---|---|
+| PT-A6（绿） | `opens=1 fired=[copy, multi] stillOpenAfterNonClosingClick=true menuGoneAfterClose=true componentsAfterClose=null` | provider 形状三件事全证：项集的 `onClick` 收到 session 接收者后落地；**不 close 就绝不收起**；`session.close()` 让 `components` 归 null（`finally` 语义）。⇒ provider **不需要** `MutatorMutex`：框架侧 `TextContextMenuToolbarHandlerNode.show()` 自己带 `if (!isAttached \|\| textToolbarJob?.isActive == true) return` 串行化 |
+| PT-T1（绿） | `opens=1 fired=[sys-copy, overlay-action] bodyStillFindable=true` | 选择菜单项与浮层动作项在**同一个 `DropdownMenu` 窗口内联共存**，正文节点仍可命中，两种点击都正确派发 ⇒ D21 的"就地渲染"成立，不必开第二个窗口 |
+| PT-T2（红） | `android.content.res.Resources$NotFoundException: Resource ID #0x1010312`；stderr `Resource 01010312 is a complex map type.` | 框架项的 `leadingIcon`（16843538 / 16843646 = `0x1010312` / `0x101037e`）落在 framework **attr** 段，`painterResource` 解不动 ⇒ 自绘菜单**只画标签**（D22，门 G18） |
+| PT-E（编译探针，`BUILD SUCCESSFUL`，exit 0） | 产物 `core/chatui/build/intermediates/built_in_kotlinc/debug/compileDebugKotlin/classes/dev/bipinnatus/messaging/core/chatui/ScratchChannelProbeKt.class` | `kotlinx.coroutines.channels.Channel` 在 `:core:chatui` 的 **main** 源集**编译可见**（经 Compose 基线传递，`testImplementation` 的传递面不等于它，所以单独测过）。⇒ provider 用 `Channel` 挂起直到 close，**零新增依赖**、不动 build 文件；探针 `.kt` 与其 `.class` 均已删 |
+
+### 16.6 实测：浮层样式重做的可测面
+
+| 读数 | 原文 | 契约 |
+|---|---|---|
+| PT-S1（绿） | `fired=[copy]` | `containerColor` / `tonalElevation` / `shadowElevation` / `shape` 四形参下动作项照点 |
+| PT-S2（绿，11 只角色齐解） | `surfaceContainerHigh=Color(0.9254902, 0.9019608, 0.9411765, 1.0, sRGB IEC61966-2.1)`（另含 `primary` / `onPrimary` / `secondaryContainer` / `onSecondaryContainer` / `primaryContainer` / `onPrimaryContainer` / `surfaceVariant` / `onSurfaceVariant` / `surfaceContainer` / `outline`） | D18 的八只角色 + D19 的容器色**全部存在**（`onPrimaryContainer` / `onSecondaryContainer` 在内，所以四分支显式写法可编译） |
+| PT-S3（绿） | `withIcon=DpRect(left=48.0.dp, top=22.0.dp, right=126.0.dp, bottom=42.0.dp) without=DpRect(left=12.0.dp, top=70.0.dp, right=111.0.dp, bottom=90.0.dp)` | **每项带图标有几何测试脸**：图标项标签左缘 48dp vs 无图标 12dp。两个必要条件：查询带 `useUnmergedTree = true`，且比较对象是**同菜单内的另一段文本**（图标本身 `contentDescription = null`，没有语义节点） |
+| PT-S4（绿） | `card=ffece6f0 item(size=138x48 px=ffece6f0 ffece6f0 ffece6f0) blank(size=120x24 px=ffece6f0 ffece6f0 ffece6f0)` | **卡片色可被像素采样**：菜单本体没有 tag，捕获其**内容节点**时结果带上祖先卡片背景；且显式 `containerColor` 没被 tonal/shadow 改掉（`ffece6f0` == `surfaceContainerHigh.toArgb()`，与 PT-S2 的浮点值互证） ⇒ D19 有像素门 |
+| PT-S5（绿，2026-10-23 09:54Z，`3 tests 0 failures`） | `painted=ffffffff containerRow1=ff6750a4` | `Surface` **有** `contentColor` 形参（编译 + 渲染实测；这是 §16.7.1 四分支写法唯一的未证 API，补测后才敢逐字）。同时读出第二组角色值：`onPrimary=ffffffff`、`primary=ff6750a4`（与 PT-B5 的 `primary` 同值互证） ⇒ 出向选中后描边（`onPrimary`=白）与底色（`primary`=紫）**必然可辨**，D18 的描边改色有像素测试脸。**但**这条只证形参存在与容器像素，**不**证文字像素：见 §16.12 R-17 |
+| PT-S6（绿，2026-10-23 11:31Z，`4 tests 0 failures`） | `card=ffece6f0 menu(size=112x64 px=fff2f2f2 ffece6f0 fff5f5f5) itemMerged(size=112x48 px=ffe5e3e7 ffece6f0 ffeae8ec) itemUnmerged(size=49x20 px=ffece6f0 ff38353a ffece6f0)` | 三件事：① `DropdownMenu` **有** `modifier` 形参，且挂上的 tag 节点捕获到的是**卡片层**（中心 `ffece6f0` = `surfaceContainerHigh`；两枚角读 `fff2f2f2`/`fff5f5f5` 是圆角外的**阴影/背景**，不是卡片）⇒ 组件可以像 `AvatarStack` 那样自己发布 tag 常量，T27 有锚点；② 动作项节点（merged，112x48）中心同样读到卡片色；③ **文本叶子**（unmerged，49x20）中心是**字形** `ff38353a`，只有角上是卡片色 ⇒ 采样点选错就打到了字，这条决定了 T27 不打文本节点 |
+| PT-S7a / PT-S7b（绿，2026-10-23 11:33Z，`6 tests 0 failures`） | `high=ffece6f0 plain=fff3edf7 highPixels(size=112x64 hits=6683) plainPixels(size=112x64 hits=0)` / `PT-S7b default highPixels(size=112x64 hits=0)` | D19 的**变异脸**定量了：显式 `containerColor = surfaceContainerHigh` 时整层 7168px 里有 **6683** 个精确等于该色的像素；退回 `DropdownMenu` 默认容器色时**一个也没有**（`0`）。两档角色色本身也可分：`surfaceContainerHigh=ffece6f0` vs `surfaceContainer=fff3edf7`（顺带补上 PT-S2 没转成 ARGB 的那只）。⇒ T27 的阈值取"命中数 ≥ 1000"，离 6683 与 0 两头都远，加正文项/五个动作项/图标都翻不了面 |
+
+### 16.7 契约逐字改动
+
+#### 16.7.1 `ChatBubble.kt`（`:core:chatui`，替换 §5.2 的实现体）
+
+签名（§5.1）**一个字不改**。改动全在体内：`combinedClickable` 上提 + 四分支色映射 + 描边色分侧。
+
+```kotlin
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun ChatBubble(
+    outgoing: Boolean,
+    onLongClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit = {},
+    selected: Boolean = false,
+    cluster: ChatBubbleCluster = ChatBubbleCluster.Isolated,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    val inner = MessagingCorner.bubbleClustered
+    val body = MessagingCorner.bubble
+    val shape = RoundedCornerShape(
+        topStart = if (cluster.tightTop && !outgoing) inner else body,
+        topEnd = if (cluster.tightTop && outgoing) inner else body,
+        bottomStart = if (cluster.tightBottom && !outgoing) inner else body,
+        bottomEnd = if (cluster.tightBottom && outgoing) inner else body,
+    )
+    val cap = LocalConfiguration.current.screenWidthDp.dp * MessagingBubble.maxWidthFraction
+    // D17:手势住在**满宽容器**上 —— 整行都是命中区,不只是气泡那一块。
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick),
+        contentAlignment = if (outgoing) Alignment.CenterEnd else Alignment.CenterStart,
+    ) {
+        Surface(
+            modifier = modifier
+                .widthIn(max = cap)
+                .semantics { this.selected = selected },
+            shape = shape,
+            color = when {
+                selected && outgoing -> colors.primary
+                selected -> colors.secondaryContainer
+                outgoing -> colors.primaryContainer
+                else -> colors.surfaceVariant
+            },
+            contentColor = when {
+                selected && outgoing -> colors.onPrimary
+                selected -> colors.onSecondaryContainer
+                outgoing -> colors.onPrimaryContainer
+                else -> colors.onSurfaceVariant
+            },
+            border = if (selected) {
+                BorderStroke(
+                    MessagingBubble.selectionStroke,
+                    if (outgoing) colors.onPrimary else colors.primary,
+                )
+            } else {
+                null
+            },
+        ) {
+            Column(modifier = Modifier.padding(MessagingSpacing.s), content = content)
+        }
+    }
+}
+```
+
+逐条为什么这么写（每条都有 §16.2/§16.3/PT-S5 的读数背书，不是风格）：
+
+- `.align(Alignment.CenterEnd)` 换成 `Box(contentAlignment = …)`：`align` 是 `BoxScope` 扩展，
+  挂在调用点交进来的 `modifier` 链上；手势上提后 Surface 不再是布局的主动方，
+  对齐由容器持有才是"方向单向驱动三处"（I-2）的同一种形状。
+- **`semantics { selected }` 留在 Surface，不上提**：PT-B6 `selected[unmerged=true row=true]`
+  证明留在子节点时**两棵树都有脸**（`selected` 会随合并上收到行节点，a11y 照样念得出），
+  而上提到无 tag 的行节点会让 T3 失去唯一可查询的锚（行节点没有 tag，见 D17 的"否"）。
+- `TestTag` **不**随合并上收（PT-B9 `mergedCount=0`）⇒ `modifier = Modifier.testTag("message_bubble")`
+  仍然只属于气泡本体，但**所有查询必须带 `useUnmergedTree = true`**（§16.8.0 的 11 处）。
+- 四个 `color` 分支 + 四个 `contentColor` 分支**都显式写**：`contentColor` 不写就是让 m3 的
+  `contentColorFor` 内部推导表替我们决定，那张表本票**没测过**。八只角色存在性由 PT-S2 测过，
+  `contentColor` 形参存在性由 PT-S5 测过。
+- 描边色 `if (outgoing) onPrimary else primary`：入向 container 是 `secondaryContainer`（紫浅），
+  `primary` 仍可辨；出向 container 改成 `primary` 后描边必须换 `onPrimary`（PT-S5：`ffffffff` vs
+  `ff6750a4`）才不隐身 —— 这就是用户对③的裁决原文。
+- I-1 仍然成立：**一个** `combinedClickable`，是**搬**上来不是叠上来（gotcha 9 的反例）。
+  附件子节点的转传（D6/gotcha 10）一个字不改，PT-B3 `child performClick -> [child-tap]` 是它的现网证据。
+- `widthIn(max = cap)` 保持在 Surface 上 ⇒ **上限仍是气泡的**，不是整行的（D13 不变）。
+
+#### 16.7.2 `Dimens.kt` 追加 `MessagingOverlay`（`:core:designsystem`）
+
+```kotlin
+/**
+ * 浮层卡片的几何(规格 ③-r2 D19/D20)。数值来源:③-r2 的样式探针 PT-S3/S4/S5 ——
+ * 那组探针就是拿这四个数渲染并通过像素/几何读数的,所以 provenance 一律 `us`(视觉裁定),
+ * **不许**说成"material3 默认值"(本票没测过 m3 的默认值)。
+ */
+object MessagingOverlay {
+    /** 卡片圆角。provenance = `us`。 */
+    val cardCorner: Dp = 14.dp
+
+    /** 着色层高度。provenance = `us`(PT-S4 的渲染参数)。 */
+    val tonalElevation: Dp = 3.dp
+
+    /** 投影。provenance = `us`(PT-S4 的渲染参数)。 */
+    val shadowElevation: Dp = 6.dp
+
+    /** 动作项图标边长。provenance = `us`(PT-S3 用同一个数拿到 `left=48.0.dp`)。 */
+    val iconSize: Dp = 18.dp
+}
+```
+
+- **不开新间距/圆角档**：正文内边距仍走 `MessagingSpacing.s/xs`（§7.1 同一条规矩）。
+- `cardCorner` 用 `RoundedCornerShape(Dp)` 重载（`ChatBubble.kt` 已在用的同一族构造）。
+
+#### 16.7.3 新建 `ChatTextContextMenu.kt`（`:core:chatui`，D21 的全部实现）
+
+```kotlin
+package dev.bipinnatus.messaging.core.chatui
+
+import androidx.compose.foundation.text.contextmenu.data.TextContextMenuComponent
+import androidx.compose.foundation.text.contextmenu.data.TextContextMenuItem
+import androidx.compose.foundation.text.contextmenu.data.TextContextMenuSession
+import androidx.compose.foundation.text.contextmenu.provider.TextContextMenuDataProvider
+import androidx.compose.foundation.text.contextmenu.provider.TextContextMenuProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import kotlinx.coroutines.channels.Channel
+
+/**
+ * `SelectionContainer` 的系统选择菜单的**自绘承载**(规格 ③-r2 D21/D23)。
+ *
+ * 存在理由(全是 §16.4 的实测):foundation 1.12.1 的新菜单路径默认就开着(PT-D1),
+ * 选中正文后框架只经 `LocalTextContextMenu*Provider` 问"谁来画",两只 Local 的默认值是 null(PT-D3),
+ * 而旧 `TextToolbar` 的公开面里**没有任何加项钩子**(PT-D2)。本仓要"给正文配一套菜单动作",
+ * 唯一的公开入口就是实现 `TextContextMenuProvider`。
+ *
+ * 本类**只持有状态,不画任何东西**:项集由 [ChatBubbleActionOverlay] 就地渲染进浮层那**一个**
+ * `DropdownMenu`(PT-T1 实测同窗口共存可行;再开一个 popup 会让两个窗口的点外关闭互相顶掉,
+ * 而点外关闭本来就不可测,§3.3 b4/b5、§3.6 h10)。
+ *
+ * 不需要 `MutatorMutex`:框架侧的 show 请求已串行化(`TextContextMenuToolbarHandlerNode.show()`
+ * 带 `textToolbarJob?.isActive == true` 的早退),挂起直到 close 就是它的互斥面。
+ */
+class ChatTextContextMenuState : TextContextMenuProvider {
+
+    /** 当前项集;`null` = 菜单没开。合并语义下这是浮层唯一要读的真相。 */
+    var components: List<TextContextMenuComponent>? by mutableStateOf(null)
+        private set
+
+    private val closed = Channel<Unit>()
+    private var session: TextContextMenuSession? = null
+
+    override suspend fun showTextContextMenu(dataProvider: TextContextMenuDataProvider) {
+        val localSession = object : TextContextMenuSession {
+            override fun close() {
+                closed.trySend(Unit)
+            }
+        }
+        session = localSession
+        components = dataProvider.data().components
+        try {
+            closed.receive()
+        } finally {
+            components = null
+            session = null
+        }
+    }
+
+    /** 派发一条系统项的 `onClick`。会话已经没了就吞掉(点已关的菜单)。 */
+    fun invoke(item: TextContextMenuItem) {
+        val localSession = session ?: return
+        item.onClick(localSession)
+    }
+
+    /** 收起菜单。走的是 session.close() ⇒ 与框架侧关闭同一条路。 */
+    fun dismiss() {
+        session?.close()
+    }
+}
+```
+
+- `Channel<Unit>()` 是 **UNBUFFERED**(默认形参)，这是刻意的：`close()` 只可能在 `receive()`
+  已挂起之后被 UI 线程调用（项要先渲染出来才点得到），而重复 `dismiss()` 的第二发 `trySend`
+  没有接收者会直接丢弃，**不会**留下能让下一次 show 自动收起的过期令牌（PT-A6 就是这只形状测绿的）。
+- `Channel` 的 main 源集可见性是**测过**的（PT-E 产物路径原文见 §16.5），所以本票**不动 build 文件**。
+- `dismiss()`/`invoke()` 是浮层唯一的调用面；本类不持有 `Context`、不持有剪贴板、不持有字符串
+  （`label` 来自框架项集，I-6 不破）。
+
+#### 16.7.4 `ChatBubbleActionOverlay.kt`（替换 §6.2 的逐字代码）
+
+```kotlin
+/**
+ * 浮层里的一条动作。label 由调用点从资源串取、icon 由调用点从图标集取:
+ * chatui 不持有任何字符串资源(I-6),也**不持有图标引用**(③-r2 D20:本模块只有
+ * material-icons-**core**,`Icons.Filled.ContentCopy` 在这里 `Unresolved reference`,
+ * 所以形参收 `ImageVector`,由 `:feature:conversation` 的 extended 集喂 PT-F1 测过的那 5 只)。
+ */
+@Immutable
+data class ChatBubbleAction(
+    val label: String,
+    val icon: ImageVector,
+    val onClick: () -> Unit,
+)
+
+/**
+ * 菜单本体那一层的 tag。**内部**常量,理由照 `AVATAR_STACK_LAYER_TAG` 的先例:
+ * 卡片层是组件自己的结构,调用点命名不了;而 D19 的卡片样式只有像素脸(PT-S7a
+ * 实测显式档 6683 个 `ffece6f0` vs 默认档 **0** 个),捕获必须先锚到节点。
+ * tag 不进生产语义、不影响布局。
+ */
+internal const val CHAT_BUBBLE_OVERLAY_MENU_TAG = "chat_bubble_action_overlay"
+
+@Composable
+fun ChatBubbleActionOverlay(
+    expanded: Boolean,
+    onDismissRequest: () -> Unit,
+    actions: List<ChatBubbleAction>,
+    modifier: Modifier = Modifier,
+    body: String? = null,
+    contextMenu: ChatTextContextMenuState = remember { ChatTextContextMenuState() },
+) {
+    DropdownMenu(
+        expanded = expanded,
+        onDismissRequest = onDismissRequest,
+        modifier = modifier.testTag(CHAT_BUBBLE_OVERLAY_MENU_TAG),
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        tonalElevation = MessagingOverlay.tonalElevation,
+        shadowElevation = MessagingOverlay.shadowElevation,
+        shape = RoundedCornerShape(MessagingOverlay.cardCorner),
+    ) {
+        if (!body.isNullOrEmpty()) {
+            // D23:provider 的作用面只圈正文,不撒满整层。
+            CompositionLocalProvider(
+                LocalTextContextMenuToolbarProvider provides contextMenu,
+                LocalTextContextMenuDropdownProvider provides contextMenu,
+            ) {
+                SelectionContainer {
+                    Text(
+                        text = body,
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.padding(
+                            horizontal = MessagingSpacing.s,
+                            vertical = MessagingSpacing.xs,
+                        ),
+                    )
+                }
+            }
+        }
+        // 系统选择菜单项**就地**渲染在正文之下、动作项之上(PT-T1 同窗口共存)。
+        // 只画标签:框架项的 leadingIcon 是 drawable id,解不动(PT-T2,门 G18)。
+        contextMenu.components?.forEach { component ->
+            when (component) {
+                is TextContextMenuItem -> DropdownMenuItem(
+                    text = { Text(text = component.label) },
+                    onClick = { contextMenu.invoke(component) },
+                )
+                else -> HorizontalDivider()
+            }
+        }
+        actions.forEach { action ->
+            DropdownMenuItem(
+                text = { Text(text = action.label) },
+                onClick = action.onClick,
+                leadingIcon = {
+                    Icon(
+                        imageVector = action.icon,
+                        contentDescription = null,
+                        modifier = Modifier.size(MessagingOverlay.iconSize),
+                    )
+                },
+            )
+        }
+    }
+}
+```
+
+- `contextMenu` 有**默认值** `remember { … }`：照 AGENTS 记过的 `SnackbarHostState` 先例
+  （"组合内 remember 的宿主测试拿不到 ⇒ 用带默认值的形参外提"）。默认值是**行局部**的，
+  与 D5 同一约定；调用点不传也不会共享状态。
+- 项集渲染位置在**正文之后、动作项之前**：正文是被选中的东西，选择菜单紧贴它才读得通；
+  动作项顺序仍由调用点决定（I-7 不变，首项=「多选」的契约在 §16.7.5）。
+- `else -> HorizontalDivider()`：`TextContextMenuSeparator` 不是 item，画分隔线。
+  这条 `when` 的 else 半边**不是**投机分支——PT-A4 实测项集里确实混着
+  `androidx.compose.foundation.text.contextmenu.data.TextContextMenuSeparator@…`。
+- 需要的 import 增量：`androidx.compose.foundation.shape.RoundedCornerShape`、
+  `androidx.compose.foundation.text.contextmenu.data.TextContextMenuItem`、
+  `androidx.compose.foundation.text.contextmenu.provider.LocalTextContextMenuDropdownProvider` /
+  `…LocalTextContextMenuToolbarProvider`、`androidx.compose.material3.HorizontalDivider`、
+  `androidx.compose.material3.Icon`、`androidx.compose.runtime.CompositionLocalProvider`、
+  `androidx.compose.runtime.remember`、`androidx.compose.ui.graphics.vector.ImageVector`、
+  `androidx.compose.ui.platform.testTag`、
+  `dev.bipinnatus.messaging.core.designsystem.MessagingOverlay`。
+  前四只的包路径不是记忆：它们是 §16.13 那几只探针里**编译通过**的 import 行原文。
+- `DropdownMenu` 有 `modifier` 形参**且它落在卡片层**：PT-S6 实测
+  `modifier = Modifier.testTag("s6_menu")` 编译通过，捕获该 tag 节点得
+  `size=112x64`、中心像素 `ffece6f0` = `surfaceContainerHigh`。这是 T27 唯一的锚点，
+  所以组件必须自己发布 tag 常量，而不是等调用点传（§6.2 的 `modifier` 语义不变，两者串联）。
+
+#### 16.7.5 调用点 `MessageBubbleRow`（替换 §8.2 的签名尾部与 actions 段）
+
+签名加三条**回调形参**（其余不动）：
+
+```kotlin
+private fun MessageBubbleRow(
+    message: Message,
+    onOpenAttachment: (uri: String, contentType: String) -> Unit,
+    simName: String?,
+    cluster: ChatBubbleCluster,
+    selected: Boolean,
+    selectionMode: Boolean,
+    onToggleSelection: () -> Unit,
+    onViewDetails: (Message) -> Unit,
+    onDelete: (Message) -> Unit,
+    onForward: (Message) -> Unit,
+) {
+```
+
+actions 段整块替换（§8.2 的"两条"变五条，逐项带图标；`buildList` 仍然禁用，理由见 §8.2 原文）：
+
+```kotlin
+    val actions = mutableListOf(
+        ChatBubbleAction(
+            label = stringResource(R.string.message_action_select),
+            icon = Icons.Filled.SelectAll,
+            onClick = { overlayOpen = false; onToggleSelection() },
+        ),
+    )
+    if (message.canCopyToClipboard()) {
+        actions += ChatBubbleAction(
+            label = stringResource(R.string.message_action_copy_text),
+            icon = Icons.Filled.ContentCopy,
+            onClick = {
+                overlayOpen = false
+                copyMessageText(context, message.text.orEmpty())
+            },
+        )
+    }
+    actions += ChatBubbleAction(
+        label = stringResource(R.string.message_action_view_details),
+        icon = Icons.Filled.Info,
+        onClick = { overlayOpen = false; onViewDetails(message) },
+    )
+    if (message.canForwardMessage) {
+        actions += ChatBubbleAction(
+            label = stringResource(R.string.message_action_forward),
+            icon = Icons.AutoMirrored.Filled.Forward,
+            onClick = { overlayOpen = false; onForward(message) },
+        )
+    }
+    actions += ChatBubbleAction(
+        label = stringResource(R.string.message_action_delete_message),
+        icon = Icons.Filled.DeleteOutline,
+        onClick = { overlayOpen = false; onDelete(message) },
+    )
+```
+
+`ConversationScreen` 的 `items` 调用点（锚 = `onToggleSelection = { toggleSelection(row.message.id) }`）
+尾部加三条，**复用顶栏已有的同一批状态**：
+
+```kotlin
+                                    onViewDetails = { detailsMessage = it },
+                                    onDelete = { deleteCandidates = setOf(it.id) },
+                                    onForward = onForwardMessage,
+```
+
+- `deleteCandidates` 的类型是 `Set<String>?`（锚：`androidx.compose.runtime.mutableStateOf<Set<String>?>`），
+  所以写 `setOf` 不是 `listOf`。
+- **可见性没有第二真相**（这是 D10 当年"抄整套"被否的理由，本轮必须交代清楚）：
+  `复制` = `message.canCopyToClipboard()`、`转发` = `message.canForwardMessage` 都是
+  `MessageActions.kt` 里的**同一只判据**，与顶栏同源；`详情`/`删除` 在顶栏是无条件常驻
+  （`MessageActions.kt` 头注"查看详情/删除消息(旧 details_menu/action_delete_message)常驻"），
+  浮层这里同样无条件 —— 长按命中的就是**一条**消息，`single != null` 恒成立。
+  本票**仍不碰** `MessageActions.kt`（门 G20 用 `git diff` 断它零改动）。
+- 新增 import：`androidx.compose.material.icons.filled.SelectAll`、`androidx.compose.material.icons.filled.Info`、
+  `androidx.compose.material.icons.automirrored.filled.Forward`（PT-F1 实测 7 只图标在
+  `:feature:conversation` 全部解析；该模块已声明 `libs.androidx.compose.material.icons.extended`）。
+  `Icons` / `filled.ContentCopy` / `filled.DeleteOutline` 三条 import 已在位。
+
+**§8.1 手势矩阵的增补行**（原表其余格子不变；"区域"列多出一格）：
+
+| 区域 | 手势 | 非多选态 | 多选态 |
+|---|---|---|---|
+| **整行空白（气泡左右两侧，D17 新增）** | 单击 | **无动作**（与气泡格同判据：`onClick` 在非多选态是空的） | `onToggleSelection()` |
+| 同上 | 长按 | **打开浮层** | `onToggleSelection()` |
+
+#### 16.7.6 KDoc / 既有文案的翻案清单（C9 面，逐条都是现网真实字面）
+
+| 位置（锚 = 可 grep 片段） | 现文（作废） | 改成 |
+|---|---|---|
+| `ChatBubble.kt` 的 `@param selected` | `描边**不加底色**,因为入向 container 恰是会话列表的选中色,同色不可辨(D9)` | 选中改**底色 + 文字 + 描边**三处：出向 `primary`/`onPrimary`、入向 `secondaryContainer`；描边随侧别换色，否则出向描边隐身于底色（③-r2 D18，PT-B5 是"今天底色一格没动"的现网反证） |
+| `ChatBubble.kt` 的 `@param modifier` | `挂在**气泡本体 Surface** 上,不是行容器——满宽由组件持有。所以调用点写 modifier = Modifier.testTag("message_bubble") 打到的就是气泡本身` | 补一句：手势住在满宽容器上（D17），所以该 tag 只存在于 **unmerged** 语义树，查询必须带 `useUnmergedTree = true`（PT-B9） |
+| `ChatBubbleActionOverlay.kt` 的 `@param actions` 与文件头 | `浮层不放图标(D15)` 那一类陈述 | 逐项画 `leadingIcon`，图标由调用点交 `ImageVector`（D20）；本模块仍不引用任何具名图标（I-6 的表述跟着改） |
+| `ChatBubbleActionOverlay.kt` 的 `@param expanded` KDoc | 「多选态的"浮层不出现"由调用点传 `overlayOpen && !selectionMode` 承担(§8.2)」 | 保留（该半边没翻），但要**删掉**那句"`该版本的 SelectionContainer 没有 enabled 形参,关不掉容器本身`"之外的过期暗示：现在正文的选择菜单由 `ChatTextContextMenuState` 承载（D21），容器仍不开关 |
+| `ConversationScreen.kt` 的 `MessageBubbleRow` 头注 | `单击正文/内边距/状态行/meta:非多选态**无动作**` | 命中区扩到**整行**（D17）：气泡左右两侧空白同样单击/长按 |
+| `docs/spec/README.md` ③ 状态行 | 「已交付」 | 追加「③-r2 整行命中 / 选中底色 / 浮层重做 / 自绘选择菜单（§16）」 |
+| `AGENTS.md` Gotcha 8 / 12 / Testing Quirks | — | 补三条本轮浮出的实测：`TestTag` 不随合并上收而 `selected` 会；`DpRect` 没有 `center`；长按 `SelectionContainer` 在 NATIVE 图形模式下仍炸 magnifier（PT-C1 是新增证据，旧记的那条只说了软渲染） |
+
+
