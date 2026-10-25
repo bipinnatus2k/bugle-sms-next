@@ -20,6 +20,7 @@ package com.android.messaging.datamodel.data
 import android.database.Cursor
 import android.net.Uri
 import android.provider.BaseColumns
+import android.provider.ContactsContract
 import android.text.TextUtils
 
 import com.android.messaging.datamodel.DatabaseHelper
@@ -28,7 +29,6 @@ import com.android.messaging.datamodel.DatabaseHelper.MessageColumns
 import com.android.messaging.datamodel.DatabaseHelper.ParticipantColumns
 import com.android.messaging.datamodel.DatabaseWrapper
 import com.android.messaging.util.Assert
-import com.android.messaging.util.ContactUtil
 import com.android.messaging.util.Dates
 import com.google.common.base.Joiner
 
@@ -454,7 +454,7 @@ class ConversationListItemData {
             participants: kotlin.collections.List<ParticipantData>,
         ): Boolean {
             for (participant in participants) {
-                if (ContactUtil.isEnterpriseContactId(participant.getContactId())) {
+                if (ContactsContract.Contacts.isEnterpriseContactId(participant.getContactId())) {
                     return true
                 }
             }

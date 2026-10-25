@@ -27,8 +27,6 @@ import android.text.TextUtils
 import com.android.messaging.Factory
 import com.android.messaging.R
 import com.android.messaging.datamodel.DataModel
-import com.android.messaging.datamodel.binding.Binding
-import com.android.messaging.datamodel.binding.BindingBase
 import com.android.messaging.datamodel.data.LaunchConversationData
 import com.android.messaging.ui.UIIntents
 import com.android.messaging.util.LogUtil
@@ -49,7 +47,6 @@ import java.nio.charset.StandardCharsets
  */
 class LaunchConversationActivity : Activity(),
         LaunchConversationData.LaunchConversationDataListener {
-    val mBinding: Binding<LaunchConversationData> = BindingBase.createBinding(this)
     var mSmsBody: String? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -91,8 +88,11 @@ class LaunchConversationActivity : Activity(),
                 }
             }
             if (recipients != null) {
-                mBinding.bind(DataModel.get().createLaunchConversationData(this))
-                mBinding.data.getOrCreateConversation(mBinding, recipients)
+                // S13 ①:binding 壳拆除——宿主直接持有数据对象。nohistory 页 onCreate 即
+                // finish,创建回调经数据对象持有的监听器在主线程 post 回来;旧 bindingId
+                // 校验在唯一宿主上恒真,由 mPending + 监听器判空承接。
+                DataModel.get().createLaunchConversationData(this)
+                    .getOrCreateConversation(recipients)
             } else {
                 // No recipients were specified in the intent.
                 // Start a new conversation with contact picker. The new conversation will be

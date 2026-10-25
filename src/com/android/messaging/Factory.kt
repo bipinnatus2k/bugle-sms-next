@@ -21,7 +21,6 @@ import android.content.Context
 
 import com.android.messaging.datamodel.DataModel
 import com.android.messaging.datamodel.MemoryCacheManager
-import com.android.messaging.datamodel.ParticipantRefresh.ContactContentObserver
 //import com.android.messaging.datamodel.media.MediaCacheManager
 //import com.android.messaging.datamodel.media.MediaResourceManager
 import com.android.messaging.sms.BugleCarrierConfigValuesLoader
@@ -49,7 +48,6 @@ abstract class Factory {
     abstract val memoryCacheManager: MemoryCacheManager
 //    abstract val mediaResourceManager: MediaResourceManager
 //    abstract val mediaCacheManager: MediaCacheManager
-    abstract val contactContentObserver: ContactContentObserver
     abstract fun getPhoneUtils(subId: Int): PhoneUtils
     abstract val mediaUtil: MediaUtil
     abstract val carrierConfigValuesLoader: BugleCarrierConfigValuesLoader

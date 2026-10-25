@@ -21,7 +21,6 @@ import android.telephony.SmsManager;
 import com.android.messaging.datamodel.DataModel;
 import com.android.messaging.datamodel.DataModelImpl;
 import com.android.messaging.datamodel.MemoryCacheManager;
-import com.android.messaging.datamodel.ParticipantRefresh.ContactContentObserver;
 import com.android.messaging.datamodel.data.ParticipantData;
 import com.android.messaging.sms.BugleCarrierConfigValuesLoader;
 import com.android.messaging.ui.UIIntents;
@@ -56,7 +55,6 @@ public class TestFactory extends Factory {
     private BuglePrefs mApplicationPrefs;
     private UIIntents mUIIntents;
     private MemoryCacheManager mMemoryCacheManager;
-    private ContactContentObserver mContactContentObserver;
     private MediaUtil mMediaUtil;
     private BugleCarrierConfigValuesLoader mCarrierConfigValuesLoader;
     private final Map<Integer, PhoneUtils> mPhoneUtilsCache = new HashMap<>();
@@ -75,7 +73,6 @@ public class TestFactory extends Factory {
         mApplicationPrefs = new BugleApplicationPrefs(mApplicationContext);
         mUIIntents = new UIIntentsImpl();
         mMemoryCacheManager = new MemoryCacheManager();
-        mContactContentObserver = new ContactContentObserver();
         mMediaUtil = new MediaUtilImpl();
         mCarrierConfigValuesLoader = new BugleCarrierConfigValuesLoader(mApplicationContext);
     }
@@ -129,11 +126,6 @@ public class TestFactory extends Factory {
     @Override
     public MemoryCacheManager getMemoryCacheManager() {
         return mMemoryCacheManager;
-    }
-
-    @Override
-    public ContactContentObserver getContactContentObserver() {
-        return mContactContentObserver;
     }
 
     @Override

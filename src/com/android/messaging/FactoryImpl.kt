@@ -24,7 +24,6 @@ import android.util.SparseArray
 import com.android.messaging.datamodel.DataModel
 import com.android.messaging.datamodel.DataModelImpl
 import com.android.messaging.datamodel.MemoryCacheManager
-import com.android.messaging.datamodel.ParticipantRefresh.ContactContentObserver
 import com.android.messaging.datamodel.data.ParticipantData
 //import com.android.messaging.datamodel.media.BugleMediaCacheManager
 //import com.android.messaging.datamodel.media.MediaCacheManager
@@ -57,7 +56,6 @@ internal class FactoryImpl private constructor() : Factory() {
     private lateinit var mMemoryCacheManager: MemoryCacheManager
 //    private lateinit var mMediaResourceManager: MediaResourceManager
 //    private lateinit var mMediaCacheManager: MediaCacheManager
-    private lateinit var mContactContentObserver: ContactContentObserver
     private lateinit var mMediaUtil: MediaUtil
     private lateinit var mSubscriptionPrefs: SparseArray<BugleSubscriptionPrefs>
     private lateinit var mCarrierConfigValuesLoader: BugleCarrierConfigValuesLoader
@@ -114,9 +112,6 @@ internal class FactoryImpl private constructor() : Factory() {
 //    override val mediaCacheManager: MediaCacheManager
 //        get() = mMediaCacheManager
 
-    override val contactContentObserver: ContactContentObserver
-        get() = mContactContentObserver
-
     override fun getPhoneUtils(subId: Int): PhoneUtils {
         var effectiveSubId = subId
         if (effectiveSubId == ParticipantData.DEFAULT_SELF_SUB_ID) {
@@ -171,7 +166,6 @@ internal class FactoryImpl private constructor() : Factory() {
             factory.mBugleApplicationPrefs = BugleApplicationPrefs(applicationContext)
             factory.mDataModel = DataModelImpl(applicationContext)
             factory.mUIIntents = UIIntentsImpl()
-            factory.mContactContentObserver = ContactContentObserver()
             factory.mMediaUtil = MediaUtilImpl()
             factory.mSubscriptionPrefs = SparseArray()
             factory.mCarrierConfigValuesLoader = BugleCarrierConfigValuesLoader(applicationContext)

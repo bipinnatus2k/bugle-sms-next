@@ -17,8 +17,6 @@
 package com.android.messaging.datamodel.data
 
 import com.android.messaging.Factory
-import com.android.messaging.datamodel.binding.BindableData
-import com.android.messaging.datamodel.binding.BindingBase
 import com.android.messaging.util.LogUtil
 import com.android.messaging.util.ThreadUtil
 import dagger.hilt.EntryPoint
@@ -36,12 +34,11 @@ import java.util.concurrent.Executors
  * 旧 ActionService 工作线程 + monitor 主线程回调同形)。对外方法形状与监听器契约零改动
  * (LaunchConversationActivity 未触碰)。
  *
- * S7b L3.3: Java -> Kotlin 忠实搬移。
- * S7b L3.4: binding 四件 Kotlin 化,isBound(bindingId) 的 bindingId 由平台类型
- * 显式化(String?)——!! 落在 Java 期 getBindingId() 为 null 时 equals 处必然 NPE
- * 的同位路径。
+ * S13 ①:binding 壳拆除——原 BindableData/BindingBase 的 bindingId 身份校验在唯一宿主
+ * LaunchConversationActivity(nohistory,onCreate 即 finish)上恒真;以 mPending 防重入 +
+ * 监听器判空替代。数据源仍是 :core 仓库缝,时序形态(专用 IO 线程阻塞 + 主线程 post)零改动。
  */
-class LaunchConversationData(listener: LaunchConversationDataListener?) : BindableData() {
+class LaunchConversationData(listener: LaunchConversationDataListener?) {
     interface LaunchConversationDataListener {
         fun onGetOrCreateNewConversation(conversationId: String?)
         fun onGetOrCreateNewConversationFailed()
@@ -61,40 +58,38 @@ class LaunchConversationData(listener: LaunchConversationDataListener?) : Bindab
         mListener = listener
     }
 
-    override fun unregisterListeners() {
+    /** 旧 BindableData.unregisterListeners 的保留位:binding 机器的调用路径已随壳拆除,
+     *  当前无调用方;留作监听器显式切断的缝(宿主如改为可重建再接线)。 */
+    fun unregisterListeners() {
         mListener = null
         mPending = false
     }
 
-    fun getOrCreateConversation(binding: BindingBase<LaunchConversationData>,
-        recipients: Array<String>) {
-        val bindingId = binding.bindingId
-
-        // Start a new conversation from the list of contacts.
-        if (isBound(bindingId!!) && !mPending) {
-            mPending = true
-            ioExecutor.execute {
-                // runBlocking:旧 ConversationOpsDirect 的专用工作线程本就是阻塞形态
-                // (getOrCreateConversationByRecipients 同步核心),主线程不参与等待。
-                val conversationId = try {
-                    runBlocking {
-                        conversationRepository().getOrCreateConversation(recipients.toList())
-                    }
-                } catch (t: Throwable) {
-                    LogUtil.e(LogUtil.BUGLE_TAG, "getOrCreateConversation failed", t)
-                    null
+    fun getOrCreateConversation(recipients: Array<String>) {
+        if (mPending) {
+            return
+        }
+        mPending = true
+        ioExecutor.execute {
+            // runBlocking:旧 ConversationOpsDirect 的专用工作线程本就是阻塞形态
+            // (getOrCreateConversationByRecipients 同步核心),主线程不参与等待。
+            val conversationId = try {
+                runBlocking {
+                    conversationRepository().getOrCreateConversation(recipients.toList())
                 }
-                ThreadUtil.getMainThreadHandler().post {
-                    // lambda 内 bindingId!! 不可达(bindingId 为 null 时上方首处 !! 已抛,
-                    // 与 Java 期 equals NPE 同位);此处为类型系统显式化。
-                    if (conversationId != null) {
-                        if (isBound(bindingId!!) && mListener != null) {
-                            mListener!!.onGetOrCreateNewConversation(conversationId)
-                        }
-                    } else if (isBound(bindingId!!) && mListener != null) {
-                        mListener!!.onGetOrCreateNewConversationFailed()
-                        LogUtil.e(LogUtil.BUGLE_TAG, "onGetOrCreateConversationFailed")
-                    }
+            } catch (t: Throwable) {
+                LogUtil.e(LogUtil.BUGLE_TAG, "getOrCreateConversation failed", t)
+                null
+            }
+            ThreadUtil.getMainThreadHandler().post {
+                // 旧 isBound(bindingId) 身份校验的替代:监听器判空(unregisterListeners
+                // 显式切断);防错窗回调语义由宿主生命周期(nohistory 单发页)承接。
+                val listener = mListener ?: return@post
+                if (conversationId != null) {
+                    listener.onGetOrCreateNewConversation(conversationId)
+                } else {
+                    listener.onGetOrCreateNewConversationFailed()
+                    LogUtil.e(LogUtil.BUGLE_TAG, "onGetOrCreateConversationFailed")
                 }
             }
         }

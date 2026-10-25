@@ -36,7 +36,6 @@ import com.android.messaging.datamodel.DatabaseHelper.ConversationParticipantsCo
 import com.android.messaging.datamodel.DatabaseHelper.MessageColumns
 import com.android.messaging.datamodel.DatabaseHelper.PartColumns
 import com.android.messaging.datamodel.DatabaseHelper.ParticipantColumns
-import com.android.messaging.datamodel.ParticipantRefresh.ConversationParticipantsQuery
 import com.android.messaging.datamodel.data.ConversationListItemData
 import com.android.messaging.datamodel.data.MessageData
 import com.android.messaging.datamodel.data.MessagePartData
@@ -1621,10 +1620,10 @@ object BugleDatabaseOperations {
             return participantId
         }
 
-        if (!participant.isContactIdResolved()) {
-            // Refresh participant's name and avatar with matching contact in CP2.
-            ParticipantRefresh.refreshParticipant(dbWrapper, participant)
-        }
+        // S13 ①:未解析联系人的 CP2 刷新腿(ParticipantRefresh.refreshParticipant)随
+        // ParticipantRefresh 一并拆除;现代链的等价面在 :core:data ParticipantRefresher
+        // (接收链经 ReceiveSmsTestHarness participantInitializer 锁定)。遗留插入路径
+        // 仅剩 src/ 内部互调,无生产调用方。
 
         // Insert the participant into the participants table
         val values = participant.toContentValues()
@@ -1672,6 +1671,23 @@ object BugleDatabaseOperations {
         return null
     }
 
+    /** S13 ①:原 ParticipantRefresh.ConversationParticipantsQuery 内联(唯一消费方是
+     *  本文件的 getConversationsForParticipants;ParticipantRefresh 本体已删除)。 */
+    private class ConversationParticipantsQuery {
+        companion object {
+            @JvmField
+            val PROJECTION = arrayOf(
+                DatabaseHelper.ConversationParticipantsColumns._ID,
+                DatabaseHelper.ConversationParticipantsColumns.CONVERSATION_ID,
+                DatabaseHelper.ConversationParticipantsColumns.PARTICIPANT_ID
+            )
+
+            const val INDEX_ID = 0
+            const val INDEX_CONVERSATION_ID = 1
+            const val INDEX_PARTICIPANT_ID = 2
+        }
+    }
+
     /**
      * Get a list of conversations that contain any of participants specified.
      */
@@ -1687,7 +1703,6 @@ object BugleDatabaseOperations {
             val cursor = db.query(DatabaseHelper.CONVERSATION_PARTICIPANTS_TABLE,
                 ConversationParticipantsQuery.PROJECTION,
                 selection, selectionArgs, null, null, null)
-
             if (cursor != null) {
                 try {
                     while (cursor.moveToNext()) {
