@@ -9,6 +9,15 @@
 状态取值:`规格就绪，待实现` / `未开始` / `进行中` / `已实现待审计` / `已审计`
 (`未开始` 现在只作历史值——九份规格文件已全部落盘)
 
+> **2026-10-25 追记(规格重规划)**:chatui 规格重规划(chatui-spec-replan 票)产出三份
+> 三层规格草案,经同日 grilling 全部落定,**已裁定生效**——
+> [`drafts/03-bubble-and-overlay-draft.md`](drafts/03-bubble-and-overlay-draft.md)(气泡 +
+> 全屏覆盖窗浮层 + 共享元素过渡,**替代 ③-r2 方向**,DropdownMenu 路线作废)、
+> [`drafts/05-composer-capsule-draft.md`](drafts/05-composer-capsule-draft.md)(composer 胶囊
+> 自绘切片,⑤ 原票其余裁定照旧)、[`drafts/07-list-row-and-swipe-draft.md`](drafts/07-list-row-and-swipe-draft.md)
+> (三层化补齐,六格维持现网)。动画数值按用户裁定整体调慢 ~1.2×(provenance `us`,
+> 参照原值保留可溯)。实施载体 = 批2;`drafts/00-template.md` 为后续组件的三层文体模板。
+
 | # | 规格 | 文件 | 状态 |
 |---|---|---|---|
 | ① | `:core:chatui` 模块骨架 + 设计令牌单点 | [`01-chatui-module-and-design-tokens.md`](01-chatui-module-and-design-tokens.md) | 已审计（判定"接受"；C 报出的规格侧缺陷由设计方在第 9.2 节裁决收口，写 ② 时浮出的四处修订在第 9.4 节） |
