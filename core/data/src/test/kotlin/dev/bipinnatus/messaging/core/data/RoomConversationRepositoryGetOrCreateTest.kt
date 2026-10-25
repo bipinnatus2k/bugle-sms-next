@@ -56,7 +56,8 @@ class RoomConversationRepositoryGetOrCreateTest {
             ),
             FailingWriteTelephonyGateway(),
             FailingMessagingNotifier(),
-            FailingUiReads(),
+            FailingUiWrites(),
+            FailingUiWrites(),
         )
     }
 

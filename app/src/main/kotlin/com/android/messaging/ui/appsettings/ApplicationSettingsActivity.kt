@@ -41,8 +41,9 @@ import dev.bipinnatus.messaging.feature.settings.GeneralSettingsViewModel
  * S7b L3a:Java -> Kotlin。死面删除:内部类 ApplicationSettingsFragment(PreferenceFragmentCompat,
  * preferences_application.xml 装载 + 默认短信应用 launcher)随 U5/S1 翻转死亡——全仓引用扫描
  * 仅剩本文件注释块;其行为由 feature/settings GeneralSettingsScreen + SettingsRepository 承载,
- * 改变默认短信应用的 ActivityResult 回调面由 SettingsAccess.handleChangeDefaultSmsResult 直连
- * (同一 ChangeDefaultSmsAppHelper 助手)。res/xml/preferences_application.xml 同批删除。
+ * 改变默认短信应用的 ActivityResult 回调面由本 Activity 的 launcher 直连
+ * handleChangeDefaultSmsResult(同一 ChangeDefaultSmsAppHelper 助手)。
+ * res/xml/preferences_application.xml 同批删除。
  * 保留:topLevel extra 语义、菜单装载(settings_menu:许可证入口)、home 上导航。
  */
 @AndroidEntryPoint

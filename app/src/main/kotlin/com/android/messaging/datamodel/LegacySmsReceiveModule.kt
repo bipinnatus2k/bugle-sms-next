@@ -24,7 +24,10 @@ import dagger.Binds
 import dagger.Module
 import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
-import dev.bipinnatus.messaging.core.data.di.ConversationUiAccess
+import dev.bipinnatus.messaging.core.data.di.ConversationFocusWrites
+import dev.bipinnatus.messaging.core.data.di.ConversationSelfIdNotifierAccess
+import dev.bipinnatus.messaging.core.data.di.ConversationUiReadAccess
+import dev.bipinnatus.messaging.core.data.di.DestinationBlockedToasts
 import dev.bipinnatus.messaging.core.data.receive.LegacySmsReceiveOperations
 import dev.bipinnatus.messaging.core.data.receive.ReceiveSmsUseCase
 import javax.inject.Inject
@@ -79,12 +82,19 @@ class LegacySmsReceiveOperationsImpl @Inject constructor() : LegacySmsReceiveOpe
 }
 
 /**
- * [ConversationUiAccess.UiReads] 实现侧(S6/C4 静态缝的 :app 委托):接收链的焦点/可观察
- * 读点原样保留在 legacy DataModel(DataModel.java:125-129/:144-147),self id 广播原样经
- * UIIntents(UIIntentsImpl.java:321-327)。
+ * 接收链/会话仓库四条 UI 缝的 :app 委托实现(S6/C4 静态缝 + S12 会话仓库写腿;
+ * S14/T14.5 自 ConversationUiAccess.UiReads 按职能拆缝,本类一并为四缝供同一 legacy
+ * 委托面):焦点/可观察读点原样保留在 legacy DataModel(DataModel.java:125-129/
+ * :144-147),self id 广播原样经 UIIntents(UIIntentsImpl.java:321-327),聚焦写入同
+ * DataModel(:56-58),拉黑 toast 走主线程 post(BugleActionToasts 同文案)。
  */
 @Singleton
-class LegacyConversationUiReadsImpl @Inject constructor() : ConversationUiAccess.UiReads {
+class LegacyConversationUiBridgeImpl @Inject constructor() :
+    ConversationUiReadAccess.ConversationUiReads,
+    ConversationSelfIdNotifierAccess.ConversationSelfIdNotifier,
+    ConversationFocusWrites,
+    DestinationBlockedToasts {
+
     override fun isFocusedConversation(conversationId: String): Boolean =
         DataModel.get().isFocusedConversation(conversationId)
 
@@ -123,7 +133,8 @@ class LegacyConversationUiReadsImpl @Inject constructor() : ConversationUiAccess
 
 /**
  * Hilt 绑定:把 :app 的 legacy 残余面装进单例图(`:core:data` 的 DataModule.receiveSmsUseCase
- * 经此取得实现;UI 读点缝同理)。模块仅这两个绑定——旧栈的其余部分不经 Hilt。
+ * 与 conversationRepository 经此取得实现;UI 四缝同理)。模块仅这几个绑定——旧栈的
+ * 其余部分不经 Hilt。
  */
 @Module
 @InstallIn(SingletonComponent::class)
@@ -137,6 +148,24 @@ abstract class LegacySmsReceiveModule {
     @Binds
     @Singleton
     abstract fun bindConversationUiReads(
-        impl: LegacyConversationUiReadsImpl,
-    ): ConversationUiAccess.UiReads
+        impl: LegacyConversationUiBridgeImpl,
+    ): ConversationUiReadAccess.ConversationUiReads
+
+    @Binds
+    @Singleton
+    abstract fun bindConversationSelfIdNotifier(
+        impl: LegacyConversationUiBridgeImpl,
+    ): ConversationSelfIdNotifierAccess.ConversationSelfIdNotifier
+
+    @Binds
+    @Singleton
+    abstract fun bindConversationFocusWrites(
+        impl: LegacyConversationUiBridgeImpl,
+    ): ConversationFocusWrites
+
+    @Binds
+    @Singleton
+    abstract fun bindDestinationBlockedToasts(
+        impl: LegacyConversationUiBridgeImpl,
+    ): DestinationBlockedToasts
 }

@@ -4,7 +4,8 @@ import android.content.Context
 import dev.bipinnatus.messaging.core.data.BugleDatabase
 import dev.bipinnatus.messaging.core.data.RoomConversationRepository
 import dev.bipinnatus.messaging.core.data.TelephonySmsGatewayImpl
-import dev.bipinnatus.messaging.core.data.di.ConversationUiAccess
+import dev.bipinnatus.messaging.core.data.di.ConversationFocusWrites
+import dev.bipinnatus.messaging.core.data.di.DestinationBlockedToasts
 import dev.bipinnatus.messaging.core.data.subscription.ActiveSubscriptionsSource
 import dev.bipinnatus.messaging.core.data.sync.SyncConversationOrchestrator
 import dev.bipinnatus.messaging.core.domain.ConversationRepository
@@ -36,7 +37,8 @@ fun buildMarkReadChainForCharacterization(
         ),
         gateway,
         NoopMessagingNotifier,
-        NoopUiReads,
+        NoopUiWrites,
+        NoopUiWrites,
     )
 }
 
@@ -60,14 +62,8 @@ private object NoopMessagingNotifier : MessagingNotifier {
     override suspend fun deleteConversationChannel(conversationId: String) = Unit
 }
 
-/** 本裁判 no-op UI 缝(聚焦写入/toast 不留痕)。 */
-private object NoopUiReads : ConversationUiAccess.UiReads {
-    override fun isFocusedConversation(conversationId: String): Boolean = false
-
-    override fun isNewMessageObservable(conversationId: String): Boolean = false
-
-    override fun broadcastConversationSelfIdChange(conversationId: String, selfId: String?) = Unit
-
+/** 本裁判 no-op UI 写缝(聚焦写入/toast 不留痕;S14/T14.5 拆缝后一并为两写缝供 no-op)。 */
+private object NoopUiWrites : ConversationFocusWrites, DestinationBlockedToasts {
     override fun setFocusedConversation(conversationId: String?) = Unit
 
     override fun showDestinationBlockedToast(blocked: Boolean) = Unit

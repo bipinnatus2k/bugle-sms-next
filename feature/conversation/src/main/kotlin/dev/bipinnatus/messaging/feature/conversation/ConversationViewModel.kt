@@ -1,12 +1,15 @@
 package dev.bipinnatus.messaging.feature.conversation
 
 import androidx.lifecycle.ViewModel
-import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import androidx.paging.PagingData
 import androidx.paging.cachedIn
 import androidx.paging.insertSeparators
 import androidx.paging.map
+import dagger.assisted.Assisted
+import dagger.assisted.AssistedFactory
+import dagger.assisted.AssistedInject
+import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.bipinnatus.messaging.core.domain.ConversationDeletion
 import dev.bipinnatus.messaging.core.domain.ConversationOptions
 import dev.bipinnatus.messaging.core.domain.ConversationRepository
@@ -31,10 +34,11 @@ import kotlinx.coroutines.launch
  * 已读标记、发送。全部经 [ConversationRepository]/[MessageRepository]——写路径在
  * 委托缝后是旧的 Action(零漂移),见 phase-5 U2 票面。
  */
-class ConversationViewModel(
+@HiltViewModel(assistedFactory = ConversationViewModel.Factory::class)
+class ConversationViewModel @AssistedInject constructor(
     private val conversationRepository: ConversationRepository,
     private val messageRepository: MessageRepository,
-    val conversationId: String,
+    @Assisted val conversationId: String,
     /**
      * 默认短信应用门(S11/T11.3):非默认 → 发送面禁用(legacy sendEnabledPreferences
      * 同语义);onResume 现查(身份可在系统设置中途变更)。缺省恒 true(测试零改)。
@@ -259,23 +263,12 @@ class ConversationViewModel(
         viewModelScope.launch { messageRepository.redownloadMms(messageId) }
     }
 
-    companion object {
-        /** :app 的 ConversationAccess 桥构造(legacy Activity 无 @AndroidEntryPoint)。 */
-        fun factory(
-            conversationRepository: ConversationRepository,
-            messageRepository: MessageRepository,
-            conversationId: String,
-        ): ViewModelFactory = ViewModelFactory(conversationRepository, messageRepository, conversationId)
-    }
-
-    /** 简单工厂(避免为单 VM 引入 hilt-viewmodel 的 key 机制)。 */
-    class ViewModelFactory(
-        private val conversationRepository: ConversationRepository,
-        private val messageRepository: MessageRepository,
-        private val conversationId: String,
-    ) : ViewModelProvider.Factory {
-        @Suppress("UNCHECKED_CAST")
-        override fun <T : ViewModel> create(modelClass: Class<T>): T =
-            ConversationViewModel(conversationRepository, messageRepository, conversationId) as T
+    /**
+     * 组合内 hiltViewModel 的 assisted 入口(S14/T14.2;conversationId 是运行期参数,
+     * 照 PerSubscriptionSettingsViewModel 先例;宿主 = :app 的 @AndroidEntryPoint 壳)。
+     */
+    @AssistedFactory
+    interface Factory {
+        fun create(conversationId: String): ConversationViewModel
     }
 }

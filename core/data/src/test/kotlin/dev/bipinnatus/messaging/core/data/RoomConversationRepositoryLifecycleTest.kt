@@ -1,7 +1,8 @@
 package dev.bipinnatus.messaging.core.data
 
 import android.content.Context
-import dev.bipinnatus.messaging.core.data.di.ConversationUiAccess
+import dev.bipinnatus.messaging.core.data.di.ConversationFocusWrites
+import dev.bipinnatus.messaging.core.data.di.DestinationBlockedToasts
 import dev.bipinnatus.messaging.core.data.sync.SyncConversationOrchestrator
 import dev.bipinnatus.messaging.core.domain.ArchiveMode
 import dev.bipinnatus.messaging.core.domain.ConversationDeletion
@@ -37,7 +38,7 @@ class RoomConversationRepositoryLifecycleTest {
     private lateinit var repository: RoomConversationRepository
     private lateinit var gateway: RecordingTelephonyGateway
     private lateinit var notifier: RecordingNotifier
-    private lateinit var uiReads: RecordingUiReads
+    private lateinit var uiWrites: RecordingUiWrites
 
     @Before
     fun setUp() {
@@ -46,7 +47,7 @@ class RoomConversationRepositoryLifecycleTest {
         db = BugleDatabase.create(context, "s12-life-${System.nanoTime()}")
         gateway = RecordingTelephonyGateway()
         notifier = RecordingNotifier()
-        uiReads = RecordingUiReads()
+        uiWrites = RecordingUiWrites()
         repository = RoomConversationRepository(
             db,
             object : dev.bipinnatus.messaging.core.data.subscription.ActiveSubscriptionsSource {
@@ -59,7 +60,8 @@ class RoomConversationRepositoryLifecycleTest {
             ),
             gateway,
             notifier,
-            uiReads,
+            uiWrites,
+            uiWrites,
         )
     }
 
@@ -254,7 +256,7 @@ class RoomConversationRepositoryLifecycleTest {
             queryLong("SELECT blocked FROM participants WHERE normalized_destination='+86100'"),
         )
         assertEquals(1L, queryLong("SELECT archive_status FROM conversations WHERE _id=40"))
-        assertEquals(listOf(true), uiReads.blockedToasts)
+        assertEquals(listOf(true), uiWrites.blockedToasts)
 
         repository.setDestinationBlocked("+86100", false, "40")
         assertEquals(
@@ -262,7 +264,7 @@ class RoomConversationRepositoryLifecycleTest {
             queryLong("SELECT blocked FROM participants WHERE normalized_destination='+86100'"),
         )
         assertEquals(0L, queryLong("SELECT archive_status FROM conversations WHERE _id=40"))
-        assertEquals(listOf(true, false), uiReads.blockedToasts)
+        assertEquals(listOf(true, false), uiWrites.blockedToasts)
     }
 
     @Test
@@ -278,7 +280,7 @@ class RoomConversationRepositoryLifecycleTest {
             1L,
             queryLong("SELECT blocked FROM participants WHERE normalized_destination='+86200'"),
         )
-        assertEquals(listOf(true), uiReads.blockedToasts)
+        assertEquals(listOf(true), uiWrites.blockedToasts)
     }
 
     // ------------------------------------------------------------------
@@ -288,10 +290,10 @@ class RoomConversationRepositoryLifecycleTest {
     @Test
     fun focusPassesThroughUiReads() = runTest {
         repository.setConversationFocus("9")
-        assertEquals(listOf("9"), uiReads.focusWrites)
+        assertEquals(listOf("9"), uiWrites.focusWrites)
 
         repository.unsetConversationFocus()
-        assertEquals(listOf("9", null), uiReads.focusWrites)
+        assertEquals(listOf("9", null), uiWrites.focusWrites)
     }
 
     // ------------------------------------------------------------------
@@ -350,17 +352,10 @@ private class RecordingNotifier : MessagingNotifier {
     }
 }
 
-/** 记录型 UI 缝(焦点写入 + 拉黑 toast)。 */
-private class RecordingUiReads : ConversationUiAccess.UiReads {
+/** 记录型 UI 写缝(焦点写入 + 拉黑 toast;S14/T14.5 拆缝后一并为两写缝供记录)。 */
+private class RecordingUiWrites : ConversationFocusWrites, DestinationBlockedToasts {
     val focusWrites = mutableListOf<String?>()
     val blockedToasts = mutableListOf<Boolean>()
-
-    override fun isFocusedConversation(conversationId: String): Boolean = false
-
-    override fun isNewMessageObservable(conversationId: String): Boolean = false
-
-    override fun broadcastConversationSelfIdChange(conversationId: String, selfId: String?) =
-        error("unexpected broadcastConversationSelfIdChange")
 
     override fun setFocusedConversation(conversationId: String?) {
         focusWrites += conversationId

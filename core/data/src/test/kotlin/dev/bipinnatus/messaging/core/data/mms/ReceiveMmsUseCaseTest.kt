@@ -8,7 +8,8 @@ import dev.bipinnatus.messaging.core.mmsprotocol.pdu.PduPersisterBridge
 import dev.bipinnatus.messaging.core.data.BugleDatabase
 import dev.bipinnatus.messaging.core.data.RecordingSyncService
 import dev.bipinnatus.messaging.core.data.FakeTelephonyGateway
-import dev.bipinnatus.messaging.core.data.di.ConversationUiAccess
+import dev.bipinnatus.messaging.core.data.di.ConversationSelfIdNotifierAccess
+import dev.bipinnatus.messaging.core.data.di.ConversationUiReadAccess
 import dev.bipinnatus.messaging.core.data.di.SyncAccess
 import dev.bipinnatus.messaging.core.data.sync.SyncConversationOrchestrator
 import dev.bipinnatus.messaging.core.domain.EngineClock
@@ -141,16 +142,18 @@ class ReceiveMmsUseCaseTest {
         override fun finalizeDownloadedMms(params: MmsDownloadFinalizeParams): Boolean = true
     }
 
-    /** 记录型 SyncService 替身(只暴露用例触达的 onNewMessageInserted)。 */
-    private class RecordingUiReads : ConversationUiAccess.UiReads {
-        val broadcasts = mutableListOf<Pair<String, String?>>()
+    /** 记录型读缝替身(可见性读点恒 false)。 */
+    private class RecordingUiReads : ConversationUiReadAccess.ConversationUiReads {
         override fun isFocusedConversation(conversationId: String): Boolean = false
         override fun isNewMessageObservable(conversationId: String): Boolean = false
+    }
+
+    /** 记录型通告缝替身(self id 广播留痕)。 */
+    private class RecordingSelfIdNotifier : ConversationSelfIdNotifierAccess.ConversationSelfIdNotifier {
+        val broadcasts = mutableListOf<Pair<String, String?>>()
         override fun broadcastConversationSelfIdChange(conversationId: String, selfId: String?) {
             broadcasts.add(conversationId to selfId)
         }
-        override fun setFocusedConversation(conversationId: String?) = Unit
-        override fun showDestinationBlockedToast(blocked: Boolean) = Unit
     }
 
     private lateinit var context: Context
@@ -160,6 +163,7 @@ class ReceiveMmsUseCaseTest {
     private lateinit var gateway: FakeGateway
     private lateinit var legacy: FakeLegacy
     private lateinit var uiReads: RecordingUiReads
+    private lateinit var selfIdNotifier: RecordingSelfIdNotifier
     private lateinit var useCase: ReceiveMmsUseCase
 
     @Before
@@ -171,8 +175,10 @@ class ReceiveMmsUseCaseTest {
         gateway = FakeGateway()
         legacy = FakeLegacy()
         uiReads = RecordingUiReads()
+        selfIdNotifier = RecordingSelfIdNotifier()
         SyncAccess.testOverride = RecordingSyncService()
-        ConversationUiAccess.testOverride = uiReads
+        ConversationUiReadAccess.testOverride = uiReads
+        ConversationSelfIdNotifierAccess.testOverride = selfIdNotifier
         val pduFacade = PduFacade(context, supportMmsContentDisposition = { true }, persisterBridge = bridge)
         val writerGateway = WriterGateway()
         val placeholderWriter = MmsPlaceholderWriter(
@@ -213,7 +219,8 @@ class ReceiveMmsUseCaseTest {
     fun tearDown() {
         db.close()
         SyncAccess.testOverride = null
-        ConversationUiAccess.testOverride = null
+        ConversationUiReadAccess.testOverride = null
+        ConversationSelfIdNotifierAccess.testOverride = null
     }
 
     /**

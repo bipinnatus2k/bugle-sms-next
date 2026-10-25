@@ -4,7 +4,8 @@ import android.content.Context
 import androidx.room.withTransaction
 import dev.bipinnatus.messaging.core.data.BugleDatabase
 import dev.bipinnatus.messaging.core.data.dao.SyncDao
-import dev.bipinnatus.messaging.core.data.di.ConversationUiAccess
+import dev.bipinnatus.messaging.core.data.di.ConversationSelfIdNotifierAccess
+import dev.bipinnatus.messaging.core.data.di.ConversationUiReadAccess
 import dev.bipinnatus.messaging.core.data.entity.MessageEntity
 import dev.bipinnatus.messaging.core.data.entity.PartEntity
 import dev.bipinnatus.messaging.core.data.sync.SyncConversationOrchestrator
@@ -68,7 +69,7 @@ class MmsPlaceholderWriter(
         allowAutoRetrieve: Boolean,
     ): MmsPlaceholderOutcome? {
         val orchestrator = orchestratorFactory(gateway)
-        val ui = ConversationUiAccess.reads(context)
+        val ui = ConversationUiReadAccess.reads(context)
 
         val recipients = gateway.getRecipientsByThread(record.threadId) // 旧 :83
         val from = (if (recipients.size == 1) {
@@ -158,7 +159,7 @@ class MmsPlaceholderWriter(
                     keepArchived = blocked,
                     shouldAutoSwitchSelfId = true,
                 )
-                ui.broadcastConversationSelfIdChange(
+                ConversationSelfIdNotifierAccess.notifier(context).broadcastConversationSelfIdChange(
                     conversationId.toString(),
                     orchestrator.getConversationSelfId(conversationId)?.toString(),
                 )

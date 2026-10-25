@@ -30,7 +30,7 @@ A multi-module Android SMS/MMS app (AOSP Bugle derivative) written in Kotlin + C
   - `messaging.android.application` → `:app`
   - `messaging.android.library` → library modules
   - `messaging.compose` → adds Compose BOM + compiler
-  - `messaging.hilt` → Hilt DI (only `:app`)
+  - `messaging.hilt` → Hilt DI (`:app` + 需要图参与的核心/feature 模块;见 Gotcha 5)
 
 ### Frozen Versions (do not bump without user decision)
 | Tool | Version | Reason |
@@ -80,27 +80,23 @@ Feature modules expose **slot interfaces** (function types) instead of depending
 Example: `:feature:conversation` defines `MediaPickerPanelSlot`; `:app` implements it by wiring `:feature:mediapicker`'s `MediaPickerPanel`.
 
 ```kotlin
-// feature/conversation/MediaPickerPanelSlot.kt
+// feature/conversation/MediaPickerPanelSlot.kt — 7 参(7e9b1929 起带 expansion 双向)
 typealias MediaPickerPanelSlot = @Composable (
     selected: List<MediaPick>,
     onSelect: (MediaPick) -> Unit,
     onUnselect: (uri: String) -> Unit,
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
+    expansion: ComposerPanelExpansion,
+    onExpansionChange: (ComposerPanelExpansion) -> Unit,
 ) -> Unit
-
-// app/ConversationAccess.kt — implements the slot
-private val mediaPickerPanelSlot: MediaPickerPanelSlot = { selected, onSelect, onUnselect, onConfirm, onDismiss ->
-    MediaPickerPanel(
-        selected = selected.map { MediaPickerItem(it.uri, it.contentType) },
-        onSelect = { onSelect(MediaPick(it.uri, it.contentType)) },
-        onUnselect = onUnselect,
-        onConfirm = onConfirm,
-        onDismiss = onDismiss,
-        modifier = Modifier.fillMaxWidth(),
-    )
-}
 ```
+
+`:app` 侧实现曾是同名 `private val mediaPickerPanelSlot`(原 5 参示例已过时)——
+7e9b1929 起内联进 ConversationAccess 绑定层;S14/T14.3 又恢复为单一
+`private val mediaPickerPanelSlot: MediaPickerPanelSlot`(app/ConversationAccess.kt,
+两个绑定点共用,含 `ComposerPanelExpansion ↔ MediaPickerExpansion` 双向映射)。
+**示例以 ConversationAccess 绑定层现状为准,不在本文维护逐行副本。**
 
 ### Adding a New Shared Component
 **Chat UI primitives (avatar / bubble / list row / swipe / composer) → `:core:chatui`** (sizing comes from the `:core:designsystem` tokens; see `docs/spec/README.md`).
@@ -127,7 +123,7 @@ private val mediaPickerPanelSlot: MediaPickerPanelSlot = { selected, onSelect, o
 
 ## Testing Quirks
 - **Robolectric** + Compose `createComposeRule` (ui-test-manifest registers test Activity)
-- **K2 IR limitation**: Nested `viewModel()` inside composable lambdas crashes compiler. Workaround: construct ViewModel **outside** composition (see `ConversationAccess.kt:80-85`).
+- **K2 IR limitation(OBSOLETE since c0d8bfb2, 2026-10-20;S14/T14.2 复核)**: Nested `viewModel()` inside composable lambdas crashes compiler — this绕道不再需要。Workaround superseded: settings 三屏 (c0d8bfb2) 与会话/选人/People&Options 各屏 (S14/T14.2) 均在 `@AndroidEntryPoint` Activity 的 `setContent` 内组合期 `hiltViewModel()`(assisted 参数走 `creationCallback { factory.create(...) }`,见 PerSubscriptionSettingsActivity / ConversationAccess)。Current rule: VM 优先组合内 `hiltViewModel()`;只有"点按时以当下状态点火、每次新实例"的延迟创建(如 PeopleAndOptions 加参与者流)才在回调中以注入的 `@AssistedFactory` 构造。
 - **Windows file locks**: Run `./gradlew --stop` + delete `app/build/intermediates` before full test suite.
 - **One `setContent` per Compose test method**: a second `setContent` in the same Robolectric test throws `ComponentActivity … has already set content`. Loop over input tiers by holding them in a `mutableStateOf` the composable reads, then `waitForIdle()` before each assertion.
 - **`assertTextEquals` has no `includeSubtree`** (Compose ui 1.12.1): a tagged container node does not carry its child `Text`'s text, so assert in two steps — `onNodeWithTag(…).assertExists()` + `onNodeWithText(…).assertExists()`.
@@ -169,7 +165,7 @@ private val mediaPickerPanelSlot: MediaPickerPanelSlot = { selected, onSelect, o
 2. **Don't bump versions in `libs.versions.toml`** without a user decision — the table above is the summary of what the user last settled on. Do **not** infer a compatibility ceiling from the stale comment blocks that survived earlier toolchains; several of them argued for Kotlin 2.1.21 / BOM 2026.06.01 / coil 3.1.0 ceilings that the current wrapper (Gradle 9.7.1) no longer imposes. Read the values, then the comment.
 3. **Compose BOM manages `androidx.compose.*` only** — `activity-compose` versioned separately.
 4. **KSP version scheme** — the catalog now carries the standalone line `ksp = "2.3.12"` (not the old `<kotlin>-<ksp>` paired form) alongside Kotlin 2.4.20; KSP2 does not track Kotlin patch-for-patch. Verify pairing against `libs.versions.toml`, not against memory of the old pair.
-5. **Hilt only on `:app`** — feature modules are DI-free; they receive dependencies via constructor parameters or slot callbacks.
+5. **Hilt 的模块面(c0d8bfb2 + S14/T14.2 裁定,替代旧"only `:app`"规则)** — feature 模块允许 `@HiltViewModel` + 组合内 `hiltViewModel()`(需 `messaging.hilt` 约定,现 :app/:core:data/:core:mms-protocol + 5 个 feature 均已 apply);构造注入/构造参数仍是 feature 的默认取数方式。**EntryPoint 保留给** receiver/service/引导面(BugleApplication、NotifierAccess、NoConfirmationSmsSendService 等系统入口)与 `:core:data` 六 Access 三段式的图供给;UI 桥层不再手搓 VM(EntryPointAccessors + 手工 factory 构造零命中)。
 6. **Test APK on Windows**: Gradle daemon holds file locks — always `./gradlew --stop` before clean runs.
 7. **Chat UI sizing goes through the tokens** — every `dp` / corner radius in chat UI resolves through `:core:designsystem`'s `MessagingSpacing / MessagingCorner / MessagingShapes / MessagingAvatarSize / MessagingRow / MessagingSwipe`; never write a new bare literal in a `feature/*` module. Each token carries a **Metrics Provenance** tag (`current-code` / `legacy-bugle` / `m3-default` / `us` / `structure:stream`) — before tuning a value, check its source: `current-code` values are pinned to existing call sites, only `us` / `structure:stream` invite a visual change. Avatar sizes go through `MessagingAvatarSize` (`list` / `picker` / `chip` / `bubble` / `info`) — `ChatAvatar`'s `size` parameter has **no default value**, so every call site must name a token. **Provenance evidence is a grep-able snippet + file name, never a line number** — line numbers drift on any unrelated edit (spec 02's avatar migration shifted 12 of them at once); verify with `git grep -nF "<snippet>" -- <file>`. Dated line-number snapshots belong in the migration tables under `docs/spec/`, which are allowed to go stale.
 

@@ -506,8 +506,8 @@ object DataModule {
      * 会话仓库(U1 列表读 + S12 列表写族直写的供给点;:feature:conversationlist 的
      * ViewModel 经 Hilt 注入此单例)。写路径(归档/删除/已读/聚焦/拉黑)全经编排器
      * Room 直写 + telephony 网关 + 通知器——legacy 委托缝 LegacyConversationOperations
-     * 退役(ADR-0001 绞杀收官面);聚焦/toast 的 :app UI 面经 [ConversationUiAccess]
-     * .UiReads 绑定。
+     * 退役(ADR-0001 绞杀收官面);聚焦/toast 的 :app UI 写腿经 ConversationFocusWrites /
+     * DestinationBlockedToasts 绑定(S14/T14.5 拆缝后各归其位)。
      */
     @Provides
     @Singleton
@@ -517,14 +517,16 @@ object DataModule {
         ops: SyncConversationOrchestrator,
         gateway: TelephonySmsGateway,
         notifier: dev.bipinnatus.messaging.core.domain.MessagingNotifier,
-        uiReads: ConversationUiAccess.UiReads,
+        focusWrites: ConversationFocusWrites,
+        destinationBlockedToasts: DestinationBlockedToasts,
     ): ConversationRepository = RoomConversationRepository(
         database = database,
         activeSubscriptions = activeSubscriptions,
         ops = ops,
         gateway = gateway,
         notifier = notifier,
-        uiReads = uiReads,
+        focusWrites = focusWrites,
+        destinationBlockedToasts = destinationBlockedToasts,
     )
 
     /** D1:调试检查器 DAO(仅调试工具消费)。 */

@@ -16,8 +16,10 @@ package dev.bipinnatus.messaging.core.data.receive
  *     文案组装留在 :app 实现)。
  *
  * 焦点/可观察读点与 self id 广播不在本接口——它们归
- * [dev.bipinnatus.messaging.core.data.di.ConversationUiAccess] 静态缝(SMS/MMS 两条接收
- * 链共用);isSecondaryUser 判定已下沉 :core:data(UserManager.isSystemUser,C3 同款)。
+ * [dev.bipinnatus.messaging.core.data.di.ConversationUiReadAccess] 读缝与
+ * [dev.bipinnatus.messaging.core.data.di.ConversationSelfIdNotifierAccess] 通告缝(S14/T14.5
+ * 拆缝;SMS/MMS 两条接收链共用);isSecondaryUser 判定已下沉 :core:data(UserManager
+ * .isSystemUser,C3 同款)。
  *
  * 线程约定:全部方法在调用方(legacy ActionService 工作线程 / 测试 worker)上同步执行。
  */

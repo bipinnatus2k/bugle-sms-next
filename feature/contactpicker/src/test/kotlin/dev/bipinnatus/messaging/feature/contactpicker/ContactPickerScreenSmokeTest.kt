@@ -107,8 +107,8 @@ class ContactPickerScreenSmokeTest {
         val conversations = FakeConversations()
         var createdId: String? = null
         composeRule.setContent {
-            val vm = ContactPickerViewModel.factory(contacts, conversations)
-                .create(ContactPickerViewModel::class.java)
+            // S14/T14.2:VM 手工 factory 随入图删除,测试直调构造器(settings smoke 同款)。
+            val vm = ContactPickerViewModel(contacts, conversations)
             ContactPickerScreen(
                 viewModel = vm,
                 onConversationCreated = { createdId = it },
@@ -132,8 +132,8 @@ class ContactPickerScreenSmokeTest {
     @Test
     fun allContactsSection_rendersBelowFrequent() {
         composeRule.setContent {
-            val vm = ContactPickerViewModel.factory(FakeContacts(), FakeConversations())
-                .create(ContactPickerViewModel::class.java)
+            // S14/T14.2:VM 手工 factory 随入图删除,测试直调构造器(settings smoke 同款)。
+            val vm = ContactPickerViewModel(FakeContacts(), FakeConversations())
             ContactPickerScreen(viewModel = vm, onConversationCreated = {}, onBack = {})
         }
         composeRule.waitForIdle()

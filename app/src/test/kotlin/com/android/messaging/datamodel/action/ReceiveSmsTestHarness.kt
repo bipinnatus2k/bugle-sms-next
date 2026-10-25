@@ -2,10 +2,11 @@ package com.android.messaging.datamodel.action
 
 import android.telephony.SubscriptionManager
 import com.android.messaging.CharacterizationTestRule
-import com.android.messaging.datamodel.LegacyConversationUiReadsImpl
+import com.android.messaging.datamodel.LegacyConversationUiBridgeImpl
 import com.android.messaging.datamodel.LegacySmsReceiveOperationsImpl
 import dev.bipinnatus.messaging.core.data.TelephonySmsGatewayImpl
-import dev.bipinnatus.messaging.core.data.di.ConversationUiAccess
+import dev.bipinnatus.messaging.core.data.di.ConversationSelfIdNotifierAccess
+import dev.bipinnatus.messaging.core.data.di.ConversationUiReadAccess
 import dev.bipinnatus.messaging.core.data.di.ReceiveSmsAccess
 import dev.bipinnatus.messaging.core.data.participant.ParticipantRefresher
 import dev.bipinnatus.messaging.core.data.receive.ReceiveSmsUseCase
@@ -17,7 +18,7 @@ import dev.bipinnatus.messaging.core.data.sync.SyncPhoneCodec
  * [ReceiveSmsAccess.testOverride] — the self-sustained [ReceiveSmsUseCase] (Room transaction
  * over the characterization rule's own bridged bugle_db + real ContentResolver gateway +
  * SubscriptionInfo/CP2 participant refresh), with the real :app UI remnants
- * ([LegacySmsReceiveOperationsImpl] notifications/toast + [LegacyConversationUiReadsImpl]
+ * ([LegacySmsReceiveOperationsImpl] notifications/toast + [LegacyConversationUiBridgeImpl]
  * DataModel focus reads / UIIntents broadcast). Robolectric tests run without Hilt
  * (CharacterizationTestApplication), hence the override seams (same discipline as
  * [QueueEngineTestHarness] for the engine).
@@ -26,9 +27,9 @@ import dev.bipinnatus.messaging.core.data.sync.SyncPhoneCodec
  * objects, so the referee (ReceiveSmsMessageActionCharacterizationTest) keeps asserting the
  * W1c end states unchanged.
  *
- * Every test MUST clear in finally / @After: [clear] uninstalls both overrides (ReceiveSmsAccess
- * and ConversationUiAccess fast-fail when neither override nor Hilt graph is present, so a
- * stale override would mask a broken seam in another test class).
+ * Every test MUST clear in finally / @After: [clear] uninstalls all overrides (ReceiveSmsAccess,
+ * ConversationUiReadAccess and ConversationSelfIdNotifierAccess fast-fail when neither override
+ * nor Hilt graph is present, so a stale override would mask a broken seam in another test class).
  */
 object ReceiveSmsTestHarness {
 
@@ -79,12 +80,15 @@ object ReceiveSmsTestHarness {
                 )
             },
         )
-        ConversationUiAccess.testOverride = LegacyConversationUiReadsImpl()
+        val uiBridge = LegacyConversationUiBridgeImpl()
+        ConversationUiReadAccess.testOverride = uiBridge
+        ConversationSelfIdNotifierAccess.testOverride = uiBridge
     }
 
     @JvmStatic
     fun clear() {
         ReceiveSmsAccess.testOverride = null
-        ConversationUiAccess.testOverride = null
+        ConversationUiReadAccess.testOverride = null
+        ConversationSelfIdNotifierAccess.testOverride = null
     }
 }

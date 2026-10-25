@@ -7,7 +7,8 @@ import android.provider.Telephony.Sms
 import android.text.TextUtils
 import dev.bipinnatus.messaging.core.data.BugleDatabase
 import dev.bipinnatus.messaging.core.data.dao.messageTextPart
-import dev.bipinnatus.messaging.core.data.di.ConversationUiAccess
+import dev.bipinnatus.messaging.core.data.di.ConversationSelfIdNotifierAccess
+import dev.bipinnatus.messaging.core.data.di.ConversationUiReadAccess
 import dev.bipinnatus.messaging.core.data.di.SyncAccess
 import dev.bipinnatus.messaging.core.data.entity.MessageEntity
 import dev.bipinnatus.messaging.core.data.sync.SyncConversationOrchestrator
@@ -38,12 +39,12 @@ import androidx.room.withTransaction
  *  - 接收前置顺序(:78-98 的原样顺序):构建发件人 → 记 sync 时刻
  *    ([SyncAccess.onNewMessageInserted]) → thread id 解析(网关
  *    [TelephonySmsGateway.getOrCreateThreadId])→ blocked 判定 → 会话 get-or-create
- *    (收件人 = 发送者)→ focus/observable 读点([ConversationUiAccess]);
+ *    (收件人 = 发送者)→ focus/observable 读点([ConversationUiReadAccess]);
  *  - read/seen 判定(read = values READ || focused;seen = read || observable || blocked,
  *    :107-110)与 telephony 侧 read 回写、seen 无条件置 1(:111-114——W1c 惊讶点 3);
  *  - 事务内编排(:140-161):参与者两行 → INCOMING_COMPLETE 消息 + text part → 元数据刷新
  *    (smsServiceCenter/keepArchived=blocked/auto-switch=true)→ **无条件** self id 广播
- *    (W1c 惊讶点 2 quirk 经 [ConversationUiAccess.UiReads] 原样保留)→ 接收 toast;
+ *    (W1c 惊讶点 2 quirk 经读缝原样保留)→ 接收 toast;
  *  - ContentValues → [TelephonySmsGateway.IncomingSms] 的列映射(telephony 收件箱插入面);
  *  - secondary user 判定(UserManager.isSystemUser,C3 TelephonySyncObserver 同款换算)。
  *
@@ -60,7 +61,7 @@ import androidx.room.withTransaction
  *        ├─ SyncAccess.onNewMessageInserted(received)                             [sync 缝]
  *        ├─ TelephonySmsGateway.getOrCreateThreadId(address)                      [X3 网关]
  *        ├─ orchestrator.isBlockedDestination / getOrCreateConversationFromRecipient
- *        ├─ ConversationUiAccess:isFocusedConversation / isNewMessageObservable   [UI 缝]
+ *        ├─ ConversationUiReadAccess:isFocusedConversation / isNewMessageObservable [UI 读缝]
  *        ├─ read/seen 判定 + values 回写(本类,纯)
  *        ├─ TelephonySmsGateway.insertInbox(telephony 收件箱 insert)              [X3 网关]
  *        ├─ Room 事务:参与者两行(SubscriptionInfo/CP2 刷新回填)→ 消息+text part →
@@ -133,8 +134,8 @@ class ReceiveSmsUseCase(
         val conversationId = orchestrator
             .getOrCreateConversationFromRecipient(threadId, subId, archived = blocked, recipient = address)
             .toString()
-        // focus/observable 读点(旧 :98-99 经 DataModel;原样保留在 legacy,经 UI 缝)。
-        val ui = ConversationUiAccess.reads(context)
+        // focus/observable 读点(旧 :98-99 经 DataModel;原样保留在 legacy,经 UI 读缝)。
+        val ui = ConversationUiReadAccess.reads(context)
         val inFocusedConversation = ui.isFocusedConversation(conversationId)
         val inObservableConversation = ui.isNewMessageObservable(conversationId)
 
@@ -210,7 +211,7 @@ class ReceiveSmsUseCase(
 
                     // **无条件** self id 广播(旧 :549-555 的 quirk:忽略切换布尔,未切换也
                     // 通告当前 self id;接收面特征测试 #2/#3 锁定)。读取刷新后的当前值。
-                    ui.broadcastConversationSelfIdChange(
+                    ConversationSelfIdNotifierAccess.notifier(context).broadcastConversationSelfIdChange(
                         conversationId,
                         orchestrator.getConversationSelfId(conversationId.toLong())?.toString(),
                     )

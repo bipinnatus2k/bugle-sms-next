@@ -25,6 +25,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
+import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.bipinnatus.messaging.core.chatui.AvatarStack
 import dev.bipinnatus.messaging.core.chatui.ChatAvatarSpec
 import dev.bipinnatus.messaging.core.designsystem.MessagingAvatarSize
@@ -33,6 +34,7 @@ import dev.bipinnatus.messaging.core.domain.AvatarTile
 import dev.bipinnatus.messaging.core.domain.ConversationListItem
 import dev.bipinnatus.messaging.core.domain.ConversationRepository
 import dev.bipinnatus.messaging.core.domain.avatarTilesOf
+import javax.inject.Inject
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.map
@@ -42,25 +44,14 @@ import kotlinx.coroutines.flow.stateIn
  * 选会话 VM(S3b):仅 ACTIVE 会话、无选择/滑动逻辑的轻量投影(转发/分享/小部件
  * 配置共用的目标选择数据源;旧三种入口都是 ConversationListFragment 的 pick 态)。
  */
-class ConversationPickerViewModel(
+@HiltViewModel
+class ConversationPickerViewModel @Inject constructor(
     conversationRepository: ConversationRepository,
 ) : ViewModel() {
     val rows: StateFlow<List<ConversationListItem>> =
         conversationRepository.observeConversationListItems(ArchiveMode.ACTIVE)
             .map { rows -> rows.filter { it.timestamp > 0 } }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
-
-    companion object {
-        fun factory(repository: ConversationRepository) = ViewModelFactory(repository)
-    }
-
-    class ViewModelFactory(
-        private val repository: ConversationRepository,
-    ) : androidx.lifecycle.ViewModelProvider.Factory {
-        @Suppress("UNCHECKED_CAST")
-        override fun <T : ViewModel> create(modelClass: Class<T>): T =
-            ConversationPickerViewModel(repository) as T
-    }
 }
 
 /**

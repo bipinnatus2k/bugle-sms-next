@@ -4,7 +4,8 @@ import android.content.ContentValues
 import android.content.Context
 import android.provider.Telephony.Sms
 import dev.bipinnatus.messaging.core.data.BugleDatabase
-import dev.bipinnatus.messaging.core.data.di.ConversationUiAccess
+import dev.bipinnatus.messaging.core.data.di.ConversationSelfIdNotifierAccess
+import dev.bipinnatus.messaging.core.data.di.ConversationUiReadAccess
 import dev.bipinnatus.messaging.core.data.di.SyncAccess
 import dev.bipinnatus.messaging.core.data.participant.ParticipantRefresher
 import dev.bipinnatus.messaging.core.data.sync.SyncConversationOrchestrator
@@ -51,7 +52,8 @@ class ReceiveSmsUseCaseTest {
         gateway = FakeGateway()
         syncService = RecordingSyncService()
         SyncAccess.testOverride = syncService
-        ConversationUiAccess.testOverride = FakeUiReads(legacy)
+        ConversationUiReadAccess.testOverride = FakeUiReads(legacy)
+        ConversationSelfIdNotifierAccess.testOverride = FakeSelfIdNotifier(legacy)
         useCase = ReceiveSmsUseCase(
             context = context,
             database = db,
@@ -94,7 +96,8 @@ class ReceiveSmsUseCaseTest {
     @After
     fun tearDown() {
         SyncAccess.testOverride = null
-        ConversationUiAccess.testOverride = null
+        ConversationUiReadAccess.testOverride = null
+        ConversationSelfIdNotifierAccess.testOverride = null
         db.close()
     }
 
@@ -258,14 +261,15 @@ class ReceiveSmsUseCaseTest {
         assertTrue(legacy.notifiedAfterInsert)
     }
 
-    private class FakeUiReads(val legacy: FakeLegacyOperations) : ConversationUiAccess.UiReads {
+    private class FakeUiReads(val legacy: FakeLegacyOperations) : ConversationUiReadAccess.ConversationUiReads {
         override fun isFocusedConversation(conversationId: String): Boolean = legacy.inFocused
         override fun isNewMessageObservable(conversationId: String): Boolean = legacy.inObservable
+    }
+
+    private class FakeSelfIdNotifier(val legacy: FakeLegacyOperations) : ConversationSelfIdNotifierAccess.ConversationSelfIdNotifier {
         override fun broadcastConversationSelfIdChange(conversationId: String, selfId: String?) {
             legacy.broadcasts.add(conversationId to selfId)
         }
-        override fun setFocusedConversation(conversationId: String?) = Unit
-        override fun showDestinationBlockedToast(blocked: Boolean) = Unit
     }
 
     /** 记录型 SyncService 替身(只暴露用例触达的 onNewMessageInserted)。 */

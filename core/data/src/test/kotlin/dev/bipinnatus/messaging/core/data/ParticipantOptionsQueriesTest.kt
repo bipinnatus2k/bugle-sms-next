@@ -69,7 +69,8 @@ class ParticipantOptionsQueriesTest {
             ),
             FailingWriteTelephonyGateway(),
             FailingMessagingNotifier(),
-            FailingUiReads(),
+            FailingUiWrites(),
+            FailingUiWrites(),
         )
     }
 

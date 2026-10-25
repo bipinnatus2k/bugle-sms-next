@@ -1,6 +1,7 @@
 package dev.bipinnatus.messaging.core.data
 
-import dev.bipinnatus.messaging.core.data.di.ConversationUiAccess
+import dev.bipinnatus.messaging.core.data.di.ConversationFocusWrites
+import dev.bipinnatus.messaging.core.data.di.DestinationBlockedToasts
 import dev.bipinnatus.messaging.core.domain.MessagingNotifier
 import dev.bipinnatus.messaging.core.domain.TelephonySmsGateway
 
@@ -26,14 +27,7 @@ internal class FailingMessagingNotifier : MessagingNotifier {
         error("unexpected deleteConversationChannel")
 }
 
-internal class FailingUiReads : ConversationUiAccess.UiReads {
-    override fun isFocusedConversation(conversationId: String): Boolean = false
-
-    override fun isNewMessageObservable(conversationId: String): Boolean = false
-
-    override fun broadcastConversationSelfIdChange(conversationId: String, selfId: String?) =
-        error("unexpected broadcastConversationSelfIdChange")
-
+internal class FailingUiWrites : ConversationFocusWrites, DestinationBlockedToasts {
     override fun setFocusedConversation(conversationId: String?) =
         error("unexpected setFocusedConversation")
 

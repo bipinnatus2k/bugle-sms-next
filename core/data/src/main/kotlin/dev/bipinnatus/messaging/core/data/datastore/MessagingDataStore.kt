@@ -114,7 +114,8 @@ class MessagingDataStore private constructor(
     suspend fun getWidgetConversationId(appWidgetId: Int): String? =
         dataStore.data.first()[widgetConversationKey(appWidgetId)]
 
-    suspend fun setWidgetConversationId(appWidgetId: Int, conversationId: String?) {
+    /** [dev.bipinnatus.messaging.core.domain.ConversationWidgetBindings] 写点(S14/T14.4)。 */
+    override suspend fun setWidgetConversationId(appWidgetId: Int, conversationId: String?) {
         dataStore.edit { prefs ->
             val key = widgetConversationKey(appWidgetId)
             if (conversationId == null) prefs.remove(key) else prefs[key] = conversationId

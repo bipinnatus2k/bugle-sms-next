@@ -24,6 +24,7 @@ import com.android.messaging.datamodel.data.MessageData
 import com.android.messaging.ui.BaseBugleActivity
 import com.android.messaging.ui.UIIntents
 import com.android.messaging.ui.bindForwardMessagePicker
+import dagger.hilt.android.AndroidEntryPoint
 
 /**
  * An activity that lets the user forward a SMS/MMS message by picking from a conversation in the
@@ -32,7 +33,11 @@ import com.android.messaging.ui.bindForwardMessagePicker
  * S7b L1: 休眠面删除后的翻转宿主壳。旧 ConversationListFragmentHost 实现体(仅被被删
  * ConversationListFragment 回调)一并删除;选择面 = ComposeView 内的
  * ConversationPickerScreen(ConversationPickerAccess.bindForwardMessagePicker)。
+ *
+ * S14/T14.2:@AndroidEntryPoint 壳(manifest 不动)——Compose 绑定内的 hiltViewModel
+ * 由此取得图的 ViewModelProvider。
  */
+@AndroidEntryPoint
 class ForwardMessageActivity : BaseBugleActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)

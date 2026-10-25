@@ -66,7 +66,8 @@ class ConversationDaoTest {
             ),
             FailingWriteTelephonyGateway(),
             FailingMessagingNotifier(),
-            FailingUiReads(),
+            FailingUiWrites(),
+            FailingUiWrites(),
         )
     }
 

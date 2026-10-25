@@ -94,8 +94,8 @@ class ConversationPickerScreenSmokeTest {
         val picked = mutableListOf<String>()
         var newClicked = false
         composeRule.setContent {
-            val vm = ConversationPickerViewModel.factory(repos)
-                .create(ConversationPickerViewModel::class.java)
+            // S14/T14.2:VM 手工 factory 随入图删除,测试直调构造器(settings smoke 同款)。
+            val vm = ConversationPickerViewModel(repos)
             ConversationPickerScreen(
                 viewModel = vm,
                 title = "选择会话",
@@ -116,8 +116,8 @@ class ConversationPickerScreenSmokeTest {
     fun withoutNewConversationFlag_entryHidden() {
         val repos = FakeRepos()
         composeRule.setContent {
-            val vm = ConversationPickerViewModel.factory(repos)
-                .create(ConversationPickerViewModel::class.java)
+            // S14/T14.2:VM 手工 factory 随入图删除,测试直调构造器(settings smoke 同款)。
+            val vm = ConversationPickerViewModel(repos)
             ConversationPickerScreen(
                 viewModel = vm,
                 title = "选择会话",

@@ -16,8 +16,11 @@
 package dev.bipinnatus.messaging.feature.conversation
 
 import androidx.lifecycle.ViewModel
-import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import dagger.assisted.Assisted
+import dagger.assisted.AssistedFactory
+import dagger.assisted.AssistedInject
+import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.bipinnatus.messaging.core.domain.ConversationDeletion
 import dev.bipinnatus.messaging.core.domain.ConversationOptions
 import dev.bipinnatus.messaging.core.domain.ConversationRepository
@@ -52,10 +55,10 @@ data class PeopleAndOptionsUiState(
 }
 
 /**
- * People & Options VM(S7a P4;ContactPickerViewModel 同款"普通 VM + 工厂"模式——
- * 携 conversationId 参数,不走 @HiltViewModel)。数据双流 combine(S3a 的 combine 模式):
- * 参与者流 + 会话元数据流(Room 失效驱动,操作落库自动刷新);写操作全部经
- * [ConversationRepository] 的委托缝(旧 Action 入队,事务/通知零漂移):
+ * People & Options VM(S7a P4;S14/T14.2 入图:携 conversationId 运行期参数,照
+ * PerSubscriptionSettingsViewModel 的 assisted 先例)。数据双流 combine(S3a 的
+ * combine 模式):参与者流 + 会话元数据流(Room 失效驱动,操作落库自动刷新);写操作
+ * 全部经 [ConversationRepository](写路径在委托缝后是旧 Action,事务/通知零漂移):
  *
  *  - 拉黑/解拉黑:旧 PeopleAndOptionsData.setDestinationBlocked(:175-185)——
  *    传会话 id + 目的地(一对一对方),action 体联动归档/取消归档;
@@ -64,9 +67,10 @@ data class PeopleAndOptionsUiState(
  *  - 删除:旧 ConversationData.deleteConversation(:624-632)——cutoff = 元数据行的
  *    sort_timestamp(按"用户可见的最后消息"删),行缺失回退当前时刻。
  */
-class PeopleAndOptionsViewModel(
+@HiltViewModel(assistedFactory = PeopleAndOptionsViewModel.Factory::class)
+class PeopleAndOptionsViewModel @AssistedInject constructor(
     private val repository: ConversationRepository,
-    private val conversationId: String,
+    @Assisted private val conversationId: String,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(PeopleAndOptionsUiState(isLoading = true))
@@ -112,19 +116,9 @@ class PeopleAndOptionsViewModel(
         }
     }
 
-    companion object {
-        fun factory(
-            repository: ConversationRepository,
-            conversationId: String,
-        ): ViewModelProvider.Factory = ViewModelFactory(repository, conversationId)
-
-        class ViewModelFactory(
-            private val repository: ConversationRepository,
-            private val conversationId: String,
-        ) : ViewModelProvider.Factory {
-            @Suppress("UNCHECKED_CAST")
-            override fun <T : ViewModel> create(modelClass: Class<T>): T =
-                PeopleAndOptionsViewModel(repository, conversationId) as T
-        }
+    /** 组合内 hiltViewModel 的 assisted 入口(S14/T14.2;conversationId 运行期参数)。 */
+    @AssistedFactory
+    interface Factory {
+        fun create(conversationId: String): PeopleAndOptionsViewModel
     }
 }

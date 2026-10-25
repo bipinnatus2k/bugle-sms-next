@@ -15,51 +15,34 @@
  */
 package com.android.messaging.ui
 
-import android.appwidget.AppWidgetManager
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import com.android.messaging.datamodel.data.MessageData
 import com.android.messaging.ui.conversationlist.ShareIntentActivity
-import dagger.hilt.EntryPoint
-import dagger.hilt.InstallIn
-import dagger.hilt.android.EntryPointAccessors
-import dagger.hilt.components.SingletonComponent
 import dev.bipinnatus.messaging.core.designsystem.BugleTheme
-import dev.bipinnatus.messaging.core.domain.ConversationRepository
 import dev.bipinnatus.messaging.feature.conversationlist.ConversationPickerScreen
 import dev.bipinnatus.messaging.feature.conversationlist.ConversationPickerViewModel
 
 /**
- * S3b 选会话翻转桥:转发/分享/小部件配置三个 legacy Activity 共用
- * [ConversationPickerScreen](EntryPoint 取仓库;VM 组合外构造,同款接缝纪律)。
- * draft 构建与 widget 落库全部留在 Activity 的 legacy 代码里(零漂移),本桥只管 UI。
+ * S3b 选会话翻转桥:转发/分享/小部件配置三个 legacy Activity(@AndroidEntryPoint 壳,
+ * manifest 不动)共用 [ConversationPickerScreen];VM 由组合内 hiltViewModel 从 Hilt 图
+ * 解析(S14/T14.2,EntryPoint 手搓仓库/factory 构造随下线)。draft 构建与 widget 落库
+ * 全部留在 Activity 的 legacy 代码里(零漂移),本桥只管 UI 装载与回调路由。
  */
-@EntryPoint
-@InstallIn(SingletonComponent::class)
-interface ConversationPickerAccessEntryPoint {
-    fun conversationRepository(): ConversationRepository
-}
 
 private fun ComposeView.prepare(activity: ComponentActivity) {
     setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
 }
 
-private fun pickerViewModel(activity: ComponentActivity): ConversationPickerViewModel =
-    ConversationPickerViewModel.factory(
-        EntryPointAccessors.fromApplication(
-            activity.applicationContext, ConversationPickerAccessEntryPoint::class.java,
-        ).conversationRepository(),
-    ).create(ConversationPickerViewModel::class.java)
-
 /** 转发目标选择(旧 ForwardMessageActivity:选中即携 draft 拉起会话页)。 */
 fun ComposeView.bindForwardMessagePicker(activity: ComponentActivity, draft: MessageData?) {
-    val viewModel = pickerViewModel(activity)
     prepare(activity)
     setContent {
         BugleTheme {
             ConversationPickerScreen(
-                viewModel = viewModel,
+                viewModel = hiltViewModel<ConversationPickerViewModel>(),
                 title = activity.getString(
                     com.android.messaging.R.string.forward_message_activity_title),
                 allowNewConversation = true,
@@ -79,12 +62,11 @@ fun ComposeView.bindForwardMessagePicker(activity: ComponentActivity, draft: Mes
 
 /** 分享目标选择(旧 ShareIntentFragment 的选择面;draft 由 Activity 侧 legacy 逻辑构建)。 */
 fun ComposeView.bindShareIntentPicker(activity: ShareIntentActivity, draft: MessageData?) {
-    val viewModel = pickerViewModel(activity)
     prepare(activity)
     setContent {
         BugleTheme {
             ConversationPickerScreen(
-                viewModel = viewModel,
+                viewModel = hiltViewModel<ConversationPickerViewModel>(),
                 title = activity.getString(com.android.messaging.R.string.share_intent_label),
                 allowNewConversation = true,
                 onPick = { conversationId ->
@@ -101,33 +83,23 @@ fun ComposeView.bindShareIntentPicker(activity: ShareIntentActivity, draft: Mess
     }
 }
 
-/** 小部件配置选择(旧 WidgetPickConversationActivity:选中落 DataStore 绑定 + RESULT_OK)。 */
-fun ComposeView.bindWidgetPickPicker(activity: WidgetPickConversationActivity, appWidgetId: Int) {
-    val viewModel = pickerViewModel(activity)
+/**
+ * 小部件配置选择(旧 WidgetPickConversationActivity):纯路由——选中回调交宿主
+ * (T14.4:DataStore 写 + runBlocking 保序 + RESULT_OK 收尾原样上提出绑定层,归位
+ * Activity 的 legacy 代码,同本桥 KDoc 的 S3b 分工承诺)。
+ */
+fun ComposeView.bindWidgetPickPicker(
+    activity: WidgetPickConversationActivity,
+    onPick: (String) -> Unit,
+) {
     prepare(activity)
     setContent {
         BugleTheme {
             ConversationPickerScreen(
-                viewModel = viewModel,
+                viewModel = hiltViewModel<ConversationPickerViewModel>(),
                 title = activity.getString(com.android.messaging.R.string.app_name),
                 allowNewConversation = false, // 旧 HIDE_NEW_CONVERSATION_BUTTON_KEY
-                onPick = { conversationId ->
-                    // S7a/P6:DataStore 真相写入(S5 Glance 读点)。S7b L2.2:legacy
-                    // BuglePrefs 镜像与 WidgetConversationProvider.rebuildWidget 随
-                    // legacy RemoteViews widget 四件套删除;配置完成后系统会向 Glance
-                    // provider 派发更新,DataStore 写点须先于 finish() 落盘,故保留
-                    // runBlocking 保序。
-                    kotlinx.coroutines.runBlocking {
-                        dev.bipinnatus.messaging.core.data.datastore.MessagingDataStore
-                            .create(activity).setWidgetConversationId(appWidgetId, conversationId)
-                    }
-                    activity.setResult(
-                        android.app.Activity.RESULT_OK,
-                        android.content.Intent().putExtra(
-                            AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId),
-                    )
-                    activity.finish()
-                },
+                onPick = onPick,
                 onBack = { activity.finish() },
             )
         }

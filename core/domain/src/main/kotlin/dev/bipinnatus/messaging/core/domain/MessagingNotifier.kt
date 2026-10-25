@@ -37,7 +37,7 @@ interface MessagingNotifier {
     /**
      * 删除一个会话的专用通知渠道(S12 会话删除尾腿;旧 DeleteConversationAction →
      * NotificationsUtil.deleteNotificationChannel,src/.../util/NotificationsUtil.kt:60-64)。
-     * 渠道 id = conversationId 原样(PeopleAndOptionsAccess 的创建约定同源);渠道不存在时
+     * 渠道 id = conversationId 原样(PeopleAndOptionsActivity 的创建约定同源);渠道不存在时
      * 平台 no-op。
      */
     suspend fun deleteConversationChannel(conversationId: String)

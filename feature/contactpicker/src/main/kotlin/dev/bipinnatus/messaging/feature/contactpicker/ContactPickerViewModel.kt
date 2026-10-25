@@ -4,6 +4,10 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.paging.PagingData
 import androidx.paging.cachedIn
+import dagger.assisted.Assisted
+import dagger.assisted.AssistedFactory
+import dagger.assisted.AssistedInject
+import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.bipinnatus.messaging.core.domain.ContactEntry
 import dev.bipinnatus.messaging.core.domain.ContactRepository
 import dev.bipinnatus.messaging.core.domain.ConversationRepository
@@ -63,11 +67,12 @@ data class ContactPickerUiState(
  * 会话(hybrid 态再加人),本屏改为确认时一次建完——终态等价,少一次中间建会话;
  * ② 旧码建完仍在 hybrid 态预输正文,本屏确认后直接交宿主(正文预填不迁移)。
  */
-class ContactPickerViewModel(
+@HiltViewModel(assistedFactory = ContactPickerViewModel.Factory::class)
+class ContactPickerViewModel @AssistedInject constructor(
     private val contacts: ContactRepository,
     private val conversations: ConversationRepository,
-    /** 加参与者模式的既有参与者 chips(空 = S2 新建会话模式)。 */
-    initialChips: List<RecipientChip> = emptyList(),
+    /** 加参与者模式的既有参与者 chips(空 = S2 新建会话模式;运行期参数走 assisted)。 */
+    @Assisted initialChips: List<RecipientChip> = emptyList(),
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(ContactPickerUiState(chips = initialChips))
@@ -160,21 +165,13 @@ class ContactPickerViewModel(
         _state.update { it.copy(chips = current + chip) }
     }
 
-    companion object {
-        fun factory(
-            contacts: ContactRepository,
-            conversations: ConversationRepository,
-            initialChips: List<RecipientChip> = emptyList(),
-        ) = ViewModelFactory(contacts, conversations, initialChips)
-    }
-
-    class ViewModelFactory(
-        private val contacts: ContactRepository,
-        private val conversations: ConversationRepository,
-        private val initialChips: List<RecipientChip> = emptyList(),
-    ) : androidx.lifecycle.ViewModelProvider.Factory {
-        @Suppress("UNCHECKED_CAST")
-        override fun <T : ViewModel> create(modelClass: Class<T>): T =
-            ContactPickerViewModel(contacts, conversations, initialChips) as T
+    /**
+     * 组合内 hiltViewModel 的 assisted 入口(S14/T14.2;initialChips 是运行期参数,照
+     * PerSubscriptionSettingsViewModel 先例;People & Options 的加参与者流在回调中以
+     * factory 点火(既有参与者 chips 到手才能建 VM),新建会话流走组合内 creationCallback)。
+     */
+    @AssistedFactory
+    interface Factory {
+        fun create(initialChips: List<RecipientChip>): ContactPickerViewModel
     }
 }

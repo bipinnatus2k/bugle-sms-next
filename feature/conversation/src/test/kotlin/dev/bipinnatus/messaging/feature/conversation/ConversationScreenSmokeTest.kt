@@ -151,9 +151,11 @@ class ConversationScreenSmokeTest {
         }
         // 规格 ⑤ §9.3:三条文案改资源串后,Robolectric 默认 locale(en)取英值;发送键改走
         // tag(它的朗读文案来自 conversation_compose_send,与 message_action_resend 的 Send 撞词面)。
-        composeRule.onNodeWithTag("chat_compose_send").assertExists()
+        // 7d02824e(用户裁定):发送键随文本显隐——空输入不组合,输入后出现。
+        composeRule.onNodeWithTag("chat_compose_send").assertDoesNotExist()
         composeRule.onNodeWithText("Type a message").assertExists()
         composeRule.onNodeWithTag("chat_compose_input").performTextInput("hi")
+        composeRule.onNodeWithTag("chat_compose_send").assertExists()
     }
 
     @Test

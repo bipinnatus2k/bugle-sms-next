@@ -34,6 +34,7 @@ import com.android.messaging.ui.BaseBugleActivity
 import com.android.messaging.ui.UIIntents
 import com.android.messaging.ui.bindShareIntentPicker
 import com.android.messaging.util.Assert
+import dagger.hilt.android.AndroidEntryPoint
 import com.android.messaging.util.FileUtil
 import com.android.messaging.util.LogUtil
 import com.android.messaging.util.MediaMetadataRetrieverWrapper
@@ -43,6 +44,11 @@ import java.io.FileNotFoundException
 import java.io.IOException
 import java.io.InputStreamReader
 
+/**
+ * S14/T14.2:@AndroidEntryPoint 壳(manifest 不动)——Compose 绑定内的 hiltViewModel
+ * 由此取得图的 ViewModelProvider。
+ */
+@AndroidEntryPoint
 class ShareIntentActivity : BaseBugleActivity() {
     private var mDraftMessage: MessageData? = null
 

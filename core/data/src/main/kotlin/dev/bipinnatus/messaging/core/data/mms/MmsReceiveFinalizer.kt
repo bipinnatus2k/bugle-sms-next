@@ -7,7 +7,8 @@ import dev.bipinnatus.messaging.core.data.BugleDatabase
 import dev.bipinnatus.messaging.core.data.dao.SyncDao
 import dev.bipinnatus.messaging.core.data.dao.emptyTextPart
 import dev.bipinnatus.messaging.core.data.dao.messageTextPart
-import dev.bipinnatus.messaging.core.data.di.ConversationUiAccess
+import dev.bipinnatus.messaging.core.data.di.ConversationSelfIdNotifierAccess
+import dev.bipinnatus.messaging.core.data.di.ConversationUiReadAccess
 import dev.bipinnatus.messaging.core.data.di.SyncAccess
 import dev.bipinnatus.messaging.core.data.entity.MessageEntity
 import dev.bipinnatus.messaging.core.data.entity.PartEntity
@@ -107,11 +108,13 @@ class MmsFinalizeOutcome(
  * :541-547)与 UI 面(toast/通知/provider 播发 :550-557)留在 :app 适配器(原样);
  * 本类承接 bugle 侧事务(:443-511):参与者两行(含刷新回填)→ 发件人解析(1:1 短路 /
  * addr 表 / unknown sender)→ blocked → 会话 get-or-create → 焦点/可观察读点
- * ([ConversationUiAccess],**mRead = focused、mSeen = observable**,旧 :475-476 —— 不并
+ * (经 [dev.bipinnatus.messaging.core.data.di.ConversationUiReadAccess] 读缝,S14/T14.5 前为
+ * ConversationUiAccess,**mRead = focused、mSeen = observable**,旧 :475-476 —— 不并
  * blocked,与短信接收的 seen 判定有意不同)→ createMmsMessage 组装(INCOMING_COMPLETE)
  * → 覆写占位行(updateMessageInTransaction:删旧部件重插 + 全列覆写)→ 会话迁移记账
  * (删空/按需刷新,旧 :497-508)→ 最终会话元数据刷新(auto-switch = true,旧 :510-511;
- * 逐次广播 quirk 经 [ConversationUiAccess.UiReads] 原样保留)。
+ * 逐次广播 quirk 经 [dev.bipinnatus.messaging.core.data.di.ConversationSelfIdNotifierAccess]
+ * 通告缝原样保留)。
  *
  * rawStatus 取值照旧 MmsUtils.java:1514-1515 的旧实现(bugleStatus < 100 ? retrieveStatus
  * : responseStatus;INCOMING_COMPLETE = 100 → 恒 responseStatus),与其 KDoc 相反——C2
@@ -135,7 +138,7 @@ class MmsReceiveFinalizer(
         record: FinalizedMmsRecord,
     ): MmsFinalizeOutcome {
         val orchestrator = orchestratorFactory(gateway)
-        val ui = ConversationUiAccess.reads(context)
+        val ui = ConversationUiReadAccess.reads(context)
         val messageId = params.messageId.toLong()
 
         return runBlocking {
@@ -255,11 +258,12 @@ class MmsReceiveFinalizer(
                             )
                         if (refreshed) {
                             // 旧 :549-555 的无条件广播(刷新路径内)。
-                            ui.broadcastConversationSelfIdChange(
-                                notificationConversationId,
-                                orchestrator.getConversationSelfId(notificationConversation)
-                                    ?.toString(),
-                            )
+                            ConversationSelfIdNotifierAccess.notifier(context)
+                                .broadcastConversationSelfIdChange(
+                                    notificationConversationId,
+                                    orchestrator.getConversationSelfId(notificationConversation)
+                                        ?.toString(),
+                                )
                         }
                     }
                 }
@@ -271,7 +275,7 @@ class MmsReceiveFinalizer(
                     keepArchived = blockedSender,
                 )
                 // 无条件 self id 广播(旧 :549-555 的 quirk;最终会话的当前值)。
-                ui.broadcastConversationSelfIdChange(
+                ConversationSelfIdNotifierAccess.notifier(context).broadcastConversationSelfIdChange(
                     conversationIdString,
                     orchestrator.getConversationSelfId(conversationId)?.toString(),
                 )

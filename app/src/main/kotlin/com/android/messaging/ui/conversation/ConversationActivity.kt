@@ -34,6 +34,7 @@ import com.android.messaging.ui.bindConversationScreen
 import com.android.messaging.ui.bindNewConversationScreen
 import com.android.messaging.ui.conversationlist.ConversationListActivity
 import androidx.core.net.toUri
+import dagger.hilt.android.AndroidEntryPoint
 
 /**
  * S7b L1: 休眠面删除后的翻转宿主壳。旧 ConversationFragment / ContactPickerFragment /
@@ -41,7 +42,11 @@ import androidx.core.net.toUri
  * (既有会话 / 新建会话)+ widget 的"更多会话"跳转与附件直显分支。原 Fragment 宿主
  * 回调(ConversationFragmentHost / ContactPickerFragmentHost)与 updateUiState 状态机
  * 仅被被删 Fragment 驱动,一并删除(删除性修剪,无行为新增)。
+ *
+ * S14/T14.2:@AndroidEntryPoint(壳,manifest 不动)——Compose 绑定内的 hiltViewModel
+ * 由此取得图的 ViewModelProvider(ConversationAccess 同文件 KDoc)。
  */
+@AndroidEntryPoint
 class ConversationActivity : BugleActionBarActivity() {
     private var mConversationId: String? = null
 

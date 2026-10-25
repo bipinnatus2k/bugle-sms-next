@@ -26,7 +26,8 @@ import dev.bipinnatus.messaging.core.data.BugleDatabase
 import dev.bipinnatus.messaging.core.data.TelephonySmsGatewayImpl
 import dev.bipinnatus.messaging.core.data.FakeTelephonyProvider
 import dev.bipinnatus.messaging.core.data.datastore.MessagingDataStore
-import dev.bipinnatus.messaging.core.data.di.ConversationUiAccess
+import dev.bipinnatus.messaging.core.data.di.ConversationSelfIdNotifierAccess
+import dev.bipinnatus.messaging.core.data.di.ConversationUiReadAccess
 import dev.bipinnatus.messaging.core.data.receive.LegacySmsReceiveOperations
 import dev.bipinnatus.messaging.core.data.di.SyncAccess
 import dev.bipinnatus.messaging.core.data.receive.ReceiveSmsUseCase
@@ -148,13 +149,15 @@ class ParticipantIntegrityReproTest {
             isSecondaryUser = { false },
         )
         SyncAccess.testOverride = RecordingSync()
-        ConversationUiAccess.testOverride = FakeUi()
+        ConversationUiReadAccess.testOverride = FakeUiReads()
+        ConversationSelfIdNotifierAccess.testOverride = FakeSelfIdNotifier()
     }
 
     @After
     fun tearDown() {
         SyncAccess.testOverride = null
-        ConversationUiAccess.testOverride = null
+        ConversationUiReadAccess.testOverride = null
+        ConversationSelfIdNotifierAccess.testOverride = null
         db.close()
     }
 
@@ -251,12 +254,13 @@ class ParticipantIntegrityReproTest {
         override fun observeInitialSyncPending() = kotlinx.coroutines.flow.flowOf(false)
     }
 
-    private class FakeUi : ConversationUiAccess.UiReads {
+    private class FakeUiReads : dev.bipinnatus.messaging.core.data.di.ConversationUiReadAccess.ConversationUiReads {
         override fun isFocusedConversation(conversationId: String) = false
         override fun isNewMessageObservable(conversationId: String) = false
+    }
+
+    private class FakeSelfIdNotifier : dev.bipinnatus.messaging.core.data.di.ConversationSelfIdNotifierAccess.ConversationSelfIdNotifier {
         override fun broadcastConversationSelfIdChange(conversationId: String, selfId: String?) = Unit
-        override fun setFocusedConversation(conversationId: String?) = Unit
-        override fun showDestinationBlockedToast(blocked: Boolean) = Unit
     }
 
     private class FakeLegacyOps : dev.bipinnatus.messaging.core.data.receive.LegacySmsReceiveOperations {

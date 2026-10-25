@@ -4,7 +4,8 @@ import android.content.Context
 import dev.bipinnatus.messaging.core.data.BugleDatabase
 import dev.bipinnatus.messaging.core.data.RecordingSyncService
 import dev.bipinnatus.messaging.core.data.FakeTelephonyGateway
-import dev.bipinnatus.messaging.core.data.di.ConversationUiAccess
+import dev.bipinnatus.messaging.core.data.di.ConversationSelfIdNotifierAccess
+import dev.bipinnatus.messaging.core.data.di.ConversationUiReadAccess
 import dev.bipinnatus.messaging.core.data.di.SyncAccess
 import dev.bipinnatus.messaging.core.data.sync.SyncConversationOrchestrator
 import dev.bipinnatus.messaging.core.domain.SyncService
@@ -42,21 +43,23 @@ class MmsPlaceholderWriterTest {
         override suspend fun queryMmsSenderAddress(mmsId: Long): String? = senderAddress
     }
 
-    private class RecordingUiReads : ConversationUiAccess.UiReads {
-        val broadcasts = mutableListOf<Pair<String, String?>>()
+    private class RecordingUiReads : ConversationUiReadAccess.ConversationUiReads {
         override fun isFocusedConversation(conversationId: String): Boolean = false
         override fun isNewMessageObservable(conversationId: String): Boolean = false
+    }
+
+    private class RecordingSelfIdNotifier : ConversationSelfIdNotifierAccess.ConversationSelfIdNotifier {
+        val broadcasts = mutableListOf<Pair<String, String?>>()
         override fun broadcastConversationSelfIdChange(conversationId: String, selfId: String?) {
             broadcasts.add(conversationId to selfId)
         }
-        override fun setFocusedConversation(conversationId: String?) = Unit
-        override fun showDestinationBlockedToast(blocked: Boolean) = Unit
     }
 
     private lateinit var context: Context
     private lateinit var db: BugleDatabase
     private lateinit var gateway: RecordingGateway
     private lateinit var uiReads: RecordingUiReads
+    private lateinit var selfIdNotifier: RecordingSelfIdNotifier
     private lateinit var writer: MmsPlaceholderWriter
 
     /** 通知行载荷(pduMessageType = 130 通知;部件空 → empty part 兜底)。 */
@@ -86,8 +89,10 @@ class MmsPlaceholderWriterTest {
         db = BugleDatabase.create(context, "s12-placeholder-test-${System.nanoTime()}")
         gateway = RecordingGateway()
         uiReads = RecordingUiReads()
+        selfIdNotifier = RecordingSelfIdNotifier()
         SyncAccess.testOverride = RecordingSyncService()
-        ConversationUiAccess.testOverride = uiReads
+        ConversationUiReadAccess.testOverride = uiReads
+        ConversationSelfIdNotifierAccess.testOverride = selfIdNotifier
         writer = MmsPlaceholderWriter(
             context = context,
             database = db,
@@ -106,7 +111,8 @@ class MmsPlaceholderWriterTest {
     fun tearDown() {
         db.close()
         SyncAccess.testOverride = null
-        ConversationUiAccess.testOverride = null
+        ConversationUiReadAccess.testOverride = null
+        ConversationSelfIdNotifierAccess.testOverride = null
     }
 
     private fun messageRow(): dev.bipinnatus.messaging.core.data.entity.MessageEntity =
@@ -156,8 +162,8 @@ class MmsPlaceholderWriterTest {
         assertEquals(row.conversationId.toLong(), message.conversationId)
         // manual 分支:无条件 self id 广播 quirk(编排器版本不广播,接收链显式补;
         // 值 = 会话当前 self id——新库默认 self 行 id 为 1)。
-        assertEquals(1, uiReads.broadcasts.size)
-        assertEquals(row.conversationId, uiReads.broadcasts[0].first)
+        assertEquals(1, selfIdNotifier.broadcasts.size)
+        assertEquals(row.conversationId, selfIdNotifier.broadcasts[0].first)
         // toast 载荷(部件空 → empty part → 文本空串)
         assertNotNull(outcome.manualToast)
         assertEquals(row.conversationId, outcome.manualToast!!.conversationId)
@@ -183,7 +189,7 @@ class MmsPlaceholderWriterTest {
         assertEquals(104, message.status) // RETRYING_AUTO_DOWNLOAD
         assertEquals(1_700_000_000_000L, message.retryStartTimestamp) // = received
         assertNull(outcome.manualToast)
-        assertTrue(uiReads.broadcasts.isEmpty())
+        assertTrue(selfIdNotifier.broadcasts.isEmpty())
     }
 
     @Test
@@ -212,7 +218,7 @@ class MmsPlaceholderWriterTest {
             assertEquals(1, it.getInt(0))
         }
         // manual 分支腿齐备(元数据刷新的广播 + toast 载荷)。
-        assertEquals(1, uiReads.broadcasts.size)
+        assertEquals(1, selfIdNotifier.broadcasts.size)
         assertNotNull(outcome.manualToast)
     }
 

@@ -25,7 +25,7 @@ import com.android.messaging.R
  * ChangeSmsAppSettingRunnable 整体删除——全仓零调用方(旧 Compose 面的发送前
  * "设为默认短信应用?"拦截链随 L1 死亡;其唯一 ImeUtil.hideSoftInput 消费点随之消失,
  * ImeUtil 与 ImeDetectFrameLayout 同批清算)。保留面 = 改变默认短信应用结果回调
- * (SettingsAccess/ApplicationSettingsFragment launcher 两消费方)与
+ * (ApplicationSettingsActivity 的 launcher 等消费方)与
  * REQUEST_SET_DEFAULT_SMS_APP 常量。
  *
  * S7b L3.4: Java -> Kotlin 忠实搬移(handleChangeDefaultSmsResult 的通用 toast

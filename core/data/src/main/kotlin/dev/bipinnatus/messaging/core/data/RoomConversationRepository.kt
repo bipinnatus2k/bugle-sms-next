@@ -6,7 +6,8 @@ import androidx.paging.PagingData
 import androidx.paging.flatMap
 import androidx.room.withTransaction
 import dev.bipinnatus.messaging.core.data.dao.ConversationDao
-import dev.bipinnatus.messaging.core.data.di.ConversationUiAccess
+import dev.bipinnatus.messaging.core.data.di.ConversationFocusWrites
+import dev.bipinnatus.messaging.core.data.di.DestinationBlockedToasts
 import dev.bipinnatus.messaging.core.data.mapping.toConversation
 import dev.bipinnatus.messaging.core.data.mapping.toConversationListItem
 import dev.bipinnatus.messaging.core.data.mapping.toDraft
@@ -59,8 +60,9 @@ class RoomConversationRepository(
     private val ops: SyncConversationOrchestrator,
     private val gateway: TelephonySmsGateway,
     private val notifier: MessagingNotifier,
-    /** 聚焦写入与拉黑 toast(:app UI 面;S12 增量,ConversationUiAccess 同款静态缝)。 */
-    private val uiReads: ConversationUiAccess.UiReads,
+    /** 聚焦写入与拉黑 toast(:app UI 写腿;S12 增量,S14/T14.5 拆缝后各归其位)。 */
+    private val focusWrites: ConversationFocusWrites,
+    private val destinationBlockedToasts: DestinationBlockedToasts,
 ) : ConversationRepository {
 
     private val dao: ConversationDao = database.conversationDao()
@@ -266,12 +268,12 @@ class RoomConversationRepository(
         }
 
     override suspend fun setConversationFocus(conversationId: String) {
-        // S12:DataModel 内存抑制态(非 DB),经 UiReads 缝委托(旧 DataModel:56-58)。
-        uiReads.setFocusedConversation(conversationId)
+        // S12:DataModel 内存抑制态(非 DB),经聚焦写缝委托(旧 DataModel:56-58)。
+        focusWrites.setFocusedConversation(conversationId)
     }
 
     override suspend fun unsetConversationFocus() {
-        uiReads.setFocusedConversation(null)
+        focusWrites.setFocusedConversation(null)
     }
 
     override fun observeConversationParticipants(conversationId: String): Flow<List<Participant>> =
@@ -318,6 +320,6 @@ class RoomConversationRepository(
             }
             rowId?.let { ops.archiveConversation(it, blocked) }
         }
-        uiReads.showDestinationBlockedToast(blocked)
+        destinationBlockedToasts.showDestinationBlockedToast(blocked)
     }
 }

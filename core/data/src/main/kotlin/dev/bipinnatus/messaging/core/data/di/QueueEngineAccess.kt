@@ -181,10 +181,16 @@ interface MessagingCoreEntryPoint {
     fun syncService(): dev.bipinnatus.messaging.core.domain.SyncService
 
     /**
-     * 接收链的 UI 读点缝实现(S6/C4;[ConversationUiAccess] 的供给点,绑定在 :app 的
-     * LegacySmsReceiveModule → LegacyConversationUiReadsImpl)。
+     * 接收链的 UI 读点缝实现(S6/C4;[ConversationUiReadAccess] 的供给点,绑定在 :app 的
+     * LegacySmsReceiveModule → LegacyConversationUiBridgeImpl)。
      */
-    fun conversationUiReads(): ConversationUiAccess.UiReads
+    fun conversationUiReads(): ConversationUiReadAccess.ConversationUiReads
+
+    /**
+     * 接收链的 self id 变更通告缝实现(S6/C4 同源,S14/T14.5 拆缝;
+     * [ConversationSelfIdNotifierAccess] 的供给点,绑定同上)。
+     */
+    fun conversationSelfIdNotifier(): ConversationSelfIdNotifierAccess.ConversationSelfIdNotifier
 
     /** 参与者批量刷新服务单例(S6/C5 接缝供给点,消费方 = [ParticipantRefreshAccess])。 */
     fun participantRefreshService():

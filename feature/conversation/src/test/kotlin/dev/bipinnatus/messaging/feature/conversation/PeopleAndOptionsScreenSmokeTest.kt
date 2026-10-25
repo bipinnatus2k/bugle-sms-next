@@ -132,8 +132,8 @@ class PeopleAndOptionsScreenSmokeTest {
     private fun setContent() {
         composeRule.setContent {
             PeopleAndOptionsScreen(
-                viewModel = PeopleAndOptionsViewModel.factory(fakeRepo, "7")
-                    .create(PeopleAndOptionsViewModel::class.java),
+                // S14/T14.2:VM 手工 factory 随入图删除,测试直调构造器(settings smoke 同款)。
+                viewModel = PeopleAndOptionsViewModel(fakeRepo, "7"),
                 onBack = {},
                 onAddParticipants = {},
                 onBlockConfirmed = {},

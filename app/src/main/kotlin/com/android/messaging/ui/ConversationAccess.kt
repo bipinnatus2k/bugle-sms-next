@@ -17,41 +17,33 @@ package com.android.messaging.ui
 
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
+import androidx.core.net.toUri
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import com.android.messaging.ui.conversation.ConversationActivity
-import dagger.hilt.EntryPoint
-import dagger.hilt.android.EntryPointAccessors
-import dagger.hilt.InstallIn
-import dagger.hilt.components.SingletonComponent
 import dev.bipinnatus.messaging.core.designsystem.BugleTheme
-import dev.bipinnatus.messaging.core.domain.ConversationRepository
-import dev.bipinnatus.messaging.core.domain.MessageRepository
 import dev.bipinnatus.messaging.feature.conversation.ComposerPanelExpansion
 import dev.bipinnatus.messaging.feature.conversation.ConversationScreen
 import dev.bipinnatus.messaging.feature.conversation.ConversationViewModel
 import dev.bipinnatus.messaging.feature.conversation.MediaPick
+import dev.bipinnatus.messaging.feature.conversation.MediaPickerPanelSlot
 import dev.bipinnatus.messaging.feature.contactpicker.ContactPickerScreen
 import dev.bipinnatus.messaging.feature.contactpicker.ContactPickerViewModel
 import dev.bipinnatus.messaging.feature.mediapicker.MediaPickerExpansion
 import dev.bipinnatus.messaging.feature.mediapicker.MediaPickerItem
 import dev.bipinnatus.messaging.feature.mediapicker.MediaPickerPanel
-import androidx.core.net.toUri
 
 /**
- * U2(phase-5)会话页翻转桥:legacy [ConversationActivity](无 @AndroidEntryPoint)通过
- * EntryPoint 取仓库,组装 [ConversationViewModel],把 [ConversationScreen] 装进
- * ComposeView。QueueEngineAccess 同款接缝纪律(testOverride 不需要——会话页测试走
- * feature 模块的直接构造)。
+ * U2(phase-5)会话页翻转桥:legacy [ConversationActivity](@AndroidEntryPoint 壳,manifest
+ * 不动)把 [ConversationScreen] 装进 ComposeView;VM 由组合内 hiltViewModel 从 Hilt 图解析
+ * (S14/T14.2,settings 三屏 c0d8bfb2 同款——EntryPoint 手搓仓库/factory 构造随下线,
+ * 旧"K2 IR 嵌套 lambda 限制"绕道一并撤除)。
  */
-@EntryPoint
-@InstallIn(SingletonComponent::class)
-interface ConversationAccessEntryPoint {
-    fun conversationRepository(): ConversationRepository
-    fun messageRepository(): MessageRepository
-    fun contactRepository(): dev.bipinnatus.messaging.core.domain.ContactRepository
-}
 
 /** 会话页三态 → 面板三态(下行;COLLAPSED 时页面根本不调到面板,留这条只为穷尽)。 */
 internal fun ComposerPanelExpansion.toMediaPickerExpansion(): MediaPickerExpansion = when (this) {
@@ -67,24 +59,34 @@ internal fun MediaPickerExpansion.toComposerPanelExpansion(): ComposerPanelExpan
     MediaPickerExpansion.FULL -> ComposerPanelExpansion.FULL
 }
 
-/** Java 侧翻转桥(仅 [ConversationActivity] 的 onCreate 一处调用,src/ 豁免申报)。 */
+/**
+ * MediaPickerPanelSlot 的 :app 实现(T14.3 去重:bindConversationScreen 与
+ * bindNewConversationScreen 的就地切换两处绑定点共用同一份——MediaPick ↔
+ * MediaPickerItem 映射 + expansion 双向映射;其余回调纯转发)。
+ */
+private val mediaPickerPanelSlot: MediaPickerPanelSlot =
+    { selected, onSelect, onUnselect, onConfirm, onDismiss, expansion, onExpansionChange ->
+        MediaPickerPanel(
+            selected = selected.map { MediaPickerItem(it.uri, it.contentType) },
+            onSelect = { onSelect(MediaPick(it.uri, it.contentType)) },
+            onUnselect = onUnselect,
+            onConfirm = onConfirm,
+            onDismiss = onDismiss,
+            expansion = expansion.toMediaPickerExpansion(),
+            onExpansionChange = { reported -> onExpansionChange(reported.toComposerPanelExpansion()) },
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
+
+/** 既有会话分支(Java 侧翻转桥,仅 [ConversationActivity] 的 onCreate 一处调用)。 */
 fun ComposeView.bindConversationScreen(activity: ComponentActivity, conversationId: String) {
-    val entryPoint = EntryPointAccessors.fromApplication(
-        activity.applicationContext, ConversationAccessEntryPoint::class.java)
     setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
-    // VM 在组合外构造一次:Kotlin 2.1.21 的 K2 IR 在"嵌套 composable lambda 内
-    // viewModel(factory=...)"上会触发生成器内部错误(实测);配置变更重建 VM 可接受
-    // ——草稿由屏幕的 ON_PAUSE 持久化兜底,重进自动加载。
-    val factory = ConversationViewModel.factory(
-        entryPoint.conversationRepository(),
-        entryPoint.messageRepository(),
-        conversationId,
-    )
-    val viewModel = factory.create(ConversationViewModel::class.java)
     setContent {
         BugleTheme {
             ConversationScreen(
-                viewModel = viewModel,
+                viewModel = hiltViewModel<ConversationViewModel, ConversationViewModel.Factory>(
+                    creationCallback = { factory -> factory.create(conversationId) },
+                ),
                 onBack = { activity.finish() },
                 onOpenAttachment = { uri, contentType ->
                     openAttachment(activity, uri, contentType)
@@ -103,18 +105,7 @@ fun ComposeView.bindConversationScreen(activity: ComponentActivity, conversation
                 onDial = { destination -> startDial(activity, destination) },
                 onAddContact = { destination -> startAddContact(activity, destination) },
                 onForwardMessage = { message -> startForward(activity, message) },
-                mediaPickerPanel = { selected: List<MediaPick>, onSelect: (MediaPick) -> Unit, onUnselect: (uri: String) -> Unit, onConfirm: () -> Unit, onDismiss: () -> Unit, expansion: ComposerPanelExpansion, onExpansionChange: (ComposerPanelExpansion) -> Unit ->
-                    MediaPickerPanel(
-                        selected = selected.map { MediaPickerItem(it.uri, it.contentType) },
-                        onSelect = { onSelect(MediaPick(it.uri, it.contentType)) },
-                        onUnselect = onUnselect,
-                        onConfirm = onConfirm,
-                        onDismiss = onDismiss,
-                        expansion = expansion.toMediaPickerExpansion(),
-                        onExpansionChange = { reported -> onExpansionChange(reported.toComposerPanelExpansion()) },
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                },
+                mediaPickerPanel = mediaPickerPanelSlot,
             )
         }
     }
@@ -122,71 +113,49 @@ fun ComposeView.bindConversationScreen(activity: ComponentActivity, conversation
 
 /**
  * S2/U3 新建会话选人屏翻转桥:legacy [ConversationActivity] 空会话分支(新会话)经此
- * 装载 [ContactPickerScreen]。会话建好后**就地重设内容**为 [ConversationScreen](同一
- * ComposeView,保持 document-task 语义,不新开 task);会话 VM 在回调(非组合)中构造,
- * 避开 K2 嵌套 lambda 限制(同 bindConversationScreen)。
+ * 装载 [ContactPickerScreen]。会话建好后**就地切换**为 [ConversationScreen](同一
+ * ComposeView,保持 document-task 语义,不新开 task):建的 conversationId 落组合状态,
+ * 分支重组时 hiltViewModel 以 assisted factory 携新 id 从图解析会话 VM(c0d8bfb2 起组合内
+ * hiltViewModel 成立,旧"回调中构造避开 K2 限制"的二次 setContent 绕道撤除)。
  */
 fun ComposeView.bindNewConversationScreen(activity: ComponentActivity) {
-    val entryPoint = EntryPointAccessors.fromApplication(
-        activity.applicationContext, ConversationAccessEntryPoint::class.java)
     setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
-    val contactRepository = entryPoint.contactRepository()
-    val conversationRepository = entryPoint.conversationRepository()
-    val messageRepository = entryPoint.messageRepository()
-    val pickerViewModel = ContactPickerViewModel.factory(contactRepository, conversationRepository)
-        .create(ContactPickerViewModel::class.java)
+    var createdConversationId by mutableStateOf<String?>(null)
     setContent {
         BugleTheme {
-            ContactPickerScreen(
-                viewModel = pickerViewModel,
-                onConversationCreated = { conversationId ->
-                    val conversationViewModel = ConversationViewModel.factory(
-                        conversationRepository, messageRepository, conversationId,
-                    ).create(ConversationViewModel::class.java)
-                    setContent {
-                        BugleTheme {
-                            ConversationScreen(
-                                viewModel = conversationViewModel,
-                                onBack = { activity.finish() },
-                                onOpenAttachment = { uri, contentType ->
-                                    openAttachment(activity, uri, contentType)
-                                },
-                                // S7a P4:同 bindConversationScreen(就地重设后入口不丢)。
-                                onOpenPeopleAndOptions = {
-                                    UIIntents.get().launchPeopleAndOptionsActivity(
-                                        activity, conversationId)
-                                },
-                                // S7a.5 P-A/P-B:同 bindConversationScreen 的意图桥。
-                                onDial = { destination -> startDial(activity, destination) },
-                                onAddContact = { destination ->
-                                    startAddContact(activity, destination)
-                                },
-                                onForwardMessage = { message ->
-                                    startForward(activity, message)
-                                },
-                                mediaPickerPanel = { selected: List<MediaPick>, onSelect: (MediaPick) -> Unit, onUnselect: (uri: String) -> Unit, onConfirm: () -> Unit, onDismiss: () -> Unit, expansion: ComposerPanelExpansion, onExpansionChange: (ComposerPanelExpansion) -> Unit ->
-                                    MediaPickerPanel(
-                                        selected = selected.map {
-                                            MediaPickerItem(
-                                                it.uri,
-                                                it.contentType
-                                            )
-                                        },
-                                        onSelect = { onSelect(MediaPick(it.uri, it.contentType)) },
-                                        onUnselect = onUnselect,
-                                        onConfirm = onConfirm,
-                                        onDismiss = onDismiss,
-                                        expansion = expansion.toMediaPickerExpansion(),
-                                        onExpansionChange = { reported -> onExpansionChange(reported.toComposerPanelExpansion()) },
-                                        modifier = Modifier.fillMaxWidth(),
-                                    )
-                                },
-                            )
-                        }
-                    }
-                },
-                onBack = { activity.finish() },
-            )
+            val conversationId = createdConversationId
+            if (conversationId == null) {
+                ContactPickerScreen(
+                    viewModel = hiltViewModel<ContactPickerViewModel, ContactPickerViewModel.Factory>(
+                        creationCallback = { factory -> factory.create(emptyList()) },
+                    ),
+                    onConversationCreated = { createdConversationId = it },
+                    onBack = { activity.finish() },
+                )
+            } else {
+                ConversationScreen(
+                    viewModel = hiltViewModel<ConversationViewModel, ConversationViewModel.Factory>(
+                        creationCallback = { factory -> factory.create(conversationId) },
+                    ),
+                    onBack = { activity.finish() },
+                    onOpenAttachment = { uri, contentType ->
+                        openAttachment(activity, uri, contentType)
+                    },
+                    // S7a P4:同 bindConversationScreen(就地切换后入口不丢)。
+                    onOpenPeopleAndOptions = {
+                        UIIntents.get().launchPeopleAndOptionsActivity(activity, conversationId)
+                    },
+                    // S7a.5 P-A/P-B:同 bindConversationScreen 的意图桥。
+                    onDial = { destination -> startDial(activity, destination) },
+                    onAddContact = { destination ->
+                        startAddContact(activity, destination)
+                    },
+                    onForwardMessage = { message ->
+                        startForward(activity, message)
+                    },
+                    mediaPickerPanel = mediaPickerPanelSlot,
+                )
+            }
         }
     }
 }
