@@ -26,9 +26,10 @@ dependencies {
     // Spec 02 — ChatAvatar's photo branch. `coil-compose` transitively supplies
     // `io.coil-kt.coil3:coil`, so a separate `libs.coil3` line would be dead weight.
     implementation(libs.coil3.compose)
-    // Spec 02 — Icons.Default.AccountCircle only. The extended icon set is NOT
-    // needed here (that glyph set is spec 07's territory).
+    // Spec 02 — production glyphs (`Icons.Default.AccountCircle` and friends) stay in
+    // the core set. The extended set backs test-source probes that need richer glyphs.
     implementation(libs.androidx.compose.material.icons.core)
+    implementation(libs.androidx.compose.material.icons.extended)
 
     // 规格 ⑤ 的 @Preview(同 :feature:conversationlist 的先例):渲染器只在 debug 变体,
     // 注解本身出现在 main 源集的 ChatComposerPreviews.kt,所以注解 artifact 必须走
