@@ -109,11 +109,11 @@ class ConversationActivity : BugleActionBarActivity() {
         return super.onNavigateUp()
     }
 
-    fun onNavigationUpPressed() {
+    private fun onNavigationUpPressed() {
         onFinishCurrentConversation()
     }
 
-    fun onFinishCurrentConversation() {
+    private fun onFinishCurrentConversation() {
         // Simply finish the current activity. The current design is to leave any empty
         // conversations as is.
         finishAfterTransition()

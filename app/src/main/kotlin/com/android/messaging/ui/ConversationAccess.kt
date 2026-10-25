@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
-import androidx.lifecycle.viewmodel.compose.viewModel
 import com.android.messaging.ui.conversation.ConversationActivity
 import dagger.hilt.EntryPoint
 import dagger.hilt.android.EntryPointAccessors
@@ -33,7 +32,6 @@ import dev.bipinnatus.messaging.feature.conversation.ComposerPanelExpansion
 import dev.bipinnatus.messaging.feature.conversation.ConversationScreen
 import dev.bipinnatus.messaging.feature.conversation.ConversationViewModel
 import dev.bipinnatus.messaging.feature.conversation.MediaPick
-import dev.bipinnatus.messaging.feature.conversation.MediaPickerPanelSlot
 import dev.bipinnatus.messaging.feature.contactpicker.ContactPickerScreen
 import dev.bipinnatus.messaging.feature.contactpicker.ContactPickerViewModel
 import dev.bipinnatus.messaging.feature.mediapicker.MediaPickerExpansion
@@ -54,28 +52,6 @@ interface ConversationAccessEntryPoint {
     fun messageRepository(): MessageRepository
     fun contactRepository(): dev.bipinnatus.messaging.core.domain.ContactRepository
 }
-
-/**
- * U4 面板缝装配(hygiene T2.2):MediaPick ↔ MediaPickerItem 同形映射 + 布局位
- * (fillMaxWidth 与直挂版一致);两处绑定点共用。
- *
- * 规格 ⑤ §7.3:三态归会话页所有(`ComposerPanelExpansion`),面板自己那套是
- * `MediaPickerExpansion`,两套名字不能互相 import(feature→feature 禁令 P7),
- * 所以映射只活在本文件。
- */
-private val mediaPickerPanelSlot: MediaPickerPanelSlot =
-    { selected, onSelect, onUnselect, onConfirm, onDismiss, expansion, onExpansionChange ->
-        MediaPickerPanel(
-            selected = selected.map { MediaPickerItem(it.uri, it.contentType) },
-            onSelect = { onSelect(MediaPick(it.uri, it.contentType)) },
-            onUnselect = onUnselect,
-            onConfirm = onConfirm,
-            onDismiss = onDismiss,
-            expansion = expansion.toMediaPickerExpansion(),
-            onExpansionChange = { reported -> onExpansionChange(reported.toComposerPanelExpansion()) },
-            modifier = Modifier.fillMaxWidth(),
-        )
-    }
 
 /** 会话页三态 → 面板三态(下行;COLLAPSED 时页面根本不调到面板,留这条只为穷尽)。 */
 internal fun ComposerPanelExpansion.toMediaPickerExpansion(): MediaPickerExpansion = when (this) {
@@ -127,7 +103,18 @@ fun ComposeView.bindConversationScreen(activity: ComponentActivity, conversation
                 onDial = { destination -> startDial(activity, destination) },
                 onAddContact = { destination -> startAddContact(activity, destination) },
                 onForwardMessage = { message -> startForward(activity, message) },
-                mediaPickerPanel = mediaPickerPanelSlot,
+                mediaPickerPanel = { selected: List<MediaPick>, onSelect: (MediaPick) -> Unit, onUnselect: (uri: String) -> Unit, onConfirm: () -> Unit, onDismiss: () -> Unit, expansion: ComposerPanelExpansion, onExpansionChange: (ComposerPanelExpansion) -> Unit ->
+                    MediaPickerPanel(
+                        selected = selected.map { MediaPickerItem(it.uri, it.contentType) },
+                        onSelect = { onSelect(MediaPick(it.uri, it.contentType)) },
+                        onUnselect = onUnselect,
+                        onConfirm = onConfirm,
+                        onDismiss = onDismiss,
+                        expansion = expansion.toMediaPickerExpansion(),
+                        onExpansionChange = { reported -> onExpansionChange(reported.toComposerPanelExpansion()) },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                },
             )
         }
     }
@@ -177,7 +164,23 @@ fun ComposeView.bindNewConversationScreen(activity: ComponentActivity) {
                                 onForwardMessage = { message ->
                                     startForward(activity, message)
                                 },
-                                mediaPickerPanel = mediaPickerPanelSlot,
+                                mediaPickerPanel = { selected: List<MediaPick>, onSelect: (MediaPick) -> Unit, onUnselect: (uri: String) -> Unit, onConfirm: () -> Unit, onDismiss: () -> Unit, expansion: ComposerPanelExpansion, onExpansionChange: (ComposerPanelExpansion) -> Unit ->
+                                    MediaPickerPanel(
+                                        selected = selected.map {
+                                            MediaPickerItem(
+                                                it.uri,
+                                                it.contentType
+                                            )
+                                        },
+                                        onSelect = { onSelect(MediaPick(it.uri, it.contentType)) },
+                                        onUnselect = onUnselect,
+                                        onConfirm = onConfirm,
+                                        onDismiss = onDismiss,
+                                        expansion = expansion.toMediaPickerExpansion(),
+                                        onExpansionChange = { reported -> onExpansionChange(reported.toComposerPanelExpansion()) },
+                                        modifier = Modifier.fillMaxWidth(),
+                                    )
+                                },
                             )
                         }
                     }

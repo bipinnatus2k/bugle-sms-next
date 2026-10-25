@@ -54,8 +54,6 @@ open class BugleActionBarActivity : AppCompatActivity() {
         }
 
         LogUtil.v(LogUtil.BUGLE_TAG, "$localClassName.onCreate")
-
-//        window.statusBarColor = resources.getColor(R.color.action_bar_background_color, theme)
     }
 
     override fun onStart() {
