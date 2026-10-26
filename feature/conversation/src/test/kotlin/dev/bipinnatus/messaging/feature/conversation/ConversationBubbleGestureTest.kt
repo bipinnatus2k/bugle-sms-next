@@ -1,5 +1,6 @@
 package dev.bipinnatus.messaging.feature.conversation
 
+import androidx.activity.ComponentActivity
 import androidx.compose.foundation.IndicationNodeFactory
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.interaction.InteractionSource
@@ -8,7 +9,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.node.DelegatableNode
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.getBoundsInRoot
-import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -53,10 +54,12 @@ import org.robolectric.annotation.Config
 @Config(sdk = [34])
 class ConversationBubbleGestureTest {
 
+    // Android 版 rule:R9 的返回键语义经宿主 Activity 的 OnBackPressedDispatcher 派发,
+    // 需要 `.activity` 句柄(createComposeRule 的 ComposeContentTestRule 不暴露)。
     @get:Rule
-    val composeRule = createComposeRule()
+    val composeRule = createAndroidComposeRule<ComponentActivity>()
 
-    private val noMediaPicker: MediaPickerPanelSlot = { _, _, _, _, _, _, _ -> }
+    private val noMediaPicker: MediaPickerPanelSlot = { _, _, _, _, _, _ -> }
 
     /** 会话 + 消息两面的内存替身(仓库既有惯例:每个测试文件自带 private 同款)。 */
     private class FakeRepos : ConversationRepository, MessageRepository {
@@ -223,11 +226,37 @@ class ConversationBubbleGestureTest {
     }
 
     /**
-     * ③草案 §4.5 新锁:预览正文可命中(正文 = 列表行 + 预览副本共 2 份)而**页脚不出现**
-     * (meta 只剩列表行那 1 份——预览态页脚关闭,③草案 §4.1)。
+     * R9(2026-10-26 真机反馈修订,③草案 §11):选择态按返回 = **先清选中**,再按才退出。
+     *
+     * 注入面 = 真实返回键派发(测试宿主 Activity 的 OnBackPressedDispatcher,onBackPressed()
+     * 走启用的 BackHandler)——比语义函数化更接近真机的那一按;若未来 dispatcher 在
+     * Robolectric 无脸,退路 = 把清选逻辑函数化打桩(真机复核条款登记在 ③草案 §11)。
      */
     @Test
-    fun overlayPreviewShowsBodyCopy_withoutFooter() {
+    fun backPressInSelectionMode_clearsSelectionBeforeExiting() {
+        val repos = FakeRepos()
+        repos.messagesFlow.value = listOf(
+            message("1", MessageState.INCOMING_COMPLETE, text = "hello"),
+        )
+        setContentScreen(repos)
+        longPressThenSelect("hello")
+        composeRule.onNodeWithText("1 selected").assertExists()
+
+        composeRule.activity.onBackPressedDispatcher.onBackPressed()
+        composeRule.waitForIdle()
+
+        // 第一按 = 清选中:选择顶栏消失,屏还在(消息仍可命中)——不是退出。
+        composeRule.onNodeWithText("1 selected").assertDoesNotExist()
+        composeRule.onNodeWithText("hello").assertExists()
+    }
+
+    /**
+     * ③草案 §4.5 预览内容脸(R7 真机反馈修订,③草案 §11):预览正文可命中(正文 = 列表行 +
+     * 预览副本共 2 份),且外部 meta 说明件也是**两处各一份**(R7:预览气泡下方渲染与列表行
+     * 同款的小件——旧"页脚不出现"的锁被 R7 推翻)。
+     */
+    @Test
+    fun overlayPreviewShowsBodyCopy_withTheSameExternalCaptionAsTheRow() {
         val repos = FakeRepos()
         repos.messagesFlow.value = listOf(
             message("1", MessageState.INCOMING_COMPLETE, text = "hello"),
@@ -235,7 +264,30 @@ class ConversationBubbleGestureTest {
         setContentScreen(repos)
         longPress("hello")
         composeRule.onAllNodesWithText("hello").assertCountEquals(2)
-        composeRule.onAllNodesWithText("Now").assertCountEquals(1)
+        composeRule.onAllNodesWithText("Now").assertCountEquals(2)
+    }
+
+    /**
+     * R6(2026-10-26 真机反馈修订,③草案 §11):预览正文包 `SelectionContainer`——选择容器
+     * 只在预览正文上(列表行正文留裸,D1:选择容器在场时长按到不了指针栈)。
+     *
+     * **语义面测试**:Robolectric 里长按选择会触发 magnifier 原生炸(③ §6 探针 PT-A1…A7、
+     * AGENTS 坑),不走手势长按;观测脸 = 容器自身的 tag(foundation 1.12.1 的
+     * SelectionContainer 不往语义树写 SetSelection 动作,源码核对过);真机复核条款登记在
+     * ③草案 §11。
+     */
+    @Test
+    fun previewBodyCarriesTheSelectionContainer_whileTheRowBodyStaysBare() {
+        val repos = FakeRepos()
+        repos.messagesFlow.value = listOf(
+            message("1", MessageState.INCOMING_COMPLETE, text = "hello"),
+        )
+        setContentScreen(repos)
+        longPress("hello")
+
+        composeRule.onAllNodesWithTag("message_preview_selection_container", useUnmergedTree = true)
+            .assertCountEquals(1)
+        composeRule.onAllNodesWithText("hello").assertCountEquals(2)
     }
 
     /**

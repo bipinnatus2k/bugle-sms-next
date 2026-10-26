@@ -1,6 +1,7 @@
 # 规格 ⑤(草案):composer 胶囊输入框(OutlinedTextField → BasicTextField 自绘)
 
-> **状态:已裁定生效(2026-10-25 grilling Q12-Q18;批2 实施载体,⑤ 原票其余裁定照旧)**
+> **状态:已裁定生效(2026-10-25 grilling Q12-Q18;批2 实施载体,⑤ 原票其余裁定照旧);
+> 2026-10-26 真机反馈修订 R1-R4 见 §9(与正文冲突处以 §9 为准)**
 > 写票日期 2026-10-25。写票人 = 设计方 A。本草案按 `drafts/00-template.md` 三层文体成文,
 > 覆盖 ⑤ 既有票(`05-composer-and-attachment-panel.md`)的**一个切片**:composer 输入区
 > 的自绘改造(ADR-0006 点名踩线项)。⑤ 原票的三态接缝、chips 常驻、SIM 可见性规则、
@@ -263,6 +264,31 @@
 | `4ff2fb01` | 面板 AnimatedVisibility 入场 + 键盘/面板互斥 + 待发 chips 行停用 | **参照过 Stream 源(Q3 裁定),按 ADR-0005 修订类别申报**:AnimatedVisibility 入场与键盘弹出收面板(§4 联动一)为行为级重述,实现表达为本仓自写;chips 停用 = 推翻 ⑤ D4/W2"chips 常驻",MediaPickerPanel 的 chips 面归 u4 票 |
 | `54d6a52c` | mediapicker 面板去圆角/手柄/阴影 + 确认条常驻 | 归 u4-mediapicker 票面(s15 T15.3 已清其死代码并修高度算式);**未参照 Stream,无净室义务** |
 | `3599af6c` | 气泡浮层正文按 body != null 渲染(空串也画) | 归 03 草案预览面(§4.1 气泡原语复用);**未参照 Stream,无净室义务** |
+
+---
+
+## 9. 真机反馈修订(2026-10-26,用户)
+
+用户真机冒烟(A 流 composer + 面板)四条反馈,按"真机反馈 = 设计权威"生效。被推翻的
+裁定**不回改正文**,统一登记于此;正文与本节冲突处以本节为准。
+
+| # | 反馈 | 修订 | 推翻/波及的裁定 |
+|---|---|---|---|
+| R1 | 输入区外壳子项(键/胶囊)垂直没对齐居中 | 外壳 `Row` 由"底对齐"改 `Alignment.CenterVertically`(键与胶囊同轴心)。legacy 等价面:`compose_message_view.xml` 的 attach 键 `layout_gravity="center_vertical"` / 正文 `layout_gravity="center"`——参照本来就是居中排 | §2.1「子项底对齐」一行 |
+| R2 | + 键(附件键)无法关闭面板 | **接口修订**:`ChatComposerBar` 增 `panelExpanded: Boolean` 形参(真实面板态,由调用点传);`onAttach` 语义改「切换请求」(面板开→调用点收,关→展开;判向在持有 expansion 的 ConversationScreen);**删除组件内 `panelRequested` 假面板态**及其 KDoc 已知限界——"拖拽收起后叉态残留"随之消失,图标旋转跟随真实 `panelExpanded` | ⑤ 原票 D5(onAttach=单向开)、05-C4 的"组件内面板请求态"半边(§5 PT-N13 行的组件内登记一并作废;§4 联动一"键盘弹→收面板"行为不变,只是不再需要组件侧镜像复位) |
+| R3 | SIM 选择器 = legacy 形态,胶囊内尾部按钮 | 移除 leading 账号位(`ChatComposerAccount` 退役),改**胶囊内部尾部按钮**(正文右侧):显示当前 SIM 指示(标签,取词仍走 ⑤ D8 的 `selectedAccountLabel`/`accountSlotLabel`),点击弹出**锚定按钮上方的小卡选择器**;数据 = 「自动」+ 各 self 订阅(`selectSubId` 既有写面,零新增);可见门仍 = `>= 2`(D8 一字不改);48dp 命中照 §2.4-3。**legacy 考古**(本仓自有历史,lineage-23.2,可直接对照结构):触发 = 发送位 `SimIconView` 可点件(`compose_message_view.xml` 的 `self_send_icon`);呈现 = `SimSelectorView`——composer 上方的内联列表浮层(全宽渐变面 + 底部锚定 ListView + 上滑动画),"点选择列表外任意处关闭"(`onFinishInflate` 的外点 dismiss),项 = 名 + 详情 + 卡图标。本仓按行为重述为锚定小卡(③ 浮层动作卡的 Surface 形状语言:overlayCard/高一档表面色/投影/发丝描边/48dp 项命中)+ focusable `Popup`(`TopEnd`,卡底贴按钮顶;外点即收 = legacy 行为)。选择器开态**归组件**(原 D7 页面级归属针对的是 m3 DropdownMenu 覆盖层;胶囊内按钮自持弹层,无"滚回来重开"面) | 05-C7(A 维持 ⑤ D6)、⑤ D6(最左账号位 + DropdownMenu 覆盖层)、⑤ D7 的覆盖层开态页面级归属(仅选择器开态这一半边移入组件) |
+| R4 | 附件选中即时入框,取消面板确认 | (a) `MediaPickerPanel`:ConfirmBar 整块删除、`onConfirm` 出面板面(签名 8→7);半屏高度算式回退(不再含 `confirmBarHeight` 档;令牌本体留 `:core:designsystem` 不回删);录音「附加后关面板」(u4 差异 7)改走 `onDismiss` 通道,语义不变。(b) `ChatComposerBar`:增 `attachments`/`onRemoveAttachment`/`removeAttachmentLabel` + 两枚图标形参,胶囊内正文上方横滚**附件块**(缩略图/类型图标面 + 块角移除 ×,× 走既有 `removeAttachment(uri)` 链);待发 chips 行维持死亡(4ff2fb01,不复活)。(c) `MediaPickerPanelSlot` 7→6 参(onConfirm 移除),`:app` 绑定 + ConversationScreen 调用点 + 相关测试同步 | 54d6a52c"确认条常驻"(随 R4 退役);S15 T15.3 的恒含确认条算式 |
+
+**新令牌登记**(`us`,2026-10-26 自定标,全部进 `DesignTokenContractTest` 取值锁):
+`MessagingComposer.attachmentBlockSize = 40dp`(块边长)、`attachmentBadgeSize = 20dp`(× 命中,ChatChipRow × 同档先例)、`attachmentBadgeIconSize = 12dp`(× 视觉)、`attachmentTypeIconSize = 20dp`(类型图标)。
+
+**新形参登记**(R1-R4 落地后的接口真相):
+
+- `ChatComposerBar(text, onTextChange, onSend, onAttach, panelExpanded, enabled, sendEnabled, placeholder, attachLabel, sendLabel, attachIcon, sendIcon, attachments, onRemoveAttachment, removeAttachmentLabel, attachmentRemoveIcon, attachmentTypeIcon, modifier, sims = emptyList(), selectedSimLabel = null, onSimSelect = {})`;
+  新数据形状 `ChatComposerAttachment(id, imageUri, label)`、`ChatComposerSim(id, label)`(均在 `:core:chatui`;`ChatComposerAccount` 删除)。
+- `MediaPickerPanel(selected, onSelect, onUnselect, onDismiss, expansion, onExpansionChange, modifier, …)`;
+  `MediaPickerPanelSlot(selected, onSelect, onUnselect, onDismiss, expansion, onExpansionChange)`(6 参)。
+- 测试锚增补:T-05-1 的外壳对齐改为居中轴心锁(R1);T-05-3 的旋转驱动源改 `panelExpanded`(R2);R3 锁 = 无 sims 不组合 / 点击弹卡 / 选中回调 + 关卡;R4 锁 = 空集不组合 / × 按 id 回调 / 面板无确认条节点。
 
 ---
 

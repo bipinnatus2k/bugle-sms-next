@@ -63,11 +63,12 @@ import kotlin.math.abs
 enum class MediaPickerTab { GALLERY, CAMERA, AUDIO, DOCUMENT }
 
 /**
- * 附件选择器面板(MP1:底部面板 ↔ 拖拽全屏 + 四页签 + 选中集确认条)。
+ * 附件选择器面板(MP1:底部面板 ↔ 拖拽全屏 + 四页签;2026-10-26 真机反馈 R4:确认条
+ * 退役,面板只管选择与关闭)。
  *
  * 尺寸/手势语义对齐 legacy MediaPickerPanel:
- *  - 半屏 = 旧 R.dimen.mediapicker_default_chooser_height(215dp)+ 页签条 + 把手档 +
- *    确认条(常驻,54d6a52c——S15 T15.3 起算式恒含这一档);
+ *  - 半屏 = 旧 R.dimen.mediapicker_default_chooser_height(215dp)+ 页签条 + 把手档
+ *    (R4 起算式不含确认条档——`confirmBarHeight` 随确认条退役出算式);
  *  - 上滑(fling ≥ 150dp/s)→ 全屏;下滑全屏且速度 ≥ 1000dp/s → 收起,其余回半屏;
  *    半屏下滑 → 收起(旧 TouchHandler ACTION_UP,MediaPickerPanel.java:477-505);
  *  - 横屏强制全屏且下滑即收起(旧 requiresFullScreen,:268-269);
@@ -78,10 +79,13 @@ enum class MediaPickerTab { GALLERY, CAMERA, AUDIO, DOCUMENT }
  * canSwipeDown 互操作不做);垂直 fling 不做 |dy/dx| > 1.1 方向比(垂直 draggable
  * 天然只收纵向);面板高度切换为纯两档 + 动画(旧无级拖高不做)。
  *
- * 附件语义(legacy ConversationInputManager.ConversationMediaPicker 的监听面):
- *  - 选中/取消 = onItemsSelected/onItemUnselected(即选即入待发集,面板保持);
- *  - 确认条/完成 = onConfirmItemSelection(收面板回输入区);
- *  - onDismiss = 面板收起。
+ * 附件语义(legacy ConversationInputManager.ConversationMediaPicker 的监听面;R4 修订):
+ *  - 选中/取消 = onItemsSelected/onItemUnselected(即选即入待发集,面板保持;展示归
+ *    会话页 composer,⑤草案 §9 R4);
+ *  - 收面 = ×键(附件键切换请求)/返回/拖拽([onDismiss]);旧 onConfirmItemSelection
+ *    的确认条/完成随 R4 撤除(⑤草案 §9);
+ *  - 录音附加后面板关闭(legacy 录完 dispatchItemsSelected(dismiss=true) 同语义,
+ *    u4 差异 7)改走 [onDismiss] 通道。
  *
  * @param selected          待发附件(会话屏 VM 单一事实源)
  * @param expansion         展开档(规格 ⑤ §7.4:状态**外提**给会话页,这里不再自揣)
@@ -95,7 +99,6 @@ fun MediaPickerPanel(
     selected: List<MediaPickerItem>,
     onSelect: (MediaPickerItem) -> Unit,
     onUnselect: (String) -> Unit,
-    onConfirm: () -> Unit,
     onDismiss: () -> Unit,
     expansion: MediaPickerExpansion,
     onExpansionChange: (MediaPickerExpansion) -> Unit,
@@ -156,12 +159,11 @@ fun MediaPickerPanel(
 
     BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
         val fullHeight = constraints.maxHeight
-        // 确认条常驻(54d6a52c 裁定;S15 T15.3:原「空选中 = 0dp」算式特例随之退役——
-        // 确认条恒组合,半屏档位必须恒含 confirmBarHeight,否则与实际布局差一条确认条)。
+        // 确认条已退役(⑤草案 §9 R4,2026-10-26 真机反馈):半屏算式不再含
+        // confirmBarHeight 档(54d6a52c 的"恒含确认条"算式随本修订回退)。
         val halfHeight = MessagingAttachmentPanel.halfContentHeight +
             MessagingAttachmentPanel.tabStripHeight +
-            MessagingAttachmentPanel.handleHeight +
-            MessagingAttachmentPanel.confirmBarHeight
+            MessagingAttachmentPanel.handleHeight
         val targetHeight = if (effectiveExpansion == MediaPickerExpansion.FULL) {
             with(density) { fullHeight.toDp() }
         } else {
@@ -184,13 +186,8 @@ fun MediaPickerPanel(
         ) {
             Column(modifier = dragModifier) {
                 // S15 T15.3:Surface 圆角/投影与拖拽把手的注释停用块在此清点删除
-                // (把手几何退档后未再回来,git 留底)。
-                // 确认条(54d6a52c 裁定**常驻**,选中集为空也组合;onConfirmItemSelection →
-                // resumeCompose 同语义)。
-                ConfirmBar(
-                    count = selected.size,
-                    onConfirm = onConfirm,
-                )
+                // (把手几何退档后未再回来,git 留底)。确认条(54d6a52c)随 ⑤草案 §9 R4
+                // 整块退役:选择即时回调 onSelect,收面 = 附件键切换/返回/拖拽。
                 // 页签内容(旧 offscreenPageLimit=0 同语义:只组合当前 chooser,
                 // 相机等重资源页签切走即释放)。
                 Box(
@@ -224,11 +221,11 @@ fun MediaPickerPanel(
                             systemBundle = systemBundle ?: rememberCameraSystemBundle(),
                         )
                         // 录音附加后面板关闭(legacy 录完 dispatchItemsSelected(
-                        // dismiss=true) 同语义)。
+                        // dismiss=true) 同语义;R4 后关闭走 onDismiss 通道)。
                         MediaPickerTab.AUDIO -> RecordAudioTabContent(
                             onAttachment = { item ->
                                 onSelect(item)
-                                onConfirm()
+                                onDismiss()
                             },
                         )
                         MediaPickerTab.DOCUMENT -> DocumentTabContent(
@@ -244,34 +241,6 @@ fun MediaPickerPanel(
                     onSelect = { tab -> tabIndex = tab.ordinal },
                 )
             }
-        }
-    }
-}
-
-/** 确认条:计数 + 完成(resumeCompose)。 */
-@Composable
-private fun ConfirmBar(
-    count: Int,
-    onConfirm: () -> Unit,
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(MessagingAttachmentPanel.confirmBarHeight)
-            .padding(horizontal = 16.dp)
-            .testTag("mediapicker_confirm_bar"),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
-    ) {
-        Text(
-            text = stringResource(R.string.mediapicker_confirm_selection, count),
-            style = MaterialTheme.typography.bodyMedium,
-        )
-        Button(
-            onClick = onConfirm,
-            modifier = Modifier.testTag("mediapicker_confirm"),
-        ) {
-            Text(stringResource(R.string.mediapicker_done))
         }
     }
 }
@@ -376,5 +345,6 @@ private fun DocumentTabContent(
 // ---- legacy dimen 等价(res/values/dimens.xml) -------------------------------
 // 规格 ⑤ §8.2/D11:四个档位与两个速度阈值已收进 `:core:designsystem` 的
 // `MessagingAttachmentPanel`,数值真相只留一处(本文件的私有常量退役)。
-// `HALF_CONTENT_HEIGHT + TAB_STRIP_HEIGHT + HANDLE_HEIGHT + confirmBarHeight` 那条
-// **组装式留在这里**(令牌只给档,不给算式)。
+// `HALF_CONTENT_HEIGHT + TAB_STRIP_HEIGHT + HANDLE_HEIGHT` 那条
+// **组装式留在这里**(令牌只给档,不给算式);confirmBarHeight 档随确认条退役
+// (⑤草案 §9 R4)出算式,令牌本体仍留在 `:core:designsystem`(历史档,不回删)。

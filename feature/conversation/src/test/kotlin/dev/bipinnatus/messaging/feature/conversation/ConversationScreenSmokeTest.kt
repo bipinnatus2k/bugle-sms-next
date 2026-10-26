@@ -41,8 +41,8 @@ class ConversationScreenSmokeTest {
     val composeRule = createComposeRule()
 
     // hygiene T2.2:附件面板缝由 :app 注入真面板;本冒烟只验会话屏自身,给空面板
-    // (规格 ⑤ §7.2 扩容成 7 参:多出 expansion 下行 + onExpansionChange 上行)。
-    private val noMediaPicker: MediaPickerPanelSlot = { _, _, _, _, _, _, _ -> }
+    // (⑤草案 §9 R4 起为 6 参:onConfirm 移除;expansion 下行 + onExpansionChange 上行照旧)。
+    private val noMediaPicker: MediaPickerPanelSlot = { _, _, _, _, _, _ -> }
 
     private class FakeRepos : ConversationRepository, MessageRepository {
         override fun observeConversations(archiveMode: ArchiveMode): Flow<List<Conversation>> =
@@ -176,19 +176,21 @@ class ConversationScreenSmokeTest {
         }
         // 标题接仓库流(裸 id 修复)。
         composeRule.onNodeWithText("Alice").assertExists()
-        // 单卡(此处零卡)不出现账号位:可见门一字不改(规格 ⑤ D8)。
-        composeRule.onNodeWithTag("chat_compose_account").assertDoesNotExist()
+        // 单卡(此处零卡)不出现 SIM 尾部按钮:可见门一字不改(规格 ⑤ D8)。
+        composeRule.onNodeWithTag("chat_compose_sim").assertDoesNotExist()
         composeRule.onNodeWithText("SIM 1").assertDoesNotExist()
-        // 双卡:账号位出现,未锁定 → 显示「自动」;各卡名收在覆盖层里(规格 ⑤ D6/§9.2)。
+        // 双卡:胶囊内尾部按钮出现,未锁定 → 显示「自动」;各卡名收在锚定选择器小卡里
+        // (⑤草案 §9 R3,原 ⑤ D6/§9.2 的 leading 账号位 + DropdownMenu 覆盖层退役)。
         composeRule.runOnUiThread {
             repos.selfSubIds.value = listOf(
                 dev.bipinnatus.messaging.core.domain.SelfSubscription(2, "卡一"),
                 dev.bipinnatus.messaging.core.domain.SelfSubscription(5, null),
             )
         }
-        composeRule.onNodeWithTag("chat_compose_account").assertExists()
+        composeRule.onNodeWithTag("chat_compose_sim").assertExists()
         composeRule.onNodeWithText("Auto").assertExists()
-        composeRule.onNodeWithTag("chat_compose_account").performClick()
+        composeRule.onNodeWithTag("chat_compose_sim").performClick()
+        composeRule.onNodeWithTag("chat_compose_sim_selector").assertExists()
         composeRule.onNodeWithText("卡一").assertExists()
         composeRule.onNodeWithText("SIM 2").assertExists()
     }

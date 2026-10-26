@@ -152,3 +152,10 @@ MediaStore 查询(Paging 3 分页)+ Coil 缩略图;多选上限接 MmsConfig
   mediapicker 的任何引用);
 - CameraX 录像的画质/方向(EXIF/旋转)未做定制(默认后摄、默认画质),真机清单
   回归后按需补 QualitySelector/目标旋转。
+
+### 真机反馈修订(2026-10-26,onConfirm 移除)
+用户真机冒烟 R4(⑤草案 §9):**确认条退役,`onConfirm` 出面板面**(`MediaPickerPanel`
+签名 8→7、`MediaPickerPanelSlot` 7→6)——选择即时回调 `onSelect` 入 VM 待发集,展示归
+会话页 composer 附件块;收面 = 附件键切换请求(ConversationScreen 判向,⑤草案 §9 R2)/
+返回/拖拽。半屏高度算式回退(不再含 `confirmBarHeight` 档,令牌本体保留);本票差异 7 的
+「录音附加后面板关闭」语义不变,关闭通道从 onConfirm 改走 onDismiss。

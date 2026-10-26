@@ -67,12 +67,11 @@ internal fun MediaPickerExpansion.toComposerPanelExpansion(): ComposerPanelExpan
  * MediaPick ↔ MediaPickerItem 映射 + expansion 双向映射;其余回调纯转发)。
  */
 private val mediaPickerPanelSlot: MediaPickerPanelSlot =
-    { selected, onSelect, onUnselect, onConfirm, onDismiss, expansion, onExpansionChange ->
+    { selected, onSelect, onUnselect, onDismiss, expansion, onExpansionChange ->
         MediaPickerPanel(
             selected = selected.map { MediaPickerItem(it.uri, it.contentType) },
             onSelect = { onSelect(MediaPick(it.uri, it.contentType)) },
             onUnselect = onUnselect,
-            onConfirm = onConfirm,
             onDismiss = onDismiss,
             expansion = expansion.toMediaPickerExpansion(),
             onExpansionChange = { reported -> onExpansionChange(reported.toComposerPanelExpansion()) },

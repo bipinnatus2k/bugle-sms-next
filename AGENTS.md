@@ -80,12 +80,13 @@ Feature modules expose **slot interfaces** (function types) instead of depending
 Example: `:feature:conversation` defines `MediaPickerPanelSlot`; `:app` implements it by wiring `:feature:mediapicker`'s `MediaPickerPanel`.
 
 ```kotlin
-// feature/conversation/MediaPickerPanelSlot.kt — 7 参(7e9b1929 起带 expansion 双向)
+// feature/conversation/MediaPickerPanelSlot.kt — 6 参(7e9b1929 起带 expansion 双向;
+// 2026-10-26 真机反馈 R4 起 onConfirm 移除——确认条退役,选择即时回调,收面 =
+// 附件键切换请求/返回/拖拽;登记见 docs/spec/drafts/05-composer-capsule-draft.md §9)
 typealias MediaPickerPanelSlot = @Composable (
     selected: List<MediaPick>,
     onSelect: (MediaPick) -> Unit,
     onUnselect: (uri: String) -> Unit,
-    onConfirm: () -> Unit,
     onDismiss: () -> Unit,
     expansion: ComposerPanelExpansion,
     onExpansionChange: (ComposerPanelExpansion) -> Unit,

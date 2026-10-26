@@ -6,7 +6,6 @@ import android.content.Context
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.createComposeRule
-import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
@@ -45,9 +44,10 @@ import org.robolectric.Shadows
 import org.robolectric.annotation.Config
 
 /**
- * U4 对接冒烟(hygiene T2.2 自 :feature:conversation 迁入):会话屏"附件"按钮 →
- * :app 聚合层注入的 mediapicker 面板;面板确认收起 → 附件 chips 回到输入区;选中集
- * 走既有 addAttachment/removeAttachment 链。面板缝装配在 :app,集成验证也归 :app。
+ * U4 对接冒烟(hygiene T2.2 自 :feature:conversation 迁入):会话屏"附件"键 →
+ * :app 聚合层注入的 mediapicker 面板;选择即时入 VM 待发集 + composer 附件块展示,
+ * 附件键切换请求收面(⑤草案 §9 R2/R4,确认条已退役);选中集走既有
+ * addAttachment/removeAttachment 链。面板缝装配在 :app,集成验证也归 :app。
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = CharacterizationTestApplication::class)
@@ -148,18 +148,18 @@ class ConversationMediaPanelTest {
     }
 
     /**
-     * 与 ConversationAccess.mediaPickerPanelSlot 同形的缝装配(联检映射面);
+     * 与 ConversationScreenBindings.mediaPickerPanelSlot 同形的缝装配(联检映射面);
      * 规格 ⑤ §7.3:两套三态枚举的映射只活在 :app(会话页的 `ComposerPanelExpansion`
      * ↔ 面板的 `MediaPickerExpansion`,feature→feature 禁令 P7)——映射函数复用生产侧
-     * 那两条 `internal`(同模块可见),避免同一张 `when` 表写两份。
+     * 那两条 `internal`(同模块可见),避免同一张 `when` 表写两份。⑤草案 §9 R4:
+     * 缝 7→6 参(onConfirm 移除)。
      */
     private fun mediaPanelSlot(): MediaPickerPanelSlot =
-        { selected, onSelect, onUnselect, onConfirm, onDismiss, expansion, onExpansionChange ->
+        { selected, onSelect, onUnselect, onDismiss, expansion, onExpansionChange ->
             MediaPickerPanel(
                 selected = selected.map { MediaPickerItem(it.uri, it.contentType) },
                 onSelect = { onSelect(MediaPick(it.uri, it.contentType)) },
                 onUnselect = onUnselect,
-                onConfirm = onConfirm,
                 onDismiss = onDismiss,
                 expansion = expansion.toMediaPickerExpansion(),
                 onExpansionChange = { reported ->
@@ -205,8 +205,13 @@ class ConversationMediaPanelTest {
         composeTestRule.onNodeWithTag("mediapicker_panel").assertExists()
     }
 
+    /**
+     * ⑤草案 §9 R4(2026-10-26 真机反馈):选择即时入 VM 待发集 + composer 附件块可见;
+     * 附件键第二次点击 = 切换请求收面板(确认条已退役,收面 = 附件键/拖拽);
+     * 待发集与 composer 展示不受收面影响(chips 行维持停用,4ff2fb01)。
+     */
     @Test
-    fun selectionFlowsThroughViewModelAttachments_andConfirmCloses() {
+    fun selectionFlowsThroughViewModel_andComposerBlockSurvivesPanelClose() {
         val repos = FakeRepos()
         val viewModel = render(repos)
 
@@ -217,14 +222,18 @@ class ConversationMediaPanelTest {
         composeTestRule.runOnIdle {
             viewModel.addAttachment("content://mp/1", "image/jpeg")
         }
-        composeTestRule.onNodeWithTag("mediapicker_confirm_bar").assertExists()
-        composeTestRule.onNodeWithTag("mediapicker_confirm").performClick()
+        // 入框展示:composer 附件块即时出现(面板还开着)。
+        composeTestRule.onNodeWithTag("chat_compose_attachment_content://mp/1").assertExists()
+        composeTestRule.onNodeWithTag("mediapicker_confirm_bar").assertDoesNotExist()
 
-        // 确认 = 收面板回输入区(resumeCompose 语义);chips 行停用(4ff2fb01),附件只留
-        // 在 VM 待发集,输入区与"移除附件"控件都不再出现。
+        // 附件键第二次点击 = 切换请求 → 面板收起(R2 的判向在 ConversationScreen)。
+        composeTestRule.onNodeWithTag("chat_compose_attach").performClick()
+        composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("mediapicker_panel").assertDoesNotExist()
+
+        // 收面不动待发集:VM 里仍在,composer 附件块继续展示。
+        composeTestRule.onNodeWithTag("chat_compose_attachment_content://mp/1").assertExists()
         composeTestRule.onNodeWithTag("chat_chip_content://mp/1").assertDoesNotExist()
-        composeTestRule.onNodeWithContentDescription("Remove attachment").assertDoesNotExist()
     }
 
     @Test
@@ -240,9 +249,10 @@ class ConversationMediaPanelTest {
         composeTestRule.runOnIdle {
             viewModel.removeAttachment("content://mp/1")
         }
-        // 54d6a52c(用户裁定):确认条常驻——空选中也渲染,不再按选中数显隐。
-        composeTestRule.onNodeWithTag("mediapicker_confirm_bar").assertExists()
+        // 取消后面板保持(选择即回调用,无确认步);composer 附件块随待发集清空消失(R4)。
         composeTestRule.onNodeWithTag("mediapicker_panel").assertExists()
+        composeTestRule.onNodeWithTag("chat_compose_attachment_content://mp/1")
+            .assertDoesNotExist()
     }
 
     /** 参数面联检(映射面:MediaPick ↔ MediaPickerItem 同形)。 */

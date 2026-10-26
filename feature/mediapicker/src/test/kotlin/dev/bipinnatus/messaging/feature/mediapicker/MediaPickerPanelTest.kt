@@ -83,7 +83,6 @@ class MediaPickerPanelTest {
                         host.selected.value = host.selected.value.filterNot { it.uri == uri }
                         host.events += "unselect:$uri"
                     },
-                    onConfirm = { host.events += "confirm" },
                     onDismiss = { host.events += "dismiss" },
                     expansion = host.expansion.value,
                     onExpansionChange = { reported -> host.expansion.value = reported },
@@ -174,8 +173,13 @@ class MediaPickerPanelTest {
         }
     }
 
+    /**
+     * 确认条退役(⑤草案 §9 R4,2026-10-26 真机反馈):ConfirmBar 整块删除、onConfirm
+     * 出面板面——带选中集组合时也**没有**确认条节点(选择即时回调 onSelect,收面 =
+     * 附件键切换请求/返回/拖拽);替换原「常驻确认条」两格(54d6a52c 形状随之作废)。
+     */
     @Test
-    fun confirmBar_showsCount_andConfirmFires() {
+    fun confirmBar_retired_panelComposesWithoutIt() {
         val host = Host()
         host.selected.value = listOf(
             MediaPickerItem("content://a", "image/jpeg"),
@@ -183,20 +187,10 @@ class MediaPickerPanelTest {
         )
         setContent(host, FakeGallery(emptyList()))
 
-        composeRule.onNodeWithTag("mediapicker_confirm_bar").assertExists()
-        composeRule.onNodeWithTag("mediapicker_confirm").performClick()
-        composeRule.runOnIdle {
-            assertEquals(listOf("confirm"), host.events)
-        }
-    }
-
-    @Test
-    fun noSelection_confirmBarStillRendered() {
-        // 54d6a52c(用户裁定):确认条常驻——空选中也渲染(高度算式那一档的错位随
-        // s15 批2 修,见 docs/tickets/s15-compose-conformance.md T15.3)。
-        val host = Host()
-        setContent(host, FakeGallery(emptyList()))
-        composeRule.onNodeWithTag("mediapicker_confirm_bar").assertExists()
+        composeRule.onNodeWithTag("mediapicker_confirm_bar").assertDoesNotExist()
+        composeRule.onNodeWithTag("mediapicker_confirm").assertDoesNotExist()
+        composeRule.onNodeWithTag("mediapicker_panel").assertExists()
+        composeRule.onNodeWithTag("mediapicker_tab_gallery").assertExists()
     }
 
     @Test
@@ -286,7 +280,6 @@ class MediaPickerPanelTest {
                             host.selected.value = host.selected.value.filterNot { it.uri == uri }
                             host.events += "unselect:$uri"
                         },
-                        onConfirm = { host.events += "confirm" },
                         onDismiss = { host.events += "dismiss" },
                         expansion = host.expansion.value,
                         onExpansionChange = { reported -> host.expansion.value = reported },

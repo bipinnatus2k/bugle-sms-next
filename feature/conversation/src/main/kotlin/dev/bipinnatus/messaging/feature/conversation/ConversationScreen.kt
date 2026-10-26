@@ -2,11 +2,13 @@ package dev.bipinnatus.messaging.feature.conversation
 
 import android.content.Context
 import android.content.pm.PackageManager
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -29,6 +31,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.AlertDialog
@@ -73,8 +76,9 @@ import dev.bipinnatus.messaging.core.chatui.ChatBubble
 import dev.bipinnatus.messaging.core.chatui.ChatBubbleAction
 import dev.bipinnatus.messaging.core.chatui.ChatBubbleActionOverlay
 import dev.bipinnatus.messaging.core.chatui.ChatBubbleCluster
-import dev.bipinnatus.messaging.core.chatui.ChatComposerAccount
+import dev.bipinnatus.messaging.core.chatui.ChatComposerAttachment
 import dev.bipinnatus.messaging.core.chatui.ChatComposerBar
+import dev.bipinnatus.messaging.core.chatui.ChatComposerSim
 import dev.bipinnatus.messaging.core.chatui.showsMeta
 import dev.bipinnatus.messaging.core.designsystem.MessagingBubble
 import dev.bipinnatus.messaging.core.designsystem.MessagingDateSeparator
@@ -163,23 +167,51 @@ fun ConversationScreen(
         selectedIds = emptySet()
     }
 
+    // R9(2026-10-26 真机反馈修订,③草案 §11):选择态按返回 = **先清选中**,再按才退出
+    // (非选择态返回照旧由系统承担 → Activity 桥的 onBack)。选择态顶栏的 Close 钮
+    // ([MessageSelectionTopBar] 的 onClear)本就是"退出选择态"语义,两处一致。
+    BackHandler(enabled = inSelectionMode) {
+        clearSelection()
+    }
+
     // 规格 ⑤:附件入口 = :feature:mediapicker 面板,但接缝从布尔换成**三态**且状态归本页
     // 所有(D5/W7——布尔只能表达两态,而面板已经能到三态)。COLLAPSED 时下面根本不组合
     // 面板;面板把手/惯性手势的收档经 mediaPickerPanel 的上行形参回到这里。
     var expansion by rememberSaveable { mutableStateOf(ComposerPanelExpansion.COLLAPSED) }
-    // 规格 ⑤ D7:账号覆盖层的开关挂在**页面级**——composer 不在 LazyColumn 里,不存在
-    // "滚回来自己重开"的隐患,而"选完卡之后输入框重建会不会关掉"必须是确定的。
-    var accountMenuOpen by remember { mutableStateOf(false) }
     // 规格 ⑤ §9.3:三处文案改为资源串(原字面是硬编码中文,en 侧此前没有回退)。
-    // 账号位的序号经 `context.getString` 取词——它为**非 composable** 的 `(Int) -> String`
+    // SIM 选择器的序号经 `context.getString` 取词——它为**非 composable** 的 `(Int) -> String`
     // 缝供词(纯函数本身不能调 `stringResource`),同时跟随当前 locale 的数字形态。
     val accountAutoLabel = stringResource(R.string.conversation_compose_account_auto)
     val accountSlotLabelOf: (Int) -> String = { ordinal ->
         context.getString(R.string.conversation_compose_account_slot, ordinal)
     }
-    // 规格 ⑤ D8:多卡可见门——账号位、账号覆盖层与气泡卡号行共用**一处**判定,
+    // 规格 ⑤ D8:多卡可见门——SIM 尾部按钮、选择器与气泡卡号行共用**一处**判定,
     // 规则本身一字不改(仍 `>= 2`)。
     val multiSim = selfSubs.size >= 2
+    // ⑤草案 §9 R3(2026-10-26 真机反馈):SIM 选择器 = 胶囊内尾部按钮 + 锚定小卡;
+    // 数据 = 「自动」+ 各 self 订阅(取词规则 = ⑤ D8 的 selectedAccountLabel/
+    // accountSlotLabel 照旧,只是呈现位置从 leading 账号位 + DropdownMenu 移进来)。
+    val simOptions = if (multiSim) {
+        listOf(ChatComposerSim(id = SIM_OPTION_AUTO, label = accountAutoLabel)) +
+            selfSubs.mapIndexed { index, sub ->
+                ChatComposerSim(
+                    id = sub.subId.toString(),
+                    label = accountSlotLabel(sub, index, accountSlotLabelOf),
+                )
+            }
+    } else {
+        emptyList()
+    }
+    val selectedSimLabel = if (multiSim) {
+        selectedAccountLabel(
+            selectedSubId = selectedSubId,
+            subscriptions = selfSubs,
+            autoLabel = accountAutoLabel,
+            slotLabel = accountSlotLabelOf,
+        )
+    } else {
+        null
+    }
 
     // 聚焦生命周期(旧 onWindowFocus/onPause 语义):重入重标已读;离开存草稿+解除聚焦。
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
@@ -264,7 +296,8 @@ fun ConversationScreen(
                     .weight(1f)
                     .fillMaxWidth()
             ) {
-                // 规格 ⑤ W5:SIM 选择行从 Column 顶部退役,改成 composer 左端的账号位(见底部)。
+                // ⑤草案 §9 R3:SIM 选择从 composer 左端账号位(D6/C7,已被真机反馈推翻)
+                // 改成胶囊内尾部按钮 + 锚定小卡选择器(见底部 ChatComposerBar 的 sims 面)。
                 val listState = rememberLazyListState()
                 // S15 T15.6:分页空态/加载位(抄 ConversationListScreen 的 EmptyList 同款:
                 // 分页代际切换(refresh Loading)期间旧行持续可见,只在"无行可画"时才落
@@ -380,7 +413,17 @@ fun ConversationScreen(
                         text = draftText,
                         onTextChange = viewModel::onDraftTextChange,
                         onSend = viewModel::send,
-                        onAttach = { expansion = ComposerPanelExpansion.HALF },
+                        // ⑤草案 §9 R2(2026-10-26 真机反馈):onAttach = 切换请求——面板
+                        // 开时收、关时开,判向在本页(expansion 状态的所有者)。
+                        onAttach = {
+                            expansion = if (expansion == ComposerPanelExpansion.COLLAPSED) {
+                                ComposerPanelExpansion.HALF
+                            } else {
+                                ComposerPanelExpansion.COLLAPSED
+                            }
+                        },
+                        // 真实面板态下行:附件键的加号→叉观感跟随它(组件内不再自揣)。
+                        panelExpanded = expansion != ComposerPanelExpansion.COLLAPSED,
                         // 用户 2026-10-23 追加裁定:禁发态下输入框保持禁用(与今天一字不差),
                         // 所以 `enabled` 回到原语签名上。
                         enabled = sendAllowed,
@@ -397,49 +440,33 @@ fun ConversationScreen(
                         sendLabel = stringResource(R.string.conversation_compose_send),
                         attachIcon = Icons.Default.Add,
                         sendIcon = Icons.AutoMirrored.Filled.Send,
-                        // 规格 ⑤ D6/D8:可见门一字不改(仍 `>= 2` 才出现);单卡(含零卡)时
-                        // 整个 slot 不组合。
-                        account = if (multiSim) {
-                            ChatComposerAccount(
-                                label = selectedAccountLabel(
-                                    selectedSubId = selectedSubId,
-                                    subscriptions = selfSubs,
-                                    autoLabel = accountAutoLabel,
-                                    slotLabel = accountSlotLabelOf,
-                                ),
-                                onClick = { accountMenuOpen = !accountMenuOpen },
-                            )
-                        } else {
-                            null
-                        },
-                    )
-                    // 规格 ⑤ §9.2 账号覆盖层。位置不承诺(P5);外点不发 dismiss(P6),所以
-                    // 每条 item 自己关开关——这也是 D7 把状态放页面级的第二个理由。
-                    if (multiSim) {
-                        DropdownMenu(
-                            expanded = accountMenuOpen,
-                            onDismissRequest = { accountMenuOpen = false },
-                        ) {
-                            DropdownMenuItem(
-                                text = { Text(accountAutoLabel) },
-                                onClick = {
-                                    viewModel.selectSubId(null)
-                                    accountMenuOpen = false
+                        // ⑤草案 §9 R4:待发附件即选即入框——面板只管选择,展示在这里
+                        // (chips 行维持停用,4ff2fb01;附件块走既有 removeAttachment 链)。
+                        attachments = attachments.map { att ->
+                            ChatComposerAttachment(
+                                id = att.uri,
+                                imageUri = att.uri.takeIf { att.contentType.startsWith("image/") },
+                                label = if (att.contentType.startsWith("image/")) {
+                                    context.getString(R.string.conversation_attachment_image)
+                                } else {
+                                    attachmentChipLabel(att.contentType)
                                 },
                             )
-                            selfSubs.forEachIndexed { index, sub ->
-                                DropdownMenuItem(
-                                    text = {
-                                        Text(accountSlotLabel(sub, index, accountSlotLabelOf))
-                                    },
-                                    onClick = {
-                                        viewModel.selectSubId(sub.subId)
-                                        accountMenuOpen = false
-                                    },
-                                )
-                            }
-                        }
-                    }
+                        },
+                        onRemoveAttachment = viewModel::removeAttachment,
+                        removeAttachmentLabel = stringResource(R.string.conversation_compose_remove_attachment),
+                        attachmentRemoveIcon = Icons.Default.Close,
+                        attachmentTypeIcon = Icons.Filled.Description,
+                        // ⑤草案 §9 R3:SIM 选择器 = 胶囊内尾部按钮 + 锚定小卡;可见门
+                        // 一字不改(仍 `>= 2` 才有数据,单卡含零卡时整件不组合)。
+                        sims = simOptions,
+                        selectedSimLabel = selectedSimLabel,
+                        onSimSelect = { sim ->
+                            viewModel.selectSubId(
+                                if (sim.id == SIM_OPTION_AUTO) null else sim.id.toInt(),
+                            )
+                        },
+                    )
                 }
 
                 // 附件面板展开即收键盘(S4 交互面;原 Stream 注释句已按 ADR-0005 净室门改写)。
@@ -459,6 +486,8 @@ fun ConversationScreen(
                 }
 
 
+                // ⑤草案 §9 R4:面板缝 7→6 参(onConfirm 移除)——选择即时回调入 VM
+                // 待发集,收面 = 附件键切换请求/返回/拖拽(onDismiss)。
                 AnimatedVisibility(
                     expansion != ComposerPanelExpansion.COLLAPSED,
                     enter = expandVertically(expandFrom = Alignment.Top),
@@ -468,7 +497,6 @@ fun ConversationScreen(
                         attachments.map { MediaPick(it.uri, it.contentType) },
                         { pick -> viewModel.addAttachment(pick.uri, pick.contentType) },
                         viewModel::removeAttachment,
-                        { expansion = ComposerPanelExpansion.COLLAPSED },
                         { expansion = ComposerPanelExpansion.COLLAPSED },
                         expansion,
                         { reported ->
@@ -794,6 +822,12 @@ internal fun simSubscriptionName(
 private const val CLUSTER_WINDOW_MILLIS = 60_000L
 
 /**
+ * SIM 选择器「自动」项的语义 id(⑤草案 §9 R3):chatui 不解释 subId,选项按 id 归还,
+ * 本页把这一项映射回 `selectSubId(null)`;其余项的 id = subId 串。
+ */
+private const val SIM_OPTION_AUTO = "auto"
+
+/**
  * 电话号形态代理(旧 MmsSmsUtils.isPhoneNumber 的轻量等价:至少含一个数字,且只含
  * 电话号常见字符——排除邮箱等不可拨目的地,ConversationData.java:654-663 的门)。
  */
@@ -836,12 +870,15 @@ private fun clusterOf(older: Message?, current: Message, newer: Message?): ChatB
  *    点击,③ §3.5-g2)。
  *
  * 长按归口在打开浮层**之前**取行容器的窗口坐标矩形为**值**(③草案 §4.2:布局回调挂行容器,
- * 快照随打开事件上交;浮层开着期间列表滚动不追随——预览是复制品)。
+ * 快照随打开事件上交;浮层开着期间列表滚动不追随——预览是复制品)。R5 真机反馈修订:
+ * 浮层以该快照为摆放锚(预览顶对齐快照顶、方向侧内缩、窗内 clamp),不再垂直居中。
  *
  * 行自带顶距(③草案 §3.3):与上方邻居同簇让 [MessagingBubble.clusterRowGap](组内 2dp),
  * 否则 [MessagingBubble.rowGap](组外 8dp;组首顶 8dp、组末底 8dp 由相邻行各出一次)。
- * 正文不再包 `SelectionContainer`(D1)——容器在场时长按永远到不了指针栈(③ §3.1),
- * 自由复制的菜单 provider 面(③-r2 D21)登记另段实施。
+ * 列表行正文不包 `SelectionContainer`(D1)——容器在场时长按永远到不了指针栈(③ §3.1);
+ * 预览正文带容器(R6 真机反馈修订),自由复制的菜单 provider 面(③-r2 D21)登记另段实施。
+ * meta(R7):时间 + 卡号经 footer 槽渲染在气泡下方([BubbleMetaCaption]),
+ * 聚簇抑制判断仍在本调用点(`cluster.showsMeta`,D7);meta 在手势层内(整行命中照旧)。
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -894,12 +931,19 @@ private fun MessageBubbleRow(
             modifier = Modifier.testTag("message_bubble"),
             selected = selected,
             cluster = cluster,
+            // R7(2026-10-26 真机反馈修订,③草案 §11):meta(时间 + 卡号)移出气泡,
+            // 外部底部小字说明件;聚簇抑制判断(D7)仍在本调用点 = `cluster.showsMeta`。
+            footer = if (cluster.showsMeta) {
+                {
+                    BubbleMetaCaption(message = message, simName = simName, now = now)
+                }
+            } else {
+                null
+            },
         ) {
             BubbleMessageSections(
                 message = message,
-                simName = simName,
                 showStatus = true,
-                showMeta = cluster.showsMeta,             // D7:唯一真相
                 interactive = true,
                 onAttachmentTap = ::onAttachmentTap,
                 onBubbleLongPress = onBubbleLongPress,
@@ -942,14 +986,23 @@ private fun MessageBubbleRow(
         cluster = cluster,
         anchor = anchor,
         paneTitle = stringResource(R.string.message_action_overlay_pane_title),
+        // R7:预览侧与列表行同款的外部说明件(同一个小件,样式必然一致);
+        // 聚簇抑制同源(cluster.showsMeta)。
+        previewFooter = if (cluster.showsMeta) {
+            {
+                BubbleMetaCaption(message = message, simName = simName, now = now)
+            }
+        } else {
+            null
+        },
         preview = {
-            // 预览(③草案 §4.1):页脚(meta)关闭、无状态行、无手势;聚簇位置按快照条目。
+            // 预览(③草案 §4.1;R6 真机反馈修订):无状态行、无手势;正文包
+            // SelectionContainer(自由选择;系统菜单 provider 面仍是登记后续)。
             BubbleMessageSections(
                 message = message,
-                simName = null,
                 showStatus = false,
-                showMeta = false,
                 interactive = false,
+                selectableBody = true,
                 onAttachmentTap = { _, _ -> },
                 onBubbleLongPress = {},
                 now = now,
@@ -959,8 +1012,10 @@ private fun MessageBubbleRow(
 }
 
 /**
- * 气泡内容列的分区装配(列表行与浮层预览共用,③草案 §3.1/§4.1):
- * 图片附件位 → 非图片附件行 → 正文 → 状态行(可选)→ meta 行(可选)。
+ * 气泡内容列的分区装配(列表行与浮层预览共用,③草案 §3.1/§4.1;R7 真机反馈修订):
+ * 图片附件位 → 非图片附件行 → 正文 → 状态行(可选)。**meta(时间 + 卡号)不在这里**——
+ * R7 后它由调用点经 [ChatBubble] 的 footer 槽 / 浮层的 previewFooter 渲染在气泡**下方**
+ * ([BubbleMetaCaption],两处共用同一个小件)。
  *
  * 分区间隙归**分区顶距**(首个分区贴内容区,其余 [MessagingBubble.sectionGap];
  * ③草案 §3.1:内容列无 verticalArrangement,间隙由分区自带,避免双算);正文左右
@@ -969,22 +1024,22 @@ private fun MessageBubbleRow(
  * @param interactive 列表行 = true:附件槽带单击/长按转传(D6);浮层预览 = false:无手势。
  * @param showStatus 失败/待发状态行(预览态关闭——预览没有 meta 聚簇推导以外的状态,
  *   ③草案 §4.1);行内右对齐(③草案 §3.1 层级树)。
- * @param showMeta meta 行(时间 + 卡号;聚簇抑制的真相在调用点 = `cluster.showsMeta`,D7)。
+ * @param selectableBody 正文包 `SelectionContainer`(R6 真机反馈修订,③草案 §11:
+ *   预览正文可自由选择;系统菜单 provider 面仍是登记后续)。**只在预览侧开**——列表行
+ *   正文必须留裸(③ D1:选择容器在场时长按永远到不了指针栈)。
  * @param now 时间标签的「现在」(S15 T15.7:由调用点从组合外层下沉的 [remember] 读数传入,
  *   不在行内直读时钟——读数语义 = 冻结到本屏组合,与既有产品行为同族)。
  */
 @Composable
 private fun ColumnScope.BubbleMessageSections(
     message: Message,
-    simName: String?,
     showStatus: Boolean,
-    showMeta: Boolean,
     interactive: Boolean,
+    selectableBody: Boolean = false,
     onAttachmentTap: (uri: String, contentType: String) -> Unit,
     onBubbleLongPress: () -> Unit,
     now: Long,
 ) {
-    val context = LocalContext.current
     var firstSection = true
     // 分区顶距:首个分区贴内容区,其余 sectionGap(③草案 §3.3「分区间距 8dp」)。
     fun sectionTop(): Modifier =
@@ -1047,11 +1102,29 @@ private fun ColumnScope.BubbleMessageSections(
             )
         }
     if (message.text != null) {
-        Text(
-            text = message.text.orEmpty(),
-            style = MaterialTheme.typography.bodyMedium,
-            modifier = sectionTop().padding(horizontal = MessagingBubble.bodyPaddingH),
-        )
+        val bodyModifier = sectionTop().padding(horizontal = MessagingBubble.bodyPaddingH)
+        if (selectableBody) {
+            // R6(③草案 §11):预览正文自由选择。长按被选择手势消费 ⇒ 预览的「点预览关闭」
+            // 透明面等不到未消费的 up,不会误关(AGENTS 坑:Robolectric 里长按选择会触发
+            // magnifier 原生炸——测试只走语义面,真机复核条款登记)。
+            // 容器挂 tag 作测试面:foundation 1.12.1 的 SelectionContainer 不往语义树写
+            // SetSelection 动作(源码核对),tag 是它唯一便宜的观测脸。
+            SelectionContainer(
+                modifier = Modifier.testTag("message_preview_selection_container"),
+            ) {
+                Text(
+                    text = message.text.orEmpty(),
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = bodyModifier,
+                )
+            }
+        } else {
+            Text(
+                text = message.text.orEmpty(),
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = bodyModifier,
+            )
+        }
     }
     if (showStatus && message.state.isFailed) {
         Text(
@@ -1067,33 +1140,52 @@ private fun ColumnScope.BubbleMessageSections(
             modifier = sectionTop().align(Alignment.End),
         )
     }
-    if (showMeta) {
-        Row(
-            modifier = sectionTop().align(Alignment.End),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(MessagingSpacing.xs),
-        ) {
-            if (simName != null) {
-                Text(
-                    text = if (message.state.isIncoming) {
-                        stringResource(R.string.conversation_incoming_sim_name, simName)
-                    } else {
-                        simName
-                    },
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
+}
+
+/**
+ * 气泡外部的 meta 说明件(R7 真机反馈修订,③草案 §11):时间 + 卡号的小字,渲染在
+ * 气泡**下方**——列表行(ChatBubble 的 footer 槽)与浮层预览(previewFooter)**共用
+ * 这同一个小件**,保证两类气泡的说明件样式一致。S7a.5 P-C 的「气泡元信息行」取数与
+ * 文案规则一个字不改(D12):多卡才显卡号、入向带 `to ` 前缀、空名不显;聚簇抑制
+ * (与更新一条同簇则整段不显,D7)的判断在调用点 = `cluster.showsMeta`。
+ *
+ * 水平对齐不在这里写:方向对齐(出向贴右、入向贴左)由 footer 槽宿主的
+ * `horizontalAlignment` 承担(ChatBubble/ChatBubbleCore 按方向派生)。字号/色 =
+ * 三级文本档(labelSmall + onSurfaceVariant),provenance `us`(③草案 §11 登记);
+ * 与气泡的间距 = 气泡自带的底部垫高档([MessagingBubble.bottomLift]),不另开新档。
+ */
+@Composable
+private fun BubbleMetaCaption(
+    message: Message,
+    simName: String?,
+    now: Long,
+) {
+    val context = LocalContext.current
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(MessagingSpacing.xs),
+        modifier = Modifier.padding(top = MessagingBubble.bottomLift),
+    ) {
+        if (simName != null) {
             Text(
-                text = messageTimeString(
-                    context,
-                    message.receivedTimestamp,
-                    now
-                ),
+                text = if (message.state.isIncoming) {
+                    stringResource(R.string.conversation_incoming_sim_name, simName)
+                } else {
+                    simName
+                },
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
+        Text(
+            text = messageTimeString(
+                context,
+                message.receivedTimestamp,
+                now
+            ),
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }
 
@@ -1172,7 +1264,8 @@ internal fun accountSlotLabel(
 /**
  * 账号位当前文案(规格 ⑤ D8):未锁定(`selectedSubId == null`)或该 subId 不在活动列表里
  * 即回退「自动」,否则是该卡的显示名。可见门(`selfSubs.size >= 2`)由调用点负责——本函数
- * 只管文案,不改判定。
+ * 只管文案,不改判定。呈现位置随 ⑤草案 §9 R3 从 leading 账号位移到胶囊内 SIM 尾部按钮,
+ * 取词规则一字不改。
  */
 internal fun selectedAccountLabel(
     selectedSubId: Int?,
