@@ -113,7 +113,7 @@ typealias MediaPickerPanelSlot = @Composable (
 
 ### MediaPickerPanel (Attachment Picker) — `:feature:mediapicker`
 - **Entry point**: `MediaPickerPanel(...)` — bottom sheet ↔ full-screen draggable panel with 4 tabs: Gallery, Camera, Audio, Document
-- **Callbacks**: `onSelect`, `onUnselect`, `onConfirm`, `onDismiss` — immediate attachment add/remove, confirm dismisses panel
+- **Callbacks**: `onSelect`, `onUnselect`, `onDismiss` — immediate attachment add/remove, panel closes via ×/back/drag(2026-10-26 真机反馈 R4:onConfirm 与确认条退役,选中即时进 composer 展示)
 - **Key files**:
   - `MediaPickerPanel.kt` — panel state machine, drag/fling, tab switching
   - `GalleryTabContent.kt` — MediaStore grid + Coil thumbnails

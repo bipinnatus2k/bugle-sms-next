@@ -29,6 +29,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -39,12 +40,14 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
 import coil3.compose.SubcomposeAsyncImage
@@ -115,7 +118,8 @@ data class ChatComposerSim(
  *  - [I-2] 发送键的组合与否 = [sendEnabled] 的唯一投影(C3):组件不自看文本,不新增
  *    effect 面;可见性变化走平台默认切换动画(⑤草案 §4 PT-N7:参照未量出交叉淡化时长,
  *    登记 `us(平台默认)`)。
- *  - [I-3] [sims] 为空时 SIM 尾部按钮与选择器节点**都不存在**。
+ *  - [I-3] [sims] 少于两个(可见门,由调用点的订阅集表达)或 [selectedSimLabel] 无投影时,
+ *    SIM 尾部按钮与选择器节点**都不存在**。
  *  - [I-4] 附件键的组合与否 = [enabled] 的唯一投影(C4"不可发→整键隐藏")。
  *  - [I-5] [attachments] 为空时附件块行不组合;块的存在与否 = 待发集的唯一投影(R4)。
  *
@@ -406,7 +410,9 @@ private fun AttachmentStrip(
 /**
  * SIM 尾部按钮 + 锚定选择器(R3,⑤草案 §9):正文右侧的 48dp 命中件(§2.4-3 照旧),
  * 显示当前 SIM 指示;开合态走语义 `selected` 位(§2.4-2,组件不持文案)。选择器 =
- * 锚定按钮上方的小卡(focusable Popup,`TopEnd` 对齐 = 卡底贴按钮顶;外点即收 =
+ * 锚定按钮上方的小卡(focusable Popup,`BottomEnd` + 锚高负偏移 = 卡底贴按钮顶、
+ * 右缘对齐——`TopEnd` 原生算术是卡顶贴按钮顶向下展开,复审实测证伪了原"上方"断言;
+ * 外点即收 =
  * legacy"点选择列表外任意处关闭"的行为重述,净室申报见 ⑤草案 §9 R3)。
  */
 @Composable
@@ -416,11 +422,13 @@ private fun SimTailButton(
     onSimSelect: (ChatComposerSim) -> Unit,
 ) {
     var selectorOpen by remember { mutableStateOf(false) }
+    var anchorHeightPx by remember { mutableIntStateOf(0) }
     Box {
         Box(
             modifier = Modifier
                 .heightIn(min = MessagingComposer.actionSlot)
                 .widthIn(max = MessagingComposer.accountLabelMaxWidth)
+                .onSizeChanged { anchorHeightPx = it.height }
                 .clickable(onClick = { selectorOpen = !selectorOpen })
                 .semantics { selected = selectorOpen }
                 .testTag("chat_compose_sim"),
@@ -436,7 +444,12 @@ private fun SimTailButton(
         }
         if (selectorOpen) {
             Popup(
-                alignment = Alignment.TopEnd,
+                // 复审实测(批3):`TopEnd` 的算术 = 卡**顶**贴按钮顶(卡向下盖住 composer),
+                // 不是"卡底贴按钮顶"。要卡在按钮上方:`BottomEnd` 对齐 + 锚高负偏移——
+                // TL_y = anchorTop + anchorH − popupH − anchorH = anchorTop − popupH,
+                // 即卡底 = 按钮顶、右缘对齐。
+                alignment = Alignment.BottomEnd,
+                offset = IntOffset(0, -anchorHeightPx),
                 onDismissRequest = { selectorOpen = false },
                 properties = PopupProperties(focusable = true),
             ) {

@@ -23,8 +23,6 @@
     <string name="mediapicker_audio_record_content_description">录音按钮</string>
     <string name="mediapicker_too_many_attachments">最多 %1$d 个附件</string>
     <string name="mediapicker_too_many_videos">最多只能附加一个视频</string>
-    <string name="mediapicker_confirm_selection">附加 %1$d 项</string>
-    <string name="mediapicker_done">完成</string>
     <string name="mediapicker_document_hint">选择要附加的文档</string>
     <string name="mediapicker_pick_documents">浏览文件</string>
 </resources>

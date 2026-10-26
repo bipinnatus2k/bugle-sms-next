@@ -426,7 +426,7 @@
 | 项 | 值 | provenance | 说明 |
 |---|---|---|---|
 | 外置说明件字号/色 | `labelSmall` + `onSurfaceVariant` | `us`(沿用原 meta 行档位,位置外置、档位不动) | R7 |
-| 说明件与气泡间距 | `MessagingBubble.bottomLift`(4dp)别名档 | `us` | R7:**垫高档保留、取值不动**——它原服务于气泡内 meta,外置后兼任「气泡本体 ↔ 说明件」的视觉间距;聚簇行(垫高 2dp)同一档,2dp 视觉差由真机复核 |
+| 说明件与气泡间距 | 说明件自带 `padding(top)` = 4dp | `us` | R7:**复审更正**——垫高档是气泡**内部**呼吸(bottomLift 在内容列尾),不构成外部间距;外部间距由说明件自带上 padding 单源承担(4dp 恒定);聚簇行内 2dp 垫高差属气泡内面,与说明件无关 |
 | 锚定 clamp 边界 | 窗 margin = `MessagingOverlay.windowMargin`(8dp) | `us` | R5:§4.3「全屏列四周内缩 8dp」在锚定形态下收窄为**水平内缩 + 垂直 clamp 边界**两用;两侧内缩 56/16 沿用 §4.3 原档 |
 | 无锚点回退 | anchor == null 时垂直居中(旧语义) | `us` | R5:降级路径(测试/stub 调用形状),产品路径恒有快照 |
 | 选择容器 tag | `message_preview_selection_container` | `us` | R6:观测脸(非视觉) |

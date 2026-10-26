@@ -468,7 +468,7 @@ object MessagingComposer {
     /** 输入框最大行数。原 `maxLines = 4,`。provenance = `current-code`,类型是 Int 不是 Dp。 */
     const val maxLines: Int = 4
 
-    /** 账号位标签最大宽。provenance = `us`(取代"整行 FilterChip 一路顶开")。 */
+    /** SIM 指示标签最大宽(真机反馈 R3:原"账号位"退役后本档由胶囊尾 SIM 按钮沿用)。provenance = `us`(取代"整行 FilterChip 一路顶开")。 */
     val accountLabelMaxWidth: Dp = 96.dp
 
     /**
@@ -561,9 +561,9 @@ object MessagingAttachmentPanel {
     /** 把手高。原 `private val HANDLE_HEIGHT = 16.dp`。 */
     val handleHeight: Dp = 16.dp
 
-    /** 确认条高。原 `private val CONFIRM_BAR_HEIGHT = 48.dp`。确认条**常驻**(54d6a52c 裁定):
-     *  原「`selected` 为空时这一档记 0dp、由调用点表达」的算式特例已随 S15 T15.3 退役,
-     *  半屏组装式恒含本档(此前恒组合的确认条与 0dp 特例差出一整条确认条的高度,真布局错位)。 */
+    /** 确认条高。原 `private val CONFIRM_BAR_HEIGHT = 48.dp`。**令牌本体保留、算式已不含**:
+     *  确认条随真机反馈 R4(2026-10-26)整体退役(选中即时入框,面板无确认步),
+     *  半屏组装式不再含本档;54d6a52c"常驻"与 S15 T15.3 的算式修正均成历史层。 */
     val confirmBarHeight: Dp = 48.dp
 
     /** 上滑进全屏 / 下滑收起的速度阈值,**Float dp**(不是 Dp:它进的是 velocity 比较)。 */

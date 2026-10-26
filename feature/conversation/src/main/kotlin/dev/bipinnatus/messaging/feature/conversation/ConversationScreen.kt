@@ -443,10 +443,11 @@ fun ConversationScreen(
                         // ⑤草案 §9 R4:待发附件即选即入框——面板只管选择,展示在这里
                         // (chips 行维持停用,4ff2fb01;附件块走既有 removeAttachment 链)。
                         attachments = attachments.map { att ->
+                            val isImage = att.contentType.startsWith("image/")
                             ChatComposerAttachment(
                                 id = att.uri,
-                                imageUri = att.uri.takeIf { att.contentType.startsWith("image/") },
-                                label = if (att.contentType.startsWith("image/")) {
+                                imageUri = att.uri.takeIf { isImage },
+                                label = if (isImage) {
                                     context.getString(R.string.conversation_attachment_image)
                                 } else {
                                     attachmentChipLabel(att.contentType)

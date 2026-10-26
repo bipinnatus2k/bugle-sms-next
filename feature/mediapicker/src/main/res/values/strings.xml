@@ -48,9 +48,6 @@
          .MAX_VIDEO_ATTACHMENT_COUNT;文案自拟,旧为 toast)。 -->
     <string name="mediapicker_too_many_attachments">Up to %1$d attachments</string>
     <string name="mediapicker_too_many_videos">Only one video can be attached</string>
-    <!-- 确认条(legacy onConfirmItemSelection → resumeCompose 同语义)。 -->
-    <string name="mediapicker_confirm_selection">Attach %1$d item(s)</string>
-    <string name="mediapicker_done">Done</string>
     <!-- 文档页签。 -->
     <string name="mediapicker_document_hint">Choose documents to attach</string>
     <string name="mediapicker_pick_documents">Browse files</string>
