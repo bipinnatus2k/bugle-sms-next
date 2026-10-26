@@ -16,6 +16,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithTag
@@ -63,6 +64,9 @@ class ChatBubbleTest {
     private var primaryArgb = 0
     private var surfaceVariantArgb = 0
     private var outgoingContainerArgb = 0
+    private var onPrimaryArgb = 0
+    private var secondaryContainerArgb = 0
+    private var onSecondaryContainerArgb = 0
     private var capPx = 0f
 
     @Composable
@@ -71,6 +75,9 @@ class ChatBubbleTest {
         primaryArgb = scheme.primary.toArgb()
         surfaceVariantArgb = scheme.surfaceVariant.toArgb()
         outgoingContainerArgb = scheme.primaryContainer.toArgb()
+        onPrimaryArgb = scheme.onPrimary.toArgb()
+        secondaryContainerArgb = scheme.secondaryContainer.toArgb()
+        onSecondaryContainerArgb = scheme.onSecondaryContainer.toArgb()
         capPx = with(LocalDensity.current) {
             (LocalConfiguration.current.screenWidthDp.dp * MessagingBubble.maxWidthFraction).toPx()
         }
@@ -146,32 +153,71 @@ class ChatBubbleTest {
     }
 
     /**
-     * T4(D9 + I-4 同源):入向气泡选中时左缘第 1 像素 = `primary`,未选中 = `surfaceVariant`。
-     *
-     * 采样点选 `y = h/2`,那里是直边,不受圆角影响;`x = 1` 落在 2dp 描边带内。
-     * 未选中那一半同时钉住"描边不加底色"(否则 mid 像素会被 primary 污染)。
+     * T4-D18(R8 真机反馈修订,③-r2 §16.1 D18 + ③草案 §11;翻案 D9 的"描边不加底色"半句):
+     * 选中底色/文字/描边**三处**分侧落地——
+     *  - 入向选中:`(w/2, h-5)`(描边带内,PT-B5 固定的算术)= `secondaryContainer`(D18 红线:
+     *    ③-r2 §16.3 实测旧现状同一点读 `surfaceVariant`,底色一格没动);`(w/2, h-2)`(描边带)
+     *    = `primary`(入向描边仍 primary,D18 ③ 原文);字形里扫得到 `onSecondaryContainer`;
+     *  - 出向选中:同两点 = `primary`(底)/ `onPrimary`(描边,D18 ③ 原文"描边改 onPrimary");
+     *    字形里扫得到 `onPrimary`;
+     *  - 未选中入向:`(w/2, h-5)` 仍 = `surfaceVariant`(未选中两档零漂移)。
      */
     @Test
-    fun selectionDrawsStrokeAtBubbleEdgeAndNothingWhenUnselected() {
-        val selectedArgb = mutableStateOf(true)
+    fun selectionPaintsTheD18SideBackgroundTextAndStroke() {
+        val selected = mutableStateOf(true)
+        val outgoing = mutableStateOf(false)
         compose.setContent {
-            bubbleHost(outgoing = false, selected = selectedArgb.value)
+            bubbleHost(outgoing = outgoing.value, selected = selected.value)
         }
         compose.waitForIdle()
 
-        fun leftEdgePixel(): Int {
+        fun insidePixel(): Int {
             val bitmap = compose.onNodeWithTag("bubble", useUnmergedTree = true)
                 .captureToImage().asAndroidBitmap()
-            return bitmap.getPixel(1, bitmap.height / 2)
+            return bitmap.getPixel(bitmap.width / 2, bitmap.height - 5)
         }
 
-        assertEquals("a selected bubble must paint the primary stroke at its edge",
-            primaryArgb, leftEdgePixel())
+        fun strokePixel(): Int {
+            val bitmap = compose.onNodeWithTag("bubble", useUnmergedTree = true)
+                .captureToImage().asAndroidBitmap()
+            return bitmap.getPixel(bitmap.width / 2, bitmap.height - 2)
+        }
 
-        selectedArgb.value = false
+        fun glyphHits(color: Int): Int {
+            val bitmap = compose.onNodeWithText("hello", useUnmergedTree = true)
+                .captureToImage().asAndroidBitmap()
+            var hits = 0
+            for (x in 0 until bitmap.width) {
+                for (y in 0 until bitmap.height) {
+                    if (bitmap.getPixel(x, y) == color) hits++
+                }
+            }
+            return hits
+        }
+
+        // 入向选中:D18 红线——同一个点从旧现状的 surfaceVariant 变为 secondaryContainer。
+        assertEquals("selected incoming must paint secondaryContainer inside the stroke band",
+            secondaryContainerArgb, insidePixel())
+        assertEquals("selected incoming stroke must stay primary (D18 ③: only outgoing flips)",
+            primaryArgb, strokePixel())
+        assertTrue("selected incoming text must paint onSecondaryContainer",
+            glyphHits(onSecondaryContainerArgb) > 0)
+
+        // 出向选中:底 primary + 描边 onPrimary(D18 ②③ 原文)。
+        outgoing.value = true
         compose.waitForIdle()
-        assertEquals("an unselected bubble must show its own container there",
-            surfaceVariantArgb, leftEdgePixel())
+        assertEquals("selected outgoing must paint primary as its container",
+            primaryArgb, insidePixel())
+        assertEquals("selected outgoing stroke must flip to onPrimary (D18 ③)",
+            onPrimaryArgb, strokePixel())
+        assertTrue("selected outgoing text must paint onPrimary", glyphHits(onPrimaryArgb) > 0)
+
+        // 未选中:底色回到原方向档,零漂移。
+        selected.value = false
+        outgoing.value = false
+        compose.waitForIdle()
+        assertEquals("unselected incoming must keep surfaceVariant",
+            surfaceVariantArgb, insidePixel())
     }
 
     /**
@@ -372,6 +418,42 @@ class ChatBubbleTest {
         compose.onNodeWithText("hello").performTouchInput { longClick() }
         compose.waitForIdle()
 
+        assertEquals(listOf("long"), fired)
+    }
+
+    /**
+     * footer 槽(R7 真机反馈修订,③草案 §11):外部说明件渲染在气泡本体**下方**、同一方向侧,
+     * 且在满宽手势层**内**——长按说明件与长按气泡送达同一个归口(③ §8.1 整行命中,
+     * meta 区段长按弹浮层那格不因外置而丢)。
+     */
+    @Test
+    fun footerRendersBelowTheBubbleAndInsideTheRowGestureLayer() {
+        compose.setContent {
+            ChatBubble(
+                outgoing = false,
+                onLongClick = { fired += "long" },
+                onClick = { fired += "tap" },
+                modifier = Modifier.testTag("bubble"),
+                footer = { Text(text = "caption", modifier = Modifier.testTag("caption")) },
+            ) {
+                Text(
+                    text = "hello",
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.padding(horizontal = MessagingBubble.bodyPaddingH),
+                )
+            }
+        }
+        compose.waitForIdle()
+
+        val bubble = compose.onNodeWithTag("bubble", useUnmergedTree = true).getBoundsInRoot()
+        val caption = compose.onNodeWithTag("caption", useUnmergedTree = true).getBoundsInRoot()
+        assertTrue(
+            "the footer must sit below the bubble body: bubble=$bubble caption=$caption",
+            caption.top >= bubble.bottom,
+        )
+
+        compose.onNodeWithText("caption").performTouchInput { longClick() }
+        compose.waitForIdle()
         assertEquals(listOf("long"), fired)
     }
 }

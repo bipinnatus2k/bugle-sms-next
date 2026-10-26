@@ -6,6 +6,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Description
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
@@ -45,13 +46,17 @@ private fun SampleComposer(
     enabled: Boolean = true,
     sendEnabled: Boolean = false,
     placeholder: String = "Type a message",
-    account: ChatComposerAccount? = null,
+    panelExpanded: Boolean = false,
+    attachments: List<ChatComposerAttachment> = emptyList(),
+    sims: List<ChatComposerSim> = emptyList(),
+    selectedSimLabel: String? = null,
 ) {
     ChatComposerBar(
         text = text,
         onTextChange = {},
         onSend = {},
         onAttach = {},
+        panelExpanded = panelExpanded,
         enabled = enabled,
         sendEnabled = sendEnabled,
         placeholder = placeholder,
@@ -59,12 +64,18 @@ private fun SampleComposer(
         sendLabel = "Send",
         attachIcon = Icons.Default.Add,
         sendIcon = Icons.AutoMirrored.Filled.Send,
-        account = account,
+        attachments = attachments,
+        onRemoveAttachment = {},
+        removeAttachmentLabel = "Remove attachment",
+        attachmentRemoveIcon = Icons.Default.Close,
+        attachmentTypeIcon = Icons.Filled.Description,
+        sims = sims,
+        selectedSimLabel = selectedSimLabel,
     )
 }
 
-/** 空闲:无账号位(单卡/零卡)、空文本、发送键禁用。 */
-@Preview(name = "空闲 · 无账号位", widthDp = 411, showBackground = true)
+/** 空闲:无 SIM 按钮(单卡/零卡)、空文本、发送键禁用。 */
+@Preview(name = "空闲 · 无 SIM 按钮", widthDp = 411, showBackground = true)
 @Composable
 internal fun ChatComposerBarIdlePreview() {
     PreviewFrame { SampleComposer() }
@@ -77,15 +88,43 @@ internal fun ChatComposerBarTypingPreview() {
     PreviewFrame { SampleComposer(text = "See you at 8", sendEnabled = true) }
 }
 
-/** 多卡:左端账号位(未锁定显示自动档;覆盖层归会话页,预览里看不到)。 */
-@Preview(name = "多卡 · 账号位", widthDp = 411, showBackground = true)
+/** 面板展开:附件键旋成叉(真实下行 panelExpanded,R2;选择器归会话页预览看不到)。 */
+@Preview(name = "面板展开 · 附件键旋叉", widthDp = 411, showBackground = true)
 @Composable
-internal fun ChatComposerBarAccountSlotPreview() {
+internal fun ChatComposerBarPanelExpandedPreview() {
+    PreviewFrame { SampleComposer(text = "hello", sendEnabled = true, panelExpanded = true) }
+}
+
+/** 多卡:胶囊内尾部 SIM 按钮(未锁定显示自动档;选择器弹层预览里不展开)。 */
+@Preview(name = "多卡 · SIM 尾部按钮", widthDp = 411, showBackground = true)
+@Composable
+internal fun ChatComposerBarSimTailPreview() {
     PreviewFrame {
         SampleComposer(
             text = "hello",
             sendEnabled = true,
-            account = ChatComposerAccount(label = "Auto", onClick = {}),
+            sims = listOf(
+                ChatComposerSim(id = "auto", label = "Auto"),
+                ChatComposerSim(id = "2", label = "SIM 1"),
+                ChatComposerSim(id = "5", label = "SIM 2"),
+            ),
+            selectedSimLabel = "Auto",
+        )
+    }
+}
+
+/** 待发附件:图片缩略块(Coil 在预览里画空白占位)+ 文档类型图标块,各带移除 ×。 */
+@Preview(name = "待发附件 · 胶囊内块行", widthDp = 411, showBackground = true)
+@Composable
+internal fun ChatComposerBarAttachmentsPreview() {
+    PreviewFrame {
+        SampleComposer(
+            text = "with two attachments",
+            sendEnabled = true,
+            attachments = listOf(
+                ChatComposerAttachment(id = "content://media/1", imageUri = "content://media/1"),
+                ChatComposerAttachment(id = "doc-1", label = "notes.pdf"),
+            ),
         )
     }
 }
@@ -160,8 +199,9 @@ internal fun ChatChipRowOverflowPreview() {
 }
 
 /**
- * 会话页底部整块的组合态(规格 ⑤ D4):chips 在上、composer 在下,面板打开时也从这里
- * 长出来。两个原语各自的最左/最右内缩由 `MessagingComposer` 令牌给,所以预览里不补 padding。
+ * 会话页底部整块的组合态:composer 在下,面板打开时也从这里长出来(待发附件的入框展示
+ * 已收进胶囊内,R4)。两个原语各自的最左/最右内缩由 `MessagingComposer` 令牌给,
+ * 所以预览里不补 padding。
  */
 @Preview(name = "组合 · chips + composer(会话页底部)", widthDp = 411, showBackground = true)
 @Composable
@@ -177,7 +217,10 @@ internal fun ChatBottomBlockPreview() {
             SampleComposer(
                 text = "with two attachments",
                 sendEnabled = true,
-                account = ChatComposerAccount(label = "Auto", onClick = {}),
+                attachments = listOf(
+                    ChatComposerAttachment(id = "content://media/1", imageUri = "content://media/1"),
+                    ChatComposerAttachment(id = "doc-1", label = "notes.pdf"),
+                ),
             )
         }
     }

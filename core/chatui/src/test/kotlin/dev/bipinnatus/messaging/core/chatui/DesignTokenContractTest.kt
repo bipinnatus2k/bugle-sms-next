@@ -196,6 +196,18 @@ class DesignTokenContractTest {
     }
 
     /**
+     * 胶囊内附件块几何(⑤草案 §9 R4 的 `us` 新令牌,2026-10-26 真机反馈自定标):
+     * Stream"输入框内缩略块"语义,数值本仓自定;× 命中 20dp = ChatChipRow × 的同档先例。
+     */
+    @Test
+    fun `composer attachment block scale is 40 20 12 20`() {
+        assertEquals(40.dp, MessagingComposer.attachmentBlockSize)
+        assertEquals(20.dp, MessagingComposer.attachmentBadgeSize)
+        assertEquals(12.dp, MessagingComposer.attachmentBadgeIconSize)
+        assertEquals(20.dp, MessagingComposer.attachmentTypeIconSize)
+    }
+
+    /**
      * 附件面板几何(规格 ⑤ §8.2 `MessagingAttachmentPanel`)。四值是 `:feature:mediapicker`
      * 私有常量的迁移值(规格 ⑤ §3 E9 的原锚);两个 `Float` 是进 velocity 比较的 dp/s 门限,
      * 用带容差的 `assertEquals` 锁(手法照上面 `maxWidthFraction` 那一条)。

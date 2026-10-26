@@ -513,17 +513,37 @@ object MessagingComposer {
     val inputMinHeight: Dp = 48.dp
 
     /**
-     * 动作键槽位:发送键槽、附件键圆、账号位最小触达高共用(§2.4-3 视觉/触达分离:
+     * 动作键槽位:发送键槽、附件键圆、SIM 尾部按钮最小触达高共用(§2.4-3 视觉/触达分离:
      * 发送键视觉 32dp 圆 = 槽 48 − 2×8 内缩,内缩档走 [MessagingSpacing.s])。
      * provenance = `stream-measured`,证据 = ⑤草案 §2.3("48dp(内缩 8dp → 视觉 32dp)")。
      */
     val actionSlot: Dp = 48.dp
 
     /**
-     * 附件键图标旋转角(面板请求态,加号→叉观感;Float 度,进 [androidx.compose.ui.graphics.graphicsLayer])。
-     * provenance = `stream-measured`,证据 = ⑤草案 §0 C4/§2.3。
+     * 附件键图标旋转角(面板展开态,加号→叉观感;Float 度,进 [androidx.compose.ui.graphics.graphicsLayer])。
+     * provenance = `stream-measured`,证据 = ⑤草案 §0 C4/§2.3;驱动源随真机反馈 R2
+     * (2026-10-26)从组件内假面板态改为真实 `panelExpanded` 形参,角度不变。
      */
     const val attachIconRotation: Float = 225.0f
+
+    /**
+     * 胶囊内附件块边长(正文上方的横滚缩略/类型图标面,正方形)。
+     * provenance = `us`,证据 = ⑤草案 §9 真机反馈 R4(2026-10-26;Stream"输入框内
+     * 缩略块"语义,数值本仓自定标)。
+     */
+    val attachmentBlockSize: Dp = 40.dp
+
+    /**
+     * 附件块移除 × 的命中面(叠置块角的小圆)。provenance = `us`,证据 = ⑤草案 §9 R4
+     * (ChatChipRow × 命中 = leadingSize 20dp 的同档先例)。
+     */
+    val attachmentBadgeSize: Dp = 20.dp
+
+    /** 附件块移除 × 图标的视觉边长。provenance = `us`,证据 = ⑤草案 §9 R4。 */
+    val attachmentBadgeIconSize: Dp = 12.dp
+
+    /** 附件块类型图标的视觉边长(非图片档,居中画)。provenance = `us`,证据 = ⑤草案 §9 R4(chip leading 20dp 同档)。 */
+    val attachmentTypeIconSize: Dp = 20.dp
 }
 
 /**

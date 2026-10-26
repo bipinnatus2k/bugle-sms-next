@@ -3,6 +3,8 @@ package dev.bipinnatus.messaging.core.chatui
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Description
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.mutableStateOf
@@ -30,19 +32,19 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import kotlin.math.abs
 
 /**
- * 输入区原语契约(规格 ⑤ §11.1 + ⑤草案 §2.5 T-05-1..T-05-5)。
+ * 输入区原语契约(规格 ⑤ §11.1 + ⑤草案 §2.5 T-05-1..T-05-5 + §9 真机反馈修订 R1-R4)。
  *
  * 每条例只调一次 `setContent`(规格 ⑤ P8 / 仓库常见坑:第二次会抛
  * `ComponentActivity … has already set content`),多状态由 [mutableStateOf] 驱动。
  *
- * 与 7d02824e 中间态的差异(C3 生效后重写):旧断言"sendEnabled=false → 键存在但禁用"与
- * "可见性 = text.isNotEmpty()"都是显隐腿落地时的过渡形状;C3 把"不可用"从"灰"改成
- * "不组合",组件不自看文本,组合与否 = `sendEnabled` 的唯一投影。T-05-5 的键盘翻转腿
- * (键盘可见 → 面板收)在 Robolectric 无软键盘可驱动(行为面见
- * `:feature:conversation` 的 `LaunchedEffect(isKeyboardVisible)` 接线),记真机复核;
- * 本文件锁它的组件侧状态面(附件键面板请求位的翻转)。
+ * R2(2026-10-26 真机反馈)后附件键的旋转驱动源 = 真实 `panelExpanded` 形参:组件内
+ * `panelRequested` 假态已删,点击只上抛切换请求,状态翻转由测试的 [mutableStateOf] 承担
+ * (真机上是 ConversationScreen 的 expansion)。T-05-5 的键盘翻转腿(键盘可见 → 面板收)
+ * 在 Robolectric 无软键盘可驱动(行为面见 `:feature:conversation` 的
+ * `LaunchedEffect(isKeyboardVisible)` 接线),记真机复核。
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
@@ -55,12 +57,20 @@ class ChatComposerBarTest {
     private fun DpRect.h() = bottom - top
     private fun DpRect.w() = right - left
 
+    /** 竖直中线(dp 值;DpRect 的坐标是 layout dp)。 */
+    private fun DpRect.centerY(): Float = ((top + bottom) / 2f).value
+
     /** 就位一棵输入区,返回驱动输入框的文本状态(T3 要读回传值)。 */
     private fun setBar(
         initial: String = "",
         enabled: Boolean = true,
         sendEnabled: Boolean = true,
-        account: ChatComposerAccount? = null,
+        panelExpanded: Boolean = false,
+        attachments: List<ChatComposerAttachment> = emptyList(),
+        onRemoveAttachment: (String) -> Unit = {},
+        sims: List<ChatComposerSim> = emptyList(),
+        selectedSimLabel: String? = null,
+        onSimSelect: (ChatComposerSim) -> Unit = {},
         onSend: () -> Unit = {},
         onAttach: () -> Unit = {},
     ): MutableState<String> {
@@ -72,6 +82,7 @@ class ChatComposerBarTest {
                     onTextChange = { text.value = it },
                     onSend = onSend,
                     onAttach = onAttach,
+                    panelExpanded = panelExpanded,
                     enabled = enabled,
                     sendEnabled = sendEnabled,
                     placeholder = "Type a message",
@@ -79,7 +90,14 @@ class ChatComposerBarTest {
                     sendLabel = "Send",
                     attachIcon = Icons.Default.Add,
                     sendIcon = Icons.AutoMirrored.Filled.Send,
-                    account = account,
+                    attachments = attachments,
+                    onRemoveAttachment = onRemoveAttachment,
+                    removeAttachmentLabel = "Remove attachment",
+                    attachmentRemoveIcon = Icons.Default.Close,
+                    attachmentTypeIcon = Icons.Filled.Description,
+                    sims = sims,
+                    selectedSimLabel = selectedSimLabel,
+                    onSimSelect = onSimSelect,
                 )
             }
         }
@@ -88,7 +106,7 @@ class ChatComposerBarTest {
 
     /**
      * 就位一棵"发送合法性由内容推导"的输入区(调用点 D9 同式:`sendEnabled` =
-     * 文本非空白 || 有附件;组件内无附件面,这里只演文本半边),返回文本状态。
+     * 文本非空白 || 有附件;组件不自看文本,这里只演文本半边),返回文本状态。
      * T-05-2 的三段(空 → 键不在;有文 → 键在;再清空 → 键不在)用它跑。
      */
     private fun setContentDrivenBar(onSend: () -> Unit = {}): MutableState<String> {
@@ -100,6 +118,7 @@ class ChatComposerBarTest {
                     onTextChange = { text.value = it },
                     onSend = onSend,
                     onAttach = {},
+                    panelExpanded = false,
                     enabled = true,
                     sendEnabled = text.value.isNotBlank(),
                     placeholder = "Type a message",
@@ -107,7 +126,11 @@ class ChatComposerBarTest {
                     sendLabel = "Send",
                     attachIcon = Icons.Default.Add,
                     sendIcon = Icons.AutoMirrored.Filled.Send,
-                    account = null,
+                    attachments = emptyList(),
+                    onRemoveAttachment = {},
+                    removeAttachmentLabel = "Remove attachment",
+                    attachmentRemoveIcon = Icons.Default.Close,
+                    attachmentTypeIcon = Icons.Filled.Description,
                 )
             }
         }
@@ -116,8 +139,9 @@ class ChatComposerBarTest {
 
     /**
      * T-05-1 几何:胶囊最小高 ≥ 48dp 令牌(下限档;空态自然高 60dp 由行高决定,锁下限);
-     * 整栏高 = 胶囊高 + 上下内缩两档(外壳令牌关系式;胶囊是最高子项,底对齐不改变最大者);
-     * 胶囊撑开剩余宽。圆角/描边等取值锁在 `DesignTokenContractTest`(分工:锚管关系,契约管取值)。
+     * 整栏高 = 胶囊高 + 上下内缩两档(外壳令牌关系式;胶囊是最高子项,垂直居中不改变
+     * 最大者);胶囊撑开剩余宽。圆角/描边等取值锁在 `DesignTokenContractTest`
+     * (分工:锚管关系,契约管取值)。
      */
     @Test
     fun capsuleRespectsMinHeight_andBarWrapsIt() {
@@ -131,6 +155,26 @@ class ChatComposerBarTest {
             bar.h(),
         )
         assertTrue("胶囊未撑开剩余宽: ${capsule.w()}", capsule.w() > 0.dp)
+    }
+
+    /**
+     * R1(⑤草案 §9,2026-10-26 真机反馈):外壳子项垂直居中——附件键与发送键的竖直
+     * 中线都落在胶囊中线上(键与胶囊同轴心)。原"底对齐"让 48dp 键沉到胶囊底线。
+     */
+    @Test
+    fun shellChildren_shareTheCapsuleVerticalCenterLine() {
+        setBar()
+        val capsule = compose.onNodeWithTag("chat_compose_capsule").getUnclippedBoundsInRoot()
+        val attach = compose.onNodeWithTag("chat_compose_attach").getUnclippedBoundsInRoot()
+        val send = compose.onNodeWithTag("chat_compose_send").getUnclippedBoundsInRoot()
+        assertTrue(
+            "附件键中线 ${attach.centerY()} 应与胶囊中线 ${capsule.centerY()} 同轴",
+            abs(attach.centerY() - capsule.centerY()) < 0.5f,
+        )
+        assertTrue(
+            "发送键中线 ${send.centerY()} 应与胶囊中线 ${capsule.centerY()} 同轴",
+            abs(send.centerY() - capsule.centerY()) < 0.5f,
+        )
     }
 
     /** T-05-2 前半(C3):`sendEnabled = false` → 发送键**不组合**,给了文本也不出现。 */
@@ -201,51 +245,145 @@ class ChatComposerBarTest {
     }
 
     /**
-     * T-05-3 后半(C4):点击附件键 → [ChatComposerBar.onAttach] 送达 + 面板请求态翻转:
-     * 语义 `selected` 位(§2.4-2 的开/合状态描述,组件不持文案)与图标 225° 旋转的像素面
-     * 同帧出现(PT-N11 读数:Robolectric NATIVE 下 graphicsLayer 旋转有像素差,捕获在
-     * `waitForIdle` 后做——涟漪已收敛,差值即旋转)。旋转角取值锁在 DesignTokenContractTest。
+     * T-05-3 后半(C4,R2 修订):旋转跟随真实 [ChatComposerBar.panelExpanded]——
+     * 状态驱动一次 `setContent`:关 → `selected` 位假;翻真 → `selected` 位真 + 图标 225°
+     * 旋转的像素面同帧出现(PT-N11 读数:Robolectric NATIVE 下 graphicsLayer 旋转有像素差,
+     * 捕获在 `waitForIdle` 后做——涟漪已收敛,差值即旋转)。点击附件键只上抛切换请求
+     * ([onAttach] 送达),不再在组件内翻转状态(组件内 `panelRequested` 假态已删)。
+     * 旋转角取值锁在 DesignTokenContractTest。
      */
     @Test
-    fun attachKey_panelRequestFlipsSelected_andRotatesIconPixels() {
+    fun attachKey_rotationFollowsPanelExpanded_andClickDeliversToggleRequest() {
         var attaches = 0
-        setBar(onAttach = { attaches++ })
+        val panelOpen = mutableStateOf(false)
+        compose.setContent {
+            MaterialTheme {
+                ChatComposerBar(
+                    text = "",
+                    onTextChange = {},
+                    onSend = {},
+                    onAttach = { attaches++ },
+                    panelExpanded = panelOpen.value,
+                    enabled = true,
+                    sendEnabled = false,
+                    placeholder = "Type a message",
+                    attachLabel = "Add attachment",
+                    sendLabel = "Send",
+                    attachIcon = Icons.Default.Add,
+                    sendIcon = Icons.AutoMirrored.Filled.Send,
+                    attachments = emptyList(),
+                    onRemoveAttachment = {},
+                    removeAttachmentLabel = "Remove attachment",
+                    attachmentRemoveIcon = Icons.Default.Close,
+                    attachmentTypeIcon = Icons.Filled.Description,
+                )
+            }
+        }
         val attach = compose.onNodeWithTag("chat_compose_attach")
         attach.assertIsNotSelected()
         val before = attach.captureToImage().asAndroidBitmap()
-        attach.performClick()
+        compose.runOnIdle { panelOpen.value = true }
         compose.waitForIdle()
-        compose.runOnIdle { assertEquals(1, attaches) }
         compose.onNodeWithTag("chat_compose_attach").assertIsSelected()
         val after = compose.onNodeWithTag("chat_compose_attach").captureToImage().asAndroidBitmap()
-        assertNotEquals("面板请求态翻转应改变图标像素(225° 旋转)", before.hashCode(), after.hashCode())
+        assertNotEquals("面板展开态应改变图标像素(225° 旋转)", before.hashCode(), after.hashCode())
         assertTrue(
             "旋转前后位图应逐像素不同",
             (0 until before.width).any { x -> (0 until before.height).any { y -> before.getPixel(x, y) != after.getPixel(x, y) } },
         )
+        // 点击 = 切换请求上抛;面板态不归组件(R2),父级收/开由状态所有者执行。
+        compose.onNodeWithTag("chat_compose_attach").performClick()
+        compose.runOnIdle { assertEquals(1, attaches) }
     }
 
-    /** T-05-4 前半(⑤ T4):[account] 为 null 时账号位节点不存在(规格 ⑤ I-3)。 */
+    /**
+     * R3 前半(I-3):[sims] 为空(单卡/零卡)→ SIM 尾部按钮与选择器都不存在
+     * (原 leading 账号位的"null 不组合"语义移交给 sims 门)。
+     */
     @Test
-    fun nullAccount_composesNoSlot() {
-        setBar(account = null)
-        compose.onNodeWithTag("chat_compose_account").assertDoesNotExist()
+    fun noSims_composesNoSimButton() {
+        setBar()
+        compose.onNodeWithTag("chat_compose_sim").assertDoesNotExist()
+        compose.onNodeWithTag("chat_compose_sim_selector").assertDoesNotExist()
     }
 
-    /** T-05-4 后半(⑤ T5):账号位存在且真点击送达(P10:用 `performClick`,不用语义动作)。 */
+    /**
+     * R3 后半:多卡 → 按钮存在、显示当前 SIM 指示;点击弹出锚定按钮上方的选择器小卡;
+     * 选中一行 → 回调按 id 归还 + 卡收起 + 按钮回到单节点态。
+     */
     @Test
-    fun accountSlot_clickDelivers() {
-        var clicked = 0
-        setBar(account = ChatComposerAccount(label = "Auto", onClick = { clicked++ }))
-        compose.onNodeWithTag("chat_compose_account").assertExists()
-        compose.onNodeWithTag("chat_compose_account").performClick()
-        compose.runOnIdle { assertEquals(1, clicked) }
+    fun simTailButton_opensSelector_selectClosesAndReports() {
+        var selectedId: String? = null
+        setBar(
+            sims = listOf(
+                ChatComposerSim(id = "auto", label = "Auto"),
+                ChatComposerSim(id = "2", label = "SIM 1"),
+            ),
+            selectedSimLabel = "Auto",
+            onSimSelect = { selectedId = it.id },
+        )
+        compose.onNodeWithTag("chat_compose_sim").assertExists()
+        compose.onNodeWithText("Auto").assertExists()
+        compose.onNodeWithTag("chat_compose_sim").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("chat_compose_sim_selector").assertExists()
+        compose.onNodeWithTag("chat_compose_sim_option_2").performClick()
+        compose.waitForIdle()
+        compose.runOnIdle { assertEquals("2", selectedId) }
+        // 选中后关闭选择器(R3:选中即关卡并反映到按钮)。
+        compose.onNodeWithTag("chat_compose_sim_selector").assertDoesNotExist()
+    }
+
+    /**
+     * R4 前半(I-5):[attachments] 为空 → 附件块行不组合;非空 → 行与块都存在,
+     * 图片档与非图片档同场(缩略图 / 类型图标面由组件内分支,行为面 = 块节点存在)。
+     */
+    @Test
+    fun attachmentStrip_composedOnlyWhenAttachmentsPresent() {
+        setBar(
+            attachments = listOf(
+                ChatComposerAttachment(id = "content://a", imageUri = "content://a"),
+                ChatComposerAttachment(id = "doc-1", label = "pdf"),
+            ),
+        )
+        compose.onNodeWithTag("chat_compose_attachment_strip").assertExists()
+        compose.onNodeWithTag("chat_compose_attachment_content://a").assertExists()
+        compose.onNodeWithTag("chat_compose_attachment_doc-1").assertExists()
+    }
+
+    /**
+     * R4(I-5 空态半边):[attachments] 为空 → 附件块行与任何块节点都不组合。
+     */
+    @Test
+    fun attachmentStrip_absentWhenEmpty() {
+        setBar()
+        compose.onNodeWithTag("chat_compose_attachment_strip").assertDoesNotExist()
+        compose.onNodeWithTag("chat_compose_attachment_content://a").assertDoesNotExist()
+    }
+
+    /**
+     * R4 移除链:块角移除 × 点击 → [onRemoveAttachment] 按 id 送达(调用点接既有
+     * removeAttachment(uri) 链)。
+     */
+    @Test
+    fun attachmentStrip_removeXReportsId() {
+        var removed: String? = null
+        setBar(
+            attachments = listOf(ChatComposerAttachment(id = "content://a", imageUri = "content://a")),
+            onRemoveAttachment = { removed = it },
+        )
+        compose.onNodeWithTag("chat_compose_attachment_remove_content://a").performClick()
+        compose.runOnIdle { assertEquals("content://a", removed) }
     }
 
     /** 六个 tag 在**同一次**组合里全部到位(零依赖面:整棵子树不需要第二次 setContent)。 */
     @Test
     fun allTagsExistInOneComposition() {
-        val text = setBar(account = ChatComposerAccount(label = "Auto", onClick = {}))
+        val text = setBar(
+            attachments = listOf(ChatComposerAttachment(id = "content://x", imageUri = "content://x")),
+            sims = listOf(ChatComposerSim(id = "auto", label = "Auto")),
+            selectedSimLabel = "Auto",
+        )
         // 发送键随 sendEnabled 组合:给文本(探针同式:合法性由内容推的调用点会给真值)。
         compose.runOnIdle { text.value = "hi" }
         compose.waitForIdle()
@@ -255,7 +393,8 @@ class ChatComposerBarTest {
             "chat_compose_input",
             "chat_compose_attach",
             "chat_compose_send",
-            "chat_compose_account",
+            "chat_compose_sim",
+            "chat_compose_attachment_content://x",
         ).forEach { compose.onNodeWithTag(it).assertExists() }
     }
 }

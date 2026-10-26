@@ -106,6 +106,7 @@ class ChatBubbleActionOverlayTest {
         outgoing: Boolean = false,
         cluster: ChatBubbleCluster = ChatBubbleCluster.Isolated,
         anchor: Rect? = null,
+        previewFooter: (@Composable ColumnScope.() -> Unit)? = null,
         preview: @Composable ColumnScope.() -> Unit = { Text(text = "preview body") },
     ) {
         readExpectations()
@@ -117,6 +118,7 @@ class ChatBubbleActionOverlayTest {
             cluster = cluster,
             anchor = anchor,
             paneTitle = "Action menu",
+            previewFooter = previewFooter,
             preview = preview,
         )
     }
@@ -462,5 +464,122 @@ class ChatBubbleActionOverlayTest {
         compose.waitForIdle()
 
         assertEquals(listOf("select"), fired)
+    }
+
+    // ------------------------------------- R5 锚定摆放(2026-10-26 真机反馈修订,③草案 §11)
+
+    /** clamp 几何的纯函数脸(脱离 Compose):贴快照顶、窗内双缘 clamp、无锚点回退居中。 */
+    @Test
+    fun anchoredOffsetMathClampsAndFallsBackToCentering() {
+        // 快照顶在窗内:预览顶 = 快照顶。
+        assertEquals(100, anchoredOverlayOffsetY(anchorTop = 100f, windowHeightPx = 470, stackHeightPx = 152, marginPx = 8))
+        // 上越界:clamp 到窗顶 margin。
+        assertEquals(8, anchoredOverlayOffsetY(anchorTop = 0f, windowHeightPx = 470, stackHeightPx = 152, marginPx = 8))
+        // 下越界(快照贴窗底):整栈上移,底 = 窗底 - margin。
+        assertEquals(310, anchoredOverlayOffsetY(anchorTop = 460f, windowHeightPx = 470, stackHeightPx = 152, marginPx = 8))
+        // 无锚点:回退垂直居中((470-152)/2)。
+        assertEquals(159, anchoredOverlayOffsetY(anchorTop = null, windowHeightPx = 470, stackHeightPx = 152, marginPx = 8))
+        // 首帧窗尺寸未到:安全落 margin(不崩、不为负)。
+        assertEquals(8, anchoredOverlayOffsetY(anchorTop = 100f, windowHeightPx = 0, stackHeightPx = 0, marginPx = 8))
+    }
+
+    /**
+     * R5 正面锁:预览顶 = 快照顶(窗内、不越界),水平贴入向起点侧(窗 margin 8 + 起点内缩 56
+     * ——§4.3 两侧内缩语义沿用)。
+     */
+    @Test
+    fun previewTopAnchorsToTheSnapshotTopAndHugsTheIncomingSide() {
+        compose.setContent { OverlayHost(anchor = Rect(left = 0f, top = 100f, right = 200f, bottom = 150f)) }
+        expanded.value = true
+        compose.waitForIdle()
+
+        val preview = compose.onNodeWithTag(ChatBubbleActionOverlayTags.preview).getBoundsInRoot()
+        assertEquals("preview top must sit on the snapshot top",
+            100f, preview.top.value, 1.5f)
+        val window = compose.onNodeWithTag(ChatBubbleActionOverlayTags.surface).getBoundsInRoot()
+        assertEquals("incoming preview must hug the start side at windowMargin + previewStartInset",
+            window.left.value + MessagingOverlay.windowMargin.value + MessagingOverlay.previewStartInset.value,
+            preview.left.value, 1.5f)
+    }
+
+    /** R5 方向半边:出向预览贴终点侧(窗右缘 - 窗 margin 8 - 终点内缩 16)。 */
+    @Test
+    fun outgoingPreviewHugsTheEndInsetSide() {
+        compose.setContent {
+            OverlayHost(
+                outgoing = true,
+                anchor = Rect(left = 100f, top = 100f, right = 320f, bottom = 150f),
+            )
+        }
+        expanded.value = true
+        compose.waitForIdle()
+
+        val preview = compose.onNodeWithTag(ChatBubbleActionOverlayTags.preview).getBoundsInRoot()
+        assertEquals("preview top must sit on the snapshot top", 100f, preview.top.value, 1.5f)
+        val window = compose.onNodeWithTag(ChatBubbleActionOverlayTags.surface).getBoundsInRoot()
+        assertEquals("outgoing preview must hug the end side at windowMargin + previewEndInset",
+            window.right.value - MessagingOverlay.windowMargin.value - MessagingOverlay.previewEndInset.value,
+            preview.right.value, 1.5f)
+    }
+
+    /** R5 clamp 脸:快照贴窗底时整栈上移,动作卡底不越过窗底 margin。 */
+    @Test
+    fun bottomOverflowShiftsTheWholeStackBackInsideTheWindow() {
+        compose.setContent { OverlayHost(anchor = Rect(left = 0f, top = 400f, right = 200f, bottom = 450f)) }
+        expanded.value = true
+        compose.waitForIdle()
+
+        val window = compose.onNodeWithTag(ChatBubbleActionOverlayTags.surface).getBoundsInRoot()
+        val preview = compose.onNodeWithTag(ChatBubbleActionOverlayTags.preview).getBoundsInRoot()
+        val card = compose.onNodeWithTag(ChatBubbleActionOverlayTags.card).getBoundsInRoot()
+        assertTrue(
+            "the anchored stack must be pulled up: preview.top=${preview.top}",
+            preview.top.value < 400f,
+        )
+        assertTrue(
+            "the card bottom must clear the window bottom margin: card=$card window=$window",
+            card.bottom.value <= window.bottom.value - MessagingOverlay.windowMargin.value + 1.5f,
+        )
+    }
+
+    /** R5 降级路径:无锚点(anchor = null,旧调用形状)回退垂直居中——窗底距 == 预览顶。 */
+    @Test
+    fun anchorlessOverlayFallsBackToVerticalCentering() {
+        compose.setContent { OverlayHost(anchor = null) }
+        expanded.value = true
+        compose.waitForIdle()
+
+        val window = compose.onNodeWithTag(ChatBubbleActionOverlayTags.surface).getBoundsInRoot()
+        val preview = compose.onNodeWithTag(ChatBubbleActionOverlayTags.preview).getBoundsInRoot()
+        val card = compose.onNodeWithTag(ChatBubbleActionOverlayTags.card).getBoundsInRoot()
+        assertEquals(
+            "centered fallback: window bottom - card bottom must equal the preview top",
+            window.bottom.value - card.bottom.value, preview.top.value, 2f,
+        )
+    }
+
+    /** R7 组件半边:previewFooter 渲染在预览气泡**下方**(与列表行同款说明件的落位契约)。 */
+    @Test
+    fun previewFooterRendersBelowThePreviewBubble() {
+        compose.setContent {
+            OverlayHost(previewFooter = { Text(text = "footer caption") })
+        }
+        expanded.value = true
+        compose.waitForIdle()
+
+        // tag 的 preview 节点 = 滚动框(气泡 + 说明件的共同祖先),所以"下方"读两条:
+        // 说明件是滚动内容的**最后一个**元素(底 = 框底),且在正文之下(正文与它之间隔着
+        // 气泡自身的底 padding + 垫高)——若说明件被错画进气泡内容列,这两条必有一条红。
+        val body = compose.onNodeWithText("preview body", useUnmergedTree = true).getBoundsInRoot()
+        val preview = compose.onNodeWithTag(ChatBubbleActionOverlayTags.preview).getBoundsInRoot()
+        val footer = compose.onNodeWithText("footer caption", useUnmergedTree = true).getBoundsInRoot()
+        assertTrue(
+            "the preview footer must sit below the bubble body: body=$body footer=$footer",
+            footer.top > body.bottom,
+        )
+        assertEquals(
+            "the preview footer must be the last element in the scroll frame",
+            preview.bottom.value, footer.bottom.value, 1.5f,
+        )
     }
 }

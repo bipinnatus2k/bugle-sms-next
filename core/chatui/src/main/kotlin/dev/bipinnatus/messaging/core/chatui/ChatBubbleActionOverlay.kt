@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -54,12 +55,14 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.util.lerp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -69,6 +72,7 @@ import dev.bipinnatus.messaging.core.designsystem.MessagingShapes
 import dev.bipinnatus.messaging.core.designsystem.MessagingSpacing
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 
 /** 浮层自发布的测试锚(③草案 §4.5:卡层像素脸、点外面、预览几何脸)。 */
 object ChatBubbleActionOverlayTags {
@@ -80,6 +84,27 @@ object ChatBubbleActionOverlayTags {
 
     /** 动作卡层(像素脸的采样容器;文本叶子中心是字形色,采样避开)。 */
     const val card: String = "chat_bubble_action_overlay_card"
+}
+
+/**
+ * R5 锚定摆放的纵向目标(px,2026-10-26 真机反馈修订,③草案 §11):预览顶 = 快照顶,
+ * 窗内 clamp——上不过 [marginPx],下保证「预览 + 间距 + 动作卡」整栈在窗底 margin 之上
+ * (底越界 = 整体上移)。[anchorTop] 为 null(调用点没带快照)时回退**垂直居中**
+ * (③草案 §4.1 被推翻前的语义,仅作降级路径保留)。`internal` 纯函数:几何与 clamp
+ * 规则有脱离 Compose 的单测脸。
+ */
+internal fun anchoredOverlayOffsetY(
+    anchorTop: Float?,
+    windowHeightPx: Int,
+    stackHeightPx: Int,
+    marginPx: Int,
+): Int {
+    val maxY = (windowHeightPx - marginPx - stackHeightPx).coerceAtLeast(marginPx)
+    return if (anchorTop != null && windowHeightPx > 0) {
+        anchorTop.roundToInt().coerceIn(marginPx, maxY)
+    } else {
+        ((windowHeightPx - stackHeightPx) / 2).coerceAtLeast(marginPx)
+    }
 }
 
 /**
@@ -127,13 +152,26 @@ private enum class OverlayPhase {
  * 退场延迟 80ms;附随轨淡入 180ms/延迟 150ms、淡出 120ms、滑入 24dp)。量测点放在
  * graphicsLayer 之前的 onGloballyPositioned 上(PT-N6:读数不含层位移)。
  * 快照为值 + 预览为复制品 ⇒ 「滚动补偿」在此形态下天然成立(预览不随列表动)。
+ * R5 真机反馈修订:插值**目标** = 锚定摆放位置(预览顶对齐快照顶、方向侧内缩),
+ * 不再是屏中心(③草案 §11)。
+ *
+ * R5 锚定摆放(2026-10-26 真机反馈,③草案 §4.1 垂直居中推翻):预览 + 动作卡的摆放以
+ * [anchor](快照矩形)为基准——垂直:预览顶 = 快照顶,越界在窗内 clamp([anchoredOverlayOffsetY]);
+ * 水平:按消息方向对齐同侧(出向贴右缘内缩 [MessagingOverlay.previewEndInset]、入向贴左缘
+ * 内缩 [MessagingOverlay.previewStartInset],沿用 §4.3 两侧内缩语义)。动作卡贴预览下方
+ * ([MessagingOverlay.previewCardGap]),底越界整体上移 clamp。[anchor] == null 时回退
+ * 垂直居中(降级路径)。真机复核条款(③草案 §11):快照是**应用窗口**坐标而本窗体是
+ * 独立 Dialog 窗,两窗原点差(状态栏等)在真机上的表现需复核。
  *
  * 文本选择菜单 provider 的预览集成本票**不做**(③草案 §10 PT-N1 只量读数:locals 穿透
- * Dialog,provider 将来可挂屏根;实施登记 §9 另段),预览不带选择容器。
+ * Dialog,provider 将来可挂屏根;实施登记 §9 另段),预览不带选择容器;正文的
+ * `SelectionContainer` 由调用点经 [preview] 自带(R6 真机反馈修订)。
  *
  * @param paneTitle 窗面的朗读标题(③草案 §4.4;串由调用点资源给)。
- * @param preview 被长按那条的内容(附件 + 正文;**页脚/meta 不写**——预览态页脚关闭,
- *   ③草案 §4.1)。空槽 = 无正文面(附件型消息照常出浮层)。
+ * @param preview 被长按那条的内容(附件 + 正文;meta 不写在这里——R7 后它走
+ *   [previewFooter])。空槽 = 无正文面(附件型消息照常出浮层)。
+ * @param previewFooter 预览气泡**下方**的外部说明件槽(R7 真机反馈修订:与列表行同款
+ *   的 meta 说明件由调用点渲染;聚簇抑制判断在调用点)。null = 不渲染。
  */
 @Composable
 fun ChatBubbleActionOverlay(
@@ -145,6 +183,7 @@ fun ChatBubbleActionOverlay(
     anchor: Rect?,
     paneTitle: String,
     modifier: Modifier = Modifier,
+    previewFooter: (@Composable ColumnScope.() -> Unit)? = null,
     preview: @Composable ColumnScope.() -> Unit = {},
 ) {
     var phase by remember { mutableStateOf(OverlayPhase.Closed) }
@@ -256,6 +295,7 @@ fun ChatBubbleActionOverlay(
                     progress = progress,
                     beginExit = beginExit,
                     paneModifier = modifier,
+                    previewFooter = previewFooter,
                     preview = preview,
                 )
             }
@@ -264,8 +304,9 @@ fun ChatBubbleActionOverlay(
 }
 
 /**
- * 全屏列(③草案 §4.1):垂直居中、水平对齐 = 消息方向、四周 8dp、系统栏避让
- * (Dialog 窗体 decorFitsSystemWindows 默认承担)。预览可滚(内容高于视口在框内滚);
+ * 浮层内容列(R5 锚定摆放,③草案 §11):垂直 = 快照顶锚定 + 窗内 clamp(不再垂直居中);
+ * 水平对齐 = 消息方向(出向 End / 入向 Start)+ 两侧内缩沿用 §4.3。窗尺寸与整栈高度在
+ * 布局期回读,`offset` 延迟读,改值不触发重组。预览可滚(内容高于视口在框内滚);
  * 动作卡走附随轨(淡入 + 滑入 / 淡出,数字见 ③草案 §5.3 裁定值)。
  */
 @Composable
@@ -278,6 +319,7 @@ private fun OverlayContent(
     progress: Animatable<Float, AnimationVector1D>,
     beginExit: () -> Unit,
     paneModifier: Modifier,
+    previewFooter: (@Composable ColumnScope.() -> Unit)?,
     preview: @Composable ColumnScope.() -> Unit,
 ) {
     // C6-B:预览的实测目标矩形(窗口坐标;量测点在 graphicsLayer 之前,PT-N6)。
@@ -288,73 +330,101 @@ private fun OverlayContent(
     val slideOffsetPx = with(LocalDensity.current) {
         MessagingOverlay.attachedSlideOffset.roundToPx()
     }
+    // R5 锚定摆放的两组布居期读数:窗高与整栈(预览 + 间距 + 动作卡)高。
+    var windowHeightPx by remember { mutableStateOf(0) }
+    var stackHeightPx by remember { mutableStateOf(0) }
+    val marginPx = with(LocalDensity.current) { MessagingOverlay.windowMargin.roundToPx() }
 
-    Column(
+    Box(
         modifier = Modifier
             .fillMaxSize()
-            .padding(MessagingOverlay.windowMargin)
-            .then(paneModifier),
-        verticalArrangement = Arrangement.Center,
-        horizontalAlignment = if (outgoing) Alignment.End else Alignment.Start,
+            .onSizeChanged { windowHeightPx = it.height },
     ) {
-        // [槽位,本票不实现] 反应排(→ C11;参照在预览上方)。
-        Box(
+        Column(
             modifier = Modifier
-                .weight(1f, fill = false) // 内容高于视口 → 在框内滚,不撑破浮层
-                .padding(
-                    start = if (!outgoing) MessagingOverlay.previewStartInset else MessagingSpacing.none,
-                    end = if (outgoing) MessagingOverlay.previewEndInset else MessagingSpacing.none,
-                ),
+                .align(if (outgoing) Alignment.TopEnd else Alignment.TopStart)
+                // 垂直目标 = 锚定摆放(见 [anchoredOverlayOffsetY]);offset 在 padding 之前,
+                // 预览(列首元素)的顶 = 列顶 = offset 落点。
+                .offset {
+                    IntOffset(
+                        0,
+                        anchoredOverlayOffsetY(
+                            anchorTop = anchor?.top,
+                            windowHeightPx = windowHeightPx,
+                            stackHeightPx = stackHeightPx,
+                            marginPx = marginPx,
+                        ),
+                    )
+                }
+                .onSizeChanged { stackHeightPx = it.height }
+                .padding(start = MessagingOverlay.windowMargin, end = MessagingOverlay.windowMargin)
+                .then(paneModifier),
+            horizontalAlignment = if (outgoing) Alignment.End else Alignment.Start,
         ) {
+            // [槽位,本票不实现] 反应排(→ C11;参照在预览上方)。
             Box(
                 modifier = Modifier
-                    .onGloballyPositioned { previewBounds = it.boundsInWindow() }
-                    .graphicsLayer {
-                        val target = previewBounds
-                        if (target != null && anchor != null) {
-                            // 水平分量按方向取边:哪侧贴边就对哪侧(③草案 §5.2-1)。
-                            val anchorEdge = if (outgoing) anchor.right else anchor.left
-                            val targetEdge = if (outgoing) target.right else target.left
-                            translationX = lerp(anchorEdge - targetEdge, 0f, progress.value)
-                            translationY = lerp(anchor.top - target.top, 0f, progress.value)
-                        }
-                    }
-                    .verticalScroll(rememberScrollState())
-                    // 预览的透明点击面:点预览也关闭;pointerInput 无语义,不进语义树(③草案 §4.4)。
-                    // 实施注记(偏离草案 §4.1 的「上盖一层」兄弟层):落地探针实测,盖在滚动框
-                    // **之上**的 pointerInput 兄弟层会把框内拖拽整个截走——预览在框内滚失效
-                    // (连被动等 up 的形状也如此;10dp 不遮盖的层则无害)。故点击面与滚动共栖
-                    // **同一个节点**:拖拽被滚动消费时 waitForUpOrCancellation 取消,不误关;
-                    // 命中 tap 时消费 up,事件不再落到窗面(点预览恰好触发一次关闭路径)。
-                    .pointerInput(Unit) {
-                        awaitEachGesture {
-                            awaitFirstDown(requireUnconsumed = false)
-                            val up = waitForUpOrCancellation()
-                            if (up != null) {
-                                up.consume()
-                                beginExit()
+                    .weight(1f, fill = false) // 内容高于视口 → 在框内滚,不撑破浮层
+                    .padding(
+                        start = if (!outgoing) MessagingOverlay.previewStartInset else MessagingSpacing.none,
+                        end = if (outgoing) MessagingOverlay.previewEndInset else MessagingSpacing.none,
+                    ),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .onGloballyPositioned { previewBounds = it.boundsInWindow() }
+                        .graphicsLayer {
+                            val target = previewBounds
+                            if (target != null && anchor != null) {
+                                // 水平分量按方向取边:哪侧贴边就对哪侧(③草案 §5.2-1);
+                                // 目标位 = 锚定摆放位置(R5 修订,不再是屏中心)。
+                                val anchorEdge = if (outgoing) anchor.right else anchor.left
+                                val targetEdge = if (outgoing) target.right else target.left
+                                translationX = lerp(anchorEdge - targetEdge, 0f, progress.value)
+                                translationY = lerp(anchor.top - target.top, 0f, progress.value)
                             }
                         }
+                        .verticalScroll(rememberScrollState())
+                        // 预览的透明点击面:点预览也关闭;pointerInput 无语义,不进语义树(③草案 §4.4)。
+                        // 实施注记(偏离草案 §4.1 的「上盖一层」兄弟层):落地探针实测,盖在滚动框
+                        // **之上**的 pointerInput 兄弟层会把框内拖拽整个截走——预览在框内滚失效
+                        // (连被动等 up 的形状也如此;10dp 不遮盖的层则无害)。故点击面与滚动共栖
+                        // **同一个节点**:拖拽被滚动消费时 waitForUpOrCancellation 取消,不误关;
+                        // 命中 tap 时消费 up,事件不再落到窗面(点预览恰好触发一次关闭路径)。
+                        .pointerInput(Unit) {
+                            awaitEachGesture {
+                                awaitFirstDown(requireUnconsumed = false)
+                                val up = waitForUpOrCancellation()
+                                if (up != null) {
+                                    up.consume()
+                                    beginExit()
+                                }
+                            }
+                        }
+                        .testTag(ChatBubbleActionOverlayTags.preview),
+                ) {
+                    // 预览 = 气泡三层原语(无手势、无选中;页脚由调用点走 previewFooter)。
+                    ChatBubbleCore(
+                        outgoing = outgoing,
+                        cluster = cluster,
+                        footer = previewFooter,
+                    ) {
+                        preview()
                     }
-                    .testTag(ChatBubbleActionOverlayTags.preview),
-            ) {
-                // 预览 = 气泡三层原语(无手势、无选中;页脚由调用点不写)。
-                ChatBubbleCore(outgoing = outgoing, cluster = cluster) {
-                    preview()
                 }
             }
-        }
-        Spacer(modifier = Modifier.height(MessagingOverlay.previewCardGap))
-        AnimatedVisibility(
-            visibleState = attachedVisible,
-            enter = fadeIn(
-                tween(MessagingOverlay.attachedFadeInMs, delayMillis = MessagingOverlay.attachedDelayMs),
-            ) + slideInVertically(
-                tween(MessagingOverlay.attachedFadeInMs, delayMillis = MessagingOverlay.attachedDelayMs),
-            ) { slideOffsetPx },
-            exit = fadeOut(tween(MessagingOverlay.attachedFadeOutMs)),
-        ) {
-            OverlayActionCard(actions = actions, beginExit = beginExit)
+            Spacer(modifier = Modifier.height(MessagingOverlay.previewCardGap))
+            AnimatedVisibility(
+                visibleState = attachedVisible,
+                enter = fadeIn(
+                    tween(MessagingOverlay.attachedFadeInMs, delayMillis = MessagingOverlay.attachedDelayMs),
+                ) + slideInVertically(
+                    tween(MessagingOverlay.attachedFadeInMs, delayMillis = MessagingOverlay.attachedDelayMs),
+                ) { slideOffsetPx },
+                exit = fadeOut(tween(MessagingOverlay.attachedFadeOutMs)),
+            ) {
+                OverlayActionCard(actions = actions, beginExit = beginExit)
+            }
         }
     }
 }
