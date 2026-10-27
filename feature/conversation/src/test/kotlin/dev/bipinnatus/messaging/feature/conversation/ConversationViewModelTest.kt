@@ -184,11 +184,15 @@ class ConversationViewModelTest {
     }
 
     @Test
-    fun markRead_initMarksOnce_thenExplicitCallAddsSecond() = runTest(dispatcher) {
-        // U2 评审后语义:init(聚焦)即自动已读一次;显式 onResumedUi/markRead 再标一次。
+    fun markRead_notInInit_resumeMarksOnce_thenExplicitAddsSecond() = runTest(dispatcher) {
+        // 2026-10-27 排查修订:init 不再发已读(进场双写会打断分页首载);首个
+        // ON_RESUME(onResumedUi)承担进入已读,显式 markRead 再标一次。
         val vm = viewModel()
         runCurrent()
-        assertEquals("after init", listOf("conv-1"), convRepo.readCalls)
+        assertEquals("after init", emptyList<String>(), convRepo.readCalls)
+        vm.onResumedUi()
+        runCurrent()
+        assertEquals(listOf("conv-1"), convRepo.readCalls)
         vm.markRead()
         runCurrent()
         assertEquals(listOf("conv-1", "conv-1"), convRepo.readCalls)

@@ -1,5 +1,6 @@
 package dev.bipinnatus.messaging.core.data
 
+import android.util.Log
 import androidx.paging.Pager
 import androidx.paging.PagingConfig
 import androidx.paging.PagingData
@@ -53,6 +54,10 @@ import kotlinx.coroutines.withContext
  * withContext(Dispatchers.IO) 保持同一调度域。列表刷新不靠本类——写侧表提交天然触发
  * 上方 Flow 重放。
  */
+
+/** 真机测量桩 tag(临时:markConversationRead 各腿计时,量完连桩移除)。 */
+private const val PERF_TAG = "ConvEntryPerf"
+
 class RoomConversationRepository(
     private val database: BugleDatabase,
     private val activeSubscriptions: ActiveSubscriptionsSource,
@@ -137,6 +142,10 @@ class RoomConversationRepository(
         return Pager(
             config = PagingConfig(
                 pageSize = 60,
+                // 真机反馈(2026-10-27):默认 initialLoadSize = 3×pageSize = 180 行,
+                // 占位符元数据随首载才到,"加载中"窗口 = 首载时长——首载瘦身为单页,
+                // 先出画面,余量靠 preload 链式补齐(jumpThreshold 快滚语义不变)。
+                initialLoadSize = 60,
                 enablePlaceholders = true,
                 jumpThreshold = 5 * 60,
             ),
@@ -224,15 +233,22 @@ class RoomConversationRepository(
             // 通知腿为登记差异④:旧 BugleNotifications.update(false, UPDATE_ALL) →
             // notifier.refreshAfterMarkRead(S4 现代等价面 = 单会话 cancel + 静默重建)。
             // telephony 已读回写 → 本地 READ/SEEN 置 1 → 通知刷新(清已失效通知)。
-            val rowId = conversationId.toLongOrNull() ?: return@withContext
+            Log.i(PERF_TAG, "markRead.begin") // 真机测量桩(临时,量完移除)
+            val rowId = conversationId.toLongOrNull() ?: run {
+                Log.i(PERF_TAG, "markRead.skip-unresolvable-id")
+                return@withContext
+            }
             val threadId = ops.threadIdForConversation(rowId)
             if (threadId != -1L) {
                 gateway.markThreadRead(threadId, Long.MAX_VALUE)
             }
+            Log.i(PERF_TAG, "markRead.telephony.done threadId=$threadId")
             // 见 archiveConversation 注:裸 execSQL 不触发失效,包事务才会重放列表
             // (read 投影来自 conversation_list_view 的 messages JOIN)。
             database.withTransaction { ops.markConversationMessagesRead(rowId) }
+            Log.i(PERF_TAG, "markRead.roomTx.done") // 此 UPDATE 即分页失效源
             notifier.refreshAfterMarkRead(conversationId)
+            Log.i(PERF_TAG, "markRead.end")
         }
     }
 
