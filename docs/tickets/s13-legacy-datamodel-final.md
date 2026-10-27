@@ -222,3 +222,69 @@ CP2)——读库面载体是 DatabaseWrapper+BDO+CLID,不是这三件。
   迁移);DataModel/DataModelImpl 删抽象与覆盖(构造期 DatabaseHelper 单例解析原样保留,
   TestFactory :70 的时序契约不变);测试源集 25 处拼接同迁(门只扫生产,迁移为编译必需),
   测试内重复 runOffMainThread 嵌套死锁面规避(直呼单例,不再经 rule 二次派发)。
+
+## ② 完成记录(2026-10-27 切线收官;代码提交 d663fbac)
+
+### 切线逐点(旧面 → 新实现,含活性)
+
+| 旧面(切线前活性) | 新实现 |
+|---|---|
+| MNS:583 scanFirstNames 直读 participants ⋃ conversation_participants(生产 dormant/测试在岗) | 无替身(现代面无 first-name 去重需求:MessagingStyle 逐条 sender 名)——随 MNS 全文件删 |
+| MNS:648 buildConversationPageForWearable(全仓零调用,死码) | 无替身(Wear 分束已登记不迁移)——纯删 |
+| MNS:783 createConversationInfoList 读未读行(生产 dormant/测试在岗) | NotificationDao.unreadMessages(:38,read 锚 + 3 天 cutoff)——切线前已在岗生产,零新接线 |
+| MNS:823 → CLID:472 getExistingConversation 一次读(随链 dormant) | ConversationDao.observeConversationOptionsRow(:218-220,同视图同键,裁定 b)——切线前已在岗(S7a P4 同读点) |
+| MNS:824 → BDO.getSelfSubscriptionId | SyncConversationOrchestrator.selfSubscriptionId(:894,在岗) |
+| MNS:1065 checkFailedMessages(生产/测试均 dormant) | NotificationDao.failedMessages(:50)+ MessagingNotifierImpl.updateErrors(:121,在岗) |
+| BugleNotifications:840-865 markMessagesSeenInDatabase(SEEN-only 写 + update 尾腿) | SyncConversationOrchestrator.markAllMessagesSeen / markConversationMessagesSeen(新增,裁定 a)+ RoomConversationRepository withTransaction + notifier.refreshAfterMarkAllSeen 尾腿;ding 腿有意不移植(唯一读者 = legacy 音频腿,文件外零消费) |
+| AppNavHost:127-128 → BugleNotifications.markAllMessagesAsSeen | ScrolledToNewestSeen(EntryPoint 直取 ConversationRepository 单发执行器承载,testOverride 冒烟缝) |
+| NotificationReceiver:58-74 ACTION_RESET_NOTIFICATIONS 分支(生产者仅 MNS deleteIntent,随链消亡) | 删(选项 ii,产内零可达死路);redownload 分支按在岗例外存留 |
+| BugleNotifications legacy 构建链 + notifyEmergencySmsFailed(零调用者)+ NotificationState(唯一子类/消费者 = MNS)+ ConversationMessageData/ConversationParticipantsData(仅 MNS 消费) | 全删(元规则:存留面 git grep 逐符号核定) |
+
+### 各验收门实测(含轮次)
+
+- **模块测试门(本窗自跑)**:`cmd /c gradlew.bat :app:testDebugUnitTest --console=plain`
+  全模块 BUILD SUCCESSFUL / 0 failing(轮内两红回环已修复入实施记录:UncaughtExceptions
+  BeforeTest ×2 = GlobalScope 失败腿拆库后毒化下一个 runTest;FactoryImpl.register 断言 =
+  同 sandbox 残留单例);`:core:data:testDebugUnitTest` 全绿(SEEN-only 四件 +
+  markReadFlagsAndNotifies + ParticipantOptionsQueriesTest 既有锁);`:feature:conversation
+  :testDebugUnitTest` 全绿(a8a547d1 去重裁判在内);contactpicker/conversation/
+  conversationlist/core:data `compileDebugUnitTestKotlin` 全绿(12 处 fake 补桩编译门)。
+- **grep 零调用点门(两轮)**:第 1 轮打回——生产 src 的 `getDatabase` 拼接白名单外 4 处
+  定义(DataModel.kt:49 / DataModelImpl.kt:59/:63 / DatabaseWrapper.kt:352,见实施记录
+  返工条目);第 2 轮实跑过:`grep -rn "getDatabase" src --include="*.kt" --include="*.java"`
+  白名单(DatabaseHelper.kt + BugleDatabaseOperations.kt)外零命中——含注释 token 清理
+  (非白名单文件的 KDoc 亦不落拼接);`grep -rn "BugleDatabaseOperations" src app/src/main`
+  BDO 文件外零命中(此前唯一调用点 MNS:824 已随链消亡);`grep -rn
+  "DataModel.get().getDatabase()" src app/src`(排 src/test)生产零命中。
+- **全仓 test + assembleDebug 终门**:编排侧执行(本窗分工外不自跑、不执行 git 操作);
+  代码提交 d663fbac 收编本窗全部改动(哈希由编排侧提供,本窗未自验)。
+- **通知链真机冒烟**:未执行(见遗留硬门)。
+
+### 收口后存留依赖复盘(为 ③ 定边界;本窗实跑 grep/ls)
+
+- **MNS / NotificationState / ConversationMessageData / ConversationParticipantsData**:
+  文件已删(`ls` 四件 not found),全仓零符号消费(残余字样全为 KDoc 溯源锚)——③ 无此四件残余。
+- **CLID**:存留。生产消费 = DatabaseHelper:634(getConversationListViewSql,⑤ 视图 SQL
+  收口时随迁)+ BDO:222/:799/:831(generateConversationName/hasAnyEnterpriseContact,随
+  BDO ③ 同亡)+ 自身 getExistingConversation(:472,零生产调用点——grep 仅命中定义与
+  BDO 体内同名的另一函数 :216/:257,同形不同义);测试源集零引用。③ 删 CLID 一并清。
+- **BDO**:存留(裁定 c)。生产调用点 BDO 文件外 = 0;体内 getConversationsForParticipants
+  /refreshConversation(:1697/:1743,现直呼 DatabaseHelper 单例)随 ③ 删 BDO 归零;测试
+  源集特征裁判(QueueEngineTestHarness.readMessage 等)随 ③ 改造为仓储面。
+- **DatabaseWrapper**:存留。unwrap()(原 :352 改名)生产消费 = BDO 体内 14 处事务断言,
+  ③ 随 BDO 消亡后仅剩测试互证面(OwnershipHandoverTest)。
+- **DatabaseHelper**:存留,且已成为 bugle_db 取数**唯一通道**(getDatabase :58 public;
+  生产消费 = BDO:1697/:1743,③ 归零)。体内 DataModel.get().onCreateTables(:837)与
+  sHelperInstance 反射重置面(CharacterizationTestRule)属 ③ 缝层。
+- **DataModel/DataModelImpl**:取数缝已退役;余 13 处 `DataModel.get()` 生产调用点
+  (8 文件:LegacySmsReceiveModule ×4、BugleActionToasts ×3、BugleActivityUtil /
+  LaunchConversationActivity / AppNavHost(setConversationListScrolledToNewest 焦点态)/
+  DebugActivity / MessagingNotifierImpl(dataModelOrNull 降级)/ DatabaseHelper(:837)各 1)
+  = ③ Factory/DataModel 缝消亡的逐点清单(与票面 §③ "receivers/UIIntents/LaunchConversation/
+  ReceiveOpsDirect/LegacyMms*" 清单可对账)。
+
+### 遗留硬门
+
+**通知链真机冒烟待用户**(票据 §② 与验收门节的硬门:收到弹通知 / 进会话已读清 / 列表
+进入不清 / 删除会话清渠道)——宿主无模拟器,本窗与编排侧均未执行,② 视为
+"代码面收官、冒烟悬置";冒烟通过前不开 ③(票面推进裁定)。
