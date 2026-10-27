@@ -1,6 +1,7 @@
 package dev.bipinnatus.messaging.core.data
 
 import android.content.Context
+import android.util.Log
 import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
@@ -179,6 +180,11 @@ abstract class BugleDatabase : RoomDatabase() {
             migrations: List<Migration> = emptyList(),
         ): BugleDatabase =
             Room.databaseBuilder(context.applicationContext, BugleDatabase::class.java, databaseName)
+                // 真机测量(2026-10-28,ConvEntryPerf):AUTOMATIC 在低内存设备降级
+                // TRUNCATE——写事务独占并阻塞读,进场 markRead 的 roomTx 腿把分页首载
+                // 跨住 5 秒(10 条消息的会话,纯锁等待非行数)。显式 WAL 让读写并发,
+                // 串行链消失;SMS 库用 WAL 是常规安全面。
+                .setJournalMode(RoomDatabase.JournalMode.WRITE_AHEAD_LOGGING)
                 .addMigrations(*migrations.toTypedArray())
                 .addCallback(object : Callback() {
                     override fun onCreate(db: SupportSQLiteDatabase) {
@@ -196,6 +202,12 @@ abstract class BugleDatabase : RoomDatabase() {
                     override fun onOpen(db: SupportSQLiteDatabase) {
                         // 事务外逐连接开启外键约束(行为增强,见类注释;legacy 从未生效)。
                         db.execSQL("PRAGMA foreign_keys=ON")
+                        // 真机测量桩(临时,量完移除):journal 模式读数,验证 WAL 生效。
+                        db.query("PRAGMA journal_mode").use { cursor ->
+                            if (cursor.moveToFirst()) {
+                                Log.i("ConvEntryPerf", "db.journal=" + cursor.getString(0))
+                            }
+                        }
                     }
                 })
                 .build()
