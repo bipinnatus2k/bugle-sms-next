@@ -20,6 +20,7 @@ package com.android.messaging.ui.conversation
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
+import android.util.Log
 import android.support.v7.mms.pdu.ContentType
 import android.text.TextUtils
 import android.view.MenuItem
@@ -52,6 +53,7 @@ class ConversationActivity : BugleActionBarActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        Log.i("ConvEntryPerf", "activity.onCreate.begin") // 真机测量桩(临时,量完移除)
 
         // Widget "more conversations" fill-in intent only lands on a fresh (non-recreated)
         // activity; redirect straight to the conversation list.
@@ -101,6 +103,7 @@ class ConversationActivity : BugleActionBarActivity() {
             val composeView = ComposeView(this)
             setContentView(composeView)
             composeView.bindConversationScreen(this, mConversationId!!)
+            Log.i("ConvEntryPerf", "activity.onCreate.end") // 真机测量桩(临时,量完移除)
             return
         }
 

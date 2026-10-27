@@ -2,6 +2,7 @@ package dev.bipinnatus.messaging.feature.conversation
 
 import android.content.Context
 import android.content.pm.PackageManager
+import android.util.Log
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
@@ -47,10 +48,12 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
@@ -142,6 +145,18 @@ fun ConversationScreen(
     // reverseLayout 承载视觉翻转),跨日分隔行在 VM 的 insertSeparators 派生;
     // FastScroll 快滚条挂同列表状态(见下方消息流 Box)。
     val rows = viewModel.pagedRows.collectAsLazyPagingItems()
+    // 真机测量桩(临时,量完移除):首帧 + 分页状态迁移(进 Loading / 出 Loading 的
+    // 次数与时刻 = "加载中"窗口与失效重启的直接读数)。logcat -s ConvEntryPerf。
+    SideEffect { Log.i(PERF_TAG, "screen.firstComposition") }
+    LaunchedEffect(Unit) {
+        snapshotFlow { rows.loadState.refresh to rows.itemCount }
+            .collect { (refresh, count) ->
+                Log.i(
+                    PERF_TAG,
+                    "pager.state refresh=${refresh::class.simpleName} count=$count",
+                )
+            }
+    }
     // S15 T15.7:「现在」读一次沉进组合(原两处 `System.currentTimeMillis()` 直读组合:
     // 时间标签冻结到下次重组是既有产品行为;下沉后冻结到本屏组合,读数语义不变)。
     val nowMillis = remember { System.currentTimeMillis() }
@@ -820,6 +835,9 @@ internal fun simSubscriptionName(
 }
 
 /** 聚簇时间窗(旧 DateUtils.MINUTE_IN_MILLIS,ConversationMessageData.java:151 同值)。 */
+/** 真机测量桩 tag(临时:进场加载链路计时,量完连桩移除)。 */
+private const val PERF_TAG = "ConvEntryPerf"
+
 private const val CLUSTER_WINDOW_MILLIS = 60_000L
 
 /**
