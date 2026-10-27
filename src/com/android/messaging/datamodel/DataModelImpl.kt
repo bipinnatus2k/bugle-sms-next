@@ -21,8 +21,6 @@ import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import android.telephony.SubscriptionManager
 
-import com.android.messaging.util.Assert
-import com.android.messaging.util.Assert.DoesNotRunOnMainThread
 import com.android.messaging.util.LogUtil
 import com.android.messaging.util.PhoneUtils
 
@@ -56,12 +54,8 @@ class DataModelImpl(context: Context) : DataModel() {
         return LaunchConversationData(listener)
     }
 
-    override fun getDatabase(): DatabaseWrapper {
-        // We prevent the main UI thread from accessing the database since we have to allow
-        // public access to this class to enable sub-packages to access data.
-        Assert.isNotMainThread()
-        return mDatabaseHelper.getDatabase()
-    }
+    // S13② 收口门:原 db 取数覆盖随 DataModel 抽象一并退役(纯委托腿删除;取数唯一
+    // 通道 = DatabaseHelper 单例同一 wrapper,非主线程断言在其内照旧)。
 
     internal override fun onCreateTables(db: SQLiteDatabase) {
         LogUtil.w(LogUtil.BUGLE_TAG, "Rebuilt databases: reseting related state")

@@ -69,8 +69,10 @@ public class OwnershipHandoverTest {
     @Test
     public void legacyWritesAreVisibleToRoom() throws Exception {
         rule.runOffMainThread(() -> {
-            // Legacy write path: exactly what DataModel.get().getDatabase() hands to actions.
-            final DatabaseWrapper db = DataModel.get().getDatabase();
+            // Legacy write path: the same DatabaseHelper-singleton wrapper that the retired
+            // DataModel.getDatabase() used to hand to actions (S13² gate: pure-delegation seam).
+            final DatabaseWrapper db = DatabaseHelper.getInstance(
+                    rule.getApplicationContext()).getDatabase();
             final ContentValues conversation = new ContentValues();
             conversation.put(ConversationColumns._ID, CONVERSATION_ID);
             conversation.put(ConversationColumns.SMS_THREAD_ID, SMS_THREAD_ID);
@@ -125,7 +127,8 @@ public class OwnershipHandoverTest {
         });
 
         rule.runOffMainThread(() -> {
-            final DatabaseWrapper db = DataModel.get().getDatabase();
+            final DatabaseWrapper db = DatabaseHelper.getInstance(
+                    rule.getApplicationContext()).getDatabase();
             try (Cursor cursor = db.query(DatabaseHelper.CONVERSATIONS_TABLE,
                     new String[] { ConversationColumns.SMS_THREAD_ID },
                     ConversationColumns._ID + "=?",
@@ -141,7 +144,8 @@ public class OwnershipHandoverTest {
     @Test
     public void legacyWrapperUsesTheBridgedHandle() throws Exception {
         rule.runOffMainThread(() -> {
-            final SQLiteDatabase legacyHandle = DataModel.get().getDatabase().getDatabase();
+            final SQLiteDatabase legacyHandle = DatabaseHelper.getInstance(
+                    rule.getApplicationContext()).getDatabase().unwrap();
             assertSame("DatabaseWrapper must wrap the bridged Room-owned connection",
                     LegacyDatabaseBridge.getHandle(), legacyHandle);
             return null;
@@ -161,8 +165,9 @@ public class OwnershipHandoverTest {
     @Test
     public void bridgedConnectionRunsForeignKeysOnAndEnforcesThem() throws Exception {
         rule.runOffMainThread(() -> {
-            final DatabaseWrapper db = DataModel.get().getDatabase();
-            final SQLiteDatabase handle = db.getDatabase();
+            final DatabaseWrapper db = DatabaseHelper.getInstance(
+                    rule.getApplicationContext()).getDatabase();
+            final SQLiteDatabase handle = db.unwrap();
             try (Cursor cursor = handle.rawQuery("PRAGMA foreign_keys", null)) {
                 cursor.moveToFirst();
                 assertEquals("the bridged (Room-owned) connection must run with FK enabled",
@@ -187,7 +192,8 @@ public class OwnershipHandoverTest {
     @Test
     public void legacyTriggerStillFiresThroughBridgedConnection() throws Exception {
         rule.runOffMainThread(() -> {
-            final DatabaseWrapper db = DataModel.get().getDatabase();
+            final DatabaseWrapper db = DatabaseHelper.getInstance(
+                    rule.getApplicationContext()).getDatabase();
             final ContentValues conversation = new ContentValues();
             conversation.put(ConversationColumns._ID, CONVERSATION_ID);
             db.insert(DatabaseHelper.CONVERSATIONS_TABLE, null, conversation);

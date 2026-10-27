@@ -18,6 +18,7 @@ package com.android.messaging.datamodel.action;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.fail;
 
 import android.app.Notification;
 import android.app.NotificationManager;
@@ -28,7 +29,9 @@ import android.content.Intent;
 import android.content.IntentFilter;
 import android.database.Cursor;
 import android.net.Uri;
+import android.os.Bundle;
 import android.os.Looper;
+import android.os.Parcelable;
 import android.provider.Telephony.Sms;
 import android.telephony.SmsMessage;
 import android.telephony.SubscriptionManager;
@@ -38,7 +41,6 @@ import androidx.localbroadcastmanager.content.LocalBroadcastManager;
 import com.android.messaging.CharacterizationTestApplication;
 import com.android.messaging.CharacterizationTestRule;
 import com.android.messaging.datamodel.BugleDatabaseOperations;
-import com.android.messaging.datamodel.DataModel;
 import com.android.messaging.datamodel.DatabaseHelper;
 import com.android.messaging.datamodel.DatabaseHelper.ConversationColumns;
 import com.android.messaging.datamodel.DatabaseHelper.MessageColumns;
@@ -128,7 +130,12 @@ public class ReceiveSmsMessageActionCharacterizationTest {
 
     private static final String SENDER = "15557654321";
     private static final String BODY = "hello from the wire";
-    private static final long DATE = 1735689600000L; // fixed timestamp, do not depend on clock
+    // S13② re-anchor: the modern notification face reads unreadMessages with a 3-day age
+    // cutoff (NotificationDao.kt:15-19, S11 registered difference) — a fixed 2025 timestamp
+    // would be cut from the notification row set. A fresh receive is the behavior this
+    // characterization models, so DATE is "test start minus one minute"; every assertion
+    // below still compares equality against this constant, so no clock dependence enters.
+    private static final long DATE = System.currentTimeMillis() - 60_000L;
     private static final long THREAD_ID = 42L;
     private static final int SUB_ID_1 = 1;
     private static final int SUB_ID_2 = 2;
@@ -252,7 +259,7 @@ public class ReceiveSmsMessageActionCharacterizationTest {
 
         // --- bugle messages row ------------------------------------------------
         rule.runOffMainThread(() -> {
-            try (Cursor cursor = DataModel.get().getDatabase().query(
+            try (Cursor cursor = DatabaseHelper.getInstance(rule.getApplicationContext()).getDatabase().query(
                     DatabaseHelper.MESSAGES_TABLE,
                     new String[] { MessageColumns.STATUS, MessageColumns.READ,
                             MessageColumns.SEEN, MessageColumns.CONVERSATION_ID,
@@ -281,7 +288,7 @@ public class ReceiveSmsMessageActionCharacterizationTest {
         // Text part stored (MessagePartData.createTextMessagePart, MessageData.java:292,
         // persisted by insertNewMessageInTransaction, BugleDatabaseOperations.java:1035).
         rule.runOffMainThread(() -> {
-            try (Cursor cursor = DataModel.get().getDatabase().query(
+            try (Cursor cursor = DatabaseHelper.getInstance(rule.getApplicationContext()).getDatabase().query(
                     DatabaseHelper.PARTS_TABLE,
                     new String[] { "text" }, null, null, null, null, null)) {
                 assertEquals(1, cursor.getCount());
@@ -292,7 +299,7 @@ public class ReceiveSmsMessageActionCharacterizationTest {
 
         // --- conversation row ---------------------------------------------------
         rule.runOffMainThread(() -> {
-            try (Cursor cursor = DataModel.get().getDatabase().query(
+            try (Cursor cursor = DatabaseHelper.getInstance(rule.getApplicationContext()).getDatabase().query(
                     DatabaseHelper.CONVERSATIONS_TABLE,
                     new String[] { ConversationColumns._ID, ConversationColumns.SMS_THREAD_ID,
                             ConversationColumns.SNIPPET_TEXT, ConversationColumns.SORT_TIMESTAMP,
@@ -327,7 +334,7 @@ public class ReceiveSmsMessageActionCharacterizationTest {
         // (c) the message self for SUB_ID_2 (ReceiveSmsMessageAction.java:144-145).
         final List<String> participants = new ArrayList<>();
         rule.runOffMainThread(() -> {
-            try (Cursor cursor = DataModel.get().getDatabase().query(
+            try (Cursor cursor = DatabaseHelper.getInstance(rule.getApplicationContext()).getDatabase().query(
                     DatabaseHelper.PARTICIPANTS_TABLE,
                     new String[] { ParticipantColumns.SUB_ID,
                             ParticipantColumns.NORMALIZED_DESTINATION,
@@ -362,23 +369,64 @@ public class ReceiveSmsMessageActionCharacterizationTest {
         // --- notification ---------------------------------------------------------
         // ReceiveSmsMessageAction.java:175: BugleNotifications.update(false, conversationId,
         // UPDATE_ALL) -> NotificationManagerCompat.notify(tag, SMS_NOTIFICATION_ID, ...)
-        // (BugleNotifications.java:878). NotificationManagerCompat funnels into the system
-        // NotificationManager, observable through its shadow.
+        // (BugleNotifications.java:878). S13② re-anchor: the legacy build chain is deleted
+        // and the S4 choke forwards to MessagingNotifierImpl, whose notifications are
+        // MessagingStyle (postConversationNotification). The forwarding is fire-and-forget
+        // (LegacyNotifierBridge GlobalScope(Dispatchers.IO), MessagingNotifierImpl.kt:457-479)
+        // — the legacy path posted synchronously on the action thread, the modern one adds a
+        // coroutine hop, so the assertion polls instead of reading once (timing, not shape).
         final NotificationManager notificationManager = (NotificationManager)
                 rule.getApplicationContext().getSystemService(Context.NOTIFICATION_SERVICE);
-        assertTrue("expected at least one posted notification",
-                Shadows.shadowOf(notificationManager).getActiveNotifications().length >= 1);
-        boolean sawMessageNotification = false;
-        for (final android.service.notification.StatusBarNotification posted
-                : Shadows.shadowOf(notificationManager).getActiveNotifications()) {
-            final Notification notification = posted.getNotification();
-            final CharSequence text = notification.extras.getCharSequence(Notification.EXTRA_TEXT);
-            if (text != null && String.valueOf(text).contains(BODY)) {
-                sawMessageNotification = true;
+        awaitNotificationContaining(notificationManager, BODY);
+    }
+
+    /**
+     * Observable text surface of the re-anchored (modern) notification: MessagingStyle
+     * messages ride {@code EXTRA_MESSAGES} as Bundles keyed "text"; {@code EXTRA_TEXT} is
+     * the flat-compat fallback. Either surface containing the body counts — this locks
+     * "a notification about this message is up", the W1c end state.
+     */
+    private static boolean notificationTextContains(final Notification notification,
+            final String body) {
+        // Surface census (2026-10-27 run): EXTRA_MESSAGES bundles carry the message "text"
+        // — green with the flat leg removed; EXTRA_TEXT is kept as a fallback so the lock
+        // survives a future compat-surface change.
+        final CharSequence flat = notification.extras.getCharSequence(Notification.EXTRA_TEXT);
+        if (flat != null && String.valueOf(flat).contains(body)) {
+            return true;
+        }
+        final Parcelable[] messages = notification.extras
+                .getParcelableArray(Notification.EXTRA_MESSAGES);
+        if (messages != null) {
+            for (final Parcelable message : messages) {
+                if (message instanceof Bundle) {
+                    final CharSequence text = ((Bundle) message).getCharSequence("text");
+                    if (text != null && String.valueOf(text).contains(body)) {
+                        return true;
+                    }
+                }
             }
         }
-        assertTrue("expected a message notification containing the received body",
-                sawMessageNotification);
+        return false;
+    }
+
+    /** Polls up to 10s for a posted notification whose text surface contains {@code body}. */
+    private static void awaitNotificationContaining(final NotificationManager notificationManager,
+            final String body) throws Exception {
+        final long deadline = System.currentTimeMillis() + 10_000;
+        while (System.currentTimeMillis() < deadline) {
+            for (final android.service.notification.StatusBarNotification posted
+                    : Shadows.shadowOf(notificationManager).getActiveNotifications()) {
+                if (notificationTextContains(posted.getNotification(), body)) {
+                    return;
+                }
+            }
+            Thread.sleep(50);
+        }
+        fail("expected a posted notification whose text surface contains \"" + body
+                + "\"; active = "
+                + java.util.Arrays.toString(
+                        Shadows.shadowOf(notificationManager).getActiveNotifications()));
     }
 
     /**
@@ -423,7 +471,7 @@ public class ReceiveSmsMessageActionCharacterizationTest {
         // != message sub 2 -> auto-switch.
         final AtomicReference<String> sub2SelfId = new AtomicReference<>();
         rule.runOffMainThread(() -> {
-            try (Cursor cursor = DataModel.get().getDatabase().query(
+            try (Cursor cursor = DatabaseHelper.getInstance(rule.getApplicationContext()).getDatabase().query(
                     DatabaseHelper.PARTICIPANTS_TABLE,
                     new String[] { ParticipantColumns._ID, ParticipantColumns.SIM_SLOT_ID,
                             ParticipantColumns.NORMALIZED_DESTINATION },
@@ -436,7 +484,7 @@ public class ReceiveSmsMessageActionCharacterizationTest {
                 assertTrue("SIM 2 self number was refreshed from SubscriptionInfo",
                         cursor.getString(2) != null && cursor.getString(2).length() > 0);
             }
-            try (Cursor cursor = DataModel.get().getDatabase().rawQuery(
+            try (Cursor cursor = DatabaseHelper.getInstance(rule.getApplicationContext()).getDatabase().rawQuery(
                     "SELECT p." + ParticipantColumns.SUB_ID
                             + " FROM " + DatabaseHelper.CONVERSATIONS_TABLE + " c"
                             + " JOIN " + DatabaseHelper.PARTICIPANTS_TABLE
@@ -495,7 +543,7 @@ public class ReceiveSmsMessageActionCharacterizationTest {
 
         final AtomicReference<String> defaultSelfId = new AtomicReference<>();
         rule.runOffMainThread(() -> {
-            try (Cursor cursor = DataModel.get().getDatabase().query(
+            try (Cursor cursor = DatabaseHelper.getInstance(rule.getApplicationContext()).getDatabase().query(
                     DatabaseHelper.PARTICIPANTS_TABLE,
                     new String[] { ParticipantColumns._ID, ParticipantColumns.SIM_SLOT_ID },
                     ParticipantColumns.SUB_ID + "=?",
@@ -504,7 +552,7 @@ public class ReceiveSmsMessageActionCharacterizationTest {
                 assertEquals("but it is inactive: no SubscriptionInfo to refresh from",
                         ParticipantData.INVALID_SLOT_ID, cursor.getInt(1));
             }
-            try (Cursor cursor = DataModel.get().getDatabase().rawQuery(
+            try (Cursor cursor = DatabaseHelper.getInstance(rule.getApplicationContext()).getDatabase().rawQuery(
                     "SELECT p." + ParticipantColumns._ID + ", p." + ParticipantColumns.SUB_ID
                             + " FROM " + DatabaseHelper.CONVERSATIONS_TABLE + " c"
                             + " JOIN " + DatabaseHelper.PARTICIPANTS_TABLE
@@ -579,7 +627,7 @@ public class ReceiveSmsMessageActionCharacterizationTest {
         assertTableEmpty(DatabaseHelper.MESSAGES_TABLE);
         assertTableEmpty(DatabaseHelper.CONVERSATIONS_TABLE);
         rule.runOffMainThread(() -> {
-            try (Cursor cursor = DataModel.get().getDatabase().query(
+            try (Cursor cursor = DatabaseHelper.getInstance(rule.getApplicationContext()).getDatabase().query(
                     DatabaseHelper.PARTICIPANTS_TABLE, null, null, null, null, null, null)) {
                 assertEquals("only the bootstrapped default self participant exists",
                         1, cursor.getCount());
@@ -603,7 +651,7 @@ public class ReceiveSmsMessageActionCharacterizationTest {
         // getExistingConversation (BugleDatabaseOperations.java:248-266) matches on
         // SMS_THREAD_ID, so both messages land in the same conversation.
         rule.runOffMainThread(() -> {
-            try (Cursor cursor = DataModel.get().getDatabase().query(
+            try (Cursor cursor = DatabaseHelper.getInstance(rule.getApplicationContext()).getDatabase().query(
                     DatabaseHelper.MESSAGES_TABLE,
                     new String[] { MessageColumns.CONVERSATION_ID },
                     null, null, null, null, null)) {
@@ -612,7 +660,7 @@ public class ReceiveSmsMessageActionCharacterizationTest {
                     assertEquals("1", cursor.getString(0));
                 }
             }
-            try (Cursor cursor = DataModel.get().getDatabase().query(
+            try (Cursor cursor = DatabaseHelper.getInstance(rule.getApplicationContext()).getDatabase().query(
                     DatabaseHelper.PARTICIPANTS_TABLE, null, null, null, null, null, null)) {
                 assertEquals("sender/self participants are reused, no new rows",
                         3, cursor.getCount());
@@ -622,7 +670,7 @@ public class ReceiveSmsMessageActionCharacterizationTest {
 
     private void assertTableEmpty(final String table) throws Exception {
         rule.runOffMainThread(() -> {
-            try (Cursor cursor = DataModel.get().getDatabase().query(
+            try (Cursor cursor = DatabaseHelper.getInstance(rule.getApplicationContext()).getDatabase().query(
                     table, new String[] { "1" }, null, null, null, null, null)) {
                 assertEquals(table + " must be empty", 0, cursor.getCount());
             }

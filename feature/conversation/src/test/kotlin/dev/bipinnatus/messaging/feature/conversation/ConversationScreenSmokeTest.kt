@@ -89,6 +89,9 @@ class ConversationScreenSmokeTest {
         override suspend fun getOrCreateConversation(recipients: List<String>): String = "conv-created"
 
         override suspend fun markConversationRead(conversationId: String) = Unit
+        // S13② 接口新成员(本 fake 不触达)。
+        override suspend fun markAllMessagesSeen() = Unit
+        override suspend fun markConversationMessagesSeen(conversationId: String) = Unit
     override suspend fun setConversationFocus(conversationId: String) = Unit
     override suspend fun unsetConversationFocus() = Unit
 

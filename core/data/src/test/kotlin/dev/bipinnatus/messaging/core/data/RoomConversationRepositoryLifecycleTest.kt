@@ -1,6 +1,7 @@
 package dev.bipinnatus.messaging.core.data
 
 import android.content.Context
+import androidx.paging.PagingSource
 import dev.bipinnatus.messaging.core.data.di.ConversationFocusWrites
 import dev.bipinnatus.messaging.core.data.di.DestinationBlockedToasts
 import dev.bipinnatus.messaging.core.data.sync.SyncConversationOrchestrator
@@ -8,8 +9,11 @@ import dev.bipinnatus.messaging.core.domain.ArchiveMode
 import dev.bipinnatus.messaging.core.domain.ConversationDeletion
 import dev.bipinnatus.messaging.core.domain.MessagingNotifier
 import dev.bipinnatus.messaging.core.domain.TelephonySmsGateway
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -232,6 +236,97 @@ class RoomConversationRepositoryLifecycleTest {
     }
 
     // ------------------------------------------------------------------
+    // SEEN-only 写(S13②:旧 BugleNotifications.markMessagesSeenInDatabase
+    // :840-865 的忠实移植——与 markConversationRead 的 read+seen 双置显式区分)
+    // ------------------------------------------------------------------
+
+    @Test
+    fun markAllMessagesSeenFlipsSeenOnlyAndRefreshes() = runTest {
+        insertConversation(50, sortTimestamp = 100)
+        insertMessage(501, 50, status = 100, receivedTimestamp = 100, read = 0, seen = 0)
+        insertMessage(502, 50, status = 100, receivedTimestamp = 200, read = 1, seen = 0)
+        // 已示行:谓词 seen!=1 不再翻转(幂等性锚,旧 :855 同谓词)。
+        insertMessage(503, 50, status = 100, receivedTimestamp = 300, read = 1, seen = 1)
+        insertConversation(51, sortTimestamp = 100)
+        insertMessage(504, 51, status = 100, receivedTimestamp = 100, read = 0, seen = 0)
+
+        repository.markAllMessagesSeen()
+
+        // 全部 seen=1(4 行),其中 read=0 的两行 read 仍为 0(**read 列不动**=移植红线:
+        // S11/T11.5 通知存活锚 = read,列表进入不清)。
+        assertEquals(4L, queryLong("SELECT COUNT(*) FROM messages WHERE seen=1"))
+        assertEquals(
+            2L,
+            queryLong("SELECT COUNT(*) FROM messages WHERE read=0 AND seen=1"),
+        )
+        // 不触 telephony 网关(旧 SEEN 写无 telephony 腿,对照 markRead 的 threadReads)。
+        assertTrue(gateway.threadReads.isEmpty())
+        // 尾腿刷新走 refreshAfterMarkAllSeen(旧 :863),不落 markReadRefreshes。
+        assertEquals(1, notifier.allSeenRefreshes.size)
+        assertTrue(notifier.markReadRefreshes.isEmpty())
+    }
+
+    @Test
+    fun markConversationMessagesSeenScopesToConversation() = runTest {
+        insertConversation(52, sortTimestamp = 100)
+        insertMessage(521, 52, status = 100, receivedTimestamp = 100, read = 0, seen = 0)
+        insertConversation(53, sortTimestamp = 100)
+        insertMessage(522, 53, status = 100, receivedTimestamp = 100, read = 0, seen = 0)
+
+        repository.markConversationMessagesSeen("52")
+
+        // 会话限定(`AND conversation_id=?`,旧 :849-852):52 翻,53 不动;read 不动。
+        assertEquals(
+            1L,
+            queryLong("SELECT COUNT(*) FROM messages WHERE conversation_id=52 AND seen=1"),
+        )
+        assertEquals(
+            0L,
+            queryLong("SELECT COUNT(*) FROM messages WHERE conversation_id=53 AND seen=1"),
+        )
+        assertEquals(1L, queryLong("SELECT COUNT(*) FROM messages WHERE read=0 AND seen=1"))
+        assertEquals(1, notifier.allSeenRefreshes.size)
+    }
+
+    @Test
+    fun markSeenZeroRowUpdateStillRefreshes() = runTest {
+        // 旧形态:UPDATE 命中 0 行(会话不存在)不早退,尾腿刷新照跑(旧 :853-864 无
+        // 行数判分支);不可解析 id(无对应行,仓库级早退惯例 = markConversationRead 同款)
+        // 才连刷新腿一起跳过。
+        // (命名登记:方法名须短——Robolectric 的 per-test 临时目录嵌入测试名,75 字符长名
+        // 在 Windows 触发 MAX_PATH 的 SQLITE_CANTOPEN(首开即炸,与写路径无关),2026-10-27
+        // 实测三连红、改名即绿。)
+        repository.markConversationMessagesSeen("404")
+        assertEquals(1, notifier.allSeenRefreshes.size)
+
+        repository.markConversationMessagesSeen("abc")
+        assertEquals(1, notifier.allSeenRefreshes.size)
+    }
+
+    /**
+     * 失效腿:SEEN 写包在 Room 事务内(裸 execSQL 不触发失效,archiveConversation 注),
+     * 提交后列表 paging source 翻 invalid(ConversationDaoTest
+     * .conversationListPaging_sourceInvalidatesOnConversationTableWrite 同款裁判——本测试
+     * 换由仓库写操作驱动,runBlocking 实时钟轮询,runTest 虚拟时钟不适用)。
+     */
+    @Test
+    fun markAllMessagesSeenInvalidatesListPagingSource() = runBlocking {
+        insertConversation(60, sortTimestamp = 100)
+        insertMessage(601, 60, status = 100, receivedTimestamp = 100, read = 0, seen = 0)
+        val source = db.conversationDao().pagingConversationListRows(0)
+        source.load(
+            PagingSource.LoadParams.Refresh(key = null, loadSize = 2, placeholdersEnabled = false),
+        )
+
+        repository.markAllMessagesSeen()
+
+        withTimeout(10_000) {
+            while (!source.invalid) delay(20)
+        }
+        assertTrue(source.invalid)
+    }
+
+    // ------------------------------------------------------------------
     // 拉黑(旧 UpdateDestinationBlockedAction:置位 → 反查会话 → 联动归档 → toast)
     // ------------------------------------------------------------------
 
@@ -334,6 +429,9 @@ private class RecordingNotifier : MessagingNotifier {
     val messageRebuilds = mutableListOf<Pair<Boolean, String?>>()
     val markReadRefreshes = mutableListOf<String>()
     val channelDeletions = mutableListOf<String>()
+    // S13②:SEEN-only 写尾腿刷新(refreshAfterMarkAllSeen;旧 :863 update(false, UPDATE_ALL))
+    // 单独记录,与 markReadRefreshes 显式区分防 conflation。
+    val allSeenRefreshes = mutableListOf<Unit>()
 
     override suspend fun updateMessages(silent: Boolean, conversationId: String?) {
         messageRebuilds += silent to conversationId
@@ -345,7 +443,9 @@ private class RecordingNotifier : MessagingNotifier {
         markReadRefreshes += conversationId
     }
 
-    override suspend fun refreshAfterMarkAllSeen() = error("unexpected refreshAfterMarkAllSeen")
+    override suspend fun refreshAfterMarkAllSeen() {
+        allSeenRefreshes += Unit
+    }
 
     override suspend fun deleteConversationChannel(conversationId: String) {
         channelDeletions += conversationId

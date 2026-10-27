@@ -349,7 +349,11 @@ class DatabaseWrapper internal constructor(private val mContext: Context, db: SQ
         return rowsUpdated
     }
 
-    fun getDatabase(): SQLiteDatabase {
+    /**
+     * 包装的 Room 桥接裸连接(S13② 收口门:原名随白名单收口改名 unwrap;调用点随改名
+     * 迁移,返回对象与语义不变)。
+     */
+    fun unwrap(): SQLiteDatabase {
         return mDatabase
     }
 

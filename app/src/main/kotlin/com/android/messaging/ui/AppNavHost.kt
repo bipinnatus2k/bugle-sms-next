@@ -23,10 +23,17 @@ import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.ui.NavDisplay
 import com.android.messaging.ui.conversationlist.ConversationListActivity
+import dagger.hilt.EntryPoint
+import dagger.hilt.InstallIn
+import dagger.hilt.android.EntryPointAccessors
+import dagger.hilt.components.SingletonComponent
 import dev.bipinnatus.messaging.core.designsystem.BugleTheme
+import dev.bipinnatus.messaging.core.domain.ConversationRepository
 import dev.bipinnatus.messaging.feature.conversationlist.ArchivedConversationListKey
 import dev.bipinnatus.messaging.feature.conversationlist.ConversationListKey
 import dev.bipinnatus.messaging.feature.conversationlist.conversationListEntries
+import java.util.concurrent.Executors
+import kotlinx.coroutines.runBlocking
 
 /**
  * P2:legacy 菜单 → Nav3 归档目的地的入栈桥。归档入口自本票起不再开 Activity
@@ -42,6 +49,40 @@ object AppNavDestination {
 /** Java 侧入栈桥(ConversationListActivity.onActionBarArchived 一处调用)。 */
 fun openArchivedDestination() {
     AppNavDestination.pushArchived?.invoke()
+}
+
+/**
+ * S13②:列表"滚到最新"的 SEEN-only 收口缝(旧 BugleNotifications.markAllMessagesAsSeen
+ * 直连体的替换)。EntryPoint 直取 [ConversationRepository](NotifierAccess 同款纪律)——
+ * markAllMessagesSeen() = 全局 SEEN-only 写(read 列不动)+ notifier.refreshAfterMarkAllSeen
+ * 静默刷新,见 RoomConversationRepository.markAllMessagesSeen(旧
+ * BugleNotifications.markMessagesSeenInDatabase(:840-865)的忠实移植)。旧单发执行器
+ * 承载(非主线程写、fire-and-forget,旧 :842 同纪律);testOverride 供 :app Robolectric
+ * 冒烟(:app 测试无 Hilt,NotifierAccess 图供给不可用)。
+ */
+internal object ScrolledToNewestSeen {
+
+    @EntryPoint
+    @InstallIn(SingletonComponent::class)
+    interface SeenEntryPoint {
+        fun conversationRepository(): ConversationRepository
+    }
+
+    @Volatile
+    internal var testOverride: ConversationRepository? = null
+
+    private val executor = Executors.newSingleThreadExecutor {
+        Thread(it, "conversation-list-seen")
+    }
+
+    fun markAllMessagesSeen(activity: ComponentActivity) {
+        executor.execute {
+            val repository = testOverride ?: EntryPointAccessors.fromApplication(
+                activity.applicationContext, SeenEntryPoint::class.java,
+            ).conversationRepository()
+            runBlocking { repository.markAllMessagesSeen() }
+        }
+    }
 }
 
 /**
@@ -118,14 +159,16 @@ fun AppNavHost(activity: ComponentActivity) {
                         UIIntents.get().launchAddContactActivity(activity, destination)
                     },
                     // S4 对齐修复:Compose 列表维护"停在最新"标志;置 true 时照旧
-                    // handleMessagesSeen(ConversationListData.java:200-209 →
-                    // BugleNotifications.markAllMessagesAsSeen + 取消副用户通知)。
+                    // handleMessagesSeen(ConversationListData.java:200-209 → 全局 SEEN 写 +
+                    // 通知刷新)。
+                    // S13②:markAllMessagesAsSeen 改经 ConversationRepository 的 SEEN-only
+                    // 直写 + refreshAfterMarkAllSeen(旧 BugleNotifications.markAllMessagesAsSeen
+                    // 直连体随 legacy 读库/构建链在 ② 删除,溯源锚见 ScrolledToNewestSeen)。
                     onScrolledToNewestChanged = { scrolledToNewest ->
                         com.android.messaging.datamodel.DataModel.get()
                             .setConversationListScrolledToNewestConversation(scrolledToNewest)
                         if (scrolledToNewest) {
-                            com.android.messaging.datamodel.BugleNotifications
-                                .markAllMessagesAsSeen()
+                            ScrolledToNewestSeen.markAllMessagesSeen(activity)
                         }
                     },
                 )

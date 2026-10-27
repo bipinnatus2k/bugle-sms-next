@@ -405,6 +405,10 @@ private class FakeConversationRepository : ConversationRepository {
         markedRead += conversationId
     }
 
+    // S13② 接口新成员(本 fake 不触达)。
+    override suspend fun markAllMessagesSeen() = Unit
+    override suspend fun markConversationMessagesSeen(conversationId: String) = Unit
+
     override suspend fun setConversationFocus(conversationId: String) {
         focused += conversationId
     }

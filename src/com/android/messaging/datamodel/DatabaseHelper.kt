@@ -55,9 +55,11 @@ class DatabaseHelper private constructor(context: Context) : SQLiteOpenHelper(
     private val mUpgradeHelper = DatabaseUpgradeHelper()
 
     @DoesNotRunOnMainThread
-    internal fun getDatabase(): DatabaseWrapper {
+    fun getDatabase(): DatabaseWrapper {
         // We prevent the main UI thread from accessing the database here since we have to allow
         // public access to this class to enable sub-packages to access data.
+        // S13② 收口门:internal → public(原 DataModel.getDatabase/DataModelImpl 覆盖的
+        // 纯委托腿退役,本单例 accessor 成为取数唯一通道;Java 测试源集同取此缝)。
         Assert.isNotMainThread()
 
         synchronized(mDatabaseWrapperLock) {

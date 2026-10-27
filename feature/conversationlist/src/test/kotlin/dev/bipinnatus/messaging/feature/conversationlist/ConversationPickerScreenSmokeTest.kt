@@ -62,6 +62,9 @@ class ConversationPickerScreenSmokeTest {
         override suspend fun unarchiveConversation(conversationId: String) = Unit
         override suspend fun deleteConversations(conversations: List<ConversationDeletion>) = Unit
         override suspend fun markConversationRead(conversationId: String) = Unit
+        // S13② 接口新成员(本 fake 不触达)。
+        override suspend fun markAllMessagesSeen() = Unit
+        override suspend fun markConversationMessagesSeen(conversationId: String) = Unit
         override suspend fun setConversationFocus(conversationId: String) = Unit
         override suspend fun unsetConversationFocus() = Unit
         // S7a P3/P4 补接口新成员(不参与本测试)。

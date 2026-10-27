@@ -3,7 +3,6 @@ package com.android.messaging.datamodel.action
 import com.android.messaging.CharacterizationTestRule
 import com.android.messaging.Factory
 import com.android.messaging.datamodel.BugleDatabaseOperations
-import com.android.messaging.datamodel.DataModel
 import com.android.messaging.datamodel.DatabaseHelper
 import com.android.messaging.datamodel.DatabaseHelper.MessageColumns
 import dev.bipinnatus.messaging.core.data.TelephonySmsGatewayImpl
@@ -158,7 +157,7 @@ object QueueEngineTestHarness {
      */
     @JvmStatic
     fun queueForSend(messageId: String): Boolean {
-        val db = DataModel.get().getDatabase()
+        val db = DatabaseHelper.getInstance(Factory.get().applicationContext).getDatabase()
         val message = BugleDatabaseOperations.readMessage(db, messageId)
         if (message == null || !message.canSendMessage()) {
             return false
@@ -174,7 +173,7 @@ object QueueEngineTestHarness {
     fun rowStatus(rule: CharacterizationTestRule, messageId: String): Int =
         rule.runOffMainThread(
             Callable {
-                val db = DataModel.get().getDatabase()
+                val db = DatabaseHelper.getInstance(Factory.get().applicationContext).getDatabase()
                 db.query(
                     DatabaseHelper.MESSAGES_TABLE,
                     arrayOf(MessageColumns.STATUS),

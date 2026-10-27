@@ -258,6 +258,36 @@ class RoomConversationRepository(
         }
     }
 
+    /**
+     * 全部消息置已见(S13②:旧 BugleNotifications.markAllMessagesAsSeen =
+     * markMessagesSeenInDatabase(null),BugleNotifications.kt:840-865 忠实移植,裁定
+     * (a)):SEEN-only 全局 UPDATE(seen!=1 谓词),**read 列不动**——与
+     * [markConversationRead] 的 read+seen 双置显式区分(防 conflation:read 锚下列表
+     * 进入不清通知,S11/T11.5)。写事务包裹(见 archiveConversation 注:失效腿);
+     * 尾腿通知刷新(旧 :863)= notifier.refreshAfterMarkAllSeen(静默重建保 read=0 行)。
+     * 不触 telephony 网关(旧 SEEN 写无 telephony 腿)。
+     */
+    override suspend fun markAllMessagesSeen() {
+        withContext(Dispatchers.IO) {
+            database.withTransaction { ops.markAllMessagesSeen() }
+            notifier.refreshAfterMarkAllSeen()
+        }
+    }
+
+    /**
+     * 单会话置已见(S13②:旧 markMessagesAsSeen(conversationId) 形态,同
+     * BugleNotifications.kt:840-865;机械与 [markAllMessagesSeen] 同体)。id 不可解析 =
+     * 无对应行,旧 UPDATE 谓词命中 0 行同效,刷新腿一并跳过(同 markConversationRead
+     * 的早退序)。
+     */
+    override suspend fun markConversationMessagesSeen(conversationId: String) {
+        withContext(Dispatchers.IO) {
+            val rowId = conversationId.toLongOrNull() ?: return@withContext
+            database.withTransaction { ops.markConversationMessagesSeen(rowId) }
+            notifier.refreshAfterMarkAllSeen()
+        }
+    }
+
     override fun observeConversationTitle(conversationId: String): Flow<String?> =
         dao.observeTitleParticipants(conversationId).map { rows ->
             val names = rows.mapNotNull {

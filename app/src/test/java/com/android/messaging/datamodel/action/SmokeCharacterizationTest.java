@@ -23,7 +23,6 @@ import android.telephony.SmsManager;
 
 import com.android.messaging.CharacterizationTestApplication;
 import com.android.messaging.CharacterizationTestRule;
-import com.android.messaging.datamodel.DataModel;
 import com.android.messaging.datamodel.DatabaseHelper;
 import com.android.messaging.datamodel.DatabaseHelper.ConversationColumns;
 import com.android.messaging.datamodel.DatabaseHelper.MessageColumns;
@@ -63,7 +62,7 @@ public class SmokeCharacterizationTest {
     @Test
     public void bugleDbBootstrapsAllFiveTables() throws Exception {
         final List<String> tables = rule.runOffMainThread(() -> {
-            final DatabaseWrapper db = DataModel.get().getDatabase();
+            final DatabaseWrapper db = DatabaseHelper.getInstance(rule.getApplicationContext()).getDatabase();
             final List<String> names = new ArrayList<>();
             try (Cursor cursor = db.query("sqlite_master", new String[] { "name" },
                     "type='table'", null, null, null, null)) {
@@ -93,7 +92,7 @@ public class SmokeCharacterizationTest {
     public void markAsReadActionExecutesAgainstRealDbAndTelephony() throws Exception {
         // Seed: conversation 1 bound to telephony thread 42, holding one unread+unseen message.
         rule.runOffMainThread(() -> {
-            final DatabaseWrapper db = DataModel.get().getDatabase();
+            final DatabaseWrapper db = DatabaseHelper.getInstance(rule.getApplicationContext()).getDatabase();
             final ContentValues conversation = new ContentValues();
             conversation.put(ConversationColumns._ID, 1L);
             conversation.put(ConversationColumns.SMS_THREAD_ID, 42L);
@@ -124,7 +123,7 @@ public class SmokeCharacterizationTest {
 
         // bugle_db: the message is now read+seen.
         rule.runOffMainThread(() -> {
-            try (Cursor cursor = DataModel.get().getDatabase().query(
+            try (Cursor cursor = DatabaseHelper.getInstance(rule.getApplicationContext()).getDatabase().query(
                     DatabaseHelper.MESSAGES_TABLE,
                     new String[] { MessageColumns.READ, MessageColumns.SEEN },
                     MessageColumns.CONVERSATION_ID + "=1", null, null, null, null)) {

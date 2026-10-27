@@ -1050,6 +1050,33 @@ class SyncConversationOrchestrator(
     }
 
     /**
+     * 全部消息置已见(S13②:旧 BugleNotifications.markMessagesSeenInDatabase(null),
+     * BugleNotifications.kt:840-865 的忠实移植,裁定 (a)):`UPDATE messages SET seen=1
+     * WHERE seen!=1`,谓词保形(只翻转未示行)。**read 列一律不动**——移植红线:不得与
+     * [markConversationMessagesRead](read=1+seen=1)混同,read 锚下列表进入不清通知
+     * (S11/T11.5,NotificationDao.unreadMessages 的 read=0 条件)。尾腿通知刷新(旧
+     * :863 update(false, UPDATE_ALL))在仓库层 = notifier.refreshAfterMarkAllSeen;
+     * ding 重置腿(旧 :821 resetLastMessageDing)有意不移植:其唯一读者链是 legacy
+     * 音频腿 updateBuilderAudioVibrate(:513-543),BugleNotifications.kt 外零消费
+     * (2026-10-27 测绘),随 legacy 构建链同亡。
+     */
+    suspend fun markAllMessagesSeen() {
+        db.execSQL("UPDATE messages SET seen=1 WHERE seen!=1")
+    }
+
+    /**
+     * 单会话全部消息置已见(S13②:旧 markMessagesSeenInDatabase(conversationId) 的
+     * 单会话形态,同 BugleNotifications.kt:840-865):全局形态加 `AND conversation_id=?`,
+     * read 列不动(红线同 [markAllMessagesSeen])。
+     */
+    suspend fun markConversationMessagesSeen(conversationId: Long) {
+        db.execSQL(
+            "UPDATE messages SET seen=1 WHERE seen!=1 AND conversation_id=?",
+            arrayOf(conversationId.toString()),
+        )
+    }
+
+    /**
      * 目的地拉黑/解拉黑(旧 BDO.updateDestination :1646-1656):participants.blocked 置位,
      * 按 normalized_destination + sub_id = -2(非自身行)。
      */

@@ -57,7 +57,7 @@ import dev.bipinnatus.messaging.core.data.LegacyDatabaseBridge;
  *       with the Room schema (identity check passes) — and hands the raw connection to the
  *       bridge,</li>
  *   <li>registers a fresh {@link TestFactory} (real {@link com.android.messaging.datamodel.DataModelImpl}),
- *       then eagerly calls {@code DataModel.getDatabase()} off the main thread: with the bridge
+ *       then eagerly opens the legacy wrapper (DatabaseHelper.getDatabase) off the main thread: with the bridge
  *       in place this returns a {@link DatabaseWrapper} wrapping the Room-owned connection
  *       (the legacy SQLiteOpenHelper path is never taken),</li>
  *   <li>exposes {@link #runOffMainThread}: a single-worker executor used to run actions and DB
@@ -126,7 +126,7 @@ public class CharacterizationTestRule implements TestRule {
         // fails loudly here if the handover is broken. (The legacy SQLiteOpenHelper bootstrap
         // that used to run at this point is gone - Room owns schema creation now.)
         runOffMainThread(() -> {
-            mFactory.getDataModel().getDatabase();
+            DatabaseHelper.getInstance(mAppContext).getDatabase();
             return null;
         });
     }
@@ -200,7 +200,7 @@ public class CharacterizationTestRule implements TestRule {
      * thread only — wrap usage in {@link #runOffMainThread}).
      */
     public DatabaseWrapper getDatabase() throws Exception {
-        return runOffMainThread(() -> mFactory.getDataModel().getDatabase());
+        return runOffMainThread(() -> DatabaseHelper.getInstance(mAppContext).getDatabase());
     }
 
     /** Functional interface so worker lambdas may throw checked exceptions. */

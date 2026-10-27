@@ -21,8 +21,6 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import com.android.messaging.datamodel.BugleNotifications
-import com.android.messaging.ui.UIIntents
-import com.android.messaging.util.ConversationIdSet
 import com.android.messaging.util.LogUtil
 import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
@@ -32,11 +30,18 @@ import dev.bipinnatus.messaging.core.domain.MessageRepository
 import kotlinx.coroutines.runBlocking
 
 /**
- * NotificationReceiver is used to handle delete intents from notifications. When a user
- * clears all notifications or swipes a bugle notification away, the intent we pass in as
- * the delete intent will get handled here.
+ * Receiver for the manual-redownload MMS notification button(S9/T3.4:经 MessageRepository
+ * 核心直写,通知刷新在仓储内无条件)。
  *
- * S7b L3a:Java -> Kotlin 逐行搬移(L2.3c 新增的 ACTION_MANUAL_REDOWNLOAD_MMS 分支原样)。
+ * S13②:旧 delete-intent 分支(ACTION_RESET_NOTIFICATIONS → markAllMessagesAsSeen /
+ * markMessagesAsSeen,原 NotificationReceiver.kt:58-74)删除——其唯一生产者 = legacy
+ * 通知构建链的 deleteIntent(MessageNotificationState getClearIntent :153 / checkFailedMessages
+ * :1170,经 UIIntents.getPendingIntentForClearingNotifications),随 ② 内删消亡;现代通知器
+ * 不设 deleteIntent(MessagingNotifierImpl 仅 setAutoCancel,S11 通知存活锚 = read,swipe
+ * dismiss 无回写面),分支为产内零可达死路。
+ *
+ * ACTION_MANUAL_REDOWNLOAD_MMS 分支按票据在岗例外存留(映射裁定:receiver 的 intent 契约
+ * 保留;其通知按钮生产者 = legacy 链 addDownloadMmsAction,随 ② 消亡,现代按钮回归另票)。
  */
 class NotificationReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
@@ -54,23 +59,6 @@ class NotificationReceiver : BroadcastReceiver() {
                 }
             }
             return
-        }
-        if (intent.action == UIIntents.ACTION_RESET_NOTIFICATIONS) {
-            val conversationIdSetString =
-                intent.getStringExtra(UIIntents.UI_INTENT_EXTRA_CONVERSATION_ID_SET)
-            val notificationTargets = intent.getIntExtra(
-                UIIntents.UI_INTENT_EXTRA_NOTIFICATIONS_UPDATE, BugleNotifications.UPDATE_ALL
-            )
-            if (conversationIdSetString == null) {
-                BugleNotifications.markAllMessagesAsSeen()
-            } else {
-                // Java 期对 null 集合 for 循环即 NPE,!! 同位。
-                for (conversationId in ConversationIdSet.createSet(conversationIdSetString)!!) {
-                    // S7b L2.3b: 原经 MarkAsSeenAction.markAsSeen,action 删除后改
-                    // BugleNotifications.markMessagesAsSeen(直连体 + ding 重置一体)。
-                    BugleNotifications.markMessagesAsSeen(conversationId)
-                }
-            }
         }
     }
 

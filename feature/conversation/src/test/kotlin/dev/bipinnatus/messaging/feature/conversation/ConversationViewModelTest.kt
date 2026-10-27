@@ -52,6 +52,9 @@ class ConversationViewModelTest {
         override fun observeActiveSelfSubscriptions():
             Flow<List<dev.bipinnatus.messaging.core.domain.SelfSubscription>> = selfSubsFlow
         override suspend fun markConversationRead(conversationId: String) { readCalls += conversationId }
+        // S13② 接口新成员(本 fake 不触达)。
+        override suspend fun markAllMessagesSeen() = Unit
+        override suspend fun markConversationMessagesSeen(conversationId: String) = Unit
     override suspend fun setConversationFocus(conversationId: String) { focused += conversationId }
     override suspend fun unsetConversationFocus() = Unit
         override suspend fun archiveConversation(conversationId: String) { archived += conversationId to true }

@@ -94,6 +94,25 @@ interface ConversationRepository {
     suspend fun markConversationRead(conversationId: String)
 
     /**
+     * 全部消息标记已见(S13②:列表"滚到最新"的 SEEN-only 写;旧
+     * BugleNotifications.markAllMessagesAsSeen → markMessagesSeenInDatabase(null),
+     * BugleNotifications.kt:840-865 忠实移植,裁定 (a)):只翻 seen(`seen!=1` 谓词),
+     * **read 列不动**——通知存活锚 = read(S11/T11.5"列表进入不清通知"),与
+     * [markConversationRead] 的 read+seen 双置显式区分,不得混同。写后静默刷新通知
+     * ([MessagingNotifier.refreshAfterMarkAllSeen],旧 :863 update(false, UPDATE_ALL) 的
+     * 现代等价面)。
+     */
+    suspend fun markAllMessagesSeen()
+
+    /**
+     * 单会话消息标记已见(同 [markAllMessagesSeen] 的会话限定形态;旧
+     * markMessagesSeenInDatabase(conversationId) 的移植形,同 BugleNotifications.kt:
+     * 840-865。旧生产者(通知 deleteIntent 的 ACTION_RESET_NOTIFICATIONS)随 legacy
+     * 构建链消亡后暂无生产调用点——双形保留为移植保真,消费面见票据 §②)。
+     */
+    suspend fun markConversationMessagesSeen(conversationId: String)
+
+    /**
      * 聚焦会话(phase-5 U2 补齐):抑制该会话的新消息通知
      * (旧 ConversationFragment.setConversationFocus:726-729 → ConversationData.setFocus:474-476
      * → DataModel.setFocusedConversation;BugleNotifications 按聚焦会话过滤通知)。

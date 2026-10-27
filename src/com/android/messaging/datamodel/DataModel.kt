@@ -23,7 +23,6 @@ import android.text.TextUtils
 import com.android.messaging.Factory
 import com.android.messaging.datamodel.data.LaunchConversationData
 import com.android.messaging.datamodel.data.LaunchConversationData.LaunchConversationDataListener
-import com.android.messaging.util.Assert.DoesNotRunOnMainThread
 
 /**
  * S7b L3.3: Java -> Kotlin 忠实搬移。焦点会话/列表滚动两个全局态原样保留在本类
@@ -45,8 +44,8 @@ abstract class DataModel {
         listener: LaunchConversationDataListener?,
     ): LaunchConversationData
 
-    @DoesNotRunOnMainThread
-    abstract fun getDatabase(): DatabaseWrapper
+    // S13② 收口门:原 db 取数抽象缝随拼接退役——取数唯一通道 = DatabaseHelper 单例
+    // (DataModelImpl 的覆盖本就是纯委托);BDO 体内两处辅助随③删除。
 
     // Allow DataModel to coordinate with activity lifetime events.
     abstract fun onActivityResume()

@@ -69,10 +69,32 @@ CP2)——读库面载体是 DatabaseWrapper+BDO+CLID,不是这三件。
 ### ② 通知栈读库面(S12"登记不排期"转正;S11 已完成,用户原前置满足)
 
 - 读:MNS ×4 处 `getDatabase()`(:583/648/783/1065)+ CLID.getExistingConversation(:823→
-  :472)→ NotificationDao/RoomConversationRepository/SyncConversationOrchestrator:1129
-  现代实现(已有);BDO.getSelfSubscriptionId(:824)→ orchestrator:893(已有)。
-- 写:BugleNotifications:843 markMessagesSeenInDatabase → ConversationDao
-  .markConversationMessagesRead(S12 A 族已就位)。
+  :472)+ BDO.getSelfSubscriptionId(:824)。**订正(2026-10-27 测绘)**:CLID:472 的真实
+  替身 = `ConversationDao.observeConversationOptionsRow`(:218-220,`SELECT * FROM
+  conversation_list_view WHERE _id = :conversationId`,同视图同键,Flow 无行发 null;裁定
+  (b));:73 原写的 `SyncConversationOrchestrator:1129` 是按 sms_thread_id 查会话 id
+  (旧 BDO.getExistingConversation:257 的收口),与 CLID 的"按会话 id 查元数据行"同形
+  不同义,**禁止错配**。BDO.getSelfSubscriptionId → orchestrator:893(selfSubscriptionId,
+  已有)。读库面现代替身(S4/S11)已在岗生产,②无需新读接线。
+- 写:**订正(2026-10-27 测绘)+ 裁定 (a) 忠实移植**:BugleNotifications:843
+  markMessagesSeenInDatabase 的 SEEN-only 写(`UPDATE messages SET seen=1 WHERE seen!=1`,
+  全局 + 单会话两形态)在现有现代侧**没有**对应物——:74 原写的
+  ConversationDao.markConversationMessagesRead 实为 orchestrator:1044 的
+  `markConversationMessagesRead`(read=1+seen=1 单会话,MarkAsReadAction 体;用它顶替会
+  置 read=1 → read 锚下通知被清,违反 S11/T11.5"列表进入不清",并复燃 a8a547d1 刚消除的
+  进面读库双发)。②落地 = :core:data 新增 SEEN-only op
+  (orchestrator.markAllMessagesSeen / markConversationMessagesSeen),
+  RoomConversationRepository 以 withTransaction 包裹暴露 + notifier.refreshAfterMarkAllSeen
+  尾腿(旧 :863);ding 第二腿(resetLastMessageDing)有意不移植(唯一读者链 =
+  legacy 音频腿 updateBuilderAudioVibrate,BugleNotifications.kt 外零消费,2026-10-27
+  测绘)。
+- NotificationReceiver 的 ACTION_RESET_NOTIFICATIONS 分支(:58-74)随 ② 删除(选项 (ii)
+  按 low 复核措辞写死):唯一生产者 = legacy 通知 deleteIntent(MNS getClearIntent :153 /
+  checkFailedMessages :1170),随 ② 内删消亡;现代通知器不设 deleteIntent(MessagingNotifierImpl
+  仅 setAutoCancel,S11 锚 = read,swipe dismiss 无回写面),分支为产内零可达死路。
+  **不是**"保留至③"——若保留,markMessagesAsSeen/markAllMessagesAsSeen 仍有调用方而
+  markMessagesSeenInDatabase 体(:843 getDatabase)须删,(c) 门与编译两头碰壁。
+  redownload 分支(:47-56)按在岗例外存留。
 - 收口后 MNS/NotificationState/CLID/BDO/DatabaseWrapper/DatabaseHelper 的存留依赖重新
   复盘,为 ③ 定边界。**通知链真机冒烟为硬门**。
 
@@ -114,8 +136,12 @@ CP2)——读库面载体是 DatabaseWrapper+BDO+CLID,不是这三件。
 - 触碰模块 testDebugUnitTest 全绿 + 全仓 test + assembleDebug 终门。
 - 阶段 grep 零命中门(--untracked 惯例):①后
   `git grep -nE "BoundCursorLoader|CursorQueryData|ContactUtil|Binding<" -- ':!docs'`
-  零命中;②后生产代码 `getDatabase()` 零命中;③后 `DataModel.get()`/`Factory.get()`
-  生产零命中;⑤后 `getConversationListViewSql` 零命中。
+  零命中;②后生产代码 `getDatabase()` 零命中——**(c) 口径注(2026-10-27 裁定 + 验收门
+  第 1 轮收窄)**:白名单 = DatabaseHelper 定义(:58)+ BDO 体内辅助(:1697/:1743,随③
+  删 BDO 归零);DataModel 抽象/DataModelImpl 纯委托覆盖/DatabaseWrapper 裸连接取数函数
+  的同名定义随 ② 退役(取数唯一通道 = DatabaseHelper 单例同一 wrapper,unwrap 改名),
+  测试源集同迁(门只扫生产,拼接退役后测试改走同一缝);③后
+  `DataModel.get()`/`Factory.get()` 生产零命中;⑤后 `getConversationListViewSql` 零命中。
 - 每阶段真机冒烟:①SENDTO 直入会话;②通知链(收到/已读/删除);③启动 + 收发;
   ⑤会话图片列。
 
@@ -148,3 +174,51 @@ CP2)——读库面载体是 DatabaseWrapper+BDO+CLID,不是这三件。
   复审同时确认 datamodel 现存 **23 kt / 10,362 行 / 0 Java**,分族活性与本票阶段归属一致
   (通知族→②、Factory 缝 + data 八件→③、视图 SQL→⑤;PDU→④ 在 :app/:core:mmslib,
   不计入 datamodel)。
+
+## ② 实施记录(2026-10-27 切线;会话裁定 (a)(b)(c) + low 复核三件照办)
+
+- **前置步 = 特征测试重锚**:ReceiveSmsTestHarness 注册现代通知器
+  (MessagingNotifierImpl,同 MessagingNotifierImplTest:52 构造),teardown 复位 null;
+  包装 = 单线程顺序执行器 + clear() 排空 + 残腿 try/catch——UPDATE_ALL 的消息/失败两腿
+  是并发 GlobalScope fire-and-forget(LegacyNotifierBridge),测试只等消息腿可见产出,
+  失败腿在 rule 拆库后触库会以 uncaught 毒化下一个 runTest 测试(UncaughtExceptionsBeforeTest,
+  全模块实测)。通知断言表面以实跑核定:**EXTRA_MESSAGES 的逐消息 "text" bundle 单独即绿**
+  (probe 实测),EXTRA_TEXT 保留为 compat 回退;固定 2025 时间戳改为测试启动时刻——现代面
+  3 天时效(NOTIFICATION_MAX_AGE_MS)会把陈年 fixture 剪出行集。
+- **SEEN-only op 落点**::core:data SyncConversationOrchestrator 新增
+  markAllMessagesSeen(全局)/ markConversationMessagesSeen(单会话),SQL/谓词逐点对照
+  BugleNotifications.kt:840-865(read 列不动 = 移植红线);RoomConversationRepository
+  withTransaction 包裹 + notifier.refreshAfterMarkAllSeen 尾腿;domain ConversationRepository
+  双形暴露。测试 = RoomConversationRepositoryLifecycleTest 四件(全局/会话限定/零行仍刷新
+  + 不可解析早退/paging source invalid 失效腿),与 markReadFlagsAndNotifies 的 read+seen
+  链显式区分。
+- **:app 接线**:AppNavHost 滚到最新回调改经 ScrolledToNewestSeen(EntryPoint 直取
+  ConversationRepository + 单发执行器 runBlocking,旧 :842 同纪律;testOverride 供无 Hilt
+  冒烟);NotificationReceiver 按 (ii) 删 ACTION_RESET_NOTIFICATIONS 分支(理由见 §② 订正)。
+- **②内删清单**:MessageNotificationState.kt、NotificationState.kt(唯一子类/唯一消费者
+  = MNS,映射枚举外按"存留面 git grep 逐符号核定"元规则补删,同 notifyEmergencySmsFailed
+  处置)、ConversationMessageData.kt、ConversationParticipantsData.kt(票面 :88 自证,
+  git grep 全仓消费仅 MNS + KDoc 溯源锚)、BugleNotifications legacy 构建链(update legacy
+  分支、createMessageNotification、processAndSend、doNotify、cancel 族、
+  updateBuilderAudioVibrate、ding 腿、format 助手、notifyEmergencySmsFailed(零调用者,
+  low 复核)、isWearCompanionAppInstalled、buildNotificationTag 族)、
+  markMessagesSeenInDatabase + markAllMessagesAsSeen/markMessagesAsSeen 壳。存留面 =
+  转发壳 + UPDATE_* 契约常量 + playClassZeroNotification(ClassZeroActivity)+ 重下载
+  intent 契约常量(NotificationReceiver)。CLID:472 getExistingConversation 变零调用死函数
+  按 (c) 口径留 ③(门口径不受影响)。
+- **(c) 门核对(2026-10-27 实跑)**:`grep -rn "DataModel.get().getDatabase()" -- src app/src`
+  生产面恰余 BDO:1697/:1743,与裁定的 ② 后存留一致;基建自引用(DataModelImpl:59/:63、
+  DatabaseHelper:58、DatabaseWrapper:352)为 ③ 缝层。测试源集(OwnershipHandover/
+  SmokeCharacterization/特征测试 harness 等 23 处)不受 ② 门影响。
+- **测试面勘记**:Robolectric 的 per-test 临时目录嵌入测试类+方法名,75 字符长方法名在
+  Windows 触发 MAX_PATH 的 SQLITE_CANTOPEN(首开即炸,与写路径无关;2026-10-27 实测
+  三连红、同名改短即绿)——SEEN-only 测试方法名从短( markSeenZeroRowUpdateStillRefreshes)。
+- **验收门第 1 轮返工(2026-10-27,白名单收窄)**:门裁定生产 src 的 `getDatabase` 拼接
+  白名单仅 DatabaseHelper 定义 + BDO 体内辅助(均随③删除),DataModel 抽象/DataModelImpl
+  纯委托覆盖/DatabaseWrapper 裸连接取数函数四处定义须随 ② 退役。行为等价落法:DataModelImpl
+  的覆盖本就是纯委托(`mDatabaseHelper.getDatabase()`),故取数唯一通道直接落 DatabaseHelper
+  单例(internal → public,同一 wrapper、同一非主线程断言);DatabaseWrapper 裸连接取数
+  改名 `unwrap()`(BDO 体内 14 处事务断言 + OwnershipHandoverTest 2 处裸连接互证随改名
+  迁移);DataModel/DataModelImpl 删抽象与覆盖(构造期 DatabaseHelper 单例解析原样保留,
+  TestFactory :70 的时序契约不变);测试源集 25 处拼接同迁(门只扫生产,迁移为编译必需),
+  测试内重复 runOffMainThread 嵌套死锁面规避(直呼单例,不再经 rule 二次派发)。

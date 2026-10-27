@@ -348,7 +348,7 @@ object BugleDatabaseOperations {
         threadId: Long, conversationName: String?, selfId: String?,
         participants: List<ParticipantData>, archived: Boolean): String? {
         // We want conversation and participant creation to be atomic
-        Assert.isTrue(dbWrapper.getDatabase().inTransaction())
+        Assert.isTrue(dbWrapper.unwrap().inTransaction())
         var hasEmailAddress = false
         for (participant in participants) {
             Assert.isTrue(!participant.isSelf())
@@ -542,7 +542,7 @@ object BugleDatabaseOperations {
         keepArchived: Boolean, smsServiceCenter: String?,
         shouldAutoSwitchSelfId: Boolean) {
         Assert.isNotMainThread()
-        Assert.isTrue(dbWrapper.getDatabase().inTransaction())
+        Assert.isTrue(dbWrapper.unwrap().inTransaction())
 
         val values = ContentValues()
         values.put(ConversationColumns.LATEST_MESSAGE_ID, messageId)
@@ -593,7 +593,7 @@ object BugleDatabaseOperations {
     fun updateConversationArchiveStatusInTransaction(dbWrapper: DatabaseWrapper,
         conversationId: String?, isArchived: Boolean) {
         Assert.isNotMainThread()
-        Assert.isTrue(dbWrapper.getDatabase().inTransaction())
+        Assert.isTrue(dbWrapper.unwrap().inTransaction())
         val values = ContentValues()
         values.put(ConversationColumns.ARCHIVE_STATUS, if (isArchived) 1 else 0)
         updateConversationRowIfExists(dbWrapper, conversationId, values)
@@ -698,7 +698,7 @@ object BugleDatabaseOperations {
     private fun updateConversationDraftSnippetAndPreviewInTransaction(
         dbWrapper: DatabaseWrapper, conversationId: String?,
         draftMessage: MessageData?) {
-        Assert.isTrue(dbWrapper.getDatabase().inTransaction())
+        Assert.isTrue(dbWrapper.unwrap().inTransaction())
 
         var sortTimestamp = 0L
         @Suppress("UNCHECKED_CAST")
@@ -807,7 +807,7 @@ object BugleDatabaseOperations {
     fun updateConversationNameAndAvatarInTransaction(
         dbWrapper: DatabaseWrapper, conversationId: String?) {
         Assert.isNotMainThread()
-        Assert.isTrue(dbWrapper.getDatabase().inTransaction())
+        Assert.isTrue(dbWrapper.unwrap().inTransaction())
 
         val participants =
             getParticipantsForConversation(dbWrapper, conversationId)
@@ -820,7 +820,7 @@ object BugleDatabaseOperations {
     private fun updateConversationNameAndAvatarInTransaction(
         dbWrapper: DatabaseWrapper, conversationId: String?,
         participants: List<ParticipantData>) {
-        Assert.isTrue(dbWrapper.getDatabase().inTransaction())
+        Assert.isTrue(dbWrapper.unwrap().inTransaction())
 
         val values = ContentValues()
         values.put(ConversationColumns.NAME,
@@ -845,7 +845,7 @@ object BugleDatabaseOperations {
     fun updateConversationSelfIdInTransaction(
         dbWrapper: DatabaseWrapper, conversationId: String?, selfId: String?) {
         Assert.isNotMainThread()
-        Assert.isTrue(dbWrapper.getDatabase().inTransaction())
+        Assert.isTrue(dbWrapper.unwrap().inTransaction())
         val values = ContentValues()
         if (addConversationSelfIdToContentValues(dbWrapper, selfId, values)) {
             updateConversationRowIfExists(dbWrapper, conversationId, values)
@@ -1055,7 +1055,7 @@ object BugleDatabaseOperations {
      */
     internal fun insertNewMessagePartInTransaction(dbWrapper: DatabaseWrapper,
         messagePart: MessagePartData, conversationId: String?): String {
-        Assert.isTrue(dbWrapper.getDatabase().inTransaction())
+        Assert.isTrue(dbWrapper.unwrap().inTransaction())
         Assert.isTrue(!TextUtils.isEmpty(messagePart.getMessageId()))
 
         // Insert a new part row
@@ -1079,7 +1079,7 @@ object BugleDatabaseOperations {
     fun insertNewMessageInTransaction(dbWrapper: DatabaseWrapper,
         message: MessageData) {
         Assert.isNotMainThread()
-        Assert.isTrue(dbWrapper.getDatabase().inTransaction())
+        Assert.isTrue(dbWrapper.unwrap().inTransaction())
 
         // Insert message row
         val insert = message.getInsertStatement(dbWrapper)
@@ -1103,7 +1103,7 @@ object BugleDatabaseOperations {
     fun updateMessageInTransaction(dbWrapper: DatabaseWrapper,
         message: MessageData) {
         Assert.isNotMainThread()
-        Assert.isTrue(dbWrapper.getDatabase().inTransaction())
+        Assert.isTrue(dbWrapper.unwrap().inTransaction())
         val messageId = message.getMessageId()
         // Check message still exists (sms sync or delete might have purged it)
         val current = readMessage(dbWrapper, messageId)
@@ -1129,7 +1129,7 @@ object BugleDatabaseOperations {
     fun updateMessageAndPartsInTransaction(dbWrapper: DatabaseWrapper,
         message: MessageData, partsToUpdate: List<MessagePartData>) {
         Assert.isNotMainThread()
-        Assert.isTrue(dbWrapper.getDatabase().inTransaction())
+        Assert.isTrue(dbWrapper.unwrap().inTransaction())
         val values = ContentValues()
         for (messagePart in partsToUpdate) {
             values.clear()
@@ -1201,7 +1201,7 @@ object BugleDatabaseOperations {
     fun deleteConversationIfEmptyInTransaction(dbWrapper: DatabaseWrapper,
         conversationId: String?): Boolean {
         Assert.isNotMainThread()
-        Assert.isTrue(dbWrapper.getDatabase().inTransaction())
+        Assert.isTrue(dbWrapper.unwrap().inTransaction())
         @Suppress("UNCHECKED_CAST")
         val args1 = argsOf(conversationId) as Array<String>
         dbWrapper.query(DatabaseHelper.MESSAGES_TABLE,
@@ -1237,7 +1237,7 @@ object BugleDatabaseOperations {
         conversationId: String?, shouldAutoSwitchSelfId: Boolean,
         keepArchived: Boolean) {
         Assert.isNotMainThread()
-        Assert.isTrue(dbWrapper.getDatabase().inTransaction())
+        Assert.isTrue(dbWrapper.unwrap().inTransaction())
         @Suppress("UNCHECKED_CAST")
         val args1 = argsOf(conversationId) as Array<String>
         dbWrapper.query(DatabaseHelper.MESSAGES_TABLE,
@@ -1603,7 +1603,7 @@ object BugleDatabaseOperations {
     fun getOrCreateParticipantInTransaction(dbWrapper: DatabaseWrapper,
         participant: ParticipantData): String {
         Assert.isNotMainThread()
-        Assert.isTrue(dbWrapper.getDatabase().inTransaction())
+        Assert.isTrue(dbWrapper.unwrap().inTransaction())
         var subId = ParticipantData.OTHER_THAN_SELF_SUB_ID
         var participantId: String?
         var canonicalRecipient: String?
@@ -1694,7 +1694,7 @@ object BugleDatabaseOperations {
     private fun getConversationsForParticipants(
         participantIds: ArrayList<String>,
     ): HashSet<String> {
-        val db = DataModel.get().getDatabase()
+        val db = DatabaseHelper.getInstance(Factory.get().applicationContext).getDatabase()
         val conversationIds = HashSet<String>()
 
         val selection = ConversationParticipantsColumns.PARTICIPANT_ID + "=?"
@@ -1740,7 +1740,7 @@ object BugleDatabaseOperations {
      * Refresh one conversation.
      */
     private fun refreshConversation(conversationId: String) {
-        val db = DataModel.get().getDatabase()
+        val db = DatabaseHelper.getInstance(Factory.get().applicationContext).getDatabase()
 
         db.beginTransaction()
         try {
