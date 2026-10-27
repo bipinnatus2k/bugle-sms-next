@@ -245,7 +245,13 @@ class RoomConversationRepository(
             Log.i(PERF_TAG, "markRead.telephony.done threadId=$threadId")
             // 见 archiveConversation 注:裸 execSQL 不触发失效,包事务才会重放列表
             // (read 投影来自 conversation_list_view 的 messages JOIN)。
-            database.withTransaction { ops.markConversationMessagesRead(rowId) }
+            database.withTransaction {
+                // 事务块首行 = 事务已到手:begin→txAcquired 的间隔是排队等事务调度/写锁,
+                // txAcquired→done 才是 UPDATE 本身(2026-10-28 WAL 后仍 8.4s,拆分用)。
+                Log.i(PERF_TAG, "markRead.txAcquired")
+                ops.markConversationMessagesRead(rowId)
+                Log.i(PERF_TAG, "markRead.execSQL.done")
+            }
             Log.i(PERF_TAG, "markRead.roomTx.done") // 此 UPDATE 即分页失效源
             notifier.refreshAfterMarkRead(conversationId)
             Log.i(PERF_TAG, "markRead.end")

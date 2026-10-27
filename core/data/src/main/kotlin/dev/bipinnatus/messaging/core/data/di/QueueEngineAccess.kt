@@ -1,6 +1,7 @@
 package dev.bipinnatus.messaging.core.data.di
 
 import android.content.Context
+import android.util.Log
 import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
 import dagger.hilt.android.EntryPointAccessors
@@ -114,18 +115,22 @@ object QueueEngineAccess {
      */
     @JvmStatic
     fun wireQueueInfrastructureAtStartup(context: Context) {
+        Log.i(PERF_TAG, "bootstrap.begin") // 真机测量桩(临时,量完移除)
         val entryPoint = EntryPointAccessors.fromApplication(
             context.applicationContext,
             MessagingCoreEntryPoint::class.java,
         )
         // 1) bridge handover(同一 Room 实例交棒)。
         LegacyDatabaseBridge.openAndSetHandle(entryPoint.bugleDatabase())
+        Log.i(PERF_TAG, "bootstrap.dbOpen.done")
         val engine = entryPoint.sendQueueEngine()
         // 2) arm the WM return-path hook BEFORE anything pokes(WM 扳机的回程由此进进程)。
         hookPokeWorker(engine)
         // 3) engine self-heal replaces the FixupMessageStatusOnStartupAction startup dispatch
         //    (synchronous; runs on this bootstrap worker thread, DB already open).
+        Log.i(PERF_TAG, "bootstrap.heal.begin")
         engine.healOnStartup()
+        Log.i(PERF_TAG, "bootstrap.heal.end")
         // 4) uniform drain: one in-process poke per subId that has queued rows(covers pokes
         //    lost before step 2 + YET_TO_SEND rows orphaned by the previous process).
         //    Z2: download lane gets the same uniform drain(102-105 rows, e.g. an auto
@@ -135,8 +140,12 @@ object QueueEngineAccess {
         // 5) S6/C3: sync 数据预热(hasFirstSyncCompleted 缓存);启动 catch-up 同步由
         //    DataModelImpl.onApplicationCreated 的 SyncAccess.immediateSync 触发,时序照旧。
         SyncAccess.wireSyncAtStartup(context)
+        Log.i(PERF_TAG, "bootstrap.done")
     }
 }
+
+/** 真机测量桩 tag(临时:启动 DB 链计时,量完移除)。 */
+private const val PERF_TAG = "ConvEntryPerf"
 
 /**
  * 应用级 EntryPoint:非注入消费方(BugleApplication bootstrap、[QueueEngineAccess])从
