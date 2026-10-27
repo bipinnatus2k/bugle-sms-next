@@ -126,3 +126,25 @@ CP2)——读库面载体是 DatabaseWrapper+BDO+CLID,不是这三件。
   单独冒烟);③④⑤ 排后。
 - 每窗独立提交 + 触碰模块 testDebugUnitTest 全绿 + 全仓 test + assembleDebug + 真机
   冒烟通过后才开下一窗。
+
+## 复核记录(2026-10-27,全项目架构复审 code-review)
+
+复审期间对本案断言做了当日实测,登记三件:
+
+- **BDO 生产调用面复核——立案时「仅剩 MNS:824 一处」当日仍成立**:全仓非测试代码
+  `git grep -n "BugleDatabaseOperations\." -- src app | grep -v "src/test\|BugleDatabaseOperations.kt"`
+  仅命中 `MessageNotificationState.kt:824`(`BugleDatabaseOperations.getSelfSubscriptionId(db,`)
+  一处。:core/:feature 侧全部 `BugleDatabaseOperations` 字样逐条核对均为 KDoc 溯源行号锚,
+  非代码依赖(ReceiveSmsUseCase/RoomSyncService/各 DAO 与 mapper 等);②切线后 BDO 即达
+  归零可删。
+- **死 import 一枚(③消亡时随缝层带走,或③开工前顺手删)**:
+  `app/src/main/kotlin/com/android/messaging/datamodel/LegacyMmsModule.kt:12`
+  `import com.android.messaging.datamodel.BugleDatabaseOperations` 全文件零调用点
+  (Z2 加法文件的残留;`git grep -n "BugleDatabaseOperations" -- <该文件>` 仅 import 行命中)。
+- **①落地复核(2026-10-25 当日,删除与改造分两笔)**:死网七件删除见 `262d8eba`
+  (BoundCursorLoader/CursorQueryData/ParticipantRefresh/binding 三件/ContactUtil,
+  -1529 行),改造收口见 `0238941a`(LaunchConversationActivity 剥 binding + CLID
+  isEnterprise 直判 + BDO 钩子置空 + Factory/TestFactory 随动);五处路径当日实测不存在。
+  复审同时确认 datamodel 现存 **23 kt / 10,362 行 / 0 Java**,分族活性与本票阶段归属一致
+  (通知族→②、Factory 缝 + data 八件→③、视图 SQL→⑤;PDU→④ 在 :app/:core:mmslib,
+  不计入 datamodel)。
