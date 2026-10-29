@@ -86,9 +86,11 @@
     <!-- S15 T15.3b:与英文集同批(原硬编码中文词原样)。 -->
     <string name="people_options_action_back">返回</string>
 
-    <!-- S15 T15.6:与英文集同批(消息流分页空态/加载位)。 -->
+    <!-- 与英文集同批(消息流分页空态/加载位/错误位)。 -->
     <string name="conversation_messages_loading_text">消息加载中&#8230;</string>
     <string name="conversation_empty_text">暂无消息</string>
+    <string name="conversation_messages_error_text">消息加载失败</string>
+    <string name="conversation_messages_retry">重试</string>
     <string name="conversation_action_back">返回</string>
     <string name="conversation_action_more_options">更多选项</string>
     <string name="conversation_action_more_actions">更多动作</string>

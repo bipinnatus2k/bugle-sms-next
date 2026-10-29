@@ -42,11 +42,11 @@ class ConversationComposerPanelTest {
      * 最后一行把**旧值**也钉住,防止有人"顺手"把前缀语义退回来却对不上记录。
      */
     @Test
-    fun attachmentChipLabel_valueTableDiffersFromLegacyPrefix() {
-        assertEquals("", attachmentChipLabel("image/png"))
-        assertEquals("pdf", attachmentChipLabel("application/pdf"))
-        assertEquals("mp4", attachmentChipLabel("video/mp4"))
-        assertEquals("weird", attachmentChipLabel("weird"))
+    fun attachmentTypeLabel_valueTableDiffersFromLegacyPrefix() {
+        assertEquals("", attachmentTypeLabel("image/png"))
+        assertEquals("pdf", attachmentTypeLabel("application/pdf"))
+        assertEquals("mp4", attachmentTypeLabel("video/mp4"))
+        assertEquals("weird", attachmentTypeLabel("weird"))
         assertEquals("image", "image/png".substringBefore('/'))
         assertEquals("application", "application/pdf".substringBefore('/'))
     }

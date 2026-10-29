@@ -151,9 +151,7 @@ class ConversationViewModel @AssistedInject constructor(
         // 自动已读**不在 init 发**:首个 ON_RESUME 必经 onResumedUi 承担同一语义——
         // 原先 init + ON_RESUME 双发会让 markConversationRead(telephony 两腿 + Room
         // 全会话 UPDATE + 失效)在分页初始载完成前把首载打断重启,进场"加载中"被
-        // 成倍拉长(2026-10-27 真机反馈排查,ConvEntryPerf 测量桩可复核)。
-        // (本 VM 不打桩:相关测试是纯 JVM,android.util.Log 未 mock——时间线由
-        // screen.firstComposition 与 markRead.begin 两桩夹出。)
+        // 成倍拉长(2026-10-27 真机反馈排查结论)。
         viewModelScope.launch {
             conversationRepository.setConversationFocus(conversationId)
         }

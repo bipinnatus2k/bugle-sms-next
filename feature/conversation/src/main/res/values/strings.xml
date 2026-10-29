@@ -113,10 +113,12 @@
     <!-- S15 T15.3b:People &amp; Options 返回钮描述(原硬编码字面量)。 -->
     <string name="people_options_action_back">Back</string>
 
-    <!-- S15 T15.6:消息流分页空态/加载位(refresh Loading 且无行 = 加载位,
-         装载完仍无行 = 空态文案)。 -->
+    <!-- 消息流分页空态/加载位/错误位(refresh Loading 且无行 = 加载位,
+         装载完仍无行 = 空态,refresh/append 失败 = 错误文案 + 重试)。 -->
     <string name="conversation_messages_loading_text">Loading messages&#8230;</string>
     <string name="conversation_empty_text">No messages yet</string>
+    <string name="conversation_messages_error_text">Couldn\'t load messages</string>
+    <string name="conversation_messages_retry">Retry</string>
     <string name="conversation_action_back">Back</string>
     <string name="conversation_action_more_options">More options</string>
     <string name="conversation_action_more_actions">More actions</string>
