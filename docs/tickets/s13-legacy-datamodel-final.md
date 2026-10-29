@@ -104,11 +104,37 @@ CP2)——读库面载体是 DatabaseWrapper+BDO+CLID,不是这三件。
   (receivers/UIIntentsImpl/LaunchConversationData/ReceiveOpsDirect/LegacyMms* 等)改
   Hilt 注入或 EntryPoint 直取仓库;与 s14(VM 入图)协同——接收器/服务走 EntryPoint
   保留面,UI 面走 @HiltViewModel。
+  **订正(2026-10-29 测绘)**:缝消费面计数 = `Factory.get()` 全仓 83 命中 = 78 代码行
+  (src 60+ :app 18)+ 5 注释行(上文":app 约 60"为粗粒度,实际按 78 代码行逐点改写,
+  大多数随 accessor 体改缝零改消去);`DataModel.get()` 13 处与 ② 复盘吻合;
+  `UIIntents.get()` :app 24 处(复核 low 项:非 22);`PhoneUtils.getDefault()/get()`
+  二级直呼实测 37 处(复核 low 项:非 36,accessor 体改缝后零改);
+  `BugleNotifications` 转发调用 **7 处**(LegacyFailureNotifierModule:19、
+  LegacySmsReceiveModule:49、NoConfirmationSmsSendService:128、
+  LegacyMmsOperationsImpl:131/:154/:195、BootAndPackageReplacedReceiver:47,非 6)。
 - 随批:util Prefs 三件/MediaUtil 两件/MemoryCacheManager/Dates/NotificationPlayer/
   TextUtil/EmailAddress/GifTranscoder/VersionUtil/BugleGservicesKeys/DebugUtils(纯互锁
   util);BugleNotifications 的缝转发器角色终结(其存留面在 ② 后重判)。
+  **订正(2026-10-29 测绘)**:上列"纯互锁"六符号证伪(有活消费者,改列改写/延后)——
+  TextUtil(UriUtil:376 活)、GifTranscoder(ImageUtils:145/:152 活)、VersionUtil
+  (BugleUserAgentInfoLoader:76 活)、BugleGservicesKeys(BugleUserAgentInfoLoader:81 活)、
+  DebugUtils(Assert:175 活)、Prefs 家族(allowMmsAutoRetrieve:1589 + 升级链
+  BugleApplication:200 + 镜像写活,均归 ④/幸存件)。真纯互锁 = MemoryCacheManager/
+  MediaUtil 两件/Dates/NotificationPlayer(随 Class-0 腿迁 :app)/EmailAddress 五件;
+  FileProvider 三件本体保留(外部契约),但其缝面 MmsFileProvider:66/
+  MediaScratchFileProvider:117 的 Factory 行必须随 ③ 改写(本轮以引导装配静态上下文
+  BugleStaticContext 落地)——"登记不排期"只免文件删除、不免缝行。
 - data 八件中仅 MNS 用的 ConversationMessageData/ConversationParticipantsData 随 ②;
   其余随 :app 意图桥改造逐个退场。
+  **订正(2026-10-29 测绘)**:③ 内联的删除清单补登 reclaimMemory 链 no-op——
+  registerMemoryCache 全仓零调用,mMemoryCaches 恒空,三处调用行
+  (BugleApplication:171/ImageUtils:461/:608)删除无可观察差异;
+  DatabaseUpgradeHelper 死因补强:仅被 DatabaseHelper 三回调(onCreate/onUpgrade/
+  onDowngrade)引用,桥接后不可达,纯删零行为面;LegacyDatabaseBridge 终判:awaitHandle
+  生产零消费、bootstrap 交棒站(QueueEngineAccess.kt:124)随删,桥对象全删——bootstrap
+  线程缩为 wireQueueInfrastructureAtStartup(去第 1 站)+ NotifierAccess(保留启动未读
+  重建腿,NotifierAccess:49-51 runBlocking updateMessages(silent=true))两站,Room open
+  时点后移到 healOnStartup 首查(同线程先 open 后用,语义同效)。
 - s10 的 D 类 TODO(~34 处 legacy AOSP 注释)落在被删文件里的部分**随文件自动销账**,
   余下另窗审修。
 
@@ -121,6 +147,11 @@ CP2)——读库面载体是 DatabaseWrapper+BDO+CLID,不是这三件。
 
 - ConversationImagePartsView + CLID.getConversationListViewSql → Room @DatabaseView
   单源(DatabaseHelper:632-633 建视图腿退役);SchemaParityTest 同步改判。
+  **订正(2026-10-29 测绘)**:⑤ 的生产侧内容(DatabaseHelper:632-637 建视图腿
+  CREATE_VIEW_SQLS + ConversationImagePartsView + CLID.getConversationListViewSql)随
+  ③ 全数落地(三符号随 DatabaseHelper/CLID/ConversationImagePartsView 删除消亡;Room 侧
+  @DatabaseView 等价视图已在建,BugleDatabase Callback + LegacySchemaSql)——⑤ 缩为
+  Room @DatabaseView 单源化核对 + SchemaParityTest 判读,无生产面遗留。
 
 ## 终态验收(clean architecture 达成定义)
 
@@ -289,3 +320,67 @@ CP2)——读库面载体是 DatabaseWrapper+BDO+CLID,不是这三件。
 进入不清 / 删除会话清渠道)——宿主无模拟器,本窗与编排侧均未执行,② 视为
 "代码面收官、冒烟悬置";冒烟通过前不开 ③(票面推进裁定)。
 2026-10-29 用户真机冒烟:未发现明显异常,② 硬门通过,按推进裁定开 ③ 窗。
+
+## ③ 完成记录(2026-10-30 缝消亡收官;代码提交 4baacf0f)
+
+### 缝消亡逐点(旧缝 → 新接线,含删除面闭包核定)
+
+| 旧缝(消亡前活性) | 新接线 |
+|---|---|
+| FactoryImpl.register 组合根(BugleApplication.onCreate 时序化构造 BugleApplicationPrefs/DataModelImpl/UIIntentsImpl/MediaUtilImpl/MemoryCacheManager/BugleCarrierConfigValuesLoader + PhoneUtils 缓存;预授分支 FactoryImpl.kt:173-175) | BugleStaticContext.install(applicationContext) 一行 + 预授分支直调新公开 BugleApplication.onRequiredPermissionsAcquired(判据 OsUtil.hasRequiredPermissions 原样);各构造点下沉到首次调用(静态 accessor 收编) |
+| FactoryImpl.onRequiredPermissionsAcquired(FactoryImpl.kt:63-76,sInitialized 单次守卫 + 异步线程) | BugleApplication.onRequiredPermissionsAcquired 原样承接(@Volatile mInitialized 守卫逐行;反复进出权限页不重复 initializeSync);PermissionCheckActivity:127 改 (application as BugleApplication) 直取 |
+| Factory 上下文行(src 幸存 15 文件:OsUtil×2/AccessibilityUtil/FileUtil×2/UiUtils/UriUtil×4/ImageUtils(:758,另 :461/:608 reclaimMemory 行纯删)/MediaMetadataRetrieverWrapper/MediaScratchFileProvider:117/MmsFileProvider:66/DatabaseMessages:591/:627/BugleSubscriptionPrefs:81/:95/PhoneUtils:64/MmsConfig:255/MmsUtils 幸存四函数/BuglePrefs:136/:144) | BugleStaticContext.get()(引导装配静态上下文;未装配快速失败 = QueueEngineAccess 纪律);各函数体逐行零漂移 |
+| Factory.get().getPhoneUtils(PhoneUtils.getDefault()/get() 37 二级直呼)+ ParticipantData subId 哨兵 | PhoneUtils companion 收编:per-subId ConcurrentHashMap 缓存(FactoryImpl.kt:115-130 哨兵解析/putIfAbsent 逐行)+ DEFAULT_SELF_SUB_ID/OTHER_THAN_SELF_SUB_ID 迁址(MmsManager.DEFAULT_SUB_ID 逐值);消费方 DataStoreSettingsRepository/NoConfirmationSmsSendService/PerSubscriptionSettingsActivity/UIIntentsImpl/MmsConfig/PhoneUtils 内部六处换型零改 |
+| Factory.get().applicationPrefs/getSubscriptionPrefs(BuglePrefs:136/:144) | BuglePrefs 两 accessor 收编(应用级单例双检 + effectiveSubId 归一双检缓存,FactoryImpl.kt:87-100 逐行);升级链(BugleApplication maybeHandleSharedPrefsUpgrade)/镜像写(DataStoreSettingsRepository)/allowMmsAutoRetrieve 调用点零改 |
+| Factory.get().carrierConfigValuesLoader(MmsConfig.load:255) | MmsConfig.load/loadAsync 加 context 形参,BugleCarrierConfigValuesLoader 于 load 体内重建(reset 前置语义同效);三调用方(BugleApplication 引导链/订阅变更监听/carrier receiver)均持 context |
+| DataModel.get() 13 处(② 复盘清单) | ConversationFocusState(:core:data 新增,@Volatile 两字段;isNewMessageObservable 复合谓词整体移植勿拆散)——LegacySmsReceiveModule ×4(Impl 直读 + uiBridge 四缝)/BugleActionToasts(随折叠腿)/BugleActivityUtil(:44 两腿直呼 SyncAccess.updateSyncObserver+ParticipantRefreshAccess.refreshParticipantsIfNeeded,顺序保持)/LaunchConversationActivity(内联)/AppNavHost(:168,写先于 SEEN 现序保留)/DebugActivity(:120,try/catch 降级简化)/MessagingNotifierImpl(:263,构造注入 ConversationUiReads)/DatabaseHelper(:837 随文件) |
+| UIIntents.get()(Factory.get().getUIIntents();:app 24 直呼) | UIIntentsImpl 改 @Singleton @Inject(构造零依赖)+ UIIntentsModule @Binds;get() 体改 EntryPointAccessors(UIIntentsEntryPoint)+ testOverride 测试缝(无 Hilt 沙箱);24 直呼零改 |
+| BugleNotifications.update 转发壳(+LegacyNotifierBridge GlobalScope(IO) fire-and-forget) | 七处直呼 MessagingNotifier:UPDATE_ALL = updateMessages+updateErrors 两腿按原序单 launch(coverage 掩码语义内联),UPDATE_MESSAGES/UPDATE_ERRORS 单腿直呼;@Singleton 构造注入三件(LegacySendFailureNotifier/LegacySmsReceiveOperationsImpl/LegacyMmsOperationsImpl),receiver/service EntryPoint 两件(NoConfirmationSmsSendService/BootAndPackageReplacedReceiver,MessagingCoreEntryPoint 扩 messagingNotifier());Assert.isNotMainThread 线程纪律由 fire-and-forget 保持 |
+| BugleNotifications.playClassZeroNotification(ClassZeroActivity:97 唯一消费) | ClassZeroActivity 私有 playClassZeroNotification(半音量 0.25/铃声模式门/5 秒停逐行;NotificationPlayer 随腿迁 :app + context 构造注入);渠道回退直取默认渠道——旧 conversationId!! 在 Class-0 固定 null 实参上必抛的潜伏崩溃按该腿本意复位为默认渠道音(登记,不恢复崩溃) |
+| BugleNotifications.ACTION_MANUAL_REDOWNLOAD_MMS/EXTRA_REDOWNLOAD_MESSAGE_ID(NotificationReceiver:52-53) | NotificationReceiver companion 同值迁址(intent 契约字符串逐字,"BugleNotifications" 字面保留在 action 值内) |
+| NotifierAccess.wireModernNotifierAtStartup(:44 setModernNotifier 注册行) | 仅删注册行;启动未读重建腿(:49-51 runBlocking updateMessages(silent=true),S11/T11.5 用户规格)显式保留——误删 = 冷启动不恢复未读通知 |
+| DataModel.createLaunchConversationData + LaunchConversationData(mPending 防重入 + 专用 IO 执行器 + runBlocking + 主线程 post;EntryPoint 取 ConversationRepository) | LaunchConversationActivity @AndroidEntryPoint 构造注入 ConversationRepository,get-or-create 流原样内联(LaunchConversationData 删;监听器防错窗由宿主 nohistory 生命周期承接;**SENDTO 真机冒烟为此路径硬门**) |
+| MessageData/MessagePartData/PendingAttachmentData 草稿载体(UI_INTENT_EXTRA_DRAFT_DATA 穿越 UIIntentsImpl/ShareIntentActivity/ForwardMessageActivity/ConversationIntents/ConversationPickerAccess;extra 键名不变) | DraftMessage(@Parcelize,text/subject/attachments;DraftAttachment(contentType,uri))——**落位偏差登记**:映射写 ":core:domain 新增 @Parcelize",域模块为 kotlin(jvm) 纯 JVM 零 Android(kotlin-parcelize/android.os.Parcelable 不可用),载体落 :app(消费方全在 :app,:feature 零引用),KDoc 载明;createSharedMessage 空文本归一由 draftMessage 助手承载;isSupportedMediaType+ACCEPTABLE_GALLERY_MEDIA_TYPES 迁 DraftMessage.kt;三件 data 全删 + DraftMessageParcelTest 三件(往返/归一/null 场);ShareIntentActivity 两 companion 助手 context 化(:213/:250 漏排补齐) |
+| ReceiveOpsDirect Factory 上下文 ×2(:50/:66) | 两方法加 context 形参(SmsReceiver/ClassZeroActivity/MmsWapPushDeliverReceiver 的 onReceive/onCreate 直传;默认短信门与 pokeSendAndDownload 扳机同位零改) |
+| DatabaseHelper(bugle_db 取数唯一通道;getDatabase :58/建视图腿 :632-637/sHelperInstance 反射面)+ DatabaseWrapper(unwrap :356/setWriteListener :375)+ DatabaseUpgradeHelper(桥接后三回调不可达)+ BugleDatabaseOperations(1827 行;体内 Factory/UIIntents/AvatarUriUtil/CLID/unwrap 引用闭合) | 四件+CLID+ConversationImagePartsView 无替身纯删(⑤ 生产侧随批消亡);Room invalidation tracker 全权接管失效桥;PRAGMA/触发器/self 行由 BugleDatabase Callback 持有,显式 WAL(BugleDatabase.kt:187)不触碰 |
+| LegacyDatabaseBridge(X2/Y1 句柄桥)+ QueueEngineAccess.kt:124 交棒站 | 桥对象全删(awaitHandle 生产零消费订正);bootstrap 第 1 站删,序列缩为 hookPokeWorker→healOnStartup→pokePendingSubIds/DownloadSubIds→SyncAccess.wireSyncAtStartup;Room open 时点后移 healOnStartup 首查(同线程先 open 后用,同效) |
+| 纯互锁五件(MemoryCacheManager/MediaUtil+MediaUtilImpl/Dates/EmailAddress)+ reclaimMemory 三调用行(BugleApplication:171/ImageUtils:461/:608) | 无替身纯删(registerMemoryCache 全仓零调用、mMemoryCaches 恒空 = no-op 订正;NotificationPlayer 为迁 :app 非删);BuglePrefsImpl 保留(BugleApplicationPrefs/BugleSubscriptionPrefs 基类);其余候选(TextUtil/GifTranscoder/VersionUtil/BugleGservicesKeys/DebugUtils/Prefs 家族)按订正证伪延后 |
+| BugleActionToasts(唯一活外部调用 = LegacyMmsOperationsImpl:147) | onSendMessageOrManualDownloadActionCompleted 体折叠进 LegacyMmsOperationsImpl 私有助手(触摸探索门 + 失败/重试文案逐行;焦点读 ConversationFocusState,上下文 BugleStaticContext);onMessageReceived 腿已由 LegacySmsReceiveOperationsImpl.toastMessageReceived 替代;文件全删;BUGLE_STATUS_INCOMING_DOWNLOAD_FAILED = 106 迁本类 companion |
+| MmsUtils 死面(1946 → 321 行;死簇闭合计算) | 幸存面七符号(hasSmsDateSentColumn/loadMms/getMediaFileSize/allowMmsAutoRetrieve/MMS_REQUEST_MANUAL_RETRY/parseReceivedSmsMessage/getMessageDate,消费方 DatabaseMessages/LegacyMmsOperationsImpl/SmsReceiver)零漂移,Factory 行改缝;死面(EmailAddress/BugleGservicesKeys/PduPersister/PduParser 依赖簇)随消费方消亡纯删 |
+| AvatarUriUtil.createAvatarUri 三 ParticipantData 重载(:92/:145/:195)+joinAvatarUriToGroup/createSimIconUri | 随 BDO:427 唯一调用方消亡删重载(四参 createAvatarUri(profilePhotoUri,...) 仅被单参版调用,闭合连带;object 头块/常量/解析助手保留——NotificationImages 在岗消费) |
+| TestFactory.java(setInstance 契约随四件同亡)+ OwnershipHandoverTest(交棒双方消亡)+ SmokeCharacterizationTest(W1a 证明对象 = legacy 引擎本体) | 三件全删(FK/触发器不变量由 BugleDatabase Callback+SchemaParityTest 承接;表存在性由 SchemaParityTest 承接);CharacterizationTestApplication 保留(零缝 no-op,13 个 @Config 锚) |
+| CharacterizationTestRule(Factory 装配半边 + DatabaseHelper 反射重置 + X2 交棒 + BDO/ParticipantData 缓存反射块) | 瘦身 = {BugleStaticContext.install + 静态复位(PhoneUtils 实例缓存/BuglePrefs 缓存/ConversationFocusState/Access testOverride finally 兜底,复位序 = 先复位后装 SyncAccessTestDouble)+ BugleDatabase.create + runOffMainThread};getFactory/getDatabase(legacy wrapper)/反射重置块随符号消亡;留 getRoomDatabase() |
+| ReceiveSmsTestHarness.setModernNotifier 注入位(:94 install/:158 null 复位) | 每 install 新建 SequencedModernNotifier(MessagingNotifierImpl(context,当前 rule 库 NotificationDao,uiBridge))显式传入被测缝,@Volatile var + clear() 置 null(mustFix 复审:lazy 单例会把首测闭库 notifier 跨测试复用,通知腿被 guarded 静默吞掉);UIIntents.testOverride 装 UIIntentsImpl(clear 复位) |
+| QueueEngineTestHarness queueForSend/rowStatus(DatabaseHelper+BDO.readMessage) | Room 面(rule.getRoomDatabase().getOpenHelper().getWritableDatabase();canSendMessage 前置守卫 = 状态 ∈ {YET_TO_SEND(4), AWAITING_RETRY(7)} 逐值 + 20s 真实墙钟轮询保留);repo 面无 MessageDao 单行读,SupportSQLiteDatabase 查询为等价读点(登记) |
+| ReceiveSmsMessageActionCharacterizationTest(DatabaseHelper wrapper 查询 + MessageData/ParticipantData 常量 + 双静态缓存反射重置块) | 重锚 rule.getRoomDatabase()(表/列字面量化、状态常量字面量化 100/-1/PhoneUtils.DEFAULT_SELF_SUB_ID;缓存反射块随 BDO/ParticipantData 消亡退役);W1c 末态断言语义零漂移(telephony 收件/bugle 会话/参与者三行/通知在岗/自切换/CLASS_0 零写) |
+| SchemaParityTest DatabaseHelper.*_TABLE 常量 | 字面量(conversations/messages/parts/participants/conversation_participants);视图 SELECT 体逐字节判读仍走 :core:data LegacySchemaSql |
+| MessagingNotifierImplTest.kt:52 构造点 | 补第三参 noSuppressionUiReads fake(恒 false = 旧 dataModelOrNull()==null"无抑制"同语义,测试与生产抑制行为不劈叉) |
+| LegacyMmsModule.kt 死 import(订正 :12-14 三条 + :11 Factory) | 全清(Factory.kt 消亡后 import 必悬,闭合计入) |
+
+### 各验收门实测(含轮次)
+
+- **模块测试门(本窗自跑)**:`./gradlew.bat :app:testDebugUnitTest --console=plain` 46 tests completed、0 failed,BUILD SUCCESSFUL;`:core:data:testDebugUnitTest` 全绿(S11 读语义/a8a547d1 去重/显式 WAL 禁改裁判 RoomConversationRepositoryLifecycleTest + MmsTelephonyGatewayDedupSqlTest + ParticipantOptionsQueriesTest 在岗未触碰);双模块合跑终态 BUILD SUCCESSFUL。轮内返工(红→绿回环,均已修复入记录):(1) LaunchConversationActivity @AndroidEntryPoint 宿主契约(android.app.Activity → ComponentActivity;nohistory 无 UI 无行为面);(2) MmsUtils form-feed 控制字符字面量(转义 + 断行修补);(3) CharacterizationTestRule 复位序(先复位后装 SyncAccessTestDouble——先装后清会洗掉 double,接收链 SyncAccess.syncService 落入 EntryPoint 快速失败);(4) 新 DraftMessageParcelTest 补 application=CharacterizationTestApplication(未钉时 Robolectric 起真 BugleApplication,bootstrap 线程无图快速失败经主线程 handler 毒化同 sandbox 下一测试类——全模块跑才红、隔离即绿);(5) mustFix(独立复审):ReceiveSmsTestHarness sequencedNotifier by lazy 单例跨测试持首测闭库(通知腿被 guarded 吞掉 = 静默无通知,在岗断言靠方法序)——回归 per-install 新建形态,复审点名命令 `--tests ...ReceiveSmsMessageActionCharacterizationTest` 复跑 5/5 绿。
+- **grep 零命中门(含注释 token 轮)**:`git grep --untracked -nE 'DataModel\.get\(\)|Factory\.get\(\)' -- src app/src/main` 第 1 轮 24 命中(全为本窗溯源注释 token)→ 注释行同清改写 → 零命中;`git grep --untracked -n 'BugleDatabaseOperations' -- src app/src/main` 零命中;getDatabase 拼接零命中(② 门白名单文件消亡后自然归零);mustFix 后 `by lazy` 于 app/src/test 全源集零命中。
+- **牵连面编译门**:feature conversation/conversationlist/contactpicker/mediapicker/settings + :core:mms-protocol `compileDebugUnitTestKotlin` 全绿。
+- **全仓 test + assembleDebug 终门**:编排侧执行(本窗分工外不自跑、不执行 git 操作);代码提交 4baacf0f 收编本窗全部改动(哈希由编排侧提供,本窗未自验)。
+
+### ticketCorrections 订正清单(已以『订正(2026-10-29 测绘)』批注落 §③ 两处 + §⑤ 一处,原文保留可读)
+
+1. **缝消费面计数订正**:Factory.get() 总 83 命中 = 78 代码行(src 60 + :app 18)+ 5 注释行;DataModel.get() 13 处与 ② 复盘吻合;UIIntents.get() :app 24 处(非 22);PhoneUtils 二级直呼 37 处(非 36,accessor 体改缝后零改);BugleNotifications 转发调用 7 处(非 6)。
+2. **随批『纯互锁』六符号证伪**:TextUtil(UriUtil:375 活)、GifTranscoder(ImageUtils:144/:151 活)、VersionUtil(BugleUserAgentInfoLoader:76 活)、BugleGservicesKeys(同 :81 活)、DebugUtils(Assert:175 活)、Prefs 家族(allowMmsAutoRetrieve + 升级链 + 镜像写活)——改列改写或延后 ④;真纯互锁 = MemoryCacheManager/MediaUtil 两件/Dates/NotificationPlayer(随腿迁 :app 非删)/EmailAddress。
+3. **FileProvider 三件缝面**:MmsFileProvider:66/MediaScratchFileProvider:117 的 Factory 行必须随 ③ 改写(本窗以 BugleStaticContext 落地),文件本体保留至 ④/外部契约窗。
+4. **⑤ 缩窗**:生产侧内容(DatabaseHelper:632-637 建视图腿 + ConversationImagePartsView + CLID.getConversationListViewSql)随 ③ 全数落地,⑤ 缩为 Room @DatabaseView 单源化核对 + SchemaParityTest 判读。
+5. **reclaimMemory 链 no-op 补登**:registerMemoryCache 全仓零调用、mMemoryCaches 恒空,三调用行(BugleApplication:171/ImageUtils:461/:608)删除无可观察差异;DatabaseUpgradeHelper 死因补强(仅被桥接后不可达的三回调引用,纯删零行为面)。
+6. **LegacyDatabaseBridge 终判**:awaitHandle 生产零消费、bootstrap 交棒站(QueueEngineAccess.kt:124)随删,桥对象全删;bootstrap 线程缩为 wireQueueInfrastructureAtStartup(去第 1 站)+ NotifierAccess(保留启动未读重建腿)两站,Room open 时点后移 healOnStartup 首查(同效)。
+
+### 收口后 src/ 存留面快照(为 ④ 定边界;本窗实跑 find/grep)
+
+src/ 现存 **39 kt**(datamodel 3 + sms 7 + util 29 含 exif),srcDirs 不动;Factory/DataModel 缝字样生产零残留,存留面全部为"有消费者"或外部契约(消费方计数 = 本窗 `grep -rl` 实测):
+
+- **datamodel 三件**:FileProvider(抽象基类,消费 = 两子类)+ MediaScratchFileProvider/MmsFileProvider(manifest 外部契约在岗;消费方 UIIntentsImpl + src 内 ImageUtils/UriUtil + :core:mms-protocol RawMmsProvider)——④/外部契约窗。
+- **sms 七件**:MmsConfig(:app BugleApplication 引导链/DataStoreSettingsRepository + :core:data PlatformSmsTransport + :core:mms-protocol MmsConfigStore/PduFacade)、MmsSmsUtils(:app UIIntentsImpl + src PhoneUtils + :core:data ×3 + :core:domain TelephonySmsGateway + feature:conversation ConversationScreen)、DatabaseMessages(:app LegacyMmsOperationsImpl + :core:data ×4)、MmsUtils(幸存七符号,:app LegacyMmsOperationsImpl/SmsReceiver + src DatabaseMessages)、BugleCarrierConfigValuesLoader(MmsConfig.load 体内新建)、BugleUserAgentInfoLoader(:app LegacyMmsModule 两处构造)、ApnsXmlProcessor(仅 src 内 BugleCarrierConfigValuesLoader 消费)——④ PDU 窗 + util 清理窗。
+- **util 29 件**:Assert(67 文件全仓)、LogUtil(18)、UriUtil(7)、BuglePrefsKeys(6)、OsUtil(6)、NotificationsUtil(5)、ThreadUtil(4)、UiUtils(4)、AccessibilityUtil/AvatarUriUtil/ImageUtils/MediaMetadataRetrieverWrapper/Trace(3/3/3/2/2)、BugleActivityUtil/BugleSubscriptionPrefs/ConversationIdSet(各 2)、PhoneUtils(37 二级直呼 + 注入面)、BuglePrefs/BugleApplicationPrefs/BuglePrefsImpl(镜像写 + 升级链 + 基类)、单消费者批:FileUtil(ShareIntentActivity + src 内 UriUtil)、TextUtil(UriUtil:375)、ChangeDefaultSmsAppHelper(ApplicationSettingsActivity)、exif/ExifInterface(LegacyMmsOperationsImpl)、PendingIntentConstants(SmsReceiver)、DebugUtils(Assert:175)、GifTranscoder(ImageUtils:144/:151)、VersionUtil/BugleGservicesKeys(BugleUserAgentInfoLoader:76/:81)——④ util 清理窗按消费闭包逐个裁决。
+
+### 遗留硬门
+
+**真机冒烟待用户**(验收门节:启动 + 收发;① SENDTO 直入与 ② 通知链已过,本窗行为面叠加于其上,含冷启动未读重建回归)——宿主无模拟器,本窗与编排侧均未执行,③ 视为"代码面收官、冒烟悬置"(票面推进裁定:冒烟通过后开 ④)。
