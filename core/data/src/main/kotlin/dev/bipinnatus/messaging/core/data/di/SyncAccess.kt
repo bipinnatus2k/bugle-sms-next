@@ -68,10 +68,15 @@ object SyncAccess {
     fun immediateSync(context: Context) {
         val service = syncService(context)
         syncScope.launch {
+            // 真机反馈(2026-11-02,ConvEntryPerf 三层探针定罪):Room 单连接把所有
+            // 读写完全串行化——进场窗口里同步的长查询链(逐批跨进程 telephony 读 +
+            // 落库)与分页首载/markRead 互相拖累,"加载中"被拉到 5-8s。延后 3s 让
+            // 首载(瘦身后 ~100-300ms)先走,同步落到用户可读窗口之后跑。
+            kotlinx.coroutines.delay(SYNC_ENTRY_DEFER_MILLIS)
             Log.i("ConvEntryPerf", "sync.immediateSync.begin") // 真机测量桩(临时,量完移除)
             service.sync(full = false, startTimestamp = System.currentTimeMillis())
             hasFirstSyncCompletedCache = service.hasFirstSyncCompleted()
-            Log.i("ConvEntryPerf", "sync.immediateSync.end") // 嫌疑持有者:启动 catch-up 同步的事务窗口
+            Log.i("ConvEntryPerf", "sync.immediateSync.end")
         }
     }
 
@@ -126,6 +131,13 @@ object SyncAccess {
 
     /** 5s 退避(BugleGservicesKeys.SMS_SYNC_BACKOFF_TIME_MILLIS_DEFAULT,BugleGservicesKeys.java:83)。 */
     private const val SYNC_BACKOFF_MILLIS: Long = 5000L
+
+    /**
+     * 进场同步延后窗(真机反馈 2026-11-02):Room 单连接串行化一切读写,进场窗口里
+     * 同步与分页首载/markRead 互相拖累;3s 让首载先完成,同步落到可读窗口之后。
+     * provenance = `us`(真机测量推得;若有消息到达需更早同步,另议事件驱动)。
+     */
+    private const val SYNC_ENTRY_DEFER_MILLIS: Long = 3_000L
 }
 
 /**
