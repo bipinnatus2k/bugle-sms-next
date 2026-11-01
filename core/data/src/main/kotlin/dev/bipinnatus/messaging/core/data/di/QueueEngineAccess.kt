@@ -7,7 +7,6 @@ import dagger.hilt.InstallIn
 import dagger.hilt.android.EntryPointAccessors
 import dagger.hilt.components.SingletonComponent
 import dev.bipinnatus.messaging.core.data.BugleDatabase
-import dev.bipinnatus.messaging.core.data.LegacyDatabaseBridge
 import dev.bipinnatus.messaging.core.data.queue.QueuePokeWorker
 import dev.bipinnatus.messaging.core.domain.QueueEngine
 
@@ -91,27 +90,25 @@ object QueueEngineAccess {
     }
 
     /**
-     * Y3 生产装配入口(BugleApplication bootstrap 线程、进程启动时调用一次);Y4 扩展为
-     * 三站式启动接线:
+     * Y3 生产装配入口(BugleApplication bootstrap 线程、进程启动时调用一次);Y4 扩展多站
+     * 启动接线,S13③ 订正后为四站(bridge handover 站随 LegacyDatabaseBridge 消亡):
      *
-     *  1. **双实例收敛**(y1-report §6 登记、Y3 落地):从单例图取 [BugleDatabase] 并交棒给
-     *     legacy 桥——图、引擎、桥自此共享同一 Room 实例/同一 open,而非 bootstrap 再 create;
-     *  2. **先挂 WM 回程扳机钩子**([hookPokeWorker])——必须在自愈/统一 drain 之前:自愈
+     *  1. **先挂 WM 回程扳机钩子**([hookPokeWorker])——必须在自愈/统一 drain 之前:自愈
      *     对受影响订阅立即扳机([SendQueueEngine.healOnStartup] 内部 `trigger.pokeNow`,
      *     回程经 `QueuePokeWorker.onPoke`),钩子未挂时回程会丢;先挂再扳机,
      *     "挂接前早到的 WM 扳机丢失"竞态的**前半**由此闭合(y3-report §5 残余登记);
-     *  3. **引擎启动自愈**([SendQueueEngine.healOnStartup],同步 runBlocking 完成)——
+     *  2. **引擎启动自愈**([SendQueueEngine.healOnStartup],同步 runBlocking 完成)——
      *     取代旧 `FixupMessageStatusOnStartupAction.fixupMessageStatus()` 的启动调度点
      *     (DataModelImpl.onApplicationCreated,Y4 起移除):卡在 SENDING/RESENDING 的上个
      *     进程残骸按 per-subId 重试预算裁决为 AWAITING_RETRY/FAILED(旧 Fixup 一律 FAILED,
      *     ADR-0002 缺陷修正 b),FixupAction 本体保留但不再被调度;
-     *  4. **统一 drain**([SendQueueEngine.pokePendingSubIds])——竞态收口的**后半**:对当前
+     *  3. **统一 drain**([SendQueueEngine.pokePendingSubIds])——竞态收口的**后半**:对当前
      *     所有有排队行(4/5/6/7)的订阅补一发进程内扳机,兜底"钩子挂接前丢失的 WM 扳机"
      *     与"进程重建前遗留在队的 YET_TO_SEND 行",启动确定性自此不依赖任何扳机的存活时序。
      *
-     * 签名只含 android 框架类型(与 `LegacyDatabaseBridge.openAndSetHandle(context)` 同款
-     * 纪律):Room/BugleDatabase 类型不进 :app 的编译类路径(:core:data 将 room-runtime
-     * 收在 implementation)。
+     * 签名只含 android 框架类型(S13③ 前与 `LegacyDatabaseBridge.openAndSetHandle(context)`
+     * 同款纪律):Room/BugleDatabase 类型不进 :app 的编译类路径(:core:data 将
+     * room-runtime 收在 implementation)。
      */
     @JvmStatic
     fun wireQueueInfrastructureAtStartup(context: Context) {
@@ -120,8 +117,9 @@ object QueueEngineAccess {
             context.applicationContext,
             MessagingCoreEntryPoint::class.java,
         )
-        // 1) bridge handover(同一 Room 实例交棒)。
-        LegacyDatabaseBridge.openAndSetHandle(entryPoint.bugleDatabase())
+        // S13③ 订正(LegacyDatabaseBridge 终判):bridge handover 第 1 站删除——桥对象
+        // 全删(awaitHandle 生产零消费、bootstrap 交棒站无接盘方);Room open 时点后移到
+        // healOnStartup 首查(同线程先 open 后用,语义同效)。
         Log.i(PERF_TAG, "bootstrap.dbOpen.done")
         val engine = entryPoint.sendQueueEngine()
         // 2) arm the WM return-path hook BEFORE anything pokes(WM 扳机的回程由此进进程)。
@@ -204,4 +202,10 @@ interface MessagingCoreEntryPoint {
     /** 参与者批量刷新服务单例(S6/C5 接缝供给点,消费方 = [ParticipantRefreshAccess])。 */
     fun participantRefreshService():
         dev.bipinnatus.messaging.core.data.participant.ParticipantRefreshService
+
+    /**
+     * S13③:现代通知实现单例(BugleNotifications 转发壳终结后,receiver/service 等
+     * EntryPoint 保留面的通知直呼供给点;@Singleton 构造注入类直接注入)。
+     */
+    fun messagingNotifier(): dev.bipinnatus.messaging.core.domain.MessagingNotifier
 }

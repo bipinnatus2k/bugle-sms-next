@@ -1,5 +1,7 @@
 package dev.bipinnatus.messaging.core.data.di
 
+import android.util.Log
+
 import android.content.Context
 import android.provider.Telephony
 import android.telephony.TelephonyManager
@@ -66,8 +68,10 @@ object SyncAccess {
     fun immediateSync(context: Context) {
         val service = syncService(context)
         syncScope.launch {
+            Log.i("ConvEntryPerf", "sync.immediateSync.begin") // 真机测量桩(临时,量完移除)
             service.sync(full = false, startTimestamp = System.currentTimeMillis())
             hasFirstSyncCompletedCache = service.hasFirstSyncCompleted()
+            Log.i("ConvEntryPerf", "sync.immediateSync.end") // 嫌疑持有者:启动 catch-up 同步的事务窗口
         }
     }
 

@@ -203,6 +203,9 @@ abstract class BugleDatabase : RoomDatabase() {
                         // 事务外逐连接开启外键约束(行为增强,见类注释;legacy 从未生效)。
                         db.execSQL("PRAGMA foreign_keys=ON")
                         // 真机测量桩(临时,量完移除):journal 模式读数,验证 WAL 生效。
+                        // (第三层探针原计划的全量 SQL 回调不可用:FrameworkSQLiteDatabase
+                        // 与 setQueryCallback 在 androidx.sqlite 中是 internal;持有者改由
+                        // sync.immediateSync 窗口日志与 txAcquired 时点相关定位。)
                         db.query("PRAGMA journal_mode").use { cursor ->
                             if (cursor.moveToFirst()) {
                                 Log.i("ConvEntryPerf", "db.journal=" + cursor.getString(0))
