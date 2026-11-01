@@ -97,8 +97,13 @@ object SyncAccess {
                 return@launch
             }
             val caller = Throwable().stackTrace.drop(1)
-                .firstOrNull { !it.className.contains("SyncAccess") }
-                ?.let { "${it.className.substringAfterLast('.')}.${it.methodName}" } ?: "unknown"
+                .firstOrNull {
+                    !it.className.contains("SyncAccess") &&
+                        !it.className.contains("coroutines") &&
+                        !it.className.contains("ContinuationImpl") &&
+                        it.methodName != "resumeWith"
+                }
+                ?.let { "${it.className.substringAfterLast('.')}.${it.methodName}:${it.lineNumber}" } ?: "unknown"
             Log.i(PERF_TAG, "sync.immediateSync.begin from=$caller") // 真机测量桩(临时,量完移除)
             service.sync(full = false, startTimestamp = System.currentTimeMillis())
             hasFirstSyncCompletedCache = service.hasFirstSyncCompleted()
