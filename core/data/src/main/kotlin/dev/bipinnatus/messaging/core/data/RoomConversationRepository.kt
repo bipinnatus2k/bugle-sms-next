@@ -4,9 +4,12 @@ import android.util.Log
 import androidx.paging.Pager
 import androidx.paging.PagingConfig
 import androidx.paging.PagingData
+import androidx.paging.PagingSource
+import androidx.paging.PagingState
 import androidx.paging.flatMap
 import androidx.room.withTransaction
 import dev.bipinnatus.messaging.core.data.dao.ConversationDao
+import dev.bipinnatus.messaging.core.data.dao.MessageRowWithParts
 import dev.bipinnatus.messaging.core.data.di.ConversationFocusWrites
 import dev.bipinnatus.messaging.core.data.di.DestinationBlockedToasts
 import dev.bipinnatus.messaging.core.data.mapping.toConversation
@@ -139,7 +142,7 @@ class RoomConversationRepository(
         // 分母不再随分页加载进度增长(旧配置 thumb 逐页重算漂移);jumpThreshold 配合
         // Room PagingSource 的 getRefreshKey——快滚条拖拽落点远超已装载窗口时,环绕
         // 落点重开代际加载,而非从当前窗口逐页逼近。
-        return Pager(
+        return Pager<Int, MessageRowWithParts>(
             config = PagingConfig(
                 pageSize = 60,
                 // 真机反馈(2026-10-27):默认 initialLoadSize = 3×pageSize = 180 行,
@@ -149,7 +152,14 @@ class RoomConversationRepository(
                 enablePlaceholders = true,
                 jumpThreshold = 5 * 60,
             ),
-            pagingSourceFactory = { dao.pagingMessageRows(rowId) },
+            pagingSourceFactory = {
+                // 真机测量桩(临时,量完移除):首载计时包装——区分"load() 根本没被调度"
+                // (begin 迟到)与"load 的 SQL 慢"(begin 早、end 迟),定位进场 8s 停摆。
+                Log.i(PERF_TAG, "pager.source.created rowId=$rowId")
+                ConvEntryPerfPagingSource(dao.pagingMessageRows(rowId)) { label ->
+                    Log.i(PERF_TAG, label)
+                }
+            },
         ).flow.map { data ->
             data.flatMap { row ->
                 row.toMessage()?.let { listOf(it) } ?: emptyList()
@@ -374,4 +384,26 @@ class RoomConversationRepository(
         }
         destinationBlockedToasts.showDestinationBlockedToast(blocked)
     }
+}
+
+/**
+ * 真机测量桩(临时,量完移除):消息分页源的计时包装——load() 起止打点,
+ * 跳跃语义(jumpingSupported)从 Room 源透传,保证 jumpThreshold 快滚不变。
+ */
+private class ConvEntryPerfPagingSource(
+    private val delegate: PagingSource<Int, MessageRowWithParts>,
+    private val log: (String) -> Unit,
+) : PagingSource<Int, MessageRowWithParts>() {
+    override val jumpingSupported: Boolean
+        get() = delegate.jumpingSupported
+
+    override suspend fun load(params: LoadParams<Int>): LoadResult<Int, MessageRowWithParts> {
+        log("pager.load.begin ${params::class.simpleName} key=${params.key}")
+        val result = delegate.load(params)
+        log("pager.load.end ${params::class.simpleName} page=${(result as? LoadResult.Page)?.data?.size}")
+        return result
+    }
+
+    override fun getRefreshKey(state: PagingState<Int, MessageRowWithParts>): Int? =
+        delegate.getRefreshKey(state)
 }
