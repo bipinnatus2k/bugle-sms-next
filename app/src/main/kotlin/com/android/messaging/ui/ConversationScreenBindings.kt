@@ -25,6 +25,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import dev.bipinnatus.messaging.core.data.di.SyncAccess
 import dev.bipinnatus.messaging.core.designsystem.BugleTheme
 import dev.bipinnatus.messaging.feature.conversation.ComposerPanelExpansion
 import dev.bipinnatus.messaging.feature.conversation.ConversationScreen
@@ -85,6 +86,9 @@ private val mediaPickerPanelSlot: MediaPickerPanelSlot =
  */
 @Composable
 private fun ConversationContent(activity: ComponentActivity, conversationId: String) {
+    // 真机反馈缓解桩:进场先挡住进场同步(Room 单连接串行化——首载窗口里任何同步都
+    // 拉长"加载中"),首载完成回调放行;量完连桩移除。
+    SyncAccess.conversationFirstLoadPresented = false
     ConversationScreen(
         viewModel = hiltViewModel<ConversationViewModel, ConversationViewModel.Factory>(
             creationCallback = { factory -> factory.create(conversationId) },
@@ -104,6 +108,7 @@ private fun ConversationContent(activity: ComponentActivity, conversationId: Str
         onAddContact = { destination -> startAddContact(activity, destination) },
         onForwardMessage = { message -> startForward(activity, message) },
         mediaPickerPanel = mediaPickerPanelSlot,
+        onFirstPagePresented = { SyncAccess.conversationFirstLoadPresented = true },
     )
 }
 

@@ -1,5 +1,6 @@
 package dev.bipinnatus.messaging.core.data.di
 
+import android.os.SystemClock
 import android.util.Log
 
 import android.content.Context
@@ -47,6 +48,17 @@ object SyncAccess {
     @Volatile
     private var hasFirstSyncCompletedCache: Boolean? = null
 
+    /**
+     * 真机反馈缓解桩(临时,量完移除):会话页首载完成前,进场同步让路。会话屏进场置
+     * false、首页呈现置 true(Room 单连接串行化——首载窗口里任何同步都把"加载中"
+     * 拉长,见 [immediateSync] KDoc);默认 true = 非会话面不感知。
+     */
+    @Volatile
+    var conversationFirstLoadPresented: Boolean = true
+
+    @Volatile
+    private var lastSyncEndElapsed: Long = 0L
+
     /** 旧码调用点用:`SyncAccess.syncService(Factory.get().getApplicationContext())`。 */
     @JvmStatic
     fun syncService(context: Context): SyncService {
@@ -68,15 +80,30 @@ object SyncAccess {
     fun immediateSync(context: Context) {
         val service = syncService(context)
         syncScope.launch {
-            // 真机反馈(2026-11-02,ConvEntryPerf 三层探针定罪):Room 单连接把所有
-            // 读写完全串行化——进场窗口里同步的长查询链(逐批跨进程 telephony 读 +
-            // 落库)与分页首载/markRead 互相拖累,"加载中"被拉到 5-8s。延后 3s 让
-            // 首载(瘦身后 ~100-300ms)先走,同步落到用户可读窗口之后跑。
+            // 真机反馈(2026-11-02,ConvEntryPerf 三~五层探针):Room 单连接把所有读写
+            // 完全串行化——进场窗口里多路同步的长查询链与分页首载/markRead 互相拖累,
+            // "加载中"被拉到 5-8s。三重缓解:①延后 3s 让首载先走;②会话页首载未完成
+            // 时让路(上限 15s 防呆);③3s 内重复发射合并(隐藏触发源每会话多发 2 次,
+            // 第五层日志实证)。
             kotlinx.coroutines.delay(SYNC_ENTRY_DEFER_MILLIS)
-            Log.i("ConvEntryPerf", "sync.immediateSync.begin") // 真机测量桩(临时,量完移除)
+            var gateWaited = 0L
+            while (!conversationFirstLoadPresented && gateWaited < GIVEWAY_CAP_MILLIS) {
+                kotlinx.coroutines.delay(250L)
+                gateWaited += 250L
+            }
+            val sinceLast = SystemClock.elapsedRealtime() - lastSyncEndElapsed
+            if (sinceLast < SYNC_COALESCE_MILLIS) {
+                Log.i(PERF_TAG, "sync.immediateSync.skip-recent gap=${sinceLast}ms")
+                return@launch
+            }
+            val caller = Throwable().stackTrace.drop(1)
+                .firstOrNull { !it.className.contains("SyncAccess") }
+                ?.let { "${it.className.substringAfterLast('.')}.${it.methodName}" } ?: "unknown"
+            Log.i(PERF_TAG, "sync.immediateSync.begin from=$caller") // 真机测量桩(临时,量完移除)
             service.sync(full = false, startTimestamp = System.currentTimeMillis())
             hasFirstSyncCompletedCache = service.hasFirstSyncCompleted()
-            Log.i("ConvEntryPerf", "sync.immediateSync.end")
+            lastSyncEndElapsed = SystemClock.elapsedRealtime()
+            Log.i(PERF_TAG, "sync.immediateSync.end")
         }
     }
 
@@ -131,6 +158,15 @@ object SyncAccess {
 
     /** 5s 退避(BugleGservicesKeys.SMS_SYNC_BACKOFF_TIME_MILLIS_DEFAULT,BugleGservicesKeys.java:83)。 */
     private const val SYNC_BACKOFF_MILLIS: Long = 5000L
+
+    /** 真机测量桩 tag(临时:进场同步链计时,量完连桩移除)。 */
+    private const val PERF_TAG = "ConvEntryPerf"
+
+    /** 进场同步合并窗:距上次同步收尾不足此值者跳过(隐藏触发源多发面,第五层日志实证)。 */
+    private const val SYNC_COALESCE_MILLIS: Long = 3_000L
+
+    /** 首载让路防呆上限:超时后照跑,避免会话屏异常时同步被无限推迟。 */
+    private const val GIVEWAY_CAP_MILLIS: Long = 15_000L
 
     /**
      * 进场同步延后窗(真机反馈 2026-11-02):Room 单连接串行化一切读写,进场窗口里

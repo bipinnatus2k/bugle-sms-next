@@ -119,6 +119,9 @@ fun ConversationScreen(
     onForwardMessage: (message: Message) -> Unit = {},
     // U4 面板缝(hygiene T2.2):附件选择器 UI 由 :app 注入(见 MediaPickerPanelSlot)。
     mediaPickerPanel: MediaPickerPanelSlot,
+    // 真机反馈缓解桩(临时,量完移除):分页首载完成时回调一次——:app 侧据此放行
+    // 进场同步(SyncAccess 单连接串行化,见 immediateSync KDoc)。
+    onFirstPagePresented: () -> Unit = {},
 ) {
 
     val draftText by viewModel.draftText.collectAsStateWithLifecycle()
@@ -149,12 +152,18 @@ fun ConversationScreen(
     // 次数与时刻 = "加载中"窗口与失效重启的直接读数)。logcat -s ConvEntryPerf。
     SideEffect { Log.i(PERF_TAG, "screen.firstComposition") }
     LaunchedEffect(Unit) {
+        var firstPageReported = false
         snapshotFlow { rows.loadState.refresh to rows.itemCount }
             .collect { (refresh, count) ->
                 Log.i(
                     PERF_TAG,
                     "pager.state refresh=${refresh::class.simpleName} count=$count",
                 )
+                if (!firstPageReported && refresh !is LoadState.Loading) {
+                    // 首载完成(空会话也算):放行进场同步(缓解桩,量完移除)。
+                    firstPageReported = true
+                    onFirstPagePresented()
+                }
             }
     }
     // S15 T15.7:「现在」读一次沉进组合(原两处 `System.currentTimeMillis()` 直读组合:
