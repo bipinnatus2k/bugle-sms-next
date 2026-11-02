@@ -4,7 +4,6 @@ import android.content.Context
 import android.os.Build
 import android.telephony.PhoneNumberUtils
 import android.telephony.SmsManager
-import android.provider.Telephony
 import android.os.UserManager
 import android.telephony.SubscriptionManager
 import android.util.Log
@@ -573,12 +572,16 @@ object DataModule {
         @ApplicationContext context: Context,
         ops: SyncConversationOrchestrator,
         notifier: dev.bipinnatus.messaging.core.domain.MessagingNotifier,
+        // C1 扳机缝重塑:非默认短信应用门改走 S11/T11.3 领域门(:app 绑定 PhoneUtils 现查,
+        // 与 ReceiveOpsDirect 同源);原 inline Telephony.Sms.getDefaultSmsPackage 比较删除
+        // ——扳机面上的门卫机制自此单源。
+        defaultSmsAppGate: dev.bipinnatus.messaging.core.domain.DefaultSmsAppGate,
     ): dev.bipinnatus.messaging.core.domain.MessageRepository = RoomMessageRepository(
         ops,
         notifier,
         queuePoke = { subId ->
             // 旧 queueActions 的默认短信应用门(与扳机同位,QueueEngineAccess KDoc)。
-            if (Telephony.Sms.getDefaultSmsPackage(context) == context.packageName) {
+            if (defaultSmsAppGate.isDefaultSmsApp()) {
                 QueueEngineAccess.pokeSendAndDownload(context, subId)
             }
         },

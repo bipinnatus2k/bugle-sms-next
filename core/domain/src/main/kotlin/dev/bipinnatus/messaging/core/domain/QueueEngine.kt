@@ -14,7 +14,10 @@ import kotlinx.coroutines.flow.Flow
  *    构成待处理队列,**内存只允许存在"正在执行"的瞬态**。因此 [enqueue] 不是"把消息放进
  *    内存队列",而是**扳机(trigger)**:它只负责把引擎的注意力拉到该消息所属的 subId
  *    串行队列上,真正的排队/选取/超窗裁决全部即时读 DB 得出。进程死亡不丢队列——队列
- *    在 DB 里;丢的只是"正在执行"的那一条,由 [healOnStartup] 兜底。
+ *    在 DB 里;丢的只是"正在执行"的那一条,由 [healOnStartup] 兜底。扳机面有**两种
+ *    路由键**:[enqueue]/[enqueueDownload] 按 messageId(一次 DB 读解析 subId + 附带
+ *    WM 任务);[poke]/[pokeDownload]/[pokeRecoverable]/[pokePending] 按 subId(纯
+ *    进程内通道信号)——生产插入面(Y3 翻转后)= repository 落行后按 subId 扳机。
  * 2. **按 subId 分串行队列**(保持旧版按 self 排队与双卡隔离语义,W1d 报告 §2.1:
  *    旧 `findNextMessageToSend` 以 `self_id = ?` 过滤、`sendingCnt > 0` 即不选):每个
  *    subId 一条消费协程,同一 subId 严格一次只发一条;不同 subId 互不阻塞。
@@ -49,8 +52,10 @@ interface QueueEngine {
      * 的排水(drain),直到队列空或被串行/就绪条件挡住。重复 enqueue 幂等(信号合并),
      * 消息不在/不可发时为 no-op。
      *
-     * 注意:调用方**不需要**在 enqueue 前、把消息行置为 YET_TO_SEND 之后做任何其他事——
-     * 插入票(Y3 翻转 InsertNewMessageAction)落库后调本方法即可。
+     * 注意:生产插入面(Y3 翻转后)= repository 落行后按 subId 调 [poke]
+     * (RoomMessageRepository 的 queuePoke / ReceiveOpsDirect 的接收扳机,QueueEngineAccess
+     * .pokeSendAndDownload 承载);本方法保留 messageId 路由的等价扳机面(多一次 DB 读解析
+     * subId + 附带 WM 任务),引擎测试以之驱动。
      */
     fun enqueue(messageId: Long)
 
@@ -66,6 +71,39 @@ interface QueueEngine {
      * 消息不存在/状态不在候选集时为 no-op。
      */
     fun enqueueDownload(messageId: Long)
+
+    // -----------------------------------------------------------------------
+    // subId 扳机面(生产主用;与 [enqueue] 同一 CONFLATED 通道机制,仅路由键不同)
+    // -----------------------------------------------------------------------
+
+    /**
+     * 扳机:subId 路由(发送车道)。进程内通道信号 + 启动消费协程,幂等;**不**排
+     * WM 任务(热路径不制造 WM 碎片;信号随进程死亡丢失由 [pokePending] 兜底)。
+     * WM 回程接线点(QueuePokeWorker.onPoke,QueueEngineAccess.hookPokeWorker 以方法
+     * 引用挂接)。
+     */
+    fun poke(subId: Int)
+
+    /**
+     * 扳机:subId 路由(MMS 下载车道,Z2)。与 [poke] 同型,信号投给独立的下载通道;
+     * WM 回程接线点(QueuePokeWorker.onMmsPoke)。
+     */
+    fun pokeDownload(subId: Int)
+
+    /**
+     * 扳机:无线电恢复(S11/T11.2;RadioRecoveryWorker.onRecover 接线点,进程内蜂窝
+     * 回调与 WM 周期兜底共用)。对有可续发行(4/7)的订阅逐个 [poke];无可续发行
+     * no-op(FAILED(8) 不复活,legacy 终态语义)。
+     */
+    fun pokeRecoverable()
+
+    /**
+     * 启动统一 drain(Y4,poke 竞态收口的第二半;bootstrap 唯一调用点
+     * wireQueueInfrastructureAtStartup):对所有有排队行(发送四态 4/5/6/7 + 下载
+     * 102-105)的订阅各补一发进程内扳机,兜底"钩子挂接前丢失的 WM 扳机"与"进程重建前
+     * 遗留在队的行"——启动确定性不依赖任何扳机的存活时序。
+     */
+    fun pokePending()
 
     /**
      * 启动自愈(旧 FixupMessageStatusOnStartupAction 语义 + 票面缺陷修正):扫描卡在

@@ -67,7 +67,7 @@ object QueueEngineAccess {
     }
 
     @JvmStatic
-    fun hookPokeWorker(engine: dev.bipinnatus.messaging.core.data.queue.SendQueueEngine) {
+    fun hookPokeWorker(engine: QueueEngine) {
         QueuePokeWorker.onPoke = engine::poke
         QueuePokeWorker.onMmsPoke = engine::pokeDownload
         // S11/T11.2:无线电恢复扳机(进程内回调 + WM 周期兜底共用同一引擎面)。
@@ -79,14 +79,13 @@ object QueueEngineAccess {
      * S7b L2.3d:旧 `ProcessPendingMessagesAction.schedule` 队列扳机的引擎等价物——对
      * [subId] 的发送与下载两车道各补一发进程内扳机(旧 queueActions 的"发送队首 +
      * 下载队首"语义,由引擎 drain 的自身 FIFO 选取等价承载)。默认短信应用门在调用方
-     * (PhoneUtils.isDefaultSmsApp,与旧 queueActions 同位);生产实现恒为
-     * [SendQueueEngine],测试 override 同型(可安全 cast)。
+     * (PhoneUtils.isDefaultSmsApp,与旧 queueActions 同位)。
      */
     @JvmStatic
     fun pokeSendAndDownload(context: Context, subId: Int) {
         val engine = engine(context)
-        (engine as? dev.bipinnatus.messaging.core.data.queue.SendQueueEngine)?.poke(subId)
-        (engine as? dev.bipinnatus.messaging.core.data.queue.SendQueueEngine)?.pokeDownload(subId)
+        engine.poke(subId)
+        engine.pokeDownload(subId)
     }
 
     /**
@@ -102,7 +101,7 @@ object QueueEngineAccess {
      *     (DataModelImpl.onApplicationCreated,Y4 起移除):卡在 SENDING/RESENDING 的上个
      *     进程残骸按 per-subId 重试预算裁决为 AWAITING_RETRY/FAILED(旧 Fixup 一律 FAILED,
      *     ADR-0002 缺陷修正 b),FixupAction 本体保留但不再被调度;
-     *  3. **统一 drain**([SendQueueEngine.pokePendingSubIds])——竞态收口的**后半**:对当前
+     *  3. **统一 drain**([QueueEngine.pokePending])——竞态收口的**后半**:对当前
      *     所有有排队行(4/5/6/7)的订阅补一发进程内扳机,兜底"钩子挂接前丢失的 WM 扳机"
      *     与"进程重建前遗留在队的 YET_TO_SEND 行",启动确定性自此不依赖任何扳机的存活时序。
      *
@@ -121,7 +120,7 @@ object QueueEngineAccess {
         // 全删(awaitHandle 生产零消费、bootstrap 交棒站无接盘方);Room open 时点后移到
         // healOnStartup 首查(同线程先 open 后用,语义同效)。
         Log.i(PERF_TAG, "bootstrap.dbOpen.done")
-        val engine = entryPoint.sendQueueEngine()
+        val engine = entryPoint.queueEngine()
         // 2) arm the WM return-path hook BEFORE anything pokes(WM 扳机的回程由此进进程)。
         hookPokeWorker(engine)
         // 3) engine self-heal replaces the FixupMessageStatusOnStartupAction startup dispatch
@@ -129,12 +128,9 @@ object QueueEngineAccess {
         Log.i(PERF_TAG, "bootstrap.heal.begin")
         engine.healOnStartup()
         Log.i(PERF_TAG, "bootstrap.heal.end")
-        // 4) uniform drain: one in-process poke per subId that has queued rows(covers pokes
-        //    lost before step 2 + YET_TO_SEND rows orphaned by the previous process).
-        //    Z2: download lane gets the same uniform drain(102-105 rows, e.g. an auto
-        //    download orphaned by the previous process).
-        engine.pokePendingSubIds()
-        engine.pokePendingDownloadSubIds()
+        // 4) uniform drain: one in-process poke per subId that has queued rows(both lanes;
+        //    covers pokes lost before step 2 + rows orphaned by the previous process).
+        engine.pokePending()
         // 5) S6/C3: sync 数据预热(hasFirstSyncCompleted 缓存);启动 catch-up 同步由
         //    DataModelImpl.onApplicationCreated 的 SyncAccess.immediateSync 触发,时序照旧。
         SyncAccess.wireSyncAtStartup(context)
@@ -164,12 +160,6 @@ interface MessagingCoreEntryPoint {
      * Hilt 模块绑定,见 DataModule)。
      */
     fun receiveSmsUseCase(): dev.bipinnatus.messaging.core.data.receive.ReceiveSmsUseCase
-
-    /**
-     * 同一单例的实现形态(SendQueueEngine 的 [SendQueueEngine.poke] 是 WM 回程扳机接线点,
-     * 不在 domain 接口上;BugleApplication 以方法引用挂 QueuePokeWorker.onPoke 用)。
-     */
-    fun sendQueueEngine(): dev.bipinnatus.messaging.core.data.queue.SendQueueEngine
 
     /**
      * MMS 接收入库用例单例(Z2 接收翻转的供给点;依赖 [dev.bipinnatus.messaging.core.data.mms.LegacyMmsOperations]

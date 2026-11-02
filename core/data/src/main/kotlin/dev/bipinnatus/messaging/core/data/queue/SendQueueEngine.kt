@@ -190,22 +190,21 @@ class SendQueueEngine(
     }
 
     /**
-     * WorkManager 回程扳机(QueuePokeWorker.onPoke 的 Y3 接线点):WM 任务到期时由此
-     * 把对应订阅的排水拉起来。与 [enqueue] 共用同一 CONFLATED 通道,幂等。
-     * QueueEngine 接口不声明本方法(WM 细节不进 domain),Y3 装配时以方法引用注入
-     * `QueuePokeWorker.onPoke = engine::poke`。
+     * WorkManager 回程扳机([QueueEngine.poke];QueuePokeWorker.onPoke 的 Y3 接线点,
+     * QueueEngineAccess.hookPokeWorker 以方法引用挂接):WM 任务到期时由此把对应订阅的
+     * 排水拉起来。与 [enqueue] 共用同一 CONFLATED 通道,幂等。
      */
-    fun poke(subId: Int) {
+    override fun poke(subId: Int) {
         scope.launch { channelOf(subId).trySend(Unit) }
     }
 
     /**
-     * 无线电恢复扳机(S11/T11.2):飞行模式关闭/蜂窝网络恢复的唤醒面——库内存在可续发
+     * [QueueEngine.pokeRecoverable](S11/T11.2):飞行模式关闭/蜂窝网络恢复的唤醒面——库内存在可续发
      * 行(4/7,per-subId pendingSubIds 的既有投影)才逐订阅 poke;无可续发行 no-op
      * (空转成本 = 一次 DAO 查询)。FAILED(8) 不复活(legacy 终态语义,失败靠诚实
      * 徽标 + 手动重发)。
      */
-    fun pokeRecoverable() {
+    override fun pokeRecoverable() {
         scope.launch {
             val subs = dao.pendingSubIds()
             if (subs.isEmpty()) return@launch
@@ -214,8 +213,8 @@ class SendQueueEngine(
         }
     }
 
-    /** MMS 下载车道的 WM 回程扳机(Z2;`QueuePokeWorker.onMmsPoke = engine::pokeDownload`)。 */
-    fun pokeDownload(subId: Int) {
+    /** MMS 下载车道的 WM 回程扳机(Z2;[QueueEngine.pokeDownload];`QueuePokeWorker.onMmsPoke = engine::pokeDownload`)。 */
+    override fun pokeDownload(subId: Int) {
         scope.launch { downloadChannelOf(subId).trySend(Unit) }
     }
 
@@ -230,17 +229,26 @@ class SendQueueEngine(
      * 异步执行(消费协程在引擎 scope 上排水);与 [healOnStartup] 的先后顺序见
      * QueueEngineAccess.wireQueueInfrastructureAtStartup 的顺序注释。
      */
-    fun pokePendingSubIds() {
+    private fun pokePendingSubIds() {
         scope.launch {
             dao.pendingSubIds().forEach { channelOf(it).trySend(Unit) }
         }
     }
 
     /** 下载车道的启动统一 drain(Z2;有 102/103/104/105 行的订阅各补一发进程内扳机)。 */
-    fun pokePendingDownloadSubIds() {
+    private fun pokePendingDownloadSubIds() {
         scope.launch {
             dao.pendingDownloadSubIds().forEach { downloadChannelOf(it).trySend(Unit) }
         }
+    }
+
+    /**
+     * [QueueEngine.pokePending]:发送/下载两车道统一 drain 的合体(bootstrap 唯一调用点
+     * wireQueueInfrastructureAtStartup;两车道扫描面不同,见各自实现)。
+     */
+    override fun pokePending() {
+        pokePendingSubIds()
+        pokePendingDownloadSubIds()
     }
 
     override fun healOnStartup() {
