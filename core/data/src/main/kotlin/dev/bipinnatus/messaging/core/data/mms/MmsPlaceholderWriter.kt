@@ -81,6 +81,8 @@ class MmsPlaceholderWriter(
         val blocked = orchestrator.isBlockedDestination(sender.normalizedDestination) // 旧 :91-92
         val autoDownload = !blocked && allowAutoRetrieve // 旧 :93
 
+        // S16/D9:getOrCreateConversation 自己把 check-then-insert 包进 Room 事务，
+        // 且 recipient 查询在事务外完成；这里不再外层包事务，避免把 provider I/O 带进写锁。
         val conversationId = orchestrator.getOrCreateConversation(
             threadId = record.threadId,
             refSubId = subId,

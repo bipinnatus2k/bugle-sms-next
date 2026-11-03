@@ -200,13 +200,13 @@ class SendQueueEngine(
 
     /**
      * [QueueEngine.pokeRecoverable](S11/T11.2):飞行模式关闭/蜂窝网络恢复的唤醒面——库内存在可续发
-     * 行(4/7,per-subId pendingSubIds 的既有投影)才逐订阅 poke;无可续发行 no-op
+     * 行(4/7, [QueueDao.recoverableSubIds] 的独立投影)才逐订阅 poke;无可续发行 no-op
      * (空转成本 = 一次 DAO 查询)。FAILED(8) 不复活(legacy 终态语义,失败靠诚实
-     * 徽标 + 手动重发)。
+     * 徽标 + 手动重发)。该项不扫 5/6(在途残骸归 heal)与 102-105(下载车道)。
      */
     override fun pokeRecoverable() {
         scope.launch {
-            val subs = dao.pendingSubIds()
+            val subs = dao.recoverableSubIds()
             if (subs.isEmpty()) return@launch
             RingLog.log("TRIGGER", "radio recovery poke subs=$subs")
             subs.forEach { poke(it) }
@@ -663,10 +663,13 @@ class SendQueueEngine(
      *  - MANUAL_RETRY/NO_RETRY/超窗 → 终态(106/107)+ auto 补 DEFERRED(旧
      *    processBackgroundResponse :344-352 与 queueAction :168-175)。
      *
-     * @return true = 本轮排水可继续接力;false = 落回退态,等退避扳机。
+     * @return true = 本轮排水可继续接力;false = 落回退态(等退避扳机)或通道缺位
+     *         (不裁决,行留队)。
      */
     private suspend fun dispatchDownload(row: QueueDownloadRow, subId: Int): Boolean {
-        val channels = mms ?: return true // 通道缺位(缺省构造)→ 不裁决,行留队
+        // 通道缺位(缺省构造)→ 不裁决,行留队。必须返回 false 终止本轮排水:
+        // 返回 true 会让 drainDownloads 重新 peek 同一条 102/104 行,形成无限自旋。
+        val channels = mms ?: return false
         val now = clock.nowMillis()
         val windowBase = row.retryStartTimestamp ?: 0L
 

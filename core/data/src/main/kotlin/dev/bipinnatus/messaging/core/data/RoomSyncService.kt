@@ -1,12 +1,12 @@
 package dev.bipinnatus.messaging.core.data
 
-import android.database.sqlite.SQLiteException
 import androidx.room.withTransaction
 import dev.bipinnatus.messaging.core.data.dao.SyncDao
 import dev.bipinnatus.messaging.core.data.dao.SyncMessageRow
 import dev.bipinnatus.messaging.core.data.dao.emptyTextPart
 import dev.bipinnatus.messaging.core.data.dao.messageTextPart
 import dev.bipinnatus.messaging.core.data.datastore.MessagingDataStore
+import dev.bipinnatus.messaging.core.data.debug.RingLog
 import dev.bipinnatus.messaging.core.data.entity.MessageEntity
 import dev.bipinnatus.messaging.core.data.entity.PartEntity
 import dev.bipinnatus.messaging.core.domain.TELEPHONY_TYPE_INBOX
@@ -357,12 +357,18 @@ class RoomSyncService(
                     smsDeleted = smsDeleted,
                 )
             }
-        } catch (_: SQLiteException) {
+        } catch (e: Exception) {
             // 旧 syncCursorPair 对 SQLiteException → SYNC_FAILED(Action.java:310-313)
             // → 失败路径(:361-371):双持久化节流水位(压失败重试率)后 complete。
             // 【与旧行为的登记差异】旧失败路径不复位批次窗口(mCurrentUpperBound 保持
             // 开启),下一次 startSyncBatch 直接 AssertionError、同步楔死到进程重启;
             // 新引擎同进程常驻,此处关闭窗口使后续同步可用(见 x4-report §差异)。
+            // S16:非 SQLite 异常(如同刻重复远端 uri 的 check → ISE)同走失败终局——
+            // 否则 scanBatch 在 isBatchDirty 之前抛出会留下开启的窗口,下一次 sync 在
+            // startSyncBatch 再次抛 ISE;SyncAccess 的 fire-and-forget launch 无 catch,
+            // 最终是进程崩溃循环。取消异常必须原样上抛,不吞协程取消。
+            if (e is CancellationException) throw e
+            RingLog.log("SYNC", "sync failed ${e.javaClass.simpleName}: ${e.message}")
             closeBatchWindow()
             dataStore.setLastSyncTimestamp(startTimestamp)
             dataStore.setLastFullSyncTimestamp(startTimestamp)

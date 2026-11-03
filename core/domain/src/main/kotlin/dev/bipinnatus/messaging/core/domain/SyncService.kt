@@ -140,8 +140,11 @@ interface SyncService {
  * @property orphaned       批次 upperBound 与开启时不符,扫描结果被丢弃
  *                          (java:352-358;新引擎内只能由外部抢占 startSyncBatch 触发,
  *                          语义差异见实现注释)。
- * @property failed         扫描/落库遇 SQLiteException,按旧 SYNC_FAILED 路径终局
- *                          (java:361-371:双持久化节流水位后 complete)。
+ * @property failed         扫描/落库失败,按旧 SYNC_FAILED 路径终局
+ *                          (java:361-371:双持久化节流水位后 complete)。除
+ *                          SQLiteException 外,同刻重复远端 uri 等非取消异常也归入
+ *                          本路径:扫描期的异常必须先关批次窗口,否则下一次 sync 会在
+ *                          startSyncBatch 再次失败(进程常驻下的楔死)。
  * @property batches        实际扫描的批次总数(含脏重扫;旧每批 = 一次 doBackgroundWork)。
  * @property dirtyRescans   isBatchDirty == true 触发的同窗口重扫次数(java:372-382)。
  * @property smsAdded       实际落库的新增 SMS 行数(不含被脏重扫丢弃的扫描结果)。

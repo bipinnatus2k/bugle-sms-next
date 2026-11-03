@@ -55,6 +55,19 @@ interface QueueDao {
     suspend fun pendingSubIds(): List<Int>
 
     /**
+     * 当前有可续发行（YET_TO_SEND=4 / AWAITING_RETRY=7）的订阅集合（S16/D4:
+     * [dev.bipinnatus.messaging.core.domain.QueueEngine.pokeRecoverable] 的扫描面）。
+     * 与 [pendingSubIds] 分开：后者服务启动统一 drain（4-7 + 102-105）；无线电恢复只该
+     * 唤醒发送车道里“还能再试”的行，FAILED(8)/终态下载行不复活。
+     */
+    @Query(
+        "SELECT DISTINCT p.sub_id FROM messages m " +
+            "JOIN participants p ON m.self_id = p._id " +
+            "WHERE m.message_status IN (4, 7) AND p.sub_id IS NOT NULL",
+    )
+    suspend fun recoverableSubIds(): List<Int>
+
+    /**
      * 当前有待下载行(102/104)或下载在途行(103/105)的订阅集合(Z2 下载车道的启动
      * 统一 drain 扫描面;路由口径与 [findSubIdForMessage] 一致)。下载行不在发送侧的
      * 状态集内,故单独扫描。Room 失效不追踪本查询(启动一次性读)。

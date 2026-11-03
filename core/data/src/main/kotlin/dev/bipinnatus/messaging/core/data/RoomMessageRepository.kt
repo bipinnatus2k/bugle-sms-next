@@ -53,7 +53,11 @@ class RoomMessageRepository(
         subId: Int,
     ) {
         withContext(Dispatchers.IO) {
-            ops.sendMessageToRecipients(recipientsJoined, body, subject, subId)
+            // S16/D2:与 sendMessage/resend/redownload 同型——poke 编排器实际返回的
+            // subId(不是入参;编排器会解析 self,返回的是消息行真正所属的 lane)。
+            val dispatchedSubId = ops.sendMessageToRecipients(recipientsJoined, body, subject, subId)
+                ?: return@withContext
+            queuePoke(dispatchedSubId)
         }
     }
 

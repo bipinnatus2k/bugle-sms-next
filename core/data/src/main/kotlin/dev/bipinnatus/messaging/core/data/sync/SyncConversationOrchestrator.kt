@@ -170,10 +170,14 @@ class SyncConversationOrchestrator(
     suspend fun getOrCreateConversation(threadId: Long, refSubId: Int, archived: Boolean): Long? {
         threadToConversationId[threadId]?.let { return it }
 
+        // recipient 查询（ContentResolver provider I/O）必须在事务外完成；事务只包
+        // check-then-insert 的会话/参与者写入（S16/D9）。
         val recipients = getThreadRecipients(threadId)
         val participants =
             recipients.map { SyncParticipant.fromRawPhoneBySimLocale(it, refSubId, phone) }
-        return getOrCreateConversation(threadId, refSubId, archived, participants)
+        return database.withTransaction {
+            getOrCreateConversation(threadId, refSubId, archived, participants)
+        }
     }
 
     /**
@@ -216,18 +220,25 @@ class SyncConversationOrchestrator(
      * KDoc)。参与者壳由 [recipient] 原地址按 [refSubId] 的 SIM 国别构建(与接收链构建
      * 发件人同一构造,保证只规范化一次)。
      *
+     * **事务自持(S16/D9)**:check-then-insert 必须在同一 Room 事务内完成。此前接收前置
+     * (ReceiveSmsUseCase)、MMS 占位前置(MmsPlaceholderWriter)与广播扇出
+     * (insertSendingSmsRow)都在事务外调用，WAL 下并发写可同时看到 0 行并各自插入同
+     * `sms_thread_id` 的会话；后续 `getExistingConversation` 的
+     * `check(cursor.count == 1)` 会抛 ISE，而接收侧 executor 无 catch。
+     *
      * 会话插入失败按旧接收链的断言语义抛出(旧 :369 Assert.isTrue(rowId != -1);sync 链
      * 的 null 早退语义只属于 sync 侧调用方)。
      */
-    fun getOrCreateConversationFromRecipient(
+    suspend fun getOrCreateConversationFromRecipient(
         threadId: Long,
         refSubId: Int,
         archived: Boolean,
         recipient: String,
     ): Long {
         val participants = listOf(SyncParticipant.fromRawPhoneBySimLocale(recipient, refSubId, phone))
-        return getOrCreateConversation(threadId, refSubId, archived, participants)
-            ?: throw IllegalStateException("Failed to create conversation for thread $threadId")
+        return database.withTransaction {
+            getOrCreateConversation(threadId, refSubId, archived, participants)
+        } ?: throw IllegalStateException("Failed to create conversation for thread $threadId")
     }
 
     /**
@@ -416,7 +427,10 @@ class SyncConversationOrchestrator(
             getOrCreateConversation(threadId, subId, /* archived = */ false, participants)
         } ?: return null
         getOrCreateParticipant(SyncParticipant.selfParticipant(subId)) // 旧 :205
-        return sendMessage(conversationId, body, subject, emptyList(), SyncParticipant.DEFAULT_SELF_SUB_ID)
+        // S16/D3:显式 subId 必须透传为 requestedSubId(legacy InsertNewMessageAction.getSelf
+        // 的 requestedSubId 分支);此前传 DEFAULT 会让发送链回落到系统默认订阅,双卡下
+        // 外部 ACTION_RESPOND_VIA_MESSAGE 可能从错误 SIM 发出。
+        return sendMessage(conversationId, body, subject, emptyList(), subId)
     }
 
     /** 旧 getSelf(:127-167)。 */

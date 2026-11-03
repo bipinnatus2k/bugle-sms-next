@@ -130,10 +130,13 @@ class ReceiveSmsUseCase(
         // blocked 判定(旧 :91-92;participants.blocked,normalized + sub_id = -2)。
         val blocked = orchestrator.isBlockedDestination(sender.normalizedDestination)
         // 会话 get-or-create,收件人 = 发送者(旧 :94-96 getOrCreateConversationFromRecipient;
-        // blocked 以 archived 语义传入,旧 :188 同参)。
-        val conversationId = orchestrator
-            .getOrCreateConversationFromRecipient(threadId, subId, archived = blocked, recipient = address)
-            .toString()
+        // blocked 以 archived 语义传入,旧 :188 同参)。S16/D9:方法自身事务自持，
+        // check-then-insert 与并发接收/发送串行化。
+        val conversationId = runBlocking {
+            orchestrator.getOrCreateConversationFromRecipient(
+                threadId, subId, archived = blocked, recipient = address,
+            )
+        }.toString()
         // focus/observable 读点(旧 :98-99 经 DataModel;原样保留在 legacy,经 UI 读缝)。
         val ui = ConversationUiReadAccess.reads(context)
         val inFocusedConversation = ui.isFocusedConversation(conversationId)
