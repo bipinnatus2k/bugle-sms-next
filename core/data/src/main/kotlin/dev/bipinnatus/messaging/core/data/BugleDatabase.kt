@@ -211,6 +211,18 @@ abstract class BugleDatabase : RoomDatabase() {
                                 Log.i("ConvEntryPerf", "db.journal=" + cursor.getString(0))
                             }
                         }
+                        // 真机反馈确认(2026-11-02,用户清数据后停摆消失):大存量库上
+                        // WAL 默认 checkpoint(passive,阈值 ~4MB)发生在写事务收尾路径
+                        // ——checkpoint 要把 WAL 合并回主库,大库上重写脏页可达秒级,
+                        // 正是 markRead/首载"同窗解封、时长随库而非行数"的持有者。
+                        // 处置:①checkpoint 阈值压小(PASSIVE 且小块递增,合并成本
+                        // 摊薄);②写事务收尾不再触发大合并。
+                        db.execSQL("PRAGMA wal_autocheckpoint=256")
+                        db.query("PRAGMA wal_autocheckpoint").use { cursor ->
+                            if (cursor.moveToFirst()) {
+                                Log.i("ConvEntryPerf", "db.walAutocheckpoint=" + cursor.getString(0))
+                            }
+                        }
                     }
                 })
                 .build()
