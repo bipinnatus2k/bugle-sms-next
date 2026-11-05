@@ -216,12 +216,12 @@ abstract class BugleDatabase : RoomDatabase() {
                         // ——checkpoint 要把 WAL 合并回主库,大库上重写脏页可达秒级,
                         // 正是 markRead/首载"同窗解封、时长随库而非行数"的持有者。
                         // 处置:①checkpoint 阈值压小(PASSIVE 且小块递增,合并成本
-                        // 摊薄);②写事务收尾不再触发大合并。
-                        db.execSQL("PRAGMA wal_autocheckpoint=256")
-                        db.query("PRAGMA wal_autocheckpoint").use { cursor ->
-                            if (cursor.moveToFirst()) {
-                                Log.i("ConvEntryPerf", "db.walAutocheckpoint=" + cursor.getString(0))
-                            }
+                        // 摊薄);②写事务收尾不再触发大合并。设置型 PRAGMA 带返回行,
+                        // 必须走 query 非 execSQL(Robolectric 的 SQLiteOpenHelper 校验
+                        // "Queries can be performed using query or rawQuery only")。
+                        db.query("PRAGMA wal_autocheckpoint=256").use { cursor ->
+                            cursor.moveToFirst()
+                            Log.i("ConvEntryPerf", "db.walAutocheckpoint=" + cursor.getString(0))
                         }
                     }
                 })
