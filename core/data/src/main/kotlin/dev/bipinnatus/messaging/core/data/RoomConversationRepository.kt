@@ -397,6 +397,12 @@ private class ConvEntryPerfPagingSource(
     override val jumpingSupported: Boolean
         get() = delegate.jumpingSupported
 
+    init {
+        // Pager 只在本包装器上注册 InvalidatedCallback;delegate(Room 源)失效时若不
+        // 转发,代际永不前进——新消息落库后会话页不刷新,退出重进才可见。
+        delegate.registerInvalidatedCallback { invalidate() }
+    }
+
     override suspend fun load(params: LoadParams<Int>): LoadResult<Int, MessageRowWithParts> {
         log("pager.load.begin ${params::class.simpleName} key=${params.key}")
         val result = delegate.load(params)
