@@ -19,6 +19,7 @@ A multi-module Android SMS/MMS app (AOSP Bugle derivative) written in Kotlin + C
 :feature:contactpicker        # New-conversation recipient picker
 :feature:photoviewer          # Full-screen photo viewer (Coil + pinch zoom)
 :feature:mediapicker          # **Attachment picker panel** (gallery/camera/audio/doc tabs)
+:feature:search               # Message search screen (compound: keyword × SIM card)
 :feature:widgets              # Glance app widgets
 ```
 
@@ -183,4 +184,5 @@ typealias MediaPickerPanelSlot = @Composable (
 - `docs/adr/0005-clean-room-chat-ui-port.md` — Why chat UI is rebuilt from design ideas only (proprietary upstream license)
 - `docs/tickets/hygiene-boundaries.md` — Module boundary rules & completed tasks
 - `docs/tickets/u4-mediapicker.md` — MediaPickerPanel implementation details & deliberate deviations
+- `docs/tickets/u7-message-search.md` — compound message search (keyword × SIM): interface shape, SQL semantics, LIKE-vs-FTS ruling
 - `docs/adr/` — Architecture Decision Records (strangler-fig, dual-store, execution engine, multi-activity Compose, clean-room port)

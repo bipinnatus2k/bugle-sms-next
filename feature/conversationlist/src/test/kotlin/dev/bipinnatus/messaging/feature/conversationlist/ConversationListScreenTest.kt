@@ -99,6 +99,7 @@ class ConversationListScreenTest {
         archiveMode: ArchiveMode = ArchiveMode.ACTIVE,
         onConversationClick: (String) -> Unit = {},
         onCreateConversation: () -> Unit = {},
+        onOpenSearch: () -> Unit = {},
         onToggleSelection: (String, Long, String?) -> Unit = { _, _, _ -> },
         onArchiveSelection: (Boolean) -> Unit = {},
         onDeleteSelection: () -> Unit = {},
@@ -120,6 +121,7 @@ class ConversationListScreenTest {
                     onConversationClick = onConversationClick,
                     onCreateConversation = onCreateConversation,
                     onBack = {},
+                    onOpenSearch = onOpenSearch,
                     onToggleSelection = onToggleSelection,
                     onArchiveSelection = onArchiveSelection,
                     onDeleteSelection = onDeleteSelection,
@@ -327,6 +329,25 @@ class ConversationListScreenTest {
 
         composeRule.onNodeWithTag("conversation_list_overflow_menu").assertDoesNotExist()
         composeRule.onNodeWithContentDescription("Back").assertExists()
+    }
+
+    /** U7(message_search):顶栏搜索入口两模式同挂(搜索覆盖归档,不按桶过滤)。 */
+    @Test
+    fun searchEntry_activeModeForwardsOnOpenSearch() {
+        var opened = false
+        setContent(items = listOf(alice), onOpenSearch = { opened = true })
+
+        composeRule.onNodeWithTag("conversation_list_search").assertExists().performClick()
+        composeRule.waitForIdle()
+        assertTrue(opened)
+    }
+
+    @Test
+    fun searchEntry_archivedModeVisible() {
+        // 一次 setContent 一法(⑦ 纪律);归档模式的同 tag 入口存在即锁"两模式同挂"。
+        setContent(items = listOf(alice), archiveMode = ArchiveMode.ARCHIVED)
+
+        composeRule.onNodeWithTag("conversation_list_search").assertExists()
     }
 
     @Test

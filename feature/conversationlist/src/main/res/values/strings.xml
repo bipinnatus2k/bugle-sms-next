@@ -53,5 +53,7 @@
          溢出钮描述(原硬编码字面量)。 -->
     <string name="conversation_list_title" translatable="false">Messaging</string>
     <string name="conversation_list_action_more_options">More options</string>
+    <!-- U7(message_search):主列表/归档页顶栏的全局搜索入口。 -->
+    <string name="conversation_list_action_search">Search messages</string>
 </resources>
 

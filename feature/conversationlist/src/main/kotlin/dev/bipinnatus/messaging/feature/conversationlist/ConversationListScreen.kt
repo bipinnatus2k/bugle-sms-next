@@ -44,6 +44,7 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PersonAdd
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Unarchive
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -143,6 +144,8 @@ fun ConversationListScreen(
     onBack: () -> Unit,
     onOpenSettings: () -> Unit = {},
     onOpenArchived: () -> Unit = {},
+    /** U7(message_search):全局消息搜索入口(两模式同挂;搜索不按归档桶过滤)。 */
+    onOpenSearch: () -> Unit = {},
     onOpenBlocked: () -> Unit = {},
     /** 翻选回调携带整行(VM 在选中时刻捕获 cutoff/destination 快照,分页下全量不可得)。 */
     onToggleSelection: (String, Long, String?) -> Unit,
@@ -332,6 +335,7 @@ fun ConversationListScreen(
                     onOpenArchived = onOpenArchived,
                     onOpenBlocked = onOpenBlocked,
                     onOpenSettings = onOpenSettings,
+                    onOpenSearch = onOpenSearch,
                 )
             }
         },
@@ -568,6 +572,7 @@ private fun ListTopBar(
     onOpenArchived: () -> Unit,
     onOpenBlocked: () -> Unit,
     onOpenSettings: () -> Unit,
+    onOpenSearch: () -> Unit,
 ) {
     TopAppBar(
         title = {
@@ -590,6 +595,18 @@ private fun ListTopBar(
             }
         },
         actions = {
+            // U7(message_search):全局搜索入口(两模式同挂;搜索覆盖归档,不按桶过滤)。
+            IconButton(
+                onClick = onOpenSearch,
+                modifier = Modifier.testTag("conversation_list_search"),
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Search,
+                    contentDescription = stringResource(
+                        R.string.conversation_list_action_search,
+                    ),
+                )
+            }
             // 归档页无 action 菜单(查看归档/屏蔽/设置是主列表的入口,子屏不重复挂;
             // 返回即回主列表)。
             if (archiveMode == ACTIVE) {

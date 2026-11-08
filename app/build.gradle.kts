@@ -112,6 +112,8 @@ dependencies {
     // hygiene T2.2:附件面板缝装配 —— :app 聚合层把 :feature:mediapicker 面板注入
     // 会话屏(feature 间互不依赖的代价:两端的映射活在宿主)。
     implementation(project(":feature:mediapicker"))
+    // U7 (message search): Nav3 搜索目的地 + 复合检索面(SearchRepository 绑定在 :core:data)。
+    implementation(project(":feature:search"))
     // :app 桥文件(AppNavHost/ConversationAccess)自身的 Compose 面:BOM + ui/runtime。
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.compose.ui)

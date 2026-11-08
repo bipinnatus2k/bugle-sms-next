@@ -14,6 +14,7 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import dev.bipinnatus.messaging.core.data.BugleDatabase
 import dev.bipinnatus.messaging.core.data.RoomMessageRepository
+import dev.bipinnatus.messaging.core.data.RoomSearchRepository
 import dev.bipinnatus.messaging.core.data.RoomSyncService
 import dev.bipinnatus.messaging.core.data.TelephonySmsGatewayImpl
 import dev.bipinnatus.messaging.core.data.datastore.MessagingDataStore
@@ -554,6 +555,20 @@ object DataModule {
     fun contactRepository(
         impl: dev.bipinnatus.messaging.core.data.contacts.ContactsContractContactRepository,
     ): dev.bipinnatus.messaging.core.domain.ContactRepository = impl
+
+    /** U7:搜索域 DAO(复合搜索行集的窗口化分页源;BugleDatabase 同款惰性装配追加)。 */
+    @Provides
+    @Singleton
+    fun searchDao(
+        database: BugleDatabase,
+    ): dev.bipinnatus.messaging.core.data.dao.SearchDao = database.searchDao()
+
+    /** U7:复合搜索仓库(:feature:search 的 ViewModel 经 Hilt 注入此单例)。 */
+    @Provides
+    @Singleton
+    fun searchRepository(
+        dao: dev.bipinnatus.messaging.core.data.dao.SearchDao,
+    ): dev.bipinnatus.messaging.core.domain.SearchRepository = RoomSearchRepository(dao)
 
     /** B1:SIM 选择器活动性过滤源(telephony 实现,缺权限安全回退空集)。 */
     @Provides

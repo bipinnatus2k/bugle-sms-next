@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Copyright (C) 2026 The Android Open Source Project
+
+  Licensed under the Apache License, Version 2.0 (the "License");
+  you may not use this file except in compliance with the License.
+  You may obtain a copy of the License at
+
+       http://www.apache.org/licenses/LICENSE-2.0
+
+  Unless required by applicable law or agreed to in writing, software
+  distributed under the License is distributed on an "AS IS" BASIS,
+  WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+  See the License for the specific language governing permissions and
+  limitations under the License.
+-->
+<!-- U7: :feature:search 自持字符串(文案不搬旧 res,同 U1 纪律)。 -->
+<resources>
+    <string name="message_search_hint">Search messages</string>
+    <string name="message_search_empty_hint">Type a keyword, or pick a SIM card to browse its messages</string>
+    <string name="message_search_searching">Searching&#8230;</string>
+    <string name="message_search_no_results">No results</string>
+    <string name="message_search_no_title">Unknown contact</string>
+    <string name="message_search_sim_fallback">SIM %1$d</string>
+    <string name="message_search_action_back">Back</string>
+    <string name="message_search_action_clear">Clear query</string>
+</resources>

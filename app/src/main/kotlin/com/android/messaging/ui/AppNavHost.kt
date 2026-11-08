@@ -32,6 +32,8 @@ import dev.bipinnatus.messaging.core.domain.ConversationRepository
 import dev.bipinnatus.messaging.feature.conversationlist.ArchivedConversationListKey
 import dev.bipinnatus.messaging.feature.conversationlist.ConversationListKey
 import dev.bipinnatus.messaging.feature.conversationlist.conversationListEntries
+import dev.bipinnatus.messaging.feature.search.MessageSearchKey
+import dev.bipinnatus.messaging.feature.search.messageSearchEntries
 import java.util.concurrent.Executors
 import kotlinx.coroutines.runBlocking
 
@@ -153,6 +155,13 @@ fun AppNavHost(activity: ComponentActivity) {
                     onOpenBlocked = {
                         UIIntents.get().launchBlockedParticipantsActivity(activity)
                     },
+                    // U7(message_search):顶栏搜索 → Nav3 入栈(搜索屏是浏览型目的地,
+                    // ADR-0004;重复入栈守卫同归档目的地)。
+                    onOpenSearch = {
+                        if (backStack.lastOrNull() !is MessageSearchKey) {
+                            backStack.add(MessageSearchKey)
+                        }
+                    },
                     // S10/T10.5:多选工具条的单选"加联系人"(旧 select_menu
                     // action_add_contact → UIIntents.launchAddContactActivity)。
                     onAddContact = { destination ->
@@ -171,6 +180,19 @@ fun AppNavHost(activity: ComponentActivity) {
                             ScrolledToNewestSeen.markAllMessagesSeen(activity)
                         }
                     },
+                )
+                // U7(message_search):搜索目的地(messageSearchEntries 与列表目的地同
+                // entryProvider 聚合;打开命中会话走会话页 Activity 的同一条 UIIntents 落点,
+                // 系统返回仍回到搜索结果)。
+                messageSearchEntries(
+                    onOpenResult = { conversationId ->
+                        UIIntents.get().launchConversationActivity(
+                            activity, conversationId, null /* draft */,
+                            null /* activityOptions */, false /* withCustomTransition */,
+                        )
+                    },
+                    // 搜索屏非根目的地:返回 = 出栈(根判定在 conversationListEntries 的接线)。
+                    onBack = { backStack.removeLastOrNull() },
                 )
             },
         )

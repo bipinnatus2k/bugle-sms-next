@@ -96,6 +96,9 @@ abstract class BugleDatabase : RoomDatabase() {
     /** D1:调试检查器。 */
     abstract fun debugDao(): dev.bipinnatus.messaging.core.data.dao.DebugDao
 
+    /** U7:复合搜索 DAO(关键词 × 卡号;纯查面,只引用既有表,不触实体/schema 无版本升级)。 */
+    abstract fun searchDao(): dev.bipinnatus.messaging.core.data.dao.SearchDao
+
     companion object {
         /** 与 legacy `DatabaseHelper.DATABASE_NAME` 同名(X2 接管同一文件)。 */
         const val DATABASE_NAME: String = "bugle_db"

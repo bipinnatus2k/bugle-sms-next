@@ -58,6 +58,8 @@ fun EntryProviderScope<NavKey>.conversationListEntries(
     onOpenSettings: () -> Unit,
     onOpenArchived: () -> Unit,
     onOpenBlocked: () -> Unit,
+    /** U7(message_search):顶栏搜索入口(两模式同挂;:app 读到这里 push 搜索目的地)。 */
+    onOpenSearch: () -> Unit,
     /** 给单选会话目的地加联系人(S10/T10.5;:app 经 UIIntents.launchAddContactActivity)。 */
     onAddContact: (String) -> Unit,
     onScrolledToNewestChanged: (Boolean) -> Unit = {},
@@ -84,6 +86,7 @@ fun EntryProviderScope<NavKey>.conversationListEntries(
             onBack = onBack,
             onOpenSettings = onOpenSettings,
             onOpenArchived = onOpenArchived,
+            onOpenSearch = onOpenSearch,
             onOpenBlocked = onOpenBlocked,
             onScrolledToNewestChanged = onScrolledToNewestChanged,
             onToggleSelection = viewModel::toggleSelection,
@@ -118,6 +121,7 @@ fun EntryProviderScope<NavKey>.conversationListEntries(
             // 归档页无新建 FAB(旧 ConversationListFragment.java:223-224 归档模式隐藏)。
             onCreateConversation = {},
             onBack = onBack,
+            onOpenSearch = onOpenSearch,
             onToggleSelection = viewModel::toggleSelection,
             onArchiveSelection = viewModel::archiveSelected,
             onDeleteSelection = viewModel::deleteSelected,
