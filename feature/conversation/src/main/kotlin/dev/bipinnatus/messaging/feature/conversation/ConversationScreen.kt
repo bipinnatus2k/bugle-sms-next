@@ -148,6 +148,20 @@ fun ConversationScreen(
     // reverseLayout 承载视觉翻转),跨日分隔行在 VM 的 insertSeparators 派生;
     // FastScroll 快滚条挂同列表状态(见下方消息流 Box)。
     val rows = viewModel.pagedRows.collectAsLazyPagingItems()
+    // U7-b:列表状态上移到框外声明(纯 hoist,语义不变)——锚跳转 effect(下方)要
+    // 在空/非空分支之外也持有同一只状态。
+    val listState = rememberLazyListState()
+    // U7-b:搜索跳转锚 → 定位滚动(一次性):锚行位到岗(VM 换算完成)+ 分页行数覆盖
+    // 该行位后,scrollToItem 钉行(reverseLayout 下该行停靠视觉底部),随即消费锚位,
+    // 防止之后的分页失效刷新回跳。锚不可解析(null)= 普通打开同路径。
+    val jumpTargetRow by viewModel.jumpTargetRow.collectAsStateWithLifecycle()
+    LaunchedEffect(jumpTargetRow, rows.itemCount) {
+        val target = jumpTargetRow ?: return@LaunchedEffect
+        if (rows.itemCount > target) {
+            listState.scrollToItem(target)
+            viewModel.jumpApplied()
+        }
+    }
     // 真机测量桩(临时,量完移除):首帧 + 分页状态迁移(进 Loading / 出 Loading 的
     // 次数与时刻 = "加载中"窗口与失效重启的直接读数)。logcat -s ConvEntryPerf。
     SideEffect { Log.i(PERF_TAG, "screen.firstComposition") }
@@ -322,7 +336,7 @@ fun ConversationScreen(
             ) {
                 // ⑤草案 §9 R3:SIM 选择从 composer 左端账号位(D6/C7,已被真机反馈推翻)
                 // 改成胶囊内尾部按钮 + 锚定小卡选择器(见底部 ChatComposerBar 的 sims 面)。
-                val listState = rememberLazyListState()
+                // (listState 已 hoist 到框外,U7-b 锚跳转 effect 在那里声明同一只状态。)
                 // S15 T15.6:分页空态/加载位(抄 ConversationListScreen 的 EmptyList 同款:
                 // 分页代际切换(refresh Loading)期间旧行持续可见,只在"无行可画"时才落
                 // 空态/加载位,避免每次库写闪空)。

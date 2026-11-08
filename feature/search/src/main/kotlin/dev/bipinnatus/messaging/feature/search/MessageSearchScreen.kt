@@ -31,6 +31,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
@@ -75,8 +76,9 @@ fun MessageSearchScreen(
     onQueryChange: (String) -> Unit,
     /** 翻转一张卡号滤片的选中位(VM 的 toggleSubscription 落点)。 */
     onToggleSubscription: (Int) -> Unit,
-    /** 打开命中消息所属的会话(旧 UIIntents.launchConversationActivity 的落点,:app 接)。 */
-    onOpenResult: (String) -> Unit,
+    /** 打开一条命中消息所属的会话并定位到该消息(:app 经 UIIntents 拉起会话 Activity,
+     *  携锚消息 extra;两参 = 会话 id + 锚消息 id,U7-b)。 */
+    onOpenResult: (conversationId: String, messageId: String) -> Unit,
     onBack: () -> Unit,
 ) {
     BackHandler { onBack() }
@@ -198,7 +200,7 @@ private fun SubscriptionChipsRow(
 private fun ResultArea(
     results: LazyPagingItems<MessageSearchResult>,
     keyword: String,
-    onOpenResult: (String) -> Unit,
+    onOpenResult: (conversationId: String, messageId: String) -> Unit,
 ) {
     val refreshLoading = results.loadState.refresh is LoadState.Loading
     when {
@@ -239,13 +241,14 @@ private fun ResultArea(
 private fun MessageSearchResultRow(
     result: MessageSearchResult,
     keyword: String,
-    onOpenResult: (String) -> Unit,
+    onOpenResult: (conversationId: String, messageId: String) -> Unit,
 ) {
     ChatListRow(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("message_search_result_${result.messageId}"),
-        onClick = { onOpenResult(result.conversationId) },
+        // U7-b:点击携带锚消息 id(会话页定位滚动的输入)。
+        onClick = { onOpenResult(result.conversationId, result.messageId) },
         headlineContent = {
             Text(
                 text = result.conversationTitle?.takeIf { it.isNotBlank() }
@@ -265,7 +268,13 @@ private fun MessageSearchResultRow(
         },
         supportingContent = {
             Text(
-                text = highlightedText(text = result.text, keyword = keyword),
+                text = highlightedText(
+                    text = result.text,
+                    keyword = keyword,
+                    // U7-b:高亮从提重升级为主色 + 提重(m3 primary = 「强调」语义位。
+                    // 于 onSurfaceVariant 正文上以彩色命中段直接可见)。
+                    highlightColor = MaterialTheme.colorScheme.primary,
+                ),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 2,
@@ -317,14 +326,17 @@ private fun CenteredHint(text: String, tag: String) {
 }
 
 /**
- * 关键词高亮的纯展示层工具:大小写折叠与数据层 LIKE 的 ASCII 折叠口径一致;
- * 无关键词 / 空文本原样返回。命中段加粗提重,不掺色(primary 是「选中/强调」语义位,
- * 搜索行上的强调只加重不加彩)。
+ * 关键词高亮的纯展示层工具[U7-b(2026-11-09)](命中段 = [highlightColor] 主色 + 加重):
+ * 大小写折叠与数据层 LIKE 的 ASCII 折叠口径一致;无关键词 / 空文本原样返回。
  *
  * Unicode 折叠可能改变字符串长度(如土耳其 İ 折成两码位),长度不再对位就整体放弃
  * 高亮(纯文本回落),禁止用折叠后的索引切原文。
  */
-private fun highlightedText(text: String?, keyword: String): AnnotatedString {
+private fun highlightedText(
+    text: String?,
+    keyword: String,
+    highlightColor: Color,
+): AnnotatedString {
     if (text.isNullOrEmpty()) return AnnotatedString("")
     val needle = keyword.trim().lowercase()
     if (needle.isEmpty()) return AnnotatedString(text)
@@ -340,7 +352,7 @@ private fun highlightedText(text: String?, keyword: String): AnnotatedString {
                 break
             }
             append(text.substring(cursor, hit))
-            withStyle(SpanStyle(fontWeight = FontWeight.Bold)) {
+            withStyle(SpanStyle(color = highlightColor, fontWeight = FontWeight.Bold)) {
                 append(text.substring(hit, hit + needle.length))
             }
             cursor = hit + needle.length

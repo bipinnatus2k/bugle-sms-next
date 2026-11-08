@@ -69,6 +69,12 @@ class ConversationViewModelTest {
         kotlinx.coroutines.flow.flowOf(PagingData.empty())
 
     // S10/T10.2 补接口新成员(消息流分页读面;与 messagesFlow 同源,本测试要真行)。
+    // U7-b:序事实读改可配置(跳位换算的 fake 数据面)。
+    var streamTrace: List<dev.bipinnatus.messaging.core.domain.MessageStreamOrder> = emptyList()
+    override suspend fun readMessageStreamOrder(
+        conversationId: String,
+    ): List<dev.bipinnatus.messaging.core.domain.MessageStreamOrder> = streamTrace
+
     override fun observeMessagesPaged(
         conversationId: String,
     ): kotlinx.coroutines.flow.Flow<androidx.paging.PagingData<dev.bipinnatus.messaging.core.domain.Message>> =
@@ -137,8 +143,8 @@ class ConversationViewModelTest {
     private val gate = dev.bipinnatus.messaging.core.domain.DefaultSmsAppGate { defaultApp }
     private var defaultApp = true
 
-    private fun viewModel(conversationId: String = "conv-1") =
-        ConversationViewModel(convRepo, msgRepo, conversationId, gate)
+    private fun viewModel(conversationId: String = "conv-1", focusMessageId: String? = null) =
+        ConversationViewModel(convRepo, msgRepo, conversationId, focusMessageId, gate)
 
     @Test
     fun send_sendsBodyToConversation_andClearsDraftText() = runTest(dispatcher) {
@@ -422,5 +428,43 @@ class ConversationViewModelTest {
         assertEquals(listOf("42"), msgRepo.deletedMessages)
         assertEquals(listOf("43"), msgRepo.resentMessages)
         assertEquals(listOf("44"), msgRepo.redownloadedMms)
+    }
+
+    // ------------------------------------------------------------------ U7-b 跳转锚换算
+
+    private fun MessageStreamOrder(id: String, ts: Long) =
+        dev.bipinnatus.messaging.core.domain.MessageStreamOrder(id, ts)
+
+    /** 跨日 trace → 锚行位 = 消息行数 + 分隔行数(fake 数据面,U7-b 全链);apply 消费后清空。 */
+    @Test
+    fun jumpTargetRow_computesRowPositionFromTrace_andConsumesOnce() = runTest(dispatcher) {
+        // 新→旧 DESC 两日(trace 与分页流同构序):行序 = [m-newer, sep, m-older, sep(老组头)]。
+        // 新旧相距 5 个整日,任何时区都跨日(时区偏移至多 ±14h)。
+        val newerTs = System.currentTimeMillis()
+        convRepo.streamTrace = listOf(
+            MessageStreamOrder("m-newer", newerTs),
+            MessageStreamOrder("m-older", newerTs - 5 * 86_400_000L),
+        )
+        val vm = viewModel(focusMessageId = "m-older")
+        advanceUntilIdle()
+        assertEquals(2, vm.jumpTargetRow.value)
+        vm.jumpApplied()
+        assertEquals("一次性消费:apply 后不再回跳", null, vm.jumpTargetRow.value)
+    }
+
+    @Test
+    fun jumpTargetRow_anchorOutsideStreamStaysNull() = runTest(dispatcher) {
+        convRepo.streamTrace = listOf(MessageStreamOrder("m-newer", 1_000L))
+        val vm = viewModel(focusMessageId = "m-missing")
+        advanceUntilIdle()
+        assertEquals(null, vm.jumpTargetRow.value)
+    }
+
+    @Test
+    fun jumpTargetRow_withoutAnchorStaysNull() = runTest(dispatcher) {
+        convRepo.streamTrace = listOf(MessageStreamOrder("m-newer", 1_000L))
+        val vm = viewModel()
+        advanceUntilIdle()
+        assertEquals(null, vm.jumpTargetRow.value)
     }
 }

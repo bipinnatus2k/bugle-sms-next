@@ -12,17 +12,18 @@ import androidx.compose.runtime.getValue
  * 出参全走回调参数——feature 不知道 :app 的存在):
  *
  *  - `:app` 在 entryProvider 里拼 [messageSearchEntries](AppNavHost 同款聚合点),
- *    [onOpenResult] 落会话页 Activity 拉起(ADR-0004 document task),不在本栈 push;
+ *    [onOpenResult] 落会话页 Activity 拉起 + 锚消息定位(U7-b:携锚消息 extra,
+ *    ADR-0004 document task),不在本栈 push;
  *  - ViewModel 作用域:nav3 1.2.0 无 per-entry ViewModelStore,hiltViewModel(key) 以
  *    键区分实例(ConversationListEntries KDoc 的同一条接缝);搜索屏无 bind 形态参数,
  *    VM 即开即用。
  *
- * @param onOpenResult 打开一条命中消息所属的会话(:app 经 UIIntents 拉起会话 Activity;
- *                     返回手势/系统返回仍回到搜索结果)。
+ * @param onOpenResult 打开一条命中消息所属的会话并锚定该消息(两参 = 会话 id + 锚消
+ *                     息 id;:app → UIIntents 拉起会话 Activity,返回手势仍回搜索结果)。
  * @param onBack       离开搜索屏(返回栈 pop 由 :app 的宿主接线完成)。
  */
 fun EntryProviderScope<NavKey>.messageSearchEntries(
-    onOpenResult: (String) -> Unit,
+    onOpenResult: (conversationId: String, messageId: String) -> Unit,
     onBack: () -> Unit,
 ) {
     entry<MessageSearchKey> {

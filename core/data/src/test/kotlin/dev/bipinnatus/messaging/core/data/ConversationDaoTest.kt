@@ -591,4 +591,46 @@ class ConversationDaoTest {
 
         assertNull(repository.observeDraft("32").first())
     }
+
+    // ------------------------------------------------------------------
+    // U7-b:序事实读(readMessageStreamOrder)+ 分页断序键(锚定位换算的全序前提)
+    // ------------------------------------------------------------------
+
+    @Test
+    fun messageStreamOrder_descWithTieBreak_andExcludesDrafts() = runBlocking {
+        insertConversation(40, sortTimestamp = 1000, archiveStatus = 0)
+        // 同刻两行:_id DESC 断序(大 id 在前,与分页流同一条全序)。
+        insertMessage(501, 40, status = 100, receivedTimestamp = 700)
+        insertMessage(502, 40, status = 1, receivedTimestamp = 700)
+        insertMessage(503, 40, status = 3, receivedTimestamp = 900) // 草稿:剔除
+        insertMessage(504, 40, status = 100, receivedTimestamp = 300)
+        // 他会话不进序。
+        insertConversation(41, sortTimestamp = 900, archiveStatus = 0)
+        insertMessage(505, 41, status = 100, receivedTimestamp = 5000)
+
+        val order = repository.readMessageStreamOrder("40")
+
+        assertEquals(listOf("502", "501", "504"), order.map { it.messageId })
+        assertEquals(700L, order.first().receivedTimestamp)
+    }
+
+    @Test
+    fun messageStreamOrder_unresolvableIdEmitsEmpty() = runBlocking {
+        assertTrue(repository.readMessageStreamOrder("not-a-number").isEmpty())
+    }
+
+    @Test
+    fun messageStreamPaging_tieBreakOrdersByIdDesc() = runBlocking {
+        insertConversation(42, sortTimestamp = 1000, archiveStatus = 0)
+        // 同刻两行:U7-b 给 pagingMessageRows 加的 `, _id DESC` 让 LIMIT/OFFSET 窗口
+        // 不再依赖插入序(锚行位与列表两侧对齐的前提)。
+        insertMessage(601, 42, status = 100, receivedTimestamp = 700)
+        insertMessage(602, 42, status = 1, receivedTimestamp = 700)
+
+        val source = db.conversationDao().pagingMessageRows(42)
+        val first = source.load(
+            PagingSource.LoadParams.Refresh(key = null, loadSize = 2, placeholdersEnabled = false),
+        ) as PagingSource.LoadResult.Page
+        assertEquals(listOf(602L, 601L), first.data.map { it.message.id })
+    }
 }

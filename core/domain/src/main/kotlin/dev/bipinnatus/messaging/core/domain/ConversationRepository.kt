@@ -46,6 +46,19 @@ interface ConversationRepository {
     fun observeMessagesPaged(conversationId: String): Flow<PagingData<Message>>
 
     /**
+     * 会话消息流的**序事实读**(U7-b 搜索跳转锚的定位输入):非草稿消息的
+     * (id, 本机时刻) 全列,序 = 分页消息流([observeMessagesPaged])的同构序——
+     * received_timestamp DESC 新→旧,同刻以行 id 断序(与分页查询共用同一条
+     * tie-break,分隔插入的行位换算才能两侧对齐)。
+     *
+     * 行模型刻意薄(不带正文/附件):一次快照给足全序,展示侧(拥有日期分隔语义的
+     * 模块)用它做锚消息在"消息行 + 日期分隔行"混合行序列里的 LazyColumn 索引换算。
+     * 一次性读,不走失效流——锚定位是进场一次性的展示指令,后续数据变化由分页流
+     * 自己承载。快照与分页装载竞态(读序后新消息落库)的落点差登记在 U7-b 票篇。
+     */
+    suspend fun readMessageStreamOrder(conversationId: String): List<MessageStreamOrder>
+
+    /**
      * 观察一个会话的草稿(每会话至多一个:旧写路径先删后插,
      * BugleDatabaseOperations.java:1402-1409)。无草稿时发 [Draft] 的 null。
      */
@@ -194,6 +207,18 @@ interface ConversationRepository {
 data class SelfSubscription(
     val subId: Int,
     val displayName: String?,
+)
+
+/**
+ * 一行序事实([ConversationRepository.readMessageStreamOrder] 的成员)。
+ *
+ * @property messageId          消息标识(行 id 的字符串化,领域 id 约定同 [Message.id])。
+ * @property receivedTimestamp  消息本机时刻(排序键;行缺失哨兵 0——messages 列可空,
+ *                              与分页流显示同一时刻语义)。
+ */
+data class MessageStreamOrder(
+    val messageId: String,
+    val receivedTimestamp: Long,
 )
 
 /**

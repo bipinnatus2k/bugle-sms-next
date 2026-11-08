@@ -98,3 +98,48 @@ mms_subject LIKE pattern`。卡号维走哨兵 `filterBySubs`(`= 0` = 全库;`<>
   pager.load 起止打点)。
 - legacy `ConversationListActivity` 的 Java ActionBar 溢出菜单未加搜索项
   (Compose 顶栏已全局覆盖;Java 菜单是活入口但非现代界面主面)。
+
+## U7-b 追加(2026-11-09):关键词高亮主色化 + 会话页锚定位
+
+用户验收迭代的第二刀,两件事:
+
+1. **关键词高亮从「仅加粗」升级为「primary 主色 + 加粗」**(命中段直接可见于
+   onSurfaceVariant 正文):`MessageSearchScreen.highlightedText` 加 `highlightColor`
+   入参(调用点传 `MaterialTheme.colorScheme.primary`),纯函数保持无组合依赖;
+   Unicode 折叠改写长度(土耳其 İ)时整体放弃高亮的安全回退不变。
+2. **点击结果锚定位**("跳转到具体短信条目的位置"):整链 =
+   - **意图面**:`UIIntents.launchConversationActivityFocusMessage(context,
+     conversationId, focusMessageId)` 新抽象重载 + `UI_INTENT_EXTRA_FOCUS_MESSAGE_ID`
+     extra(独立重载不给 5 参签名加可空参——意图家族的全部既有调用点零改);
+     `ConversationActivity` 读 extra → `bindConversationScreen(activity, conversationId,
+     focusMessageId)` → `ConversationViewModel.Factory.create(conversationId,
+     focusMessageId)`(双 String assisted 参数按 Dagger 校验带 @Assisted 标识符)。
+   - **序事实缝**:`ConversationRepository.readMessageStreamOrder(conversationId)`
+     一次性读(非草稿消息 (id, 本机时刻) 全列,DESC 与分页流同序)——
+     `ConversationDao.readMessageStreamOrderRows` + `RoomConversationRepository` 实现
+     + 接口成员波及的 13 处测试 fake 统一补 override(编译驱动)。
+   - **同构序前提**:`ConversationDao.pagingMessageRows` 的 ORDER BY 补
+     `, _id DESC` 断序键(received_timestamp 同刻行在 LIMIT/OFFSET 下原无全序;
+     锚行位与列表两侧必须同一条全序才不错位;异刻行零行为差,既有分页断言不涉)。
+   - **行位换算**(展示语义归 :feature:conversation——分隔行模型的所有者):
+     `ConversationRows.jumpRowIndexForMessage(trace, anchorId)` 纯函数 =
+     `deriveConversationRows` 插行规则的纯回放(`dayDiffers` 时点谓词抽出与
+     `dateSeparatorBetween` 共用,单一语义源);"锚分离行数 + 之前消息行数"给出
+     reverseLayout LazyColumn 的 items index。
+   - **屏幕消费**:`ConversationViewModel.jumpTargetRow: StateFlow<Int?>` 进场
+     一次性换算(init 内 launch,anchor null/不可解析 = null = 普通打开);
+     `ConversationScreen` 的 `LaunchedEffect(jumpTargetRow, rows.itemCount)` 在
+     行数覆盖锚位时 `scrollToItem(target)` 后调 `viewModel.jumpApplied()` 置空
+     ——一次性消费,分页失效刷新不回跳。`listState` 相应从消息区 Box 内 hoist 出来。
+
+**测试**:`ConversationRowsTest` 三例换算(三组跨日对齐 deriveConversationRows keys /
+同日组无中隔 / 缺锚 null);`ConversationViewModelTest` 三例(fake trace → 锚行位 2、
+apply 后消费、缺锚恒 null);`ConversationDaoTest` 三例(序读 DESC+断序+剔草稿+跨会话
+隔离、不可解析 id 空序、分页同刻断序 `_id DESC`);`MessageSearchScreenTest` 点击落点
+改 (会话 id, 锚消息 id) 两参断言;既有 fake 一律 = 空序(U7-b 未触达即不跳)。
+
+**登记未排期(U7-b 增量遗留)**:
+- 有竞态落点差:trace 快照读取→分页装载窗之间若新消息落库,锚位可能偏移
+  (新消息按 DESC 插流头,锚位 +n);窗口极小(ms 级),不做重算。
+- 定位行仅停靠视觉底部,无目标气泡强调(闪烁/描边)——可另票。
+- 锚不可解析(消息已删)静默不跳,无 toast(与"普通打开"同路径)。

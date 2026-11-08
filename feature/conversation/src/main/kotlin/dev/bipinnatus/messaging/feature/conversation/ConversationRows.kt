@@ -17,6 +17,7 @@ package dev.bipinnatus.messaging.feature.conversation
 
 import android.os.Build
 import dev.bipinnatus.messaging.core.domain.Message
+import dev.bipinnatus.messaging.core.domain.MessageStreamOrder
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -74,16 +75,54 @@ internal fun deriveConversationRows(messages: List<Message>): List<ConversationR
  * anchorMessageId 同取它)。分页路径里正好对应 PagingData.insertSeparators 的语义
  * (before 为空→不生成;after 为空→分隔锚在 before 上)。
  */
+/**
+ * 跨日判定的**时点级共享谓词**(U7-b 抽出):两个时点是否落在不同"天"。
+ * [dateSeparatorBetween](分隔插入)与 [jumpRowIndexForMessage](锚定位换算)共用,
+ * 单一语义源——两侧各写一遍 dayOf 比较必然漂移。
+ */
+internal fun dayDiffers(newerTimestampMillis: Long, olderTimestampMillis: Long): Boolean =
+    dayOf(newerTimestampMillis) != dayOf(olderTimestampMillis)
+
 internal fun dateSeparatorBetween(
     before: Message?,
     after: Message?,
 ): ConversationRow.DateSeparator? {
     if (before == null) return null
-    if (after == null || dayOf(before.receivedTimestamp) != dayOf(after.receivedTimestamp)) {
+    if (after == null || dayDiffers(before.receivedTimestamp, after.receivedTimestamp)) {
         return ConversationRow.DateSeparator(
             dateTimestamp = before.receivedTimestamp,
             anchorMessageId = before.id,
         )
+    }
+    return null
+}
+
+/**
+ * 锚消息在"消息行 + 日期分隔行"混合行序列里的 **DESC 行位**(U7-b 搜索跳转):
+ * 即分页 conversation rows(LazyColumn items)的 index——reverseLayout 列表
+ * "布局 index = 行 index" 恒等,视觉翻转不改 index 语义。
+ *
+ * 换算就是 [deriveConversationRows] 那条插行规则的纯回放:`pagedRows` 的行序列 =
+ * 逐消息 emit MessageRow,再 emit 分隔行 iff 流尾(最旧一组补头部分隔)或该消息与其
+ * 下一条跨日([dayDiffers] 单一语义源)。所以锚行的 index = 它之前的消息行数 +
+ * 之前发过的分隔行数——本函数从流头只扫到锚即可,不带任何 Message 对象,只在序事实
+ * ([MessageStreamOrder])上做时点比较。
+ *
+ * @return 锚消息的 MessageRow 行位;锚不在流内(已删除/未知 id)或空流 = null(不跳)。
+ */
+internal fun jumpRowIndexForMessage(
+    streamOrder: List<MessageStreamOrder>,
+    anchorMessageId: String,
+): Int? {
+    var rowCursor = 0
+    for (index in streamOrder.indices) {
+        val current = streamOrder[index]
+        if (current.messageId == anchorMessageId) return rowCursor
+        rowCursor += 1
+        val older = streamOrder.getOrNull(index + 1)
+        if (older == null || dayDiffers(current.receivedTimestamp, older.receivedTimestamp)) {
+            rowCursor += 1
+        }
     }
     return null
 }

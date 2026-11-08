@@ -83,15 +83,19 @@ private val mediaPickerPanelSlot: MediaPickerPanelSlot =
 /**
  * 会话屏装配体(T14.3 拆散:两个绑定点原先各装配一遍的七件套回调收归一份;
  * VM 由组合内 hiltViewModel 携 conversationId 从图解析)。
+ *
+ * [focusMessageId] = U7-b(2026-11-09)搜索跳转锚:null = 普通打开;非空经
+ * assisted factory 注入 VM(进场一次性换算成反向列表行位,Screen 消费)。
+ * 新建会话语权(空的 save-part)落点切换携带 null(建好即到最新,无锚)。
  */
 @Composable
-private fun ConversationContent(activity: ComponentActivity, conversationId: String) {
+private fun ConversationContent(activity: ComponentActivity, conversationId: String, focusMessageId: String?) {
     // 真机反馈缓解桩:进场先挡住进场同步(Room 单连接串行化——首载窗口里任何同步都
     // 拉长"加载中"),首载完成回调放行;量完连桩移除。
     SyncAccess.conversationFirstLoadPresented = false
     ConversationScreen(
         viewModel = hiltViewModel<ConversationViewModel, ConversationViewModel.Factory>(
-            creationCallback = { factory -> factory.create(conversationId) },
+            creationCallback = { factory -> factory.create(conversationId, focusMessageId) },
         ),
         onBack = { activity.finish() },
         onOpenAttachment = { uri, contentType ->
@@ -113,11 +117,15 @@ private fun ConversationContent(activity: ComponentActivity, conversationId: Str
 }
 
 /** 既有会话分支(Java 侧翻转桥,仅 [ConversationActivity] 的 onCreate 一处调用)。 */
-fun ComposeView.bindConversationScreen(activity: ComponentActivity, conversationId: String) {
+fun ComposeView.bindConversationScreen(
+    activity: ComponentActivity,
+    conversationId: String,
+    focusMessageId: String? = null,
+) {
     setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
     setContent {
         BugleTheme {
-            ConversationContent(activity, conversationId)
+            ConversationContent(activity, conversationId, focusMessageId)
         }
     }
 }
@@ -143,7 +151,8 @@ fun ComposeView.bindNewConversationScreen(activity: ComponentActivity) {
                     onBack = { activity.finish() },
                 )
             } else {
-                ConversationContent(activity, conversationId)
+                // 就地切换落点(建好即到最新):无锚(focusMessageId null)。
+                ConversationContent(activity, conversationId, null)
             }
         }
     }

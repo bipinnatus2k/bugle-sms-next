@@ -22,6 +22,7 @@ import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.ZoneId
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Test
 
 /**
@@ -110,5 +111,59 @@ class ConversationRowsTest {
             ConversationRow.DateSeparator(100, "1"),
             dateSeparatorBetween(msg("1", 100), null),
         )
+    }
+
+    // ------------------------------------------------------------------
+    // U7-b(搜索跳转锚):jumpRowIndexForMessage —— DESC 行位换算与上面的插行
+    // 规则同源;期望行位以"消息行数 + 锚之前的分隔行数"直接对照三条
+    // deriveConversationRows 用例的 keys 序列(index 处即锚消息的位置)。
+    // ------------------------------------------------------------------
+
+    private fun streamOrder(
+        id: String,
+        received: Long,
+    ) = dev.bipinnatus.messaging.core.domain.MessageStreamOrder(id, received)
+
+    private fun expectedRowIndex(
+        rows: List<ConversationRow>,
+        anchorId: String,
+    ): Int = rows.indexOfFirst { it.key == anchorId }
+
+    @Test
+    fun jumpRowIndex_matchesDeriveRowsAcrossGroups() {
+        // 三组(days 相邻)对应的 deriveConversationRows keys = ["c","sep-c","b","sep-b","a","sep-a"]:
+        // b 的行序位 = 2(c 行 0 → sep-c 1),a = 4(再 b、sep-b)。
+        val base = LocalDate.now().atStartOfDay()
+        val trace = listOf(
+            streamOrder("c", epochOf(base.plusHours(10))),
+            streamOrder("b", epochOf(base.minusDays(1).plusHours(10))),
+            streamOrder("a", epochOf(base.minusDays(2).plusHours(10))),
+        )
+        val rows = deriveConversationRows(
+            listOf(msg("c", epochOf(base.plusHours(10))), msg("b", epochOf(base.minusDays(1).plusHours(10))), msg("a", epochOf(base.minusDays(2).plusHours(10)))),
+        )
+        // keys = ["c","sep-c","b","sep-b","a","sep-a"](0 基):b=2(行 c 0 → sep 1),
+        // a=4;换算两侧一致。
+        assertEquals(expectedRowIndex(rows, "b"), 2)
+        assertEquals(expectedRowIndex(rows, "a"), 4)
+        assertEquals(2, jumpRowIndexForMessage(trace, "b"))
+        assertEquals(4, jumpRowIndexForMessage(trace, "a"))
+        // 最新一条(锚在流头)行位 = 0。
+        assertEquals(0, jumpRowIndexForMessage(trace, "c"))
+    }
+
+    @Test
+    fun jumpRowIndex_sameDayGroup_noMidSeparator() {
+        val time = epochOf(LocalDate.now().atStartOfDay().plusHours(9))
+        val trace = listOf(streamOrder("b", time), streamOrder("a", time - 1))
+        // keys = ["b","a","sep-a"]:a 位于 1(同日组中间无分隔)。
+        assertEquals(1, jumpRowIndexForMessage(trace, "a"))
+    }
+
+    @Test
+    fun jumpRowIndex_missingAnchorOrNull_returnsNull() {
+        val time = epochOf(LocalDate.now().atStartOfDay().plusHours(9))
+        assertNull(jumpRowIndexForMessage(emptyList(), "a"))
+        assertNull(jumpRowIndexForMessage(listOf(streamOrder("b", time)), "missing"))
     }
 }

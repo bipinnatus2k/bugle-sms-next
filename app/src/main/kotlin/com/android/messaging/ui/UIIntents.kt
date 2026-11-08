@@ -71,6 +71,19 @@ abstract class UIIntents {
     )
 
     /**
+     * Launch an activity to show a conversation, scrolled to a specific message.
+     *
+     * U7-b(2026-11-09,搜索跳转锚):独立的重载而非给 5 参签名加可空参——
+     * 意图库签名家族不动(全部既有调用点/重写零改),锚面只在搜索落点出现;
+     * [focusMessageId] 无法解析时由会话页自行回退(普通打开,无锚)。
+     */
+    abstract fun launchConversationActivityFocusMessage(
+        context: Context,
+        conversationId: String,
+        focusMessageId: String,
+    )
+
+    /**
      * Launch an activity to show conversation with conversation list in back stack.
      *
      * S7b L3a:[conversationId]/[smsBody] 标注为可空——旧 Java 形状本就两者皆可传 null
@@ -277,6 +290,9 @@ abstract class UIIntents {
 
         // Intent extras
         const val UI_INTENT_EXTRA_CONVERSATION_ID = "conversation_id"
+
+        /** 会话页定位锚消息(搜索结果跳转,U7-b;launchConversationActivityFocusMessage 专用)。 */
+        const val UI_INTENT_EXTRA_FOCUS_MESSAGE_ID = "focus_message_id"
 
         // Sending draft data (from share intent / message forwarding) to the ConversationActivity.
         const val UI_INTENT_EXTRA_DRAFT_DATA = "draft_data"

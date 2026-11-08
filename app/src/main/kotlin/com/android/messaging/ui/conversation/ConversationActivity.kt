@@ -51,6 +51,9 @@ import dagger.hilt.android.AndroidEntryPoint
 class ConversationActivity : BugleActionBarActivity() {
     private var mConversationId: String? = null
 
+    /** U7-b(搜索跳转锚):null = 普通打开(无锚);非空 = 会话页进场定位该消息。 */
+    private var mFocusMessageId: String? = null
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         Log.i("ConvEntryPerf", "activity.onCreate.begin") // 真机测量桩(临时,量完移除)
@@ -77,6 +80,7 @@ class ConversationActivity : BugleActionBarActivity() {
         }
 
         mConversationId = intent.getStringExtra(UIIntents.UI_INTENT_EXTRA_CONVERSATION_ID)
+        mFocusMessageId = intent.getStringExtra(UIIntents.UI_INTENT_EXTRA_FOCUS_MESSAGE_ID)
 
         // See if we're getting called from a widget to directly display an image or video
         val extraToDisplay =
@@ -102,7 +106,7 @@ class ConversationActivity : BugleActionBarActivity() {
         if (!TextUtils.isEmpty(mConversationId)) {
             val composeView = ComposeView(this)
             setContentView(composeView)
-            composeView.bindConversationScreen(this, mConversationId!!)
+            composeView.bindConversationScreen(this, mConversationId!!, mFocusMessageId)
             Log.i("ConvEntryPerf", "activity.onCreate.end") // 真机测量桩(临时,量完移除)
             return
         }

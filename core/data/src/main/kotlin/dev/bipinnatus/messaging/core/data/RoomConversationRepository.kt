@@ -26,6 +26,7 @@ import dev.bipinnatus.messaging.core.domain.ConversationRepository
 import dev.bipinnatus.messaging.core.domain.Draft
 import dev.bipinnatus.messaging.core.domain.Message
 import dev.bipinnatus.messaging.core.domain.MessagingNotifier
+import dev.bipinnatus.messaging.core.domain.MessageStreamOrder
 import dev.bipinnatus.messaging.core.domain.Participant
 import dev.bipinnatus.messaging.core.domain.SelfSubscription
 import dev.bipinnatus.messaging.core.domain.TelephonySmsGateway
@@ -134,8 +135,7 @@ class RoomConversationRepository(
 
     override fun observeMessagesPaged(conversationId: String): Flow<PagingData<Message>> {
         // 领域 id 由旧行 id 派生(String 化的整型);不可解析的 id 无对应行,发空流。
-        val rowId = conversationId.toLongOrNull() ?: return flowOf(PagingData.empty())
-        // S10/T10.2:同 observeMessages 的行集/契约,分页窗口化交给 room-paging;
+        val rowId = conversationId.toLongOrNull() ?: return flowOf(PagingData.empty())        // S10/T10.2:同 observeMessages 的行集/契约,分页窗口化交给 room-paging;
         // 附件/文本经 @Relation 页内装配(DAO KDoc),flatMap 空丢不可入域行(同 T10.1)。
         // 快滚条适配(fastscroll + paging):enablePlaceholders=true 让 LazyPagingItems
         // 的行数 = 全量行数(Room 的 COUNT 填充 itemsBefore/After),滚动条 thumb 的
@@ -164,6 +164,19 @@ class RoomConversationRepository(
             data.flatMap { row ->
                 row.toMessage()?.let { listOf(it) } ?: emptyList()
             }
+        }
+    }
+
+    override suspend fun readMessageStreamOrder(
+        conversationId: String,
+    ): List<MessageStreamOrder> {
+        // 领域 id 由旧行 id 派生(String 化的整型);不可解析的 id 无对应行,发空序。
+        val rowId = conversationId.toLongOrNull() ?: return emptyList()
+        return dao.readMessageStreamOrderRows(rowId).map { row ->
+            MessageStreamOrder(
+                messageId = row.messageId.toString(),
+                receivedTimestamp = row.receivedTimestamp ?: 0L,
+            )
         }
     }
 

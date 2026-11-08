@@ -38,7 +38,16 @@ import kotlinx.coroutines.launch
 class ConversationViewModel @AssistedInject constructor(
     private val conversationRepository: ConversationRepository,
     private val messageRepository: MessageRepository,
-    @Assisted val conversationId: String,
+    /** 双 String assisted 参数须带标识符区分(Dagger 校验;factory 同名对应)。 */
+    @Assisted("conversationId")
+    val conversationId: String,
+    /**
+     * U7-b(2026-11-09):搜索跳转锚——要定位的那条消息(或 null = 普通打开)。
+     * 由 :app 从 Intent extra 经 [Factory.create] 注入;进场一次性换算成行位
+     * (见 [jumpTargetRow]),消费后丢弃。
+     */
+    @Assisted("focusMessageId")
+    val focusMessageId: String? = null,
     /**
      * 默认短信应用门(S11/T11.3):非默认 → 发送面禁用(legacy sendEnabledPreferences
      * 同语义);onResume 现查(身份可在系统设置中途变更)。缺省恒 true(测试零改)。
@@ -131,6 +140,34 @@ class ConversationViewModel @AssistedInject constructor(
         }
     }
 
+    /**
+     * 跳转锚的展示行位置(U7-b):锚消息在 `pagedRows` 行序列(消息行 + 日期分隔行,
+     * DESC)中的行位 = reverseLayout LazyColumn 的 items index。null = 无锚 / 锚不可解析
+     * (已删除或未知 id)——普通打开同路径。**一次性消费**:屏幕 apply 后经
+     * [jumpApplied] 置 null,分页失效刷新不再回跳。
+     */
+    private val _jumpTargetRow = MutableStateFlow<Int?>(null)
+    val jumpTargetRow: StateFlow<Int?> = _jumpTargetRow.asStateFlow()
+
+    /**
+     * 锚的进场换算(U7-b):序事实一次快照([ConversationRepository
+     * .readMessageStreamOrder] 的 DESC 同构序)→ 行位换算([jumpRowIndexForMessage],
+     * 分隔插入语义归本模块——行模型所有者)。trace 读后才有新消息落库的竞态落点差
+     * 登记在 U7-b 票篇;锚已删除则 null,不跳。
+     */
+    private fun computeJumpTarget() {
+        val anchor = focusMessageId ?: return
+        viewModelScope.launch {
+            val trace = conversationRepository.readMessageStreamOrder(conversationId)
+            _jumpTargetRow.value = jumpRowIndexForMessage(trace, anchor)
+        }
+    }
+
+    /** 屏幕 apply 锚跳转后的消费回执(见 [jumpTargetRow])。 */
+    fun jumpApplied() {
+        _jumpTargetRow.value = null
+    }
+
     /** 点选/取消 SIM chip(null = 回到自动)。 */
     fun selectSubId(subId: Int?) {
         _selectedSubId.value = subId
@@ -147,6 +184,7 @@ class ConversationViewModel @AssistedInject constructor(
     private var userEdited = false
 
     init {
+        computeJumpTarget()
         // 进入即聚焦(抑制本会话通知,旧 setConversationFocus 语义;内存态,零成本)。
         // 自动已读**不在 init 发**:首个 ON_RESUME 必经 onResumedUi 承担同一语义——
         // 原先 init + ON_RESUME 双发会让 markConversationRead(telephony 两腿 + Room
@@ -269,11 +307,15 @@ class ConversationViewModel @AssistedInject constructor(
     }
 
     /**
-     * 组合内 hiltViewModel 的 assisted 入口(S14/T14.2;conversationId 是运行期参数,
-     * 照 PerSubscriptionSettingsViewModel 先例;宿主 = :app 的 @AndroidEntryPoint 壳)。
+     * 组合内 hiltViewModel 的 assisted 入口(S14/T14.2;conversationId / focusMessageId
+     * 是运行期参数,照 PerSubscriptionSettingsViewModel 先例;宿主 = :app 的
+     * @AndroidEntryPoint 壳)。focusMessageId null = 普通打开(无锚)。
      */
     @AssistedFactory
     interface Factory {
-        fun create(conversationId: String): ConversationViewModel
+        fun create(
+            @Assisted("conversationId") conversationId: String,
+            @Assisted("focusMessageId") focusMessageId: String?,
+        ): ConversationViewModel
     }
 }

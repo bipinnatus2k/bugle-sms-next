@@ -147,6 +147,20 @@ class UIIntentsImpl : UIIntents() {
         context.startActivity(intent, activityOptions)
     }
 
+    override fun launchConversationActivityFocusMessage(
+        context: Context,
+        conversationId: String,
+        focusMessageId: String,
+    ) {
+        // U7-b:锚 extra 专线(无草稿、无过渡参数;extra 消费点 = ConversationActivity
+        // onCreate → bindConversationScreen → ConversationViewModel.Factory)。
+        val intent = getConversationActivityIntent(
+            context, conversationId, null /* draft */, false /* withCustomTransition */,
+        )
+        intent.putExtra(UI_INTENT_EXTRA_FOCUS_MESSAGE_ID, focusMessageId)
+        context.startActivity(intent, null)
+    }
+
     override fun launchConversationActivityNewTask(
         context: Context,
         conversationId: String,

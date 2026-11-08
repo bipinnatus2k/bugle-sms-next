@@ -57,6 +57,10 @@ class ConversationScreenSmokeTest {
         kotlinx.coroutines.flow.flowOf(PagingData.empty())
 
     // S10/T10.2 补接口新成员(消息流分页读面;与 messagesFlow 同源,本测试要真行)。
+    override suspend fun readMessageStreamOrder(
+        conversationId: String,
+    ): List<dev.bipinnatus.messaging.core.domain.MessageStreamOrder> = emptyList()
+
     override fun observeMessagesPaged(
         conversationId: String,
     ): kotlinx.coroutines.flow.Flow<androidx.paging.PagingData<dev.bipinnatus.messaging.core.domain.Message>> =

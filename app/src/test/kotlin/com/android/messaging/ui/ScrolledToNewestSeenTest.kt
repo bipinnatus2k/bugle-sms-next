@@ -103,6 +103,10 @@ private class RecordingSeenRepository : ConversationRepository {
     override fun observeMessages(conversationId: String): Flow<List<Message>> =
         flowOf(emptyList())
 
+    override suspend fun readMessageStreamOrder(
+        conversationId: String,
+    ): List<dev.bipinnatus.messaging.core.domain.MessageStreamOrder> = emptyList()
+
     override fun observeMessagesPaged(conversationId: String): Flow<PagingData<Message>> =
         flowOf(PagingData.empty())
 

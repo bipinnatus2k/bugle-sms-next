@@ -182,13 +182,12 @@ fun AppNavHost(activity: ComponentActivity) {
                     },
                 )
                 // U7(message_search):搜索目的地(messageSearchEntries 与列表目的地同
-                // entryProvider 聚合;打开命中会话走会话页 Activity 的同一条 UIIntents 落点,
-                // 系统返回仍回到搜索结果)。
+                // entryProvider 聚合;打开命中会话携锚消息 id(U7-b)走
+                // launchConversationActivityFocusMessage 的专用落点,系统返回仍回到搜索结果)。
                 messageSearchEntries(
-                    onOpenResult = { conversationId ->
-                        UIIntents.get().launchConversationActivity(
-                            activity, conversationId, null /* draft */,
-                            null /* activityOptions */, false /* withCustomTransition */,
+                    onOpenResult = { conversationId, messageId ->
+                        UIIntents.get().launchConversationActivityFocusMessage(
+                            activity, conversationId, messageId,
                         )
                     },
                     // 搜索屏非根目的地:返回 = 出栈(根判定在 conversationListEntries 的接线)。

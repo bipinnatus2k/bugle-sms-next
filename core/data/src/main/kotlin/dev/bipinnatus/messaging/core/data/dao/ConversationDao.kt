@@ -97,6 +97,11 @@ interface ConversationDao {
      * 见类 KDoc),仅返回形态换成 Room 生成的 [PagingSource](LIMIT/OFFSET 窗口化
      * 由 room-paging 承担,失效走同一 InvalidationTracker 链)。
      *
+     * U7-b(2026-11-09)追加 `, _id DESC` 断序键:received_timestamp 同刻行在
+     * LIMIT/OFFSET 窗口下原无全序保证,而搜索跳转锚([readMessageStreamOrderRows])
+     * 用 count 式定位换算行位——两侧必须同一条全序,同刻行才不至于在锚/列表间错位。
+     * 对异刻行零行为差(交并键不变);既有 ConversationDaoTest 分页断言全异刻,不涉。
+     *
      * 部件经 [MessageRowWithParts] 的 @Relation 页内二次装配(Room 只对页内消息
      * IN 查 parts):文本/附件分类在 MessageStreamMapper,谓词与 Flow 版一致
      * (文本三 MIME / uri 与 content_type 非空)。
@@ -106,9 +111,25 @@ interface ConversationDao {
         "SELECT * FROM messages " +
             "WHERE conversation_id = :conversationId " +
             "AND message_status <> 3 " +
-            "ORDER BY received_timestamp DESC",
+            "ORDER BY received_timestamp DESC, _id DESC",
     )
     fun pagingMessageRows(conversationId: Long): PagingSource<Int, MessageRowWithParts>
+
+    /**
+     * 会话消息流的**序事实读**(U7-b:[dev.bipinnatus.messaging.core.domain
+     * .ConversationRepository.readMessageStreamOrder] 的 SQL 面):非草稿消息的
+     * (id, received_timestamp) 全列,DESC 含 `_, _id DESC` 断序——与
+     * [pagingMessageRows] 同一条全序(锚定位换算的分页对齐前提,谓词见其 KDoc)。
+     * 一次性 suspend 读(不走失效流;快照竞态语义在领域面 KDoc 登记)。
+     */
+    @Query(
+        "SELECT _id AS messageId, received_timestamp AS receivedTimestamp " +
+            "FROM messages " +
+            "WHERE conversation_id = :conversationId " +
+            "AND message_status <> 3 " +
+            "ORDER BY received_timestamp DESC, _id DESC",
+    )
+    suspend fun readMessageStreamOrderRows(conversationId: Long): List<MessageStreamOrderRow>
 
     /** 草稿的部件行(draft_parts_view 按 conversation_id 过滤;顺序不指定,与旧码一致)。 */
     @Query("SELECT * FROM draft_parts_view WHERE conversation_id = :conversationId")
@@ -279,6 +300,15 @@ data class MessageRowWithParts(
     @Embedded val message: MessageEntity,
     @Relation(parentColumn = "_id", entityColumn = "message_id")
     val parts: List<PartEntity>,
+)
+
+/**
+ * [ConversationDao.readMessageStreamOrderRows] 的行载体(U7-b 序事实;投影即全义,
+ * receivedTimestamp 与 messages 列同可空,0L 哨兵在仓库映射层处理)。
+ */
+data class MessageStreamOrderRow(
+    val messageId: Long,
+    val receivedTimestamp: Long?,
 )
 
 /**

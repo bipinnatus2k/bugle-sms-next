@@ -79,6 +79,10 @@ class ConversationBubbleGestureTest {
         override fun observeConversationListItemsPaged(archiveMode: ArchiveMode):
             Flow<PagingData<ConversationListItem>> = flowOf(PagingData.empty())
 
+        override suspend fun readMessageStreamOrder(
+            conversationId: String,
+        ): List<dev.bipinnatus.messaging.core.domain.MessageStreamOrder> = emptyList()
+
         override fun observeMessagesPaged(conversationId: String): Flow<PagingData<Message>> =
             staticPagedFlow(messagesFlow.value)
 

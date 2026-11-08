@@ -57,7 +57,7 @@ class MessageSearchScreenTest {
         items: List<MessageSearchResult> = listOf(alice, bob),
         onQueryChange: (String) -> Unit = {},
         onToggleSubscription: (Int) -> Unit = {},
-        onOpenResult: (String) -> Unit = {},
+        onOpenResult: (conversationId: String, messageId: String) -> Unit = { _, _ -> },
     ) {
         setContent(state, items, onQueryChange, onToggleSubscription, onOpenResult)
         composeRule.waitForIdle()
@@ -68,7 +68,7 @@ class MessageSearchScreenTest {
         items: List<MessageSearchResult>,
         onQueryChange: (String) -> Unit,
         onToggleSubscription: (Int) -> Unit,
-        onOpenResult: (String) -> Unit,
+        onOpenResult: (conversationId: String, messageId: String) -> Unit,
     ) {
         composeRule.setContent {
             MaterialTheme {
@@ -99,11 +99,12 @@ class MessageSearchScreenTest {
 
     @Test
     fun results_renderRows_andOpenConversationOnRowClick() {
-        val opened = mutableListOf<String>()
+        val opened = mutableListOf<Pair<String, String>>()
         // 结果区只在复合维激活时渲染(同 HintArea 三分支);给一个激活态的 query。
+        // U7-b:点击落点 = (会话 id, 锚消息 id) 两参——会话页按 id 定位滚动。
         setMessageContent(
             state = MessageSearchUiState(query = "验证"),
-            onOpenResult = { opened += it },
+            onOpenResult = { conversationId, messageId -> opened += conversationId to messageId },
         )
 
         composeRule.onNodeWithTag("message_search_results").assertExists()
@@ -116,7 +117,7 @@ class MessageSearchScreenTest {
         composeRule.onNodeWithTag("message_search_result_${alice.messageId}")
             .performClick()
         composeRule.waitForIdle()
-        assertEquals(listOf("1"), opened)
+        assertEquals(listOf(alice.conversationId to alice.messageId), opened)
     }
 
     @Test
