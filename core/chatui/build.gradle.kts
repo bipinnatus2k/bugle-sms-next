@@ -27,11 +27,11 @@ android {
     // (updateScreenshotTestDefaultDebugTestSuite / testScreenshotTestDefaultDebugTestSuite)。
     testOptions {
         screenshotTests.create("screenshotTest") {
-            engineVersion = "0.0.1-alpha16"
+            engineVersion = libs.versions.screenshotEngine.get()
             targetVariants.add("debug")
             dependencies {
                 implementation(libs.androidx.compose.ui.tooling)
-                implementation("com.android.tools.screenshot:screenshot-validation-api:0.0.1-alpha16")
+                implementation("com.android.tools.screenshot:screenshot-validation-api:${libs.versions.screenshotEngine.get()}")
             }
         }
     }

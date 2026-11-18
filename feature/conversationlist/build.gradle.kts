@@ -21,6 +21,18 @@ plugins {
 
 android {
     namespace = "dev.bipinnatus.messaging.feature.conversationlist"
+    // 官方 Compose Preview Screenshot Testing(test-suites 路径),与 :core:chatui
+    // 同款(suite 名/引擎版本/依赖三要素一致);AGP 9.4.1 原生识别(chatui 实证)。
+    testOptions {
+        screenshotTests.create("screenshotTest") {
+            engineVersion = libs.versions.screenshotEngine.get()
+            targetVariants.add("debug")
+            dependencies {
+                implementation(libs.androidx.compose.ui.tooling)
+                implementation("com.android.tools.screenshot:screenshot-validation-api:${libs.versions.screenshotEngine.get()}")
+            }
+        }
+    }
 }
 
 dependencies {

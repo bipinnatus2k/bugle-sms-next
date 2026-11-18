@@ -96,6 +96,10 @@ roborazzi = "1.79.0"
 # 上游仅声明 AGP 9.0.0,本仓 9.4.1 为探针实测(Windows layoutlib 历史上不稳,探针
 # 失败即搁置)。要求 Java 21+(本仓 JDK 21 满足)。
 paparazzi = "2.0.0-alpha05.1"
+# 官方 Compose Preview Screenshot Testing(test-suites 路径)引擎版本:模块内
+# testOptions.screenshotTests.create { engineVersion } 引用,单一源在 catalog。
+# 0.0.1-alpha16 = test-suites 文档同代引擎;AGP 9.4.1 实测即出全套任务族。
+screenshotEngine = "0.0.1-alpha16"
 
 # ---- static analysis (2026-11-19, ticket static-analysis-detekt-ktlint) -----
 # detekt. 2.0.0-alpha.6 = 对本仓 "alpha/beta/rc/dev rejected" 政策的显式豁免(用户
