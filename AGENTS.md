@@ -50,6 +50,9 @@ A multi-module Android SMS/MMS app (AOSP Bugle derivative) written in Kotlin + C
 | navigation3 | 1.2.0 | compileSdk 37 unlocks 1.2.x |
 | detekt | 2.0.0-alpha.6 | Kotlin 2.4.20 kills detekt 1.x entirely (detekt#8865, metadata ceiling 2.1, closed not planned) — only the 2.0 alpha line runs; explicit waiver of the catalog's "alpha rejected" policy. New Maven group/plugin id `dev.detekt` |
 | compose-rules (detekt) | 0.6.8 | `io.nlopez.compose.rules:detekt` — POM binds `dev.detekt:detekt-core:2.0.0-alpha.6`, must move together with the detekt version |
+| roborazzi | 1.79.0 | Screenshot testing on Robolectric NATIVE graphics (needs Robolectric ≥4.10; we pin 4.17). Verified 2026-11-19 on AGP 9.4.1 / Gradle 9.7.1 / Windows |
+| paparazzi | 2.0.0-alpha05.1 | layoutlib engine, second screenshot track. First 2.x alpha to support the AGP 9 line (declares AGP 9.0.0; verified on 9.4.1 + Windows 2026-11-19). Explicit waiver of the "alpha rejected" policy (same precedent as detekt); needs Java 21+ |
+| screenshotEngine | 0.0.1-alpha16 | Official Compose Preview Screenshot Testing engine (AGP test-suites path, `screenshotTests.create` DSL). Docs recommend AGP 9.5+ but AGP 9.4.1 emits the full task family (verified 2026-11-19). The standalone `com.android.compose.screenshot` plugin is deprecated upstream — do not adopt |
 
 Authoritative source for these numbers is `gradle/libs.versions.toml` and
 `build-logic/convention/src/main/kotlin/messaging.android.library.gradle.kts`
@@ -83,6 +86,22 @@ table that the catalog does not actually impose.
 
 # Stop Gradle daemons (required before clean test on Windows due to file locks)
 ./gradlew --stop
+
+# ---- Screenshot testing (ticket screenshot-testing; verify is NEVER wired into `check` — user ruling) ----
+# Three engines run side by side on the pilot modules (:core:chatui, :feature:conversationlist);
+# golden images are NOT interchangeable across engines, each track keeps its own directory.
+#
+# Roborazzi (Robolectric NATIVE graphics) — the interaction-capable track:
+./gradlew :core:chatui:recordRoborazziDebug      # re-record goldens (src/test/snapshots/images/)
+./gradlew :core:chatui:verifyRoborazziDebug      # verify against goldens
+#
+# Official Compose Preview Screenshot Testing (test-suites path; @PreviewTest in src/screenshotTest/):
+./gradlew :core:chatui:updateScreenshotTestDefaultDebugTestSuite    # record (src/screenshotTestDefaultDebug/reference/)
+./gradlew :core:chatui:testScreenshotTestDefaultDebugTestSuite      # verify
+#
+# Paparazzi (layoutlib):
+./gradlew :core:chatui:recordPaparazziDebug      # record (src/test/snapshots/images/, FQCN_method.png)
+./gradlew :core:chatui:verifyPaparazziDebug      # verify
 ```
 
 ## Architecture Conventions
@@ -160,6 +179,9 @@ typealias MediaPickerPanelSlot = @Composable (
 - **Popup windows split by widget**: material3 `DropdownMenu` items are findable *and* `performClick()`-able, even nested inside a `LazyColumn` row's own Box; a bare `Popup`'s content is findable but not clickable (semantics `OnClick` only). No outside tap — semantics click or real touch — fires `onDismissRequest`, so click-outside dismissal has no test face; keep the open flag row-local, where a spontaneous re-open on scroll-back would be observable.
 - **Import traps in gesture/pixel tests**: `longClick`, `asAndroidBitmap`, `toArgb` are top-level extensions needing explicit imports; `TouchInjectionScope` has no `click(Offset)` member — write `down(Offset(…))` + `up()`. The counting/geometry family is the same story (all top-level extensions in `androidx.compose.ui.test`): `assertCountEquals`, `onAllNodesWithText`, `onAllNodesWithTag`, `onFirst`, `getBoundsInRoot`. `onAllNodesWithText(x)[i]` indexing does work.
 - **`createComposeRule` is deprecated** in ui-test 1.12.1 (replacement lives in `androidx.compose.ui.test.junit4.v2`). The whole repo stays on v1; migrating is a user decision (③ §13.2 R-7), not a drive-by.
+- **Screenshot goldens need three locks or they drift/fail spuriously** (measured 2026-11-19, ticket screenshot-testing): ① `BugleTheme(darkTheme = false, dynamicColor = false)` — the default `dynamicColor = true` hits `dynamicLightColorScheme` on API 34, which under Robolectric returns the framework **stub** palette (not the repo's `LightColors`) and on real devices follows the wallpaper; ② `@Config(sdk = [34], qualifiers = RobolectricDeviceQualifiers.Pixel7)` — the window size is part of the PNG, and without qualifiers it follows Robolectric's default window so verify goes red for no reason; ③ a **fixed timestamp constant** — time labels compare against "now" and Robolectric's now is the real wall clock (gotcha above), so `System.currentTimeMillis()` goldens go red the next day.
+- **Interaction states are Roborazzi-only** (measured 2026-11-19): the two layoutlib-family engines capture the **first frame** — a controlled `revealed = EndToStart` renders the *closed* position in both the official screenshot engine **and** Paparazzi (even though Paparazzi drives its own choreographer loop), because neither pumps `LaunchedEffect`/`animateTo` to convergence. Roborazzi's compose test clock settles it after `waitForIdle()`. Same story for paging: `collectAsLazyPagingItems` under the official engine stays on the "Loading conversations…" intermediate state, so screen-level previews there are wrong-intent goldens — official track previews must compose static content (see `ConversationListScreenshotPreviews.kt`).
+- **Renaming a `@PreviewTest` function breaks the golden association** (official engine): the reference file name embeds the function name; treat first-record naming as final.
 
 ## Domain Vocabulary (from CONTEXT.md)
 | Term | Meaning | Avoid |
@@ -197,4 +219,5 @@ typealias MediaPickerPanelSlot = @Composable (
 - `docs/tickets/static-analysis-detekt-ktlint.md` — detekt 2.0.0-alpha.6 + ktlint wrapper + Compose rules: toolchain-forced version picks, config rulings (code style, disabled signature rules, `hiltViewModel` whitelist), baseline policy & per-module inventory
 - `docs/tickets/u4-mediapicker.md` — MediaPickerPanel implementation details & deliberate deviations
 - `docs/tickets/u7-message-search.md` — compound message search (keyword × SIM): interface shape, SQL semantics, LIKE-vs-FTS ruling
+- `docs/tickets/screenshot-testing.md` — screenshot testing, three engines side by side (Roborazzi / official test-suites / Paparazzi): version picks, per-engine capability rulings (interaction states are Roborazzi-only), golden determinism locks, task workflows
 - `docs/adr/` — Architecture Decision Records (strangler-fig, dual-store, execution engine, multi-activity Compose, clean-room port)

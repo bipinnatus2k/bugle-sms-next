@@ -1,14 +1,14 @@
 package dev.bipinnatus.messaging.feature.conversationlist
 
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onRoot
 import androidx.paging.compose.collectAsLazyPagingItems
 import com.github.takahirom.roborazzi.RobolectricDeviceQualifiers
 import com.github.takahirom.roborazzi.captureRoboImage
-import androidx.compose.ui.test.junit4.createComposeRule
-import androidx.compose.ui.test.onRoot
 import dev.bipinnatus.messaging.core.designsystem.BugleTheme
 import dev.bipinnatus.messaging.core.domain.ArchiveMode
 import dev.bipinnatus.messaging.core.domain.ConversationListItem
-import androidx.compose.material3.SnackbarHostState
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
