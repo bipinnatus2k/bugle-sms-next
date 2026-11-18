@@ -12,10 +12,29 @@
 plugins {
     id("messaging.android.library")
     id("messaging.compose")
+    // 截图测试(ticket screenshot-testing):只加 record/verify/compare 任务,
+    // verify 不进 check(用户裁定 2026-11-19)。
+    alias(libs.plugins.roborazzi)
+    // Paparazzi 探针(T0.4):layoutlib 渲染,仅声明支持 AGP 9.0.0;9.4.1 探针
+    // 失败即撤(用户裁定"探针裁决")。
+    alias(libs.plugins.paparazzi)
 }
 
 android {
     namespace = "dev.bipinnatus.messaging.core.chatui"
+    // 官方 Compose Preview Screenshot Testing(test-suites 路径)探针(T0.3):
+    // 文档要求 AGP 9.5.0-alpha03+ / engine 0.0.1-alpha16;实测 AGP 9.4.1 即识别
+    // (updateScreenshotTestDefaultDebugTestSuite / testScreenshotTestDefaultDebugTestSuite)。
+    testOptions {
+        screenshotTests.create("screenshotTest") {
+            engineVersion = "0.0.1-alpha16"
+            targetVariants.add("debug")
+            dependencies {
+                implementation(libs.androidx.compose.ui.tooling)
+                implementation("com.android.tools.screenshot:screenshot-validation-api:0.0.1-alpha16")
+            }
+        }
+    }
 }
 
 dependencies {
@@ -43,4 +62,9 @@ dependencies {
     testImplementation(libs.robolectric)
     testImplementation(libs.androidx.compose.ui.test.junit4)
     testImplementation(libs.androidx.compose.ui.test.manifest)
+
+    // Roborazzi 截图测试(ticket screenshot-testing):与既有像素断言同引擎
+    // (Robolectric NATIVE graphics);captureRoboImage 扩展在 roborazzi-compose。
+    testImplementation(libs.roborazzi)
+    testImplementation(libs.roborazzi.compose)
 }

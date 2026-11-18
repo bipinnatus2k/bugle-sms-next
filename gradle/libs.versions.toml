@@ -84,6 +84,19 @@ junit = "4.13.2"        # JUnit 4 (legacy-compatible test framework)
 robolectric = "4.17"    # JVM-side Android testing
 turbine = "1.2.1"       # Flow testing (app.cash.turbine)
 
+# ---- screenshot testing (2026-11-19, ticket screenshot-testing) -------------
+# Roborazzi 1.79.0(2026-11-12,Maven Central 实查最新):JVM 截图测试主力,跑在
+# Robolectric NATIVE graphics 上(要求 Robolectric ≥4.10,本仓 4.17;NATIVE 像素断言
+# 已在 :core:chatui 实证)。Gradle 9 实证可用,Windows 无碍。用户裁定:verify 为独立
+# 任务不进 check(2026-11-19)。
+roborazzi = "1.79.0"
+# Paparazzi 2.0.0-alpha05.1(2026-09-28):layoutlib(AS 预览引擎)渲染,作三引擎
+# 对比轨。对本仓 "alpha/beta/rc/dev rejected" 政策的显式豁免(用户计划批准,同
+# detektPlugin 先例):上游尚无 stable 2.x,且 2.0.0-alpha05.1 起才支持 AGP 9 线。
+# 上游仅声明 AGP 9.0.0,本仓 9.4.1 为探针实测(Windows layoutlib 历史上不稳,探针
+# 失败即搁置)。要求 Java 21+(本仓 JDK 21 满足)。
+paparazzi = "2.0.0-alpha05.1"
+
 # ---- static analysis (2026-11-19, ticket static-analysis-detekt-ktlint) -----
 # detekt. 2.0.0-alpha.6 = 对本仓 "alpha/beta/rc/dev rejected" 政策的显式豁免(用户
 # 计划批准):Kotlin 2.4.20 下 detekt 1.x 全线报废(detekt#8865,内嵌编译器元数据版本
@@ -124,7 +137,6 @@ espressoCore = "3.7.0"       # VCard 解析(S3b,替换 vendor :vendor:vcard 的�
 #
 #androidJunit5GradlePlugin = "2.0.1"
 androidxComposeConstraintLayout = "1.1.2"
-#paparazzi = "1.3.5"
 
 
 [libraries]
@@ -249,6 +261,12 @@ robolectric = { group = "org.robolectric", name = "robolectric", version.ref = "
 turbine = { group = "app.cash.turbine", name = "turbine", version.ref = "turbine" }
 kotlinx-coroutines-test = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-test", version.ref = "coroutines" }
 
+# ---- screenshot testing (Roborazzi;2026-11-19 Maven Central 实查) -----------
+# captureRoboImage 系列扩展在 roborazzi-compose;核心运行时在 roborazzi
+# (roborazzi-junit-rule 是 View 体系的 RoborazziRule,Compose 测试用不到,不引)。
+roborazzi = { group = "io.github.takahirom.roborazzi", name = "roborazzi", version.ref = "roborazzi" }
+roborazzi-compose = { group = "io.github.takahirom.roborazzi", name = "roborazzi-compose", version.ref = "roborazzi" }
+
 # ---- legacy app dependencies (migrated verbatim from Phase 0a) -------------
 androidx-activity = { group = "androidx.activity", name = "activity", version.ref = "androidxActivity" }
 androidx-annotation = { group = "androidx.annotation", name = "annotation", version.ref = "androidxAnnotation" }
@@ -288,6 +306,9 @@ hilt = { id = "com.google.dagger.hilt.android", version.ref = "hilt" }         #
 # detekt 2.0 线:插件 id 换新组织 dev.detekt(旧 io.gitlab.arturbosch.detekt 止于 1.x,
 # 在 Kotlin 2.4.20 上报废,见 [versions] 里 detektPlugin 的注释)。
 detekt = { id = "dev.detekt", version.ref = "detektPlugin" }
+# 截图测试:模块按 alias 逐个应用(沿 ksp/serialization 先例),根 build.gradle.kts
+# 里 apply false 声明 classpath;只提供 record/verify/compare 任务,不进 check。
+roborazzi = { id = "io.github.takahirom.roborazzi", version.ref = "roborazzi" }
+paparazzi = { id = "app.cash.paparazzi", version.ref = "paparazzi" }
 #android-junit5 = { id = "de.mannodermaus.android-junit5", version.ref = "androidJunit5GradlePlugin"}
 #android-test = { id = "com.android.test", version.ref = "agp"}
-#paparazzi = { id = "app.cash.paparazzi", version.ref = "paparazzi"}

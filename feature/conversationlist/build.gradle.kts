@@ -14,6 +14,9 @@ plugins {
     alias(libs.plugins.kotlin.serialization) // Nav3 返回栈经 kotlinx.serialization 持久化 NavKey
     id("messaging.compose")
     id("messaging.hilt")
+    // Roborazzi 截图测试(ticket screenshot-testing):只加 record/verify/compare
+    // 任务,verify 不进 check(用户裁定 2026-11-19)。
+    alias(libs.plugins.roborazzi)
 }
 
 android {
@@ -65,4 +68,9 @@ dependencies {
     testImplementation(libs.androidx.paging.testing)
     testImplementation(libs.androidx.compose.ui.test.junit4)
     testImplementation(libs.androidx.compose.ui.test.manifest)
+
+    // Roborazzi 截图测试(ticket screenshot-testing):captureRoboImage 扩展在
+    // roborazzi-compose;引擎与 :core:chatui 同(Robolectric NATIVE graphics)。
+    testImplementation(libs.roborazzi)
+    testImplementation(libs.roborazzi.compose)
 }

@@ -17,4 +17,8 @@ plugins {
     alias(libs.plugins.hilt) apply false
     // detekt 的约定插件按 id 应用这条 classpath(与上方 hilt 同理,load-bearing)。
     alias(libs.plugins.detekt) apply false
+    // 截图测试插件(模块逐个 alias 应用):只提供 record/verify/compare 任务,
+    // 不进 check(用户裁定 2026-11-19);classpath 声明 load-bearing(同 hilt 道理)。
+    alias(libs.plugins.roborazzi) apply false
+    alias(libs.plugins.paparazzi) apply false
 }
