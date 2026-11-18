@@ -48,6 +48,8 @@ A multi-module Android SMS/MMS app (AOSP Bugle derivative) written in Kotlin + C
 | coil3 | 3.6.3 | `libs.versions.toml` (`coil3`) |
 | paging | 3.5.3 | `libs.versions.toml` (`paging`) |
 | navigation3 | 1.2.0 | compileSdk 37 unlocks 1.2.x |
+| detekt | 2.0.0-alpha.6 | Kotlin 2.4.20 kills detekt 1.x entirely (detekt#8865, metadata ceiling 2.1, closed not planned) — only the 2.0 alpha line runs; explicit waiver of the catalog's "alpha rejected" policy. New Maven group/plugin id `dev.detekt` |
+| compose-rules (detekt) | 0.6.8 | `io.nlopez.compose.rules:detekt` — POM binds `dev.detekt:detekt-core:2.0.0-alpha.6`, must move together with the detekt version |
 
 Authoritative source for these numbers is `gradle/libs.versions.toml` and
 `build-logic/convention/src/main/kotlin/messaging.android.library.gradle.kts`
@@ -69,6 +71,15 @@ table that the catalog does not actually impose.
 
 # Lint (all modules)
 ./gradlew lint
+
+# Static analysis — detekt (2.0.0-alpha.6) + ktlint wrapper + Compose rules,
+# auto-wired into `check`. Existing findings live in per-module baselines
+# (config/detekt/baselines/<module>.xml); the gate only bites NEW code.
+./gradlew detekt
+# Regenerate baselines after config changes (per-module, chiptextfield excluded):
+./gradlew detektBaseline
+# Auto-fix formatting findings (ktlint wrapper) — MUTATES working files; review the diff before commit:
+./gradlew detekt --auto-correct
 
 # Stop Gradle daemons (required before clean test on Windows due to file locks)
 ./gradlew --stop
@@ -183,6 +194,7 @@ typealias MediaPickerPanelSlot = @Composable (
 - `docs/spec/README.md` — Clean-room chat UI port: spec index & status (execution order), plus the measured **"facts before writing the next spec"** list — resolved Compose artifact versions, `AnchoredDraggable`/`ListItem`/`DropdownMenu` API surfaces, gesture and pixel-assertion mechanics, snackbars and popup windows under Robolectric
 - `docs/adr/0005-clean-room-chat-ui-port.md` — Why chat UI is rebuilt from design ideas only (proprietary upstream license)
 - `docs/tickets/hygiene-boundaries.md` — Module boundary rules & completed tasks
+- `docs/tickets/static-analysis-detekt-ktlint.md` — detekt 2.0.0-alpha.6 + ktlint wrapper + Compose rules: toolchain-forced version picks, config rulings (code style, disabled signature rules, `hiltViewModel` whitelist), baseline policy & per-module inventory
 - `docs/tickets/u4-mediapicker.md` — MediaPickerPanel implementation details & deliberate deviations
 - `docs/tickets/u7-message-search.md` — compound message search (keyword × SIM): interface shape, SQL semantics, LIKE-vs-FTS ruling
 - `docs/adr/` — Architecture Decision Records (strangler-fig, dual-store, execution engine, multi-activity Compose, clean-room port)

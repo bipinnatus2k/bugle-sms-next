@@ -27,4 +27,6 @@ dependencies {
     implementation(libs.compose.compiler.gradlePlugin)
     implementation(libs.ksp.gradlePlugin)
     implementation(libs.hilt.gradlePlugin)
+    // dev.detekt gradle plugin:messaging.detekt 薄壳约定与 DevDetektSetup helper 的类路径。
+    implementation(libs.detekt.gradlePlugin)
 }

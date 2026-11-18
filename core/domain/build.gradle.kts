@@ -9,6 +9,8 @@ import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 // toolchain-download resolver is configured).
 plugins {
     alias(libs.plugins.kotlin.jvm)
+    // 静态分析(detekt + ktlint wrapper + Compose 规则):非 Android 模块按 id 应用薄壳。
+    id("messaging.detekt")
 }
 
 java {

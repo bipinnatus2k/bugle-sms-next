@@ -1,0 +1,918 @@
+<?xml version="1.0" ?>
+<SmellBaseline>
+  <ManuallySuppressedIssues/>
+  <CurrentIssues>
+    <ID>AnnotationSpacing:LaunchConversationActivity.kt:LaunchConversationActivity$@AndroidEntryPoint</ID>
+    <ID>ArgumentListWrapping:ApnsXmlProcessor.kt:ApnsXmlProcessor$( mInputParser.getAttributeValue(null, "mcc"), mInputParser.getAttributeValue(null, "mnc"))</ID>
+    <ID>ArgumentListWrapping:ApnsXmlProcessor.kt:ApnsXmlProcessor$("ApnsXmlProcessor: expecting end tag @" + xmlParserDebugContext())</ID>
+    <ID>ArgumentListWrapping:ApnsXmlProcessor.kt:ApnsXmlProcessor$("ApnsXmlProcessor: expecting start tag @" + xmlParserDebugContext())</ID>
+    <ID>ArgumentListWrapping:ApnsXmlProcessor.kt:ApnsXmlProcessor$("MmsConfig: expecting start or end tag @" + xmlParserDebugContext())</ID>
+    <ID>ArgumentListWrapping:AppNavHost.kt:( activity, conversationId, messageId, )</ID>
+    <ID>ArgumentListWrapping:AppNavHost.kt:( activity, conversationId, null /* draft */, null /* activityOptions */, false /* withCustomTransition */ )</ID>
+    <ID>ArgumentListWrapping:AppNavHost.kt:ScrolledToNewestSeen$( activity.applicationContext, SeenEntryPoint::class.java, )</ID>
+    <ID>ArgumentListWrapping:ApplicationSettingsActivity.kt:ApplicationSettingsActivity$( ChangeDefaultSmsAppHelper.REQUEST_SET_DEFAULT_SMS_APP, result.resultCode, null, )</ID>
+    <ID>ArgumentListWrapping:ApplicationSettingsActivity.kt:ApplicationSettingsActivity$( UIIntents.UI_INTENT_EXTRA_TOP_LEVEL_SETTINGS, false )</ID>
+    <ID>ArgumentListWrapping:ApplicationSettingsActivity.kt:ApplicationSettingsActivity$( this, -1 /* 默认订阅 */, null /* 标题回退 "高级设置" */ )</ID>
+    <ID>ArgumentListWrapping:Assert.kt:Assert$( "Expected value in range [$rangeMinInclusive, " + "$rangeMaxInclusive], but was $`val`", false )</ID>
+    <ID>ArgumentListWrapping:Assert.kt:Assert$( "Expected value in range [$rangeMinInclusive, " + "$rangeMaxInclusive], but was $value", false )</ID>
+    <ID>ArgumentListWrapping:BootAndPackageReplacedReceiver.kt:BootAndPackageReplacedReceiver$( BuglePrefsKeys.LATEST_NOTIFICATION_MESSAGE_TIMESTAMP, Long.MIN_VALUE )</ID>
+    <ID>ArgumentListWrapping:BootAndPackageReplacedReceiver.kt:BootAndPackageReplacedReceiver$( context.applicationContext, BootNotifierEntryPoint::class.java, )</ID>
+    <ID>ArgumentListWrapping:BootAndPackageReplacedReceiver.kt:BootAndPackageReplacedReceiver$(LogUtil.BUGLE_TAG, "BootAndPackageReplacedReceiver got unexpected action: " + intent.action)</ID>
+    <ID>ArgumentListWrapping:BugleApplication.kt:BugleApplication$( BuglePrefsKeys.SHARED_PREFERENCES_VERSION, targetVersion )</ID>
+    <ID>ArgumentListWrapping:BugleApplication.kt:BugleApplication$( object : SubscriptionManager.OnSubscriptionsChangedListener() { override fun onSubscriptionsChanged() { // TODO: This dynamically changes the mms config that app is // currently using. It may cause inconsistency in some cases. We need to // check the usage of mms config and handle the dynamic change // gracefully MmsConfig.loadAsync(context) // S6/C5: flipped to the modern stack (was // ParticipantRefresh.refreshSelfParticipants()). ParticipantRefreshAccess.refreshSelfParticipants(context) } })</ID>
+    <ID>ArgumentListWrapping:BugleApplication.kt:BugleApplication$(LogUtil.BUGLE_TAG, "Shared prefs downgrade requested and ignored. " + "oldVersion = $existingVersion, newVersion = $targetVersion")</ID>
+    <ID>ArgumentListWrapping:BugleApplication.kt:BugleApplication$(LogUtil.BUGLE_TAG, "Upgrading shared prefs from $existingVersion" + " to $targetVersion")</ID>
+    <ID>ArgumentListWrapping:BugleApplication.kt:BugleApplication.Companion$(object : BroadcastReceiver() { override fun onReceive(context: Context, intent: Intent) { LogUtil.i(TAG, "Carrier config changed. Reloading MMS config.") MmsConfig.loadAsync(context) } }, IntentFilter(CarrierConfigManager.ACTION_CARRIER_CONFIG_CHANGED), 0/* UNAUDITED */)</ID>
+    <ID>ArgumentListWrapping:BugleApplication.kt:BugleApplication.Companion$(object : BroadcastReceiver() { override fun onReceive(context: Context, intent: Intent) { LogUtil.i(TAG, "Carrier config changed. Reloading MMS config.") MmsConfig.loadAsync(context) } }, IntentFilter(CarrierConfigManager.ACTION_CARRIER_CONFIG_CHANGED), RECEIVER_EXPORTED /* UNAUDITED */)</ID>
+    <ID>ArgumentListWrapping:BuglePrefsImpl.kt:BuglePrefsImpl$( getSharedPreferencesName(), Context.MODE_PRIVATE )</ID>
+    <ID>ArgumentListWrapping:BugleStaticContext.kt:BugleStaticContext$( "BugleStaticContext: application context not wired. BugleApplication.onCreate " + "(or CharacterizationTestRule in tests) must install it before any static " + "accessor reads it; see Factory.kt history for the previous registration seam.")</ID>
+    <ID>ArgumentListWrapping:BugleSubscriptionPrefs.kt:BugleSubscriptionPrefs$( BuglePrefs.getApplicationPrefs(), "auto_retrieve_mms", R.string.auto_retrieve_mms_pref_key, R.bool.auto_retrieve_mms_pref_default )</ID>
+    <ID>ArgumentListWrapping:BugleSubscriptionPrefs.kt:BugleSubscriptionPrefs$( BuglePrefs.getApplicationPrefs(), "delivery_reports", R.string.delivery_reports_pref_key, R.bool.delivery_reports_pref_default )</ID>
+    <ID>ArgumentListWrapping:BugleSubscriptionPrefs.kt:BugleSubscriptionPrefs$( BuglePrefs.getApplicationPrefs(), "group_messaging", R.string.group_mms_pref_key, R.bool.group_mms_pref_default )</ID>
+    <ID>ArgumentListWrapping:BugleSubscriptionPrefs.kt:BugleSubscriptionPrefs$( BuglePrefs.getApplicationPrefs(), "mms_phone_number", R.string.mms_phone_number_pref_key, null )</ID>
+    <ID>ArgumentListWrapping:BugleUserAgentInfoLoader.kt:BugleUserAgentInfoLoader$( Context.TELEPHONY_SERVICE)</ID>
+    <ID>ArgumentListWrapping:ClassZeroActivity.kt:ClassZeroActivity$( context, com.android.messaging.util.LogUtil.BUGLE_TAG)</ID>
+    <ID>ArgumentListWrapping:ClassZeroActivity.kt:ClassZeroActivity$( onClick = { onSave() }, content = { Text(stringResource(com.android.messaging.R.string.save)) })</ID>
+    <ID>ArgumentListWrapping:ClassZeroActivity.kt:ClassZeroActivity$(channel?.sound, false, AudioManager.STREAM_NOTIFICATION, OBSERVABLE_CONVERSATION_NOTIFICATION_VOLUME)</ID>
+    <ID>ArgumentListWrapping:ConversationActivity.kt:ConversationActivity$( UIIntents.UI_INTENT_EXTRA_GOTO_CONVERSATION_LIST, false )</ID>
+    <ID>ArgumentListWrapping:ConversationPickerAccess.kt:( com.android.messaging.R.string.forward_message_activity_title)</ID>
+    <ID>ArgumentListWrapping:DataStoreSettingsRepository.kt:DataStoreSettingsRepositoryImpl$( R.string.sim_specific_settings, self.subscriptionName.orEmpty())</ID>
+    <ID>ArgumentListWrapping:DataStoreSettingsRepository.kt:DataStoreSettingsRepositoryImpl$( phoneUtils.getCanonicalForSelf(false /* allowOverride */))</ID>
+    <ID>ArgumentListWrapping:DataStoreSettingsRepository.kt:DataStoreSettingsRepositoryImpl$( subId, context.getString(R.string.auto_retrieve_mms_when_roaming_pref_key), enabled)</ID>
+    <ID>ArgumentListWrapping:DataStoreSettingsRepositoryPrefsTest.kt:DataStoreSettingsRepositoryPrefsTest$("legacy mirror kept for MmsUtils.groupMmsEnabled", false, BuglePrefs.getSubscriptionPrefs(0).getBoolean(key, true))</ID>
+    <ID>ArgumentListWrapping:DataStoreSettingsRepositoryPrefsTest.kt:DataStoreSettingsRepositoryPrefsTest$("legacy mirror kept for MmsUtils.isDeliveryReportRequired", true, BuglePrefs.getSubscriptionPrefs(0).getBoolean(key, false))</ID>
+    <ID>ArgumentListWrapping:DataStoreSettingsRepositoryPrefsTest.kt:DataStoreSettingsRepositoryPrefsTest$("phone pref cleared on empty input", null, SubscriptionDataStore.create(context(), 0).getPhoneNumber())</ID>
+    <ID>ArgumentListWrapping:DatabaseMessages.kt:DatabaseMessages.MmsAddr$( getStringBytes(cursor.getString(INDEX_ADDRESS), CharacterSets.ISO_8859_1), charset)</ID>
+    <ID>ArgumentListWrapping:DatabaseMessages.kt:DatabaseMessages.MmsMessage$( getStringBytes(mSubject!!, CharacterSets.ISO_8859_1), mSubjectCharset)</ID>
+    <ID>ArgumentListWrapping:DatabaseMessages.kt:DatabaseMessages.MmsPart$( MediaMetadataRetriever.METADATA_KEY_MIMETYPE)</ID>
+    <ID>ArgumentListWrapping:DatabaseMessages.kt:DatabaseMessages.MmsPart$(TAG, "DatabaseMessages.MmsPart: loading text from file failed: " + e, e)</ID>
+    <ID>ArgumentListWrapping:DebugActivity.kt:DebugActivity$( applicationContext, DebugEntryPoint::class.java)</ID>
+    <ID>ArgumentListWrapping:DebugScreen.kt:( sender, body, subIdText.toIntOrNull() ?: -1, )</ID>
+    <ID>ArgumentListWrapping:DebugScreen.kt:( value = body, onValueChange = { body = it }, label = { Text("正文") }, modifier = Modifier.fillMaxWidth(), )</ID>
+    <ID>ArgumentListWrapping:DebugScreen.kt:( value = forceMsgId, onValueChange = { forceMsgId = it }, label = { Text("消息 id(见下方消息表)") }, singleLine = true, modifier = Modifier.fillMaxWidth(), )</ID>
+    <ID>ArgumentListWrapping:DebugScreen.kt:( value = sender, onValueChange = { sender = it }, label = { Text("发件人") }, singleLine = true, modifier = Modifier.fillMaxWidth(), )</ID>
+    <ID>ArgumentListWrapping:DebugScreen.kt:( value = subIdText, onValueChange = { subIdText = it }, label = { Text("subId(-1=默认)") }, singleLine = true, modifier = Modifier.fillMaxWidth(), )</ID>
+    <ID>ArgumentListWrapping:FileProvider.kt:FileProvider.Companion$( ContentResolver.SCHEME_CONTENT)</ID>
+    <ID>ArgumentListWrapping:GifTranscoder.kt:GifTranscoder$( TAG, String.format( Locale.getDefault(), "Resized GIF (%s) in %d ms, %s =&gt; %s (%.0f%%)", LogUtil.sanitizePII(filePath), elapsedMs, Formatter.formatShortFileSize(context, inputSize), Formatter.formatShortFileSize(context, outputSize), compression * 100.0f ) )</ID>
+    <ID>ArgumentListWrapping:ImageUtils.kt:ImageUtils.Companion$( androidx.exifinterface.media.ExifInterface.TAG_ORIENTATION, -1 )</ID>
+    <ID>ArgumentListWrapping:ImageUtils.kt:ImageUtils.ImageResizer$( Locale.getDefault(), "Cannot resize image: widthLimit=%d heightLimit=%d byteLimit=%d " + "imageWidth=%d imageHeight=%d", mWidthLimit, mHeightLimit, mByteLimit, mWidth, mHeight )</ID>
+    <ID>ArgumentListWrapping:ImageUtils.kt:ImageUtils.ImageResizer$( LogUtil.BUGLE_IMAGE_TAG, "getResizedImageData: Retrying at sampleSize " + mSampleSize )</ID>
+    <ID>ArgumentListWrapping:ImageUtils.kt:ImageUtils.ImageResizer$( LogUtil.BUGLE_IMAGE_TAG, "getResizedImageData: attempt=$attempt" + " limit (w=$mWidthLimit h=$mHeightLimit) quality=" + mQuality + " scale=$mScaleFactor sampleSize=$mSampleSize" )</ID>
+    <ID>ArgumentListWrapping:ImageUtils.kt:ImageUtils.ImageResizer$( LogUtil.BUGLE_IMAGE_TAG, "getResizedImageData: decoded w,h=" + mDecoded!!.width + "," + mDecoded!!.height )</ID>
+    <ID>ArgumentListWrapping:ImageUtils.kt:ImageUtils.ImageResizer$( LogUtil.BUGLE_IMAGE_TAG, "getResizedImageData: scaled w,h=" + mScaled!!.width + "," + mScaled!!.height )</ID>
+    <ID>ArgumentListWrapping:ImageUtils.kt:ImageUtils.ImageResizer$( LogUtil.BUGLE_IMAGE_TAG, String.format( Locale.getDefault(), "Cannot resize image: widthLimit=%d heightLimit=%d byteLimit=%d " + "imageWidth=%d imageHeight=%d", mWidthLimit, mHeightLimit, mByteLimit, mWidth, mHeight ) )</ID>
+    <ID>ArgumentListWrapping:ImageUtils.kt:ImageUtils.ImageResizer$( TAG, "Could not create FileInputStream with path of " + outputFilePath, e )</ID>
+    <ID>ArgumentListWrapping:ImageUtils.kt:ImageUtils.ImageResizer$( TAG, "Could not create FileInputStream with path of $inputFilePath", e )</ID>
+    <ID>ArgumentListWrapping:ImageUtils.kt:ImageUtils.ImageResizer$( mDecoded!!, 0, 0, decodedWidth, decodedHeight, mMatrix, false /* filter */ )</ID>
+    <ID>ArgumentListWrapping:LaunchConversationActivity.kt:LaunchConversationActivity$(applicationContext, conversationId, mSmsBody)</ID>
+    <ID>ArgumentListWrapping:LegacyMmsModule.kt:MmsConfigOverridesSourceImpl$(android.support.v7.mms.UserAgentInfoLoader.CONFIG_UA_PROF_URL, userAgentLoader.getUAProfUrl())</ID>
+    <ID>ArgumentListWrapping:LegacyMmsModule.kt:MmsConfigOverridesSourceImpl$(android.support.v7.mms.UserAgentInfoLoader.CONFIG_USER_AGENT, userAgentLoader.getUserAgent())</ID>
+    <ID>ArgumentListWrapping:LegacyMmsOperationsImpl.kt:LegacyMmsOperationsImpl$( // :368-374 params.conversationId, false /*success*/, MmsUtils.MMS_REQUEST_MANUAL_RETRY, false /*isSms*/, params.subId, false /*isSend*/, )</ID>
+    <ID>ArgumentListWrapping:LegacyMmsOperationsImpl.kt:LegacyMmsOperationsImpl$( conversationId)</ID>
+    <ID>ArgumentListWrapping:LegacyMmsOperationsImpl.kt:LegacyMmsOperationsImpl$(if (isSend) R.string.send_message_failure else R.string.download_message_failure)</ID>
+    <ID>ArgumentListWrapping:LegacyMmsOperationsImpl.kt:LegacyMmsOperationsImpl$(if (isSend) R.string.send_message_success else R.string.download_message_success)</ID>
+    <ID>ArgumentListWrapping:LegacySmsReceiveModule.kt:LegacyConversationUiBridgeImpl$( BugleStaticContext.get(), conversationId, selfId, )</ID>
+    <ID>ArgumentListWrapping:LogUtil.kt:LogUtil$( android.util.Log.ASSERT, tag, "wtf\n$msg" + '\n' + Log.getStackTraceString(tr) )</ID>
+    <ID>ArgumentListWrapping:MediaScratchFileProvider.kt:MediaScratchFileProvider.Companion$(TAG, "getFileWithExtension: path " + filePath.canonicalPath + " does not start with " + getDirectory(context).canonicalPath)</ID>
+    <ID>ArgumentListWrapping:MediaScratchFileProvider.kt:MediaScratchFileProvider.Companion$(getDirectory(context), if (TextUtils.isEmpty(extension)) path else path + "." + extension)</ID>
+    <ID>ArgumentListWrapping:MessagingNotifierImpl.kt:MessagingNotifierImpl$( R.drawable.ic_wear_reply, replyLabel, replyPendingIntent, )</ID>
+    <ID>ArgumentListWrapping:MessagingNotifierImpl.kt:MessagingNotifierImpl$( R.plurals.notification_download_failures, downloadFailures, downloadFailures, failedConversationCount, )</ID>
+    <ID>ArgumentListWrapping:MessagingNotifierImpl.kt:MessagingNotifierImpl$( R.plurals.notification_new_messages, total, total, )</ID>
+    <ID>ArgumentListWrapping:MessagingNotifierImpl.kt:MessagingNotifierImpl$( R.plurals.notification_send_failures, sendFailures, sendFailures, failedConversationCount, )</ID>
+    <ID>ArgumentListWrapping:MessagingNotifierImpl.kt:MessagingNotifierImpl$( context, convId.toString(), null /* selfId extra 可空,服务端解析 */, false /* requiresMms:发送时按内容定 */, (convId % (Int.MAX_VALUE - 1)).toInt(), )</ID>
+    <ID>ArgumentListWrapping:MessagingNotifierImpl.kt:MessagingNotifierImpl$( convId, messages, convInfos[convId], silent = silent || suppressed || !hasAlertable, )</ID>
+    <ID>ArgumentListWrapping:MessagingNotifierImplTest.kt:MessagingNotifierImplTest$( messageId = 1, conversationId = 1, textParts = "x", senderFullName = null, senderFirstName = null, receivedTimestamp = System.currentTimeMillis(), isManualDownloadNeeded = false, seen = seen, )</ID>
+    <ID>ArgumentListWrapping:MessagingNotifierImplTest.kt:MessagingNotifierImplTest$( messageId = 1, conversationId = 1, textParts = "x", senderFullName = null, senderFirstName = null, receivedTimestamp = System.currentTimeMillis(), isManualDownloadNeeded = false, seen = true, )</ID>
+    <ID>ArgumentListWrapping:MessagingNotifierImplTest.kt:MessagingNotifierImplTest$("INSERT INTO conversations (_id, sort_timestamp, archive_status, name) " + "VALUES (90, 1000, 0, 'Alice')")</ID>
+    <ID>ArgumentListWrapping:MessagingNotifierImplTest.kt:MessagingNotifierImplTest$("INSERT INTO conversations (_id, sort_timestamp, archive_status, name) " + "VALUES (91, 2000, 0, 'Bob')")</ID>
+    <ID>ArgumentListWrapping:MessagingNotifierImplTest.kt:MessagingNotifierImplTest$("INSERT INTO conversations (_id, sort_timestamp, archive_status, name) " + "VALUES (93, 1000, 0, 'Carol')")</ID>
+    <ID>ArgumentListWrapping:MessagingNotifierImplTest.kt:MessagingNotifierImplTest$("INSERT INTO conversations (_id, sort_timestamp, archive_status, name) " + "VALUES (95, ${System.currentTimeMillis()}, 0, 'Bob')")</ID>
+    <ID>ArgumentListWrapping:MessagingNotifierImplTest.kt:MessagingNotifierImplTest$("INSERT INTO conversations (_id, sort_timestamp, archive_status, name) " + "VALUES (95, 1000, 0, 'Dave')")</ID>
+    <ID>ArgumentListWrapping:MessagingNotifierImplTest.kt:MessagingNotifierImplTest$("INSERT INTO conversations (_id, sort_timestamp, archive_status, name) " + "VALUES (96, ${System.currentTimeMillis()}, 0, 'Bob')")</ID>
+    <ID>ArgumentListWrapping:MessagingNotifierImplTest.kt:MessagingNotifierImplTest$("INSERT INTO conversations (_id, sort_timestamp, archive_status, name) " + "VALUES (97, 1000, 0, 'Eve')")</ID>
+    <ID>ArgumentListWrapping:MessagingNotifierImplTest.kt:MessagingNotifierImplTest$("INSERT INTO conversations (_id, sort_timestamp, archive_status, name) " + "VALUES (98, ${System.currentTimeMillis()}, 0, '甲')")</ID>
+    <ID>ArgumentListWrapping:MessagingNotifierImplTest.kt:MessagingNotifierImplTest$("INSERT INTO conversations (_id, sort_timestamp, archive_status, name) " + "VALUES (99, ${System.currentTimeMillis()}, 0, '乙')")</ID>
+    <ID>ArgumentListWrapping:MessagingNotifierImplTest.kt:MessagingNotifierImplTest$("INSERT INTO conversations (_id, sort_timestamp, archive_status, name, icon) " + "VALUES (94, 1000, 0, 'Carol', 'messaging://avatar/l?n=Carol&amp;i=carol')")</ID>
+    <ID>ArgumentListWrapping:MessagingNotifierImplTest.kt:MessagingNotifierImplTest$("INSERT INTO messages (_id, conversation_id, message_status, received_timestamp, " + "read, seen) VALUES (92, 90, 100, ${System.currentTimeMillis()}, 0, 0)")</ID>
+    <ID>ArgumentListWrapping:MessagingNotifierImplTest.kt:MessagingNotifierImplTest$("INSERT INTO messages (_id, conversation_id, message_status, received_timestamp, " + "read, seen) VALUES (93, 91, 100, ${System.currentTimeMillis()}, 0, 0)")</ID>
+    <ID>ArgumentListWrapping:MessagingNotifierImplTest.kt:MessagingNotifierImplTest$("INSERT INTO messages (_id, conversation_id, message_status, received_timestamp, " + "read, seen) VALUES (94, 93, 100, ${System.currentTimeMillis()}, 0, 1)")</ID>
+    <ID>ArgumentListWrapping:MessagingNotifierImplTest.kt:MessagingNotifierImplTest$("INSERT INTO messages (_id, conversation_id, message_status, received_timestamp, " + "read, seen) VALUES (96, 95, 100, $received, 0, 0)")</ID>
+    <ID>ArgumentListWrapping:MessagingNotifierImplTest.kt:MessagingNotifierImplTest$("INSERT INTO messages (_id, conversation_id, message_status, received_timestamp, " + "read, seen) VALUES (97, 94, 100, ${System.currentTimeMillis()}, 0, 0)")</ID>
+    <ID>ArgumentListWrapping:MessagingNotifierImplTest.kt:MessagingNotifierImplTest$("INSERT INTO messages (_id, conversation_id, message_status, received_timestamp, " + "read, seen) VALUES (98, 97, 100, $received, 0, 0)")</ID>
+    <ID>ArgumentListWrapping:MessagingNotifierImplTest.kt:MessagingNotifierImplTest$("INSERT INTO messages (_id, conversation_id, message_status, received_timestamp, " + "read, seen, sent_timestamp) VALUES (100, 98, 8, ${System.currentTimeMillis()}, 1, 1, ${System.currentTimeMillis()})")</ID>
+    <ID>ArgumentListWrapping:MessagingNotifierImplTest.kt:MessagingNotifierImplTest$("INSERT INTO messages (_id, conversation_id, message_status, received_timestamp, " + "read, seen, sent_timestamp) VALUES (101, 99, 106, ${System.currentTimeMillis()}, 1, 1, ${System.currentTimeMillis()})")</ID>
+    <ID>ArgumentListWrapping:MessagingNotifierImplTest.kt:MessagingNotifierImplTest$("INSERT INTO messages (_id, conversation_id, message_status, received_timestamp, " + "read, seen, sent_timestamp) VALUES (96, 95, 8, ${System.currentTimeMillis()}, 1, 1, ${System.currentTimeMillis()})")</ID>
+    <ID>ArgumentListWrapping:MessagingNotifierImplTest.kt:MessagingNotifierImplTest$("INSERT INTO messages (_id, conversation_id, message_status, received_timestamp, " + "read, seen, sent_timestamp) VALUES (97, 96, 106, ${System.currentTimeMillis()}, 1, 1, ${System.currentTimeMillis()})")</ID>
+    <ID>ArgumentListWrapping:MessagingNotifierImplTest.kt:MessagingNotifierImplTest$("INSERT INTO parts (_id, message_id, conversation_id, text, content_type) " + "VALUES (900, 92, 90, 'hello', 'text/plain')")</ID>
+    <ID>ArgumentListWrapping:MessagingNotifierImplTest.kt:MessagingNotifierImplTest$("INSERT INTO parts (_id, message_id, conversation_id, text, content_type) " + "VALUES (901, 97, 94, 'hi', 'text/plain')")</ID>
+    <ID>ArgumentListWrapping:MmsConfig.kt:MmsConfig$( CarrierConfigValuesLoader.CONFIG_SEND_MULTIPART_SMS_AS_SEPARATE_MESSAGES, CarrierConfigValuesLoader.CONFIG_SEND_MULTIPART_SMS_AS_SEPARATE_MESSAGES_DEFAULT)</ID>
+    <ID>ArgumentListWrapping:MmsConfig.kt:MmsConfig$(CarrierConfigValuesLoader.CONFIG_ALIAS_ENABLED, CarrierConfigValuesLoader.CONFIG_ALIAS_ENABLED_DEFAULT)</ID>
+    <ID>ArgumentListWrapping:MmsConfig.kt:MmsConfig$(CarrierConfigValuesLoader.CONFIG_ALIAS_MAX_CHARS, CarrierConfigValuesLoader.CONFIG_ALIAS_MAX_CHARS_DEFAULT)</ID>
+    <ID>ArgumentListWrapping:MmsConfig.kt:MmsConfig$(CarrierConfigValuesLoader.CONFIG_ALIAS_MIN_CHARS, CarrierConfigValuesLoader.CONFIG_ALIAS_MIN_CHARS_DEFAULT)</ID>
+    <ID>ArgumentListWrapping:MmsConfig.kt:MmsConfig$(CarrierConfigValuesLoader.CONFIG_ALLOW_ATTACH_AUDIO, CarrierConfigValuesLoader.CONFIG_ALLOW_ATTACH_AUDIO_DEFAULT)</ID>
+    <ID>ArgumentListWrapping:MmsConfig.kt:MmsConfig$(CarrierConfigValuesLoader.CONFIG_CELL_BROADCAST_APP_LINKS, CarrierConfigValuesLoader.CONFIG_CELL_BROADCAST_APP_LINKS_DEFAULT)</ID>
+    <ID>ArgumentListWrapping:MmsConfig.kt:MmsConfig$(CarrierConfigValuesLoader.CONFIG_EMAIL_GATEWAY_NUMBER, CarrierConfigValuesLoader.CONFIG_EMAIL_GATEWAY_NUMBER_DEFAULT)</ID>
+    <ID>ArgumentListWrapping:MmsConfig.kt:MmsConfig$(CarrierConfigValuesLoader.CONFIG_ENABLED_NOTIFY_WAP_MMSC, CarrierConfigValuesLoader.CONFIG_ENABLED_NOTIFY_WAP_MMSC_DEFAULT)</ID>
+    <ID>ArgumentListWrapping:MmsConfig.kt:MmsConfig$(CarrierConfigValuesLoader.CONFIG_ENABLED_TRANS_ID, CarrierConfigValuesLoader.CONFIG_ENABLED_TRANS_ID_DEFAULT)</ID>
+    <ID>ArgumentListWrapping:MmsConfig.kt:MmsConfig$(CarrierConfigValuesLoader.CONFIG_ENABLE_GROUP_MMS, CarrierConfigValuesLoader.CONFIG_ENABLE_GROUP_MMS_DEFAULT)</ID>
+    <ID>ArgumentListWrapping:MmsConfig.kt:MmsConfig$(CarrierConfigValuesLoader.CONFIG_ENABLE_MULTIPART_SMS, CarrierConfigValuesLoader.CONFIG_ENABLE_MULTIPART_SMS_DEFAULT)</ID>
+    <ID>ArgumentListWrapping:MmsConfig.kt:MmsConfig$(CarrierConfigValuesLoader.CONFIG_ENABLE_SMS_DELIVERY_REPORTS, CarrierConfigValuesLoader.CONFIG_ENABLE_SMS_DELIVERY_REPORTS_DEFAULT)</ID>
+    <ID>ArgumentListWrapping:MmsConfig.kt:MmsConfig$(CarrierConfigValuesLoader.CONFIG_MAX_IMAGE_HEIGHT, CarrierConfigValuesLoader.CONFIG_MAX_IMAGE_HEIGHT_DEFAULT)</ID>
+    <ID>ArgumentListWrapping:MmsConfig.kt:MmsConfig$(CarrierConfigValuesLoader.CONFIG_MAX_IMAGE_WIDTH, CarrierConfigValuesLoader.CONFIG_MAX_IMAGE_WIDTH_DEFAULT)</ID>
+    <ID>ArgumentListWrapping:MmsConfig.kt:MmsConfig$(CarrierConfigValuesLoader.CONFIG_MAX_MESSAGE_SIZE, CarrierConfigValuesLoader.CONFIG_MAX_MESSAGE_SIZE_DEFAULT)</ID>
+    <ID>ArgumentListWrapping:MmsConfig.kt:MmsConfig$(CarrierConfigValuesLoader.CONFIG_MAX_MESSAGE_TEXT_SIZE, CarrierConfigValuesLoader.CONFIG_MAX_MESSAGE_TEXT_SIZE_DEFAULT)</ID>
+    <ID>ArgumentListWrapping:MmsConfig.kt:MmsConfig$(CarrierConfigValuesLoader.CONFIG_MAX_SUBJECT_LENGTH, CarrierConfigValuesLoader.CONFIG_MAX_SUBJECT_LENGTH_DEFAULT)</ID>
+    <ID>ArgumentListWrapping:MmsConfig.kt:MmsConfig$(CarrierConfigValuesLoader.CONFIG_RECIPIENT_LIMIT, CarrierConfigValuesLoader.CONFIG_RECIPIENT_LIMIT_DEFAULT)</ID>
+    <ID>ArgumentListWrapping:MmsConfig.kt:MmsConfig$(CarrierConfigValuesLoader.CONFIG_SMS_TO_MMS_TEXT_LENGTH_THRESHOLD, CarrierConfigValuesLoader.CONFIG_SMS_TO_MMS_TEXT_LENGTH_THRESHOLD_DEFAULT)</ID>
+    <ID>ArgumentListWrapping:MmsConfig.kt:MmsConfig$(CarrierConfigValuesLoader.CONFIG_SMS_TO_MMS_TEXT_THRESHOLD, CarrierConfigValuesLoader.CONFIG_SMS_TO_MMS_TEXT_THRESHOLD_DEFAULT)</ID>
+    <ID>ArgumentListWrapping:MmsConfig.kt:MmsConfig$(CarrierConfigValuesLoader.CONFIG_SUPPORT_MMS_CONTENT_DISPOSITION, CarrierConfigValuesLoader.CONFIG_SUPPORT_MMS_CONTENT_DISPOSITION_DEFAULT)</ID>
+    <ID>ArgumentListWrapping:MmsFileProvider.kt:MmsFileProvider.Companion$(TAG, "getFile: path " + filePath.canonicalPath + " does not start with " + getDirectory(context).canonicalPath)</ID>
+    <ID>ArgumentListWrapping:MmsSmsUtils.kt:MmsSmsUtils.Threads.Companion$( "content://mms-sms/threadID")</ID>
+    <ID>ArgumentListWrapping:MmsSmsUtils.kt:MmsSmsUtils.Threads.Companion$( android.provider.Telephony.MmsSms.CONTENT_URI, "conversations")</ID>
+    <ID>ArgumentListWrapping:MmsSmsUtils.kt:MmsSmsUtils.Threads.Companion$(LogUtil.BUGLE_DATAMODEL_TAG, "getOrCreateThreadId failed with " + LogUtil.sanitizePII(recipients.toString()))</ID>
+    <ID>ArgumentListWrapping:MmsSmsUtils.kt:MmsSmsUtils.Threads.Companion$(LogUtil.BUGLE_DATAMODEL_TAG, "getOrCreateThreadId returned no rows!")</ID>
+    <ID>ArgumentListWrapping:MmsSmsUtils.kt:MmsSmsUtils.Threads.Companion$(context, context.contentResolver, uri, ID_PROJECTION, null, null, null)</ID>
+    <ID>ArgumentListWrapping:MmsUtils.kt:MmsUtils$( Locale.US, "%s != '%s' AND %s = ?", Mms.Part.CONTENT_TYPE, ContentType.APP_SMIL, Mms.Part.MSG_ID)</ID>
+    <ID>ArgumentListWrapping:MmsUtils.kt:MmsUtils$( context, resolver, Sms.CONTENT_URI, TEST_DATE_SENT_PROJECTION, null /*selection*/, null /*selectionArgs*/, Sms.DATE_SENT + " ASC LIMIT 1")</ID>
+    <ID>ArgumentListWrapping:MmsUtils.kt:MmsUtils$( resources.getString(com.android.messaging.R.string.auto_retrieve_mms_pref_key), resources.getBoolean(com.android.messaging.R.bool.auto_retrieve_mms_pref_default))</ID>
+    <ID>ArgumentListWrapping:MmsUtils.kt:MmsUtils$( resources.getString(com.android.messaging.R.string.auto_retrieve_mms_when_roaming_pref_key), resources.getBoolean(com.android.messaging.R.bool.auto_retrieve_mms_when_roaming_pref_default))</ID>
+    <ID>ArgumentListWrapping:MmsUtils.kt:MmsUtils$(context, resolver, MMS_PART_CONTENT_URI, DatabaseMessages.MmsPart.PROJECTION, selection, arrayOf(java.lang.String.valueOf(rowId)), null /*sortOrder*/)</ID>
+    <ID>ArgumentListWrapping:MmsUtils.kt:MmsUtils$(context, resolver, mmsUri, DatabaseMessages.MmsMessage.getProjection(), null /*selection*/, null /*selectionArgs*/, null /*sortOrder*/)</ID>
+    <ID>ArgumentListWrapping:MmsWapPushDeliverReceiver.kt:MmsWapPushDeliverReceiver$( intent, EXTRA_SUBSCRIPTION )</ID>
+    <ID>ArgumentListWrapping:NoConfirmationSmsSendService.kt:NoConfirmationSmsSendService$( applicationContext, NoConfirmationSendEntryPoint::class.java, )</ID>
+    <ID>ArgumentListWrapping:NotificationImages.kt:NotificationImages$( context.resources, R.drawable.ic_person_light, context.theme, )</ID>
+    <ID>ArgumentListWrapping:NotificationPlayer.kt:NotificationPlayer.CreationAndCompletionThread$( null, mCmd.stream, if (mCmd.looping) AudioManager.AUDIOFOCUS_GAIN_TRANSIENT else AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK )</ID>
+    <ID>ArgumentListWrapping:NotificationReceiver.kt:NotificationReceiver$( context.applicationContext, RedownloadEntryPoint::class.java, )</ID>
+    <ID>ArgumentListWrapping:NotifierAccess.kt:NotifierAccess$( context.applicationContext, NotifierEntryPoint::class.java, )</ID>
+    <ID>ArgumentListWrapping:PeopleAndOptionsActivity.kt:PeopleAndOptionsActivity$( this, newConversationId, null /* draft */ )</ID>
+    <ID>ArgumentListWrapping:PerSubscriptionSettingsActivity.kt:PerSubscriptionSettingsActivity$( UIIntents.UI_INTENT_EXTRA_SUB_ID, PhoneUtils.DEFAULT_SELF_SUB_ID )</ID>
+    <ID>ArgumentListWrapping:PerSubscriptionSettingsActivity.kt:PerSubscriptionSettingsActivity$( creationCallback = { factory -&gt; factory.create(subId = subId) })</ID>
+    <ID>ArgumentListWrapping:PhoneUtils.kt:PhoneUtils$( TAG, "PhoneUtils.formatForDisplay: invalid phone number " + LogUtil.sanitizePII(phoneText) + " with country " + systemCountry )</ID>
+    <ID>ArgumentListWrapping:PhoneUtils.kt:PhoneUtils$( TAG, "PhoneUtils.getActiveSubscriptionInfo(): empty sub info for $mSubId" )</ID>
+    <ID>ArgumentListWrapping:PhoneUtils.kt:PhoneUtils$( TAG, "PhoneUtils.getActiveSubscriptionInfo: system exception for $mSubId", e )</ID>
+    <ID>ArgumentListWrapping:PhoneUtils.kt:PhoneUtils$( TAG, "PhoneUtils.isDataRoamingEnabled: system return empty sub info for $mSubId" )</ID>
+    <ID>ArgumentListWrapping:PhoneUtils.kt:PhoneUtils$( mContext.contentResolver, Settings.Global.AIRPLANE_MODE_ON, 0 )</ID>
+    <ID>ArgumentListWrapping:PhoneUtils.kt:PhoneUtils$( packageName!!, android.content.pm.PackageManager.ApplicationInfoFlags.of(0) )</ID>
+    <ID>ArgumentListWrapping:PhoneUtils.kt:PhoneUtils.Companion$( Locale.getDefault(), "%03d%03d", Integer.parseInt(mcc), Integer.parseInt(mnc) )</ID>
+    <ID>ArgumentListWrapping:PhoneUtils.kt:PhoneUtils.Companion$( TAG, "PhoneUtils.getValidE164Number(): Not able to parse phone number " + LogUtil.sanitizePII(phoneText) + " for country " + country )</ID>
+    <ID>ArgumentListWrapping:PrefsMigrator.kt:PrefsMigrator$( LEGACY_SUB_PREFIX + subId, Context.MODE_PRIVATE)</ID>
+    <ID>ArgumentListWrapping:PrefsMigratorTest.kt:PrefsMigratorTest$( !res.getBoolean(R.bool.auto_retrieve_mms_when_roaming_pref_default))</ID>
+    <ID>ArgumentListWrapping:PrefsMigratorTest.kt:PrefsMigratorTest$( context(), "bugle_p6_test_" + java.util.UUID.randomUUID())</ID>
+    <ID>ArgumentListWrapping:PrefsMigratorTest.kt:PrefsMigratorTest$( res.getBoolean(R.bool.delivery_reports_pref_default))</ID>
+    <ID>ArgumentListWrapping:ShareIntentActivity.kt:ShareIntentActivity$( "onAttachFragment: contentUri=%s, intent.getType()=%s, inferredType=%s", contentUri, intent.type, contentType )</ID>
+    <ID>ArgumentListWrapping:ShareIntentActivity.kt:ShareIntentActivity$( LogUtil.BUGLE_TAG, "Unsupported shared content type for $contentUri" + ": $contentType (${intent.type})" )</ID>
+    <ID>ArgumentListWrapping:ShareIntentActivity.kt:ShareIntentActivity$( LogUtil.BUGLE_TAG, "Unsupported shared content type for $uri" + ": $actualContentType" )</ID>
+    <ID>ArgumentListWrapping:ShareIntentActivity.kt:ShareIntentActivity$( LogUtil.BUGLE_TAG, String.format( "onAttachFragment: contentUri=%s, intent.getType()=%s, inferredType=%s", contentUri, intent.type, contentType ) )</ID>
+    <ID>ArgumentListWrapping:SmsReceiver.kt:SmsReceiver.Companion$( intent, EXTRA_SUB_ID )</ID>
+    <ID>ArgumentListWrapping:UIIntents.kt:UIIntents$(context, conversationId, draft, null, false /* withCustomTransition */)</ID>
+    <ID>ArgumentListWrapping:UIIntentsImpl.kt:UIIntentsImpl$( context, conversationId, null /* draft */, false /* withCustomTransition */, )</ID>
+    <ID>ArgumentListWrapping:UIIntentsImpl.kt:UIIntentsImpl$(Intent.ACTION_CALL, Uri.parse(UriUtil.SCHEME_TEL + phoneNumber))</ID>
+    <ID>ArgumentListWrapping:UIIntentsImpl.kt:UIIntentsImpl$(UI_INTENT_EXTRA_CONVERSATION_ID_SET, conversationIdSet.getDelimitedString())</ID>
+    <ID>ArgumentListWrapping:UIIntentsImpl.kt:UIIntentsImpl$(context, conversationId, draft, false /* withCustomTransition */)</ID>
+    <ID>ArgumentListWrapping:UIIntentsImpl.kt:UIIntentsImpl$(context, conversationId, draft, withCustomTransition)</ID>
+    <ID>ArgumentListWrapping:UIIntentsImpl.kt:UIIntentsImpl$(context, conversationId, messageData, false /* withCustomTransition */)</ID>
+    <ID>ArgumentListWrapping:UIIntentsImpl.kt:UIIntentsImpl$(context, conversationId, null, false /* withCustomTransition */)</ID>
+    <ID>ArgumentListWrapping:UIIntentsImpl.kt:UIIntentsImpl$(context, null, draft, false /* withCustomTransition */)</ID>
+    <ID>ArgumentListWrapping:UIIntentsImpl.kt:UIIntentsImpl$(context, requestCode, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE)</ID>
+    <ID>ArgumentListWrapping:UIIntentsImpl.kt:UIIntentsImpl$(requestCode, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE)</ID>
+    <ID>ArgumentListWrapping:UiUtils.kt:UiUtils$( getApplicationContext(), getApplicationContext().getString(messageId), Toast.LENGTH_LONG )</ID>
+    <ID>ArgumentListWrapping:VersionUtil.kt:VersionUtil$( Locale.US, "%d.%d.%03d", majorBuildNumber / 10000, majorBuildNumber / 1000 % 10, majorBuildNumber % 1000 )</ID>
+    <ID>ArgumentListWrapping:VersionUtil.kt:VersionUtil$( context.packageName, 0 )</ID>
+    <ID>ArgumentListWrapping:WidgetPickConversationActivity.kt:WidgetPickConversationActivity$( AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID )</ID>
+    <ID>BlankLineBetweenWhenConditions:AccessibilityUtil.kt:AccessibilityUtil$when (c) { '0' -&gt; { builder.append(res.getString(R.string.content_description_for_number_zero)) builder.append(" ") return } '1' -&gt; { builder.append(res.getString(R.string.content_description_for_number_one)) builder.append(" ") return } '2' -&gt; { builder.append(res.getString(R.string.content_description_for_number_two)) builder.append(" ") return } '3' -&gt; { builder.append(res.getString(R.string.content_description_for_number_three)) builder.append(" ") return } '4' -&gt; { builder.append(res.getString(R.string.content_description_for_number_four)) builder.append(" ") return } '5' -&gt; { builder.append(res.getString(R.string.content_description_for_number_five)) builder.append(" ") return } '6' -&gt; { builder.append(res.getString(R.string.content_description_for_number_six)) builder.append(" ") return } '7' -&gt; { builder.append(res.getString(R.string.content_description_for_number_seven)) builder.append(" ") return } '8' -&gt; { builder.append(res.getString(R.string.content_description_for_number_eight)) builder.append(" ") return } '9' -&gt; { builder.append(res.getString(R.string.content_description_for_number_nine)) builder.append(" ") return } else -&gt; { builder.append(c) return } }</ID>
+    <ID>BlankLineBetweenWhenConditions:ExifInterface.kt:ExifInterface.Companion$when (orientation) { Orientation.TOP_RIGHT.toInt() -&gt; params.scaleX = -1 // Flip horizontal Orientation.BOTTOM_RIGHT.toInt() -&gt; params.scaleY = -1 // Flip vertical Orientation.BOTTOM_LEFT.toInt() -&gt; params.rotation = 180 // Rotate 180 Orientation.RIGHT_BOTTOM.toInt() -&gt; { // Rotate 270 params.rotation = 270 params.invertDimensions = true } Orientation.RIGHT_TOP.toInt() -&gt; { // Rotate 90 params.rotation = 90 params.invertDimensions = true } Orientation.LEFT_TOP.toInt() -&gt; { // Transpose params.rotation = 90 params.scaleX = -1 params.invertDimensions = true } Orientation.LEFT_BOTTOM.toInt() -&gt; { // Transverse params.rotation = 270 params.scaleX = -1 params.invertDimensions = true } }</ID>
+    <ID>BlankLineBetweenWhenConditions:LegacyMmsModule.kt:MmsConfigOverridesSourceImpl$when { callerValue == null || callerValue is String -&gt; delta.putString(key, callerValue as String?) callerValue is Int -&gt; delta.putInt(key, callerValue) callerValue is Boolean -&gt; delta.putBoolean(key, callerValue) }</ID>
+    <ID>BlankLineBetweenWhenConditions:NotificationPlayer.kt:NotificationPlayer.CmdThread$when (cmd.code) { PLAY -&gt; { if (mDebug) { LogUtil.d(mTag, "PLAY") } startSound(cmd) } STOP -&gt; { if (mDebug) { LogUtil.d(mTag, "STOP") } stopSound(cmd) } }</ID>
+    <ID>ChainWrapping:BootAndPackageReplacedReceiver.kt:BootAndPackageReplacedReceiver$+</ID>
+    <ID>ChainWrapping:NotificationPlayer.kt:NotificationPlayer.Command$+</ID>
+    <ID>CommentSpacing:ImageUtils.kt://import com.android.messaging.datamodel.media.ImageRequest</ID>
+    <ID>CommentSpacing:MmsSmsUtils.kt:MmsSmsUtils.Threads.Companion$//if (DEBUG) Rlog.v(TAG, "getOrCreateThreadId uri: " + uri);</ID>
+    <ID>CommentSpacing:NotificationPlayer.kt:NotificationPlayer$//-----------------------------------</ID>
+    <ID>CommentWrapping:AppNavHost.kt:/* activityOptions */</ID>
+    <ID>CommentWrapping:AppNavHost.kt:/* draft */</ID>
+    <ID>CommentWrapping:ApplicationSettingsActivity.kt:ApplicationSettingsActivity$/* 默认订阅 */</ID>
+    <ID>CommentWrapping:BugleApplication.kt:BugleApplication.Companion$/* UNAUDITED */</ID>
+    <ID>CommentWrapping:DataStoreSettingsRepository.kt:DataStoreSettingsRepositoryImpl$/* allowOverride */</ID>
+    <ID>CommentWrapping:DataStoreSettingsRepository.kt:DataStoreSettingsRepositoryImpl$/* 旧 XML defaultValue=false */</ID>
+    <ID>CommentWrapping:LegacyFailureNotifierModule.kt:LegacySendFailureNotifier$/* silent */</ID>
+    <ID>CommentWrapping:LegacyMmsOperationsImpl.kt:LegacyMmsOperationsImpl$/* silent */</ID>
+    <ID>CommentWrapping:LegacyMmsOperationsImpl.kt:LegacyMmsOperationsImpl$/*allowOverride*/</ID>
+    <ID>CommentWrapping:LegacyMmsOperationsImpl.kt:LegacyMmsOperationsImpl$/*isSend*/</ID>
+    <ID>CommentWrapping:LegacyMmsOperationsImpl.kt:LegacyMmsOperationsImpl$/*isSms*/</ID>
+    <ID>CommentWrapping:LegacyMmsOperationsImpl.kt:LegacyMmsOperationsImpl$/*success*/</ID>
+    <ID>CommentWrapping:LegacySmsReceiveModule.kt:LegacySmsReceiveOperationsImpl$/* silent */</ID>
+    <ID>CommentWrapping:MessagingNotifierImpl.kt:MessagingNotifierImpl$/* requiresMms:发送时按内容定 */</ID>
+    <ID>CommentWrapping:MessagingNotifierImpl.kt:MessagingNotifierImpl$/* selfId extra 可空,服务端解析 */</ID>
+    <ID>CommentWrapping:MmsUtils.kt:MmsUtils$/*loadMedia*/</ID>
+    <ID>CommentWrapping:MmsUtils.kt:MmsUtils$/*selection*/</ID>
+    <ID>CommentWrapping:MmsUtils.kt:MmsUtils$/*selectionArgs*/</ID>
+    <ID>CommentWrapping:MmsUtils.kt:MmsUtils$/*sortOrder*/</ID>
+    <ID>CommentWrapping:PhoneUtils.kt:PhoneUtils$/*allowOverride*/</ID>
+    <ID>CommentWrapping:QueueEngineTestHarness.kt:QueueEngineTestHarness$/* BUGLE_STATUS_OUTGOING_YET_TO_SEND */</ID>
+    <ID>CommentWrapping:SettingsActivity.kt:SettingsActivity$/* topLevel */</ID>
+    <ID>CommentWrapping:SmsReceiver.kt:SmsReceiver.Companion$/* NO_ERROR_CODE */</ID>
+    <ID>CommentWrapping:UIIntents.kt:UIIntents$/* withCustomTransition */</ID>
+    <ID>CommentWrapping:UIIntentsImpl.kt:UIIntentsImpl$/* draft */</ID>
+    <ID>CommentWrapping:UIIntentsImpl.kt:UIIntentsImpl$/* withCustomTransition */</ID>
+    <ID>ComplexCondition:Assert.kt:Assert$expected !== actual &amp;&amp; (expected == null || actual == null || expected != actual)</ID>
+    <ID>ComplexCondition:LegacyMmsModule.kt:MmsConfigOverridesSourceImpl$(callerValue != null &amp;&amp; systemValue != null &amp;&amp; callerValue != systemValue) || (callerValue != null &amp;&amp; systemValue == null) || (callerValue == null &amp;&amp; systemValue != null)</ID>
+    <ID>ComplexCondition:LegacyMmsOperationsImpl.kt:LegacyMmsOperationsImpl$imageSize &lt;= maxPartSize &amp;&amp; width &lt;= wLimit &amp;&amp; height &lt;= hLimit &amp;&amp; (orientation == androidx.exifinterface.media.ExifInterface.ORIENTATION_UNDEFINED || orientation == androidx.exifinterface.media.ExifInterface.ORIENTATION_NORMAL)</ID>
+    <ID>ComplexCondition:MediaScratchFileProvider.kt:MediaScratchFileProvider$projection != null &amp;&amp; projection.isNotEmpty() &amp;&amp; TextUtils.equals(projection[0], OpenableColumns.DISPLAY_NAME) &amp;&amp; isMediaScratchSpaceUri(uri)</ID>
+    <ID>CyclomaticComplexMethod:DebugScreen.kt:@OptIn(ExperimentalMaterial3Api::class) @Composable fun DebugScreen</ID>
+    <ID>CyclomaticComplexMethod:ImageUtils.kt:ImageUtils.ImageResizer$@Throws(FileNotFoundException::class) private fun recodeImage: ByteArray?</ID>
+    <ID>CyclomaticComplexMethod:LegacyMmsOperationsImpl.kt:LegacyMmsOperationsImpl$private fun showSendMessageOrManualDownloadActionCompletedToast</ID>
+    <ID>CyclomaticComplexMethod:ShareIntentActivity.kt:ShareIntentActivity$private fun buildDraftFromIntent</ID>
+    <ID>EmptyFunctionBlock:BugleApplicationPrefs.kt:BugleApplicationPrefs${ }</ID>
+    <ID>EmptyFunctionBlock:Trace.kt:Trace.TraceShim${ }</ID>
+    <ID>EmptyWhileBlock:ApnsXmlProcessor.kt:ApnsXmlProcessor${ }</ID>
+    <ID>FinalNewline:LegacyMmsOperationsImpl.kt:com.android.messaging.datamodel.action.LegacyMmsOperationsImpl.kt</ID>
+    <ID>ForbiddenComment:BugleApplication.kt:BugleApplication.&lt;no name provided&gt;$// TODO: This dynamically changes the mms config that app is</ID>
+    <ID>ForbiddenComment:ImageUtils.kt:ImageUtils.Companion$* The drawable can be a Nine-Patch. If we directly use the same drawable instance for each * drawable of different sizes, then the drawable sizes would interfere with each other. The * solution here is to create a new drawable instance for every time with the SAME * ConstantState (i.e. sharing the same common state such as the bitmap, so that we don't have * to recreate the bitmap resource), and apply the different properties on top (nine-patch * size and color tint). * * TODO: we are creating new drawable instances here, but there are optimizations that * can be made. For example, message bubbles shouldn't need the mutate() call and the * play/pause buttons shouldn't need to create new drawable from the constant state.</ID>
+    <ID>ForbiddenComment:MmsUtils.kt:MmsUtils$// TODO: we may need to load SMIL part in the future.</ID>
+    <ID>ForbiddenComment:MmsUtils.kt:MmsUtils$// TODO:: The boxing here seems unnecessary.</ID>
+    <ID>ForbiddenComment:NoConfirmationSmsSendService.kt:NoConfirmationSmsSendService$// TODO: it's possible that a long message would require sending it via mms,</ID>
+    <ID>ForbiddenComment:SmsReceiver.kt:SmsReceiver$// TODO: update this with the actual constant from Telephony</ID>
+    <ID>FunctionExpressionBody:AccessibilityUtil.kt:AccessibilityUtil${ return View.LAYOUT_DIRECTION_RTL == view.layoutDirection }</ID>
+    <ID>FunctionExpressionBody:ApnsXmlProcessor.kt:ApnsXmlProcessor.Companion${ return when (event) { XmlPullParser.START_DOCUMENT -&gt; "START_DOCUMENT" XmlPullParser.END_DOCUMENT -&gt; "END_DOCUMENT" XmlPullParser.START_TAG -&gt; "START_TAG" XmlPullParser.END_TAG -&gt; "END_TAG" XmlPullParser.TEXT -&gt; "TEXT" else -&gt; event.toString() } }</ID>
+    <ID>FunctionExpressionBody:BugleApplicationPrefs.kt:BugleApplicationPrefs${ return SHARED_PREFERENCES_NAME }</ID>
+    <ID>FunctionExpressionBody:BugleSubscriptionPrefs.kt:BugleSubscriptionPrefs${ return SHARED_PREFERENCES_PER_SUBSCRIPTION_PREFIX + mSubId }</ID>
+    <ID>FunctionExpressionBody:ConversationIdSet.kt:ConversationIdSet${ return OsUtil.joinFromSetWithDelimiter(this, JOIN_DELIMITER) }</ID>
+    <ID>FunctionExpressionBody:ConversationIdSet.kt:ConversationIdSet${ return if (size &gt; 0) { iterator().next() } else { null } }</ID>
+    <ID>FunctionExpressionBody:DatabaseMessages.kt:DatabaseMessages${ return if (CharacterSets.ANY_CHARSET == charset) { String(data) // system default encoding. } else { try { val name = CharacterSets.getMimeName(charset) // 原 String(ByteArray, String charsetName) 抛 UnsupportedEncodingException; // Charset.forName 对非法名抛 IllegalArgumentException 家族——归并捕获(失败路径 // 理论不可达:getMimeName 仅返回内置名),行为面=回退 ISO_8859_1 不变。 try { String(data, java.nio.charset.Charset.forName(name)) } catch (e: IllegalArgumentException) { throw UnsupportedEncodingException(name) } } catch (e: UnsupportedEncodingException) { String(data, StandardCharsets.ISO_8859_1) } } }</ID>
+    <ID>FunctionExpressionBody:DatabaseMessages.kt:DatabaseMessages${ return if (CharacterSets.ANY_CHARSET == charset) { data.toByteArray() } else { try { val name = CharacterSets.getMimeName(charset) // 同 getDecodedString:getMimeName 内置名恒法,IllegalArgumentException 归并 try { data.toByteArray(java.nio.charset.Charset.forName(name)) } catch (e: IllegalArgumentException) { throw UnsupportedEncodingException(name) } } catch (e: UnsupportedEncodingException) { data.toByteArray() } } }</ID>
+    <ID>FunctionExpressionBody:DatabaseMessages.kt:DatabaseMessages.LocalDatabaseMessage${ return 0 }</ID>
+    <ID>FunctionExpressionBody:DatabaseMessages.kt:DatabaseMessages.LocalDatabaseMessage${ return mConversationId }</ID>
+    <ID>FunctionExpressionBody:DatabaseMessages.kt:DatabaseMessages.LocalDatabaseMessage${ return mLocalId }</ID>
+    <ID>FunctionExpressionBody:DatabaseMessages.kt:DatabaseMessages.LocalDatabaseMessage${ return mProtocol }</ID>
+    <ID>FunctionExpressionBody:DatabaseMessages.kt:DatabaseMessages.LocalDatabaseMessage${ return mTimestamp }</ID>
+    <ID>FunctionExpressionBody:DatabaseMessages.kt:DatabaseMessages.LocalDatabaseMessage${ return mUri }</ID>
+    <ID>FunctionExpressionBody:DatabaseMessages.kt:DatabaseMessages.LocalDatabaseMessage.Companion.&lt;no name provided&gt;${ return LocalDatabaseMessage(`in`) }</ID>
+    <ID>FunctionExpressionBody:DatabaseMessages.kt:DatabaseMessages.LocalDatabaseMessage.Companion.&lt;no name provided&gt;${ return arrayOfNulls(size) }</ID>
+    <ID>FunctionExpressionBody:DatabaseMessages.kt:DatabaseMessages.MmsMessage${ return 0 }</ID>
+    <ID>FunctionExpressionBody:DatabaseMessages.kt:DatabaseMessages.MmsMessage${ return PROTOCOL_MMS }</ID>
+    <ID>FunctionExpressionBody:DatabaseMessages.kt:DatabaseMessages.MmsMessage${ return mParts }</ID>
+    <ID>FunctionExpressionBody:DatabaseMessages.kt:DatabaseMessages.MmsMessage${ return mRowId }</ID>
+    <ID>FunctionExpressionBody:DatabaseMessages.kt:DatabaseMessages.MmsMessage${ return mSubId }</ID>
+    <ID>FunctionExpressionBody:DatabaseMessages.kt:DatabaseMessages.MmsMessage${ return mTimestampInMillis }</ID>
+    <ID>FunctionExpressionBody:DatabaseMessages.kt:DatabaseMessages.MmsMessage${ return mUri }</ID>
+    <ID>FunctionExpressionBody:DatabaseMessages.kt:DatabaseMessages.MmsMessage.Companion.&lt;no name provided&gt;${ return MmsMessage(`in`) }</ID>
+    <ID>FunctionExpressionBody:DatabaseMessages.kt:DatabaseMessages.MmsMessage.Companion.&lt;no name provided&gt;${ return arrayOfNulls(size) }</ID>
+    <ID>FunctionExpressionBody:DatabaseMessages.kt:DatabaseMessages.MmsPart${ return (ContentType.TEXT_PLAIN == mContentType || ContentType.TEXT_HTML == mContentType || ContentType.APP_WAP_XHTML == mContentType) }</ID>
+    <ID>FunctionExpressionBody:DatabaseMessages.kt:DatabaseMessages.MmsPart${ return (ContentType.isImageType(mContentType) || ContentType.isVideoType(mContentType) || ContentType.isAudioType(mContentType) || ContentType.isVCardType(mContentType)) }</ID>
+    <ID>FunctionExpressionBody:DatabaseMessages.kt:DatabaseMessages.MmsPart${ return 0 }</ID>
+    <ID>FunctionExpressionBody:DatabaseMessages.kt:DatabaseMessages.MmsPart${ return ContentType.TEXT_PLAIN == mContentType || ContentType.APP_SMIL == mContentType || ContentType.TEXT_HTML == mContentType }</ID>
+    <ID>FunctionExpressionBody:DatabaseMessages.kt:DatabaseMessages.MmsPart${ return ContentType.isImageType(mContentType) }</ID>
+    <ID>FunctionExpressionBody:DatabaseMessages.kt:DatabaseMessages.MmsPart${ return Uri.parse("content://mms/part/" + mRowId) }</ID>
+    <ID>FunctionExpressionBody:DatabaseMessages.kt:DatabaseMessages.MmsPart.Companion.&lt;no name provided&gt;${ return MmsPart(`in`) }</ID>
+    <ID>FunctionExpressionBody:DatabaseMessages.kt:DatabaseMessages.MmsPart.Companion.&lt;no name provided&gt;${ return arrayOfNulls(size) }</ID>
+    <ID>FunctionExpressionBody:DatabaseMessages.kt:DatabaseMessages.SmsMessage${ return 0 }</ID>
+    <ID>FunctionExpressionBody:DatabaseMessages.kt:DatabaseMessages.SmsMessage${ return PROTOCOL_SMS }</ID>
+    <ID>FunctionExpressionBody:DatabaseMessages.kt:DatabaseMessages.SmsMessage${ return mSubId }</ID>
+    <ID>FunctionExpressionBody:DatabaseMessages.kt:DatabaseMessages.SmsMessage${ return mTimestampInMillis }</ID>
+    <ID>FunctionExpressionBody:DatabaseMessages.kt:DatabaseMessages.SmsMessage${ return mUri }</ID>
+    <ID>FunctionExpressionBody:DatabaseMessages.kt:DatabaseMessages.SmsMessage.Companion.&lt;no name provided&gt;${ return SmsMessage(`in`) }</ID>
+    <ID>FunctionExpressionBody:DatabaseMessages.kt:DatabaseMessages.SmsMessage.Companion.&lt;no name provided&gt;${ return arrayOfNulls(size) }</ID>
+    <ID>FunctionExpressionBody:FileProvider.kt:FileProvider${ return true }</ID>
+    <ID>FunctionExpressionBody:FileProvider.kt:FileProvider.Companion${ return uri.getQueryParameter(FILE_EXTENSION_PARAM_KEY) }</ID>
+    <ID>FunctionExpressionBody:FileUtil.kt:FileUtil${ return isFileUriInPrivateDir(uri) || isContentUriInPrivateDir(uri) }</ID>
+    <ID>FunctionExpressionBody:GifTranscoder.kt:GifTranscoder${ return width &gt;= MIN_WIDTH &amp;&amp; height &gt;= MIN_HEIGHT }</ID>
+    <ID>FunctionExpressionBody:ImageUtils.kt:ImageUtils.ImageResizer${ return if (ImageUtils.isGif(mContentType, mUri)) resizeGifImage() else resizeStaticImage() }</ID>
+    <ID>FunctionExpressionBody:LogUtil.kt:LogUtil${ return Log.isLoggable(tag, level) }</ID>
+    <ID>FunctionExpressionBody:MediaMetadataRetrieverWrapper.kt:MediaMetadataRetrieverWrapper${ return mRetriever.extractMetadata(key) }</ID>
+    <ID>FunctionExpressionBody:MediaMetadataRetrieverWrapper.kt:MediaMetadataRetrieverWrapper${ return mRetriever.getFrameAtTime() }</ID>
+    <ID>FunctionExpressionBody:MediaMetadataRetrieverWrapper.kt:MediaMetadataRetrieverWrapper${ return mRetriever.getFrameAtTime(timeUs) }</ID>
+    <ID>FunctionExpressionBody:MediaScratchFileProvider.kt:MediaScratchFileProvider${ return getFileWithExtension(path, extension) }</ID>
+    <ID>FunctionExpressionBody:MediaScratchFileProvider.kt:MediaScratchFileProvider.Companion${ return File(context.cacheDir, MEDIA_SCRATCH_SPACE_DIR) }</ID>
+    <ID>FunctionExpressionBody:MediaScratchFileProvider.kt:MediaScratchFileProvider.Companion${ return Uri.Builder().authority(AUTHORITY).scheme(ContentResolver.SCHEME_CONTENT) }</ID>
+    <ID>FunctionExpressionBody:MmsConfig.kt:MmsConfig${ return mValues.get(key) }</ID>
+    <ID>FunctionExpressionBody:MmsConfig.kt:MmsConfig${ return mValues.getBoolean( CarrierConfigValuesLoader.CONFIG_SEND_MULTIPART_SMS_AS_SEPARATE_MESSAGES, CarrierConfigValuesLoader.CONFIG_SEND_MULTIPART_SMS_AS_SEPARATE_MESSAGES_DEFAULT) }</ID>
+    <ID>FunctionExpressionBody:MmsConfig.kt:MmsConfig${ return mValues.getBoolean(CarrierConfigValuesLoader.CONFIG_ALIAS_ENABLED, CarrierConfigValuesLoader.CONFIG_ALIAS_ENABLED_DEFAULT) }</ID>
+    <ID>FunctionExpressionBody:MmsConfig.kt:MmsConfig${ return mValues.getBoolean(CarrierConfigValuesLoader.CONFIG_ALLOW_ATTACH_AUDIO, CarrierConfigValuesLoader.CONFIG_ALLOW_ATTACH_AUDIO_DEFAULT) }</ID>
+    <ID>FunctionExpressionBody:MmsConfig.kt:MmsConfig${ return mValues.getBoolean(CarrierConfigValuesLoader.CONFIG_CELL_BROADCAST_APP_LINKS, CarrierConfigValuesLoader.CONFIG_CELL_BROADCAST_APP_LINKS_DEFAULT) }</ID>
+    <ID>FunctionExpressionBody:MmsConfig.kt:MmsConfig${ return mValues.getBoolean(CarrierConfigValuesLoader.CONFIG_ENABLED_NOTIFY_WAP_MMSC, CarrierConfigValuesLoader.CONFIG_ENABLED_NOTIFY_WAP_MMSC_DEFAULT) }</ID>
+    <ID>FunctionExpressionBody:MmsConfig.kt:MmsConfig${ return mValues.getBoolean(CarrierConfigValuesLoader.CONFIG_ENABLED_TRANS_ID, CarrierConfigValuesLoader.CONFIG_ENABLED_TRANS_ID_DEFAULT) }</ID>
+    <ID>FunctionExpressionBody:MmsConfig.kt:MmsConfig${ return mValues.getBoolean(CarrierConfigValuesLoader.CONFIG_ENABLE_GROUP_MMS, CarrierConfigValuesLoader.CONFIG_ENABLE_GROUP_MMS_DEFAULT) }</ID>
+    <ID>FunctionExpressionBody:MmsConfig.kt:MmsConfig${ return mValues.getBoolean(CarrierConfigValuesLoader.CONFIG_ENABLE_MULTIPART_SMS, CarrierConfigValuesLoader.CONFIG_ENABLE_MULTIPART_SMS_DEFAULT) }</ID>
+    <ID>FunctionExpressionBody:MmsConfig.kt:MmsConfig${ return mValues.getBoolean(CarrierConfigValuesLoader.CONFIG_ENABLE_SMS_DELIVERY_REPORTS, CarrierConfigValuesLoader.CONFIG_ENABLE_SMS_DELIVERY_REPORTS_DEFAULT) }</ID>
+    <ID>FunctionExpressionBody:MmsConfig.kt:MmsConfig${ return mValues.getBoolean(CarrierConfigValuesLoader.CONFIG_SUPPORT_MMS_CONTENT_DISPOSITION, CarrierConfigValuesLoader.CONFIG_SUPPORT_MMS_CONTENT_DISPOSITION_DEFAULT) }</ID>
+    <ID>FunctionExpressionBody:MmsConfig.kt:MmsConfig${ return mValues.getInt(CarrierConfigValuesLoader.CONFIG_ALIAS_MAX_CHARS, CarrierConfigValuesLoader.CONFIG_ALIAS_MAX_CHARS_DEFAULT) }</ID>
+    <ID>FunctionExpressionBody:MmsConfig.kt:MmsConfig${ return mValues.getInt(CarrierConfigValuesLoader.CONFIG_ALIAS_MIN_CHARS, CarrierConfigValuesLoader.CONFIG_ALIAS_MIN_CHARS_DEFAULT) }</ID>
+    <ID>FunctionExpressionBody:MmsConfig.kt:MmsConfig${ return mValues.getInt(CarrierConfigValuesLoader.CONFIG_MAX_IMAGE_HEIGHT, CarrierConfigValuesLoader.CONFIG_MAX_IMAGE_HEIGHT_DEFAULT) }</ID>
+    <ID>FunctionExpressionBody:MmsConfig.kt:MmsConfig${ return mValues.getInt(CarrierConfigValuesLoader.CONFIG_MAX_IMAGE_WIDTH, CarrierConfigValuesLoader.CONFIG_MAX_IMAGE_WIDTH_DEFAULT) }</ID>
+    <ID>FunctionExpressionBody:MmsConfig.kt:MmsConfig${ return mValues.getInt(CarrierConfigValuesLoader.CONFIG_MAX_MESSAGE_SIZE, CarrierConfigValuesLoader.CONFIG_MAX_MESSAGE_SIZE_DEFAULT) }</ID>
+    <ID>FunctionExpressionBody:MmsConfig.kt:MmsConfig${ return mValues.getInt(CarrierConfigValuesLoader.CONFIG_MAX_SUBJECT_LENGTH, CarrierConfigValuesLoader.CONFIG_MAX_SUBJECT_LENGTH_DEFAULT) }</ID>
+    <ID>FunctionExpressionBody:MmsConfig.kt:MmsConfig${ return mValues.getInt(CarrierConfigValuesLoader.CONFIG_SMS_TO_MMS_TEXT_LENGTH_THRESHOLD, CarrierConfigValuesLoader.CONFIG_SMS_TO_MMS_TEXT_LENGTH_THRESHOLD_DEFAULT) }</ID>
+    <ID>FunctionExpressionBody:MmsConfig.kt:MmsConfig${ return mValues.getInt(CarrierConfigValuesLoader.CONFIG_SMS_TO_MMS_TEXT_THRESHOLD, CarrierConfigValuesLoader.CONFIG_SMS_TO_MMS_TEXT_THRESHOLD_DEFAULT) }</ID>
+    <ID>FunctionExpressionBody:MmsConfig.kt:MmsConfig${ return mValues.getString(CarrierConfigValuesLoader.CONFIG_EMAIL_GATEWAY_NUMBER, CarrierConfigValuesLoader.CONFIG_EMAIL_GATEWAY_NUMBER_DEFAULT) }</ID>
+    <ID>FunctionExpressionBody:MmsConfig.kt:MmsConfig${ return mValues.keySet() }</ID>
+    <ID>FunctionExpressionBody:MmsConfig.kt:MmsConfig.Companion${ return sKeyTypeMap[key] }</ID>
+    <ID>FunctionExpressionBody:MmsFileProvider.kt:MmsFileProvider${ return getFileInternal(path) }</ID>
+    <ID>FunctionExpressionBody:MmsFileProvider.kt:MmsFileProvider.Companion${ return File(context.cacheDir, RAW_MMS_DIR) }</ID>
+    <ID>FunctionExpressionBody:MmsFileProvider.kt:MmsFileProvider.Companion${ return getFileInternal(uri.path) }</ID>
+    <ID>FunctionExpressionBody:MmsSmsUtils.kt:MmsSmsUtils${ return if (!TextUtils.isEmpty(MmsConfig.get(subId).getEmailGateway())) { false } else { destinationHasEmailAddress } }</ID>
+    <ID>FunctionExpressionBody:MmsUtils.kt:MmsUtils${ return if (s == null) "" else s.replace('\u000C', '\n') }</ID>
+    <ID>FunctionExpressionBody:NotificationImages.kt:NotificationImages${ return try { val request = ImageRequest.Builder(context) .data(uri) .size(width, height) .allowHardware(false) .build() val result = SingletonImageLoader.get(context).execute(request) if (result is SuccessResult) result.image.toBitmap() else null } catch (e: Exception) { if (e is CancellationException) { currentCoroutineContext().ensureActive() } LogUtil.e(TAG, "Failed to decode image for $uri", e) null } }</ID>
+    <ID>FunctionExpressionBody:NotificationPlayer.kt:NotificationPlayer.Command${ return ("{ code=" + code + " looping=" + looping + " stream=" + stream + " uri=" + uri + " }") }</ID>
+    <ID>FunctionExpressionBody:OsUtil.kt:OsUtil${ return getMissingPermissions(sRequiredPermissions) }</ID>
+    <ID>FunctionExpressionBody:OsUtil.kt:OsUtil${ return hasPermission(Manifest.permission.ACCESS_FINE_LOCATION) }</ID>
+    <ID>FunctionExpressionBody:OsUtil.kt:OsUtil${ return hasPermission(Manifest.permission.READ_PHONE_STATE) }</ID>
+    <ID>FunctionExpressionBody:OsUtil.kt:OsUtil${ return hasPermission(Manifest.permission.READ_SMS) }</ID>
+    <ID>FunctionExpressionBody:OsUtil.kt:OsUtil${ return hasPermission(Manifest.permission.RECORD_AUDIO) }</ID>
+    <ID>FunctionExpressionBody:OsUtil.kt:OsUtil${ return hasPermissions(sRequiredPermissions) }</ID>
+    <ID>FunctionExpressionBody:PhoneUtils.kt:PhoneUtils${ return Settings.Global.getInt( mContext.contentResolver, Settings.Global.AIRPLANE_MODE_ON, 0 ) != 0 }</ID>
+    <ID>FunctionExpressionBody:PhoneUtils.kt:PhoneUtils${ return Telephony.Sms.getDefaultSmsPackage(mContext) }</ID>
+    <ID>FunctionExpressionBody:PhoneUtils.kt:PhoneUtils${ return getCanonicalByCountry(phoneText, getLocaleCountry()) }</ID>
+    <ID>FunctionExpressionBody:PhoneUtils.kt:PhoneUtils${ return getCanonicalByCountry(phoneText, getSimOrDefaultLocaleCountry()) }</ID>
+    <ID>FunctionExpressionBody:PhoneUtils.kt:PhoneUtils${ return getDefaultSmsSubscriptionId() != DEFAULT_SELF_SUB_ID }</ID>
+    <ID>FunctionExpressionBody:PhoneUtils.kt:PhoneUtils${ return getEffectiveIncomingSubIdFromSystem( intent.getIntExtra(extraName, DEFAULT_SELF_SUB_ID) ) }</ID>
+    <ID>FunctionExpressionBody:PhoneUtils.kt:PhoneUtils${ return getEffectiveIncomingSubIdFromSystem(cursor.getInt(subIdIndex)) }</ID>
+    <ID>FunctionExpressionBody:PhoneUtils.kt:PhoneUtils${ return if (Build.VERSION.SDK_INT &gt;= Build.VERSION_CODES.Q) { val roleManager = mContext.getSystemService(RoleManager::class.java) roleManager.isRoleAvailable(RoleManager.ROLE_SMS) &amp;&amp; roleManager.isRoleHeld(RoleManager.ROLE_SMS) } else { val configuredApplication = getDefaultSmsApp() mContext.packageName == configuredApplication } }</ID>
+    <ID>FunctionExpressionBody:PhoneUtils.kt:PhoneUtils${ return if (Build.VERSION.SDK_INT &gt;= Build.VERSION_CODES.VANILLA_ICE_CREAM) { mTelephonyManager.isDeviceSmsCapable } else { mTelephonyManager.isSmsCapable } }</ID>
+    <ID>FunctionExpressionBody:PhoneUtils.kt:PhoneUtils${ return if (Build.VERSION.SDK_INT &gt;= Build.VERSION_CODES.VANILLA_ICE_CREAM) { mTelephonyManager.isDeviceVoiceCapable } else { mTelephonyManager.isVoiceCapable } }</ID>
+    <ID>FunctionExpressionBody:PhoneUtils.kt:PhoneUtils${ return isSmsCapable() &amp;&amp; isDefaultSmsApp() }</ID>
+    <ID>FunctionExpressionBody:PhoneUtils.kt:PhoneUtils${ return mSubscriptionManager.getActiveSubscriptionInfoCount() }</ID>
+    <ID>FunctionExpressionBody:PhoneUtils.kt:PhoneUtils${ return mSubscriptionManager.isNetworkRoaming(mSubId) }</ID>
+    <ID>FunctionExpressionBody:PhoneUtils.kt:PhoneUtils${ return mTelephonyManager.createForSubscriptionId(mSubId).isDataEnabled }</ID>
+    <ID>FunctionExpressionBody:PhoneUtils.kt:PhoneUtils${ return try { val subInfo = mSubscriptionManager.getActiveSubscriptionInfo(mSubId) if (subInfo == null) { if (LogUtil.isLoggable(TAG, LogUtil.DEBUG)) { // This is possible if the sub id is no longer available. LogUtil.d( TAG, "PhoneUtils.getActiveSubscriptionInfo(): empty sub info for $mSubId" ) } } subInfo } catch (e: Exception) { LogUtil.e( TAG, "PhoneUtils.getActiveSubscriptionInfo: system exception for $mSubId", e ) null } }</ID>
+    <ID>FunctionExpressionBody:PhoneUtils.kt:PhoneUtils.Companion${ return PhoneNumberUtils.isWellFormedSmsAddress(destination) || MmsSmsUtils.isEmailAddress(destination) }</ID>
+    <ID>FunctionExpressionBody:PhoneUtils.kt:PhoneUtils.Companion${ return get(DEFAULT_SELF_SUB_ID) }</ID>
+    <ID>FunctionExpressionBody:ThreadUtil.kt:ThreadUtil${ return sHandler }</ID>
+    <ID>FunctionExpressionBody:UIIntentsImpl.kt:UIIntentsImpl${ return Intent(context, ConversationListActivity::class.java) }</ID>
+    <ID>FunctionExpressionBody:UIIntentsImpl.kt:UIIntentsImpl${ return Intent(context, PerSubscriptionSettingsActivity::class.java) .putExtra(UI_INTENT_EXTRA_SUB_ID, subId) .putExtra(UI_INTENT_EXTRA_PER_SUBSCRIPTION_SETTING_TITLE, settingTitle) }</ID>
+    <ID>FunctionExpressionBody:UIIntentsImpl.kt:UIIntentsImpl${ return getPendingIntentForConversationListActivity(context) }</ID>
+    <ID>FunctionExpressionBody:UIIntentsImpl.kt:UIIntentsImpl${ return getPerSubscriptionSettingsIntent(context, PhoneUtils.DEFAULT_SELF_SUB_ID, null) }</ID>
+    <ID>FunctionExpressionBody:UiUtils.kt:UiUtils${ return BugleStaticContext.get() }</ID>
+    <ID>FunctionExpressionBody:UriUtil.kt:UriUtil${ return Uri.Builder() .scheme(ContentResolver.SCHEME_ANDROID_RESOURCE) .authority(context.packageName) .appendPath(resId.toString()) .build() }</ID>
+    <ID>FunctionExpressionBody:UriUtil.kt:UriUtil${ return if (TextUtils.isEmpty(path)) null else Uri.fromFile(File(path)) }</ID>
+    <ID>FunctionExpressionBody:UriUtil.kt:UriUtil${ return if (TextUtils.isEmpty(uriString)) null else Uri.parse(uriString) }</ID>
+    <ID>FunctionExpressionBody:UriUtil.kt:UriUtil${ return if (isRemoteUri(sourceUri)) { val url = URL(sourceUri.toString()) val ucon = url.openConnection() BufferedInputStream(ucon.getInputStream()) } else { null } }</ID>
+    <ID>FunctionExpressionBody:UriUtil.kt:UriUtil${ return uri != null &amp;&amp; SMS_MMS_SCHEMES.contains(uri.scheme) }</ID>
+    <ID>FunctionExpressionBody:UriUtil.kt:UriUtil${ return uri != null &amp;&amp; uri.scheme != null &amp;&amp; uri.scheme!!.trim { it &lt;= ' ' }.lowercase(Locale.getDefault()).contains(ContentResolver.SCHEME_FILE) }</ID>
+    <ID>FunctionExpressionBody:UriUtil.kt:UriUtil${ return uri?.toString() }</ID>
+    <ID>FunctionExpressionBody:VersionUtil.kt:VersionUtil${ return mSimpleVersionName }</ID>
+    <ID>FunctionLiteral:DebugScreen.kt:&lt;anonymous&gt;</ID>
+    <ID>ImportOrdering:ApnsXmlProcessor.kt:import android.content.ContentValues import com.android.messaging.util.Assert import com.android.messaging.util.LogUtil import com.android.messaging.util.PhoneUtils import org.xmlpull.v1.XmlPullParser import org.xmlpull.v1.XmlPullParserException import java.io.IOException</ID>
+    <ID>ImportOrdering:AppNavHost.kt:import androidx.activity.ComponentActivity import androidx.compose.runtime.Composable import androidx.compose.runtime.DisposableEffect import androidx.compose.ui.platform.ComposeView import androidx.navigation3.runtime.entryProvider import androidx.navigation3.runtime.rememberNavBackStack import androidx.navigation3.ui.NavDisplay import com.android.messaging.ui.conversationlist.ConversationListActivity import dagger.hilt.EntryPoint import dagger.hilt.InstallIn import dagger.hilt.android.EntryPointAccessors import dagger.hilt.components.SingletonComponent import dev.bipinnatus.messaging.core.designsystem.BugleTheme import dev.bipinnatus.messaging.core.domain.ConversationRepository import dev.bipinnatus.messaging.feature.conversationlist.ArchivedConversationListKey import dev.bipinnatus.messaging.feature.conversationlist.ConversationListKey import dev.bipinnatus.messaging.feature.conversationlist.conversationListEntries import dev.bipinnatus.messaging.feature.search.MessageSearchKey import dev.bipinnatus.messaging.feature.search.messageSearchEntries import java.util.concurrent.Executors import kotlinx.coroutines.runBlocking</ID>
+    <ID>ImportOrdering:BootAndPackageReplacedReceiver.kt:import android.content.BroadcastReceiver import android.content.Context import android.content.Intent import com.android.messaging.BugleApplication import com.android.messaging.util.BuglePrefs import com.android.messaging.util.BuglePrefsKeys import com.android.messaging.util.LogUtil import dagger.hilt.EntryPoint import dagger.hilt.InstallIn import dagger.hilt.android.EntryPointAccessors import dagger.hilt.components.SingletonComponent import dev.bipinnatus.messaging.core.domain.MessagingNotifier import java.util.concurrent.Executors import kotlinx.coroutines.Dispatchers import kotlinx.coroutines.GlobalScope import kotlinx.coroutines.launch</ID>
+    <ID>ImportOrdering:BugleCarrierConfigValuesLoader.kt:import android.content.Context import android.content.res.Configuration import android.content.res.Resources import android.content.res.XmlResourceParser import android.os.Bundle import android.support.v7.mms.CarrierConfigValuesLoader import android.util.SparseArray import com.android.messaging.R import com.android.messaging.util.LogUtil import com.android.messaging.util.PhoneUtils</ID>
+    <ID>ImportOrdering:BugleUserAgentInfoLoader.kt:import android.content.Context import android.support.v7.mms.UserAgentInfoLoader import android.telephony.TelephonyManager import android.text.TextUtils import com.android.messaging.util.BugleGservicesKeys import com.android.messaging.util.LogUtil import com.android.messaging.util.VersionUtil</ID>
+    <ID>ImportOrdering:ClassZeroActivity.kt:import android.R.string.cancel import android.content.ContentValues import android.content.Intent import android.os.* import android.provider.Telephony.Sms import androidx.activity.compose.setContent import androidx.activity.enableEdgeToEdge import androidx.appcompat.app.AppCompatActivity import androidx.compose.foundation.layout.fillMaxWidth import androidx.compose.material3.AlertDialog import androidx.compose.material3.Surface import androidx.compose.material3.Text import androidx.compose.material3.TextButton import androidx.compose.runtime.MutableState import androidx.compose.runtime.getValue import androidx.compose.runtime.mutableStateOf import androidx.compose.ui.Modifier import androidx.compose.ui.res.stringResource import androidx.core.content.IntentCompat import android.app.NotificationChannel import android.media.AudioManager import com.android.messaging.R.string import com.android.messaging.R.string.save import com.android.messaging.datamodel.ReceiveOpsDirect import com.android.messaging.util.Assert import com.android.messaging.util.NotificationsUtil import dev.bipinnatus.messaging.core.designsystem.BugleTheme</ID>
+    <ID>ImportOrdering:ConversationActivity.kt:import android.content.Intent import android.net.Uri import android.os.Bundle import android.util.Log import android.support.v7.mms.pdu.ContentType import android.text.TextUtils import android.view.MenuItem import android.view.ViewGroup import androidx.activity.enableEdgeToEdge import androidx.appcompat.app.AppCompatActivity import androidx.compose.ui.platform.ComposeView import com.android.messaging.R import com.android.messaging.ui.BugleActionBarActivity import com.android.messaging.ui.UIIntents import com.android.messaging.ui.bindConversationScreen import com.android.messaging.ui.bindNewConversationScreen import com.android.messaging.ui.conversationlist.ConversationListActivity import androidx.core.net.toUri import dagger.hilt.android.AndroidEntryPoint</ID>
+    <ID>ImportOrdering:ConversationMediaPanelTest.kt:import androidx.paging.PagingData import android.content.ComponentName import android.content.Context import androidx.compose.foundation.layout.fillMaxWidth import androidx.compose.ui.Modifier import androidx.compose.ui.test.junit4.createComposeRule import androidx.compose.ui.test.onNodeWithTag import androidx.compose.ui.test.performClick import androidx.test.core.app.ApplicationProvider import com.android.messaging.CharacterizationTestApplication import dev.bipinnatus.messaging.core.domain.ArchiveMode import dev.bipinnatus.messaging.core.domain.Conversation import dev.bipinnatus.messaging.core.domain.ConversationDeletion import dev.bipinnatus.messaging.core.domain.ConversationListItem import dev.bipinnatus.messaging.core.domain.ConversationOptions import dev.bipinnatus.messaging.core.domain.Draft import dev.bipinnatus.messaging.core.domain.Message import dev.bipinnatus.messaging.core.domain.MessageRepository import dev.bipinnatus.messaging.core.domain.OutgoingMessage import dev.bipinnatus.messaging.core.domain.Participant import dev.bipinnatus.messaging.core.domain.SelfSubscription import dev.bipinnatus.messaging.core.domain.ConversationRepository import dev.bipinnatus.messaging.feature.conversation.ComposerPanelExpansion import dev.bipinnatus.messaging.feature.conversation.ConversationScreen import dev.bipinnatus.messaging.feature.conversation.ConversationViewModel import dev.bipinnatus.messaging.feature.conversation.MediaPick import dev.bipinnatus.messaging.feature.conversation.MediaPickerPanelSlot import dev.bipinnatus.messaging.feature.mediapicker.MediaPickerExpansion import dev.bipinnatus.messaging.feature.mediapicker.MediaPickerItem import dev.bipinnatus.messaging.feature.mediapicker.MediaPickerPanel import kotlinx.coroutines.flow.Flow import kotlinx.coroutines.flow.MutableStateFlow import kotlinx.coroutines.flow.flowOf import org.junit.Assert.assertEquals import org.junit.Rule import org.junit.Test import org.junit.rules.RuleChain import org.junit.rules.TestRule import org.junit.runner.RunWith import org.robolectric.RobolectricTestRunner import org.robolectric.Shadows import org.robolectric.annotation.Config</ID>
+    <ID>ImportOrdering:ConversationScreenBindings.kt:import androidx.activity.ComponentActivity import androidx.compose.foundation.layout.fillMaxWidth import androidx.compose.runtime.Composable import androidx.compose.runtime.getValue import androidx.compose.runtime.mutableStateOf import androidx.compose.runtime.setValue import androidx.compose.ui.Modifier import androidx.compose.ui.platform.ComposeView import androidx.compose.ui.platform.ViewCompositionStrategy import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel import dev.bipinnatus.messaging.core.data.di.SyncAccess import dev.bipinnatus.messaging.core.designsystem.BugleTheme import dev.bipinnatus.messaging.feature.conversation.ComposerPanelExpansion import dev.bipinnatus.messaging.feature.conversation.ConversationScreen import dev.bipinnatus.messaging.feature.conversation.ConversationViewModel import dev.bipinnatus.messaging.feature.conversation.MediaPick import dev.bipinnatus.messaging.feature.conversation.MediaPickerPanelSlot import dev.bipinnatus.messaging.feature.contactpicker.ContactPickerScreen import dev.bipinnatus.messaging.feature.contactpicker.ContactPickerViewModel import dev.bipinnatus.messaging.feature.mediapicker.MediaPickerExpansion import dev.bipinnatus.messaging.feature.mediapicker.MediaPickerItem import dev.bipinnatus.messaging.feature.mediapicker.MediaPickerPanel</ID>
+    <ID>ImportOrdering:DataStoreSettingsRepository.kt:import android.content.Context import com.android.messaging.R import com.android.messaging.sms.MmsConfig import com.android.messaging.util.BuglePrefs import com.android.messaging.util.PhoneUtils import dagger.Module import dagger.Binds import dagger.hilt.InstallIn import dagger.hilt.android.qualifiers.ApplicationContext import dagger.hilt.components.SingletonComponent import dev.bipinnatus.messaging.core.data.datastore.MessagingDataStore import dev.bipinnatus.messaging.core.data.datastore.SubscriptionDataStore import dev.bipinnatus.messaging.core.domain.GeneralSettings import dev.bipinnatus.messaging.core.domain.MmsTransportPreference import dev.bipinnatus.messaging.core.domain.SettingsRepository import dev.bipinnatus.messaging.core.domain.SettingsSelfRow import dev.bipinnatus.messaging.core.domain.SubscriptionSettings import dev.bipinnatus.messaging.core.mmsprotocol.selector.MmsTransportMode import dev.bipinnatus.messaging.core.mmsprotocol.selector.TransportModeStore import javax.inject.Inject import javax.inject.Singleton import kotlinx.coroutines.Dispatchers import kotlinx.coroutines.flow.Flow import kotlinx.coroutines.flow.flow import kotlinx.coroutines.flow.flowOn import kotlinx.coroutines.withContext</ID>
+    <ID>ImportOrdering:DatabaseMessages.kt:import android.content.ContentResolver import android.content.ContentUris import android.content.Context import android.database.Cursor import android.graphics.Bitmap import android.graphics.BitmapFactory import android.media.MediaMetadataRetriever import android.net.Uri import android.os.Parcel import android.os.Parcelable import android.provider.Telephony.Mms import android.provider.Telephony.Sms import android.support.v7.mms.pdu.CharacterSets import android.support.v7.mms.pdu.ContentType import android.text.TextUtils import android.util.Log import android.webkit.MimeTypeMap import com.android.messaging.util.LogUtil import com.android.messaging.util.BugleStaticContext import com.android.messaging.util.MediaMetadataRetrieverWrapper import com.android.messaging.util.PhoneUtils import java.io.ByteArrayOutputStream import java.io.FileNotFoundException import java.io.IOException import java.io.UnsupportedEncodingException import java.nio.charset.StandardCharsets import java.util.ArrayList</ID>
+    <ID>ImportOrdering:DebugActivity.kt:import android.content.ContentValues import android.provider.Telephony.Sms import androidx.activity.ComponentActivity import androidx.activity.compose.setContent import androidx.compose.ui.platform.ComposeView import androidx.compose.ui.platform.ViewCompositionStrategy import com.android.messaging.datamodel.MessagingNotifierImpl import com.android.messaging.ui.BugleActionBarActivity import dagger.hilt.EntryPoint import dagger.hilt.android.EntryPointAccessors import dagger.hilt.InstallIn import dagger.hilt.components.SingletonComponent import dev.bipinnatus.messaging.core.data.dao.DebugDao import dev.bipinnatus.messaging.core.data.dao.NotificationDao import dev.bipinnatus.messaging.core.data.receive.ReceiveSmsUseCase import dev.bipinnatus.messaging.core.data.subscription.ActiveSubscriptionsSource import dev.bipinnatus.messaging.core.mmsprotocol.config.MmsConfigStore import dev.bipinnatus.messaging.core.mmsprotocol.selector.TransportModeStore</ID>
+    <ID>ImportOrdering:FileProvider.kt:import android.content.ContentProvider import android.content.ContentResolver import android.content.ContentValues import android.database.Cursor import android.net.Uri import android.os.ParcelFileDescriptor import android.text.TextUtils import java.io.File import java.io.FileNotFoundException import java.io.IOException import java.util.Random</ID>
+    <ID>ImportOrdering:ImageUtils.kt:import android.app.ActivityManager import android.content.ContentResolver import android.content.Context import android.graphics.Bitmap import android.graphics.BitmapFactory import android.graphics.BitmapShader import android.graphics.Canvas import android.graphics.Matrix import android.graphics.Paint import android.graphics.PorterDuff import android.graphics.RectF import android.graphics.Shader.TileMode import android.graphics.drawable.Drawable import android.net.Uri import android.provider.MediaStore import android.support.v7.mms.pdu.ContentType import android.text.TextUtils import com.android.messaging.datamodel.MediaScratchFileProvider //import com.android.messaging.datamodel.media.ImageRequest import com.android.messaging.util.Assert.DoesNotRunOnMainThread import com.android.messaging.util.exif.ExifInterface.OrientationParams import com.google.common.io.Files import java.io.ByteArrayOutputStream import java.io.File import java.io.FileNotFoundException import java.io.IOException import java.io.InputStream import java.nio.charset.StandardCharsets import java.util.Arrays import java.util.Locale</ID>
+    <ID>ImportOrdering:LaunchConversationActivity.kt:import android.content.Intent import android.net.Uri import android.os.Build import android.os.Bundle import android.support.v7.mms.pdu.ContentType import android.text.TextUtils import androidx.activity.ComponentActivity import com.android.messaging.R import com.android.messaging.ui.UIIntents import com.android.messaging.util.LogUtil import com.android.messaging.util.ThreadUtil import com.android.messaging.util.UiUtils import com.android.messaging.util.UriUtil import dagger.hilt.android.AndroidEntryPoint import dev.bipinnatus.messaging.core.domain.ConversationRepository import java.net.URL import java.net.URLDecoder import java.nio.charset.StandardCharsets import java.util.concurrent.Executors import javax.inject.Inject import kotlinx.coroutines.runBlocking</ID>
+    <ID>ImportOrdering:LegacyFailureNotifierModule.kt:import dagger.Binds import dagger.Module import dagger.hilt.InstallIn import dagger.hilt.components.SingletonComponent import dev.bipinnatus.messaging.core.data.queue.SendFailureNotifier import dev.bipinnatus.messaging.core.domain.MessagingNotifier import javax.inject.Inject import javax.inject.Singleton import kotlinx.coroutines.Dispatchers import kotlinx.coroutines.GlobalScope import kotlinx.coroutines.launch</ID>
+    <ID>ImportOrdering:LegacyMmsModule.kt:import android.content.Context import android.media.MediaMetadataRetriever import android.net.Uri import android.os.Bundle import android.telephony.SmsManager import android.util.Log import com.android.messaging.util.LogUtil import com.android.messaging.util.MediaMetadataRetrieverWrapper import com.android.messaging.mmslib.pdu.PduPersister import com.android.messaging.datamodel.action.LegacyMmsOperationsImpl import com.android.messaging.sms.BugleUserAgentInfoLoader import dagger.Binds import dagger.Module import dagger.hilt.InstallIn import dagger.hilt.android.qualifiers.ApplicationContext import dagger.hilt.components.SingletonComponent import dev.bipinnatus.messaging.core.mmsprotocol.config.MmsConfigStore import dev.bipinnatus.messaging.core.mmsprotocol.di.MmsConfigOverridesSource import dev.bipinnatus.messaging.core.mmsprotocol.di.MmsMediaDurationSource import dev.bipinnatus.messaging.core.mmsprotocol.di.MmsUserAgentSource import dev.bipinnatus.messaging.core.data.mms.LegacyMmsOperations import dev.bipinnatus.messaging.core.mmsprotocol.pdu.PduPersisterBridge import android.support.v7.mms.pdu.GenericPdu import java.io.IOException import javax.inject.Inject import javax.inject.Singleton</ID>
+    <ID>ImportOrdering:LegacyMmsOperationsImpl.kt:import android.content.ContentValues import android.content.Context import android.net.Uri import android.provider.Telephony.Mms import android.support.v7.mms.pdu.ContentType import android.widget.Toast import com.android.messaging.R import com.android.messaging.mmslib.SqliteWrapper import com.android.messaging.sms.MmsUtils import com.android.messaging.util.AccessibilityUtil import com.android.messaging.util.BugleStaticContext import com.android.messaging.util.ImageUtils import com.android.messaging.util.ImageUtils.ImageResizer import com.android.messaging.util.LogUtil import com.android.messaging.util.PhoneUtils import com.android.messaging.util.ThreadUtil import dev.bipinnatus.messaging.core.data.ConversationFocusState import dev.bipinnatus.messaging.core.domain.MessagingNotifier import dev.bipinnatus.messaging.core.domain.TelephonySmsGateway import dev.bipinnatus.messaging.core.data.mms.FinalizedMmsPart import dev.bipinnatus.messaging.core.data.mms.FinalizedMmsRecord import dev.bipinnatus.messaging.core.data.mms.LegacyMmsOperations import dev.bipinnatus.messaging.core.data.mms.MmsDownloadFailureParams import dev.bipinnatus.messaging.core.data.mms.MmsDownloadFinalizeParams import dev.bipinnatus.messaging.core.data.mms.MmsFailureUi import dev.bipinnatus.messaging.core.data.mms.MmsPlaceholderOutcome import dev.bipinnatus.messaging.core.data.mms.MmsReceiveFinalizer import dev.bipinnatus.messaging.core.data.mms.PreparedImagePart import dev.bipinnatus.messaging.core.data.receive.LegacySmsReceiveOperations import java.io.IOException import dagger.hilt.android.qualifiers.ApplicationContext import javax.inject.Inject import javax.inject.Singleton import kotlinx.coroutines.Dispatchers import kotlinx.coroutines.GlobalScope import kotlinx.coroutines.launch</ID>
+    <ID>ImportOrdering:LegacySmsReceiveModule.kt:import android.widget.Toast import com.android.messaging.util.AccessibilityUtil import com.android.messaging.util.BugleStaticContext import com.android.messaging.util.ThreadUtil import com.android.messaging.R import dagger.Binds import dagger.Module import dagger.hilt.InstallIn import dagger.hilt.components.SingletonComponent import dev.bipinnatus.messaging.core.data.ConversationFocusState import dev.bipinnatus.messaging.core.data.di.ConversationFocusWrites import dev.bipinnatus.messaging.core.data.di.ConversationSelfIdNotifierAccess import dev.bipinnatus.messaging.core.data.di.ConversationUiReadAccess import dev.bipinnatus.messaging.core.data.di.DestinationBlockedToasts import dev.bipinnatus.messaging.core.data.receive.LegacySmsReceiveOperations import dev.bipinnatus.messaging.core.data.receive.ReceiveSmsUseCase import dev.bipinnatus.messaging.core.domain.MessagingNotifier import javax.inject.Inject import javax.inject.Singleton import kotlinx.coroutines.Dispatchers import kotlinx.coroutines.GlobalScope import kotlinx.coroutines.launch</ID>
+    <ID>ImportOrdering:MediaScratchFileProvider.kt:import android.content.ContentResolver import android.content.Context import android.database.Cursor import android.database.MatrixCursor import android.net.Uri import android.provider.OpenableColumns import android.text.TextUtils import androidx.collection.SimpleArrayMap import com.android.messaging.util.BugleStaticContext import com.android.messaging.util.Assert import com.android.messaging.util.LogUtil import java.io.File import java.io.IOException</ID>
+    <ID>ImportOrdering:MessagingNotifierImpl.kt:import android.app.Notification import android.app.NotificationChannel import android.app.NotificationManager import android.app.PendingIntent import android.content.Context import android.content.Intent import androidx.core.app.NotificationCompat import androidx.core.app.NotificationManagerCompat import androidx.core.app.RemoteInput import com.android.messaging.R import com.android.messaging.util.NotificationImages import com.android.messaging.ui.UIIntents import com.android.messaging.ui.conversation.ConversationActivity import com.android.messaging.ui.conversationlist.ConversationListActivity import com.android.messaging.util.UriUtil import dagger.Module import dagger.Binds import dagger.hilt.InstallIn import dagger.hilt.android.qualifiers.ApplicationContext import dev.bipinnatus.messaging.core.data.debug.RingLog import dagger.hilt.components.SingletonComponent import dev.bipinnatus.messaging.core.data.dao.NotificationDao import dev.bipinnatus.messaging.core.data.di.ConversationUiReadAccess import dev.bipinnatus.messaging.core.data.mapping.concatenatedPartsToText import dev.bipinnatus.messaging.core.domain.MessagingNotifier import javax.inject.Inject import javax.inject.Singleton import kotlinx.coroutines.Dispatchers import kotlinx.coroutines.launch import kotlinx.coroutines.withContext</ID>
+    <ID>ImportOrdering:MmsConfig.kt:import android.os.Bundle import android.support.v7.mms.CarrierConfigValuesLoader import android.telephony.SubscriptionInfo import com.android.messaging.util.Assert import com.android.messaging.util.BugleStaticContext import com.android.messaging.util.LogUtil import com.android.messaging.util.PhoneUtils import java.util.HashMap import java.util.concurrent.Executors</ID>
+    <ID>ImportOrdering:MmsFileProvider.kt:import android.content.Context import android.net.Uri import com.android.messaging.util.BugleStaticContext import com.android.messaging.util.LogUtil import java.io.File import java.io.IOException</ID>
+    <ID>ImportOrdering:MmsSmsUtils.kt:import android.content.Context import android.net.Uri import android.provider.BaseColumns import android.text.TextUtils import android.util.Patterns import com.android.messaging.mmslib.SqliteWrapper import com.android.messaging.util.LogUtil import java.util.HashSet import java.util.regex.Pattern</ID>
+    <ID>ImportOrdering:MmsUtils.kt:import android.content.ContentUris import android.content.ContentValues import android.content.Context import android.content.res.AssetFileDescriptor import android.database.Cursor import android.database.sqlite.SQLiteException import android.net.Uri import android.provider.Telephony.Mms import android.provider.Telephony.Sms import android.support.v7.mms.pdu.ContentType import android.telephony.SmsMessage import android.text.TextUtils import com.android.messaging.mmslib.SqliteWrapper import com.android.messaging.util.BuglePrefs import com.android.messaging.util.BugleStaticContext import com.android.messaging.util.LogUtil import com.android.messaging.util.PhoneUtils import java.io.FileNotFoundException import java.io.IOException import java.util.GregorianCalendar import java.util.Locale</ID>
+    <ID>ImportOrdering:NoConfirmationSmsSendService.kt:import android.app.IntentService import android.content.Intent import android.os.Bundle import android.telephony.TelephonyManager import android.text.TextUtils import androidx.core.app.RemoteInput import com.android.messaging.util.PhoneUtils import com.android.messaging.ui.UIIntents import com.android.messaging.ui.conversationlist.ConversationListActivity import com.android.messaging.util.LogUtil import com.android.messaging.util.UriUtil import dagger.hilt.EntryPoint import dagger.hilt.InstallIn import dagger.hilt.android.EntryPointAccessors import dagger.hilt.components.SingletonComponent import dev.bipinnatus.messaging.core.domain.MessageRepository import dev.bipinnatus.messaging.core.domain.OutgoingMessage import kotlinx.coroutines.Dispatchers import kotlinx.coroutines.GlobalScope import kotlinx.coroutines.launch import kotlinx.coroutines.runBlocking</ID>
+    <ID>ImportOrdering:NotificationImages.kt:import android.content.Context import android.graphics.Bitmap import android.graphics.Canvas import android.graphics.Paint import android.graphics.Rect import android.graphics.RectF import android.graphics.Typeface import android.graphics.drawable.VectorDrawable import android.net.Uri import android.text.TextUtils import androidx.core.content.res.ResourcesCompat import coil3.SingletonImageLoader import coil3.request.ImageRequest import coil3.request.SuccessResult import coil3.request.allowHardware import coil3.toBitmap import com.android.messaging.R import java.util.Locale import kotlinx.coroutines.Dispatchers import kotlinx.coroutines.runBlocking import kotlinx.coroutines.withContext import androidx.core.graphics.createBitmap import kotlinx.coroutines.CancellationException import kotlinx.coroutines.currentCoroutineContext import kotlinx.coroutines.ensureActive import kotlin.math.abs</ID>
+    <ID>ImportOrdering:NotifierAccess.kt:import android.content.Context import dagger.hilt.EntryPoint import dagger.hilt.android.EntryPointAccessors import dagger.hilt.InstallIn import dagger.hilt.components.SingletonComponent</ID>
+    <ID>ImportOrdering:PhoneUtils.kt:import android.app.role.RoleManager import android.content.Context import android.content.Intent import android.database.Cursor import android.os.Build import android.provider.Settings import android.provider.Telephony import android.telephony.PhoneNumberUtils import android.telephony.SmsManager import android.telephony.SubscriptionInfo import android.telephony.SubscriptionManager import android.telephony.TelephonyManager import android.text.TextUtils import androidx.annotation.RequiresApi import androidx.collection.ArrayMap import com.android.messaging.R import android.support.v7.mms.MmsManager import com.android.messaging.sms.MmsSmsUtils import com.google.i18n.phonenumbers.NumberParseException import com.google.i18n.phonenumbers.PhoneNumberUtil import com.google.i18n.phonenumbers.PhoneNumberUtil.PhoneNumberFormat import com.google.i18n.phonenumbers.Phonenumber.PhoneNumber import java.util.Locale import java.util.Objects import java.util.concurrent.ConcurrentHashMap</ID>
+    <ID>ImportOrdering:PhotoViewerAccess.kt:import android.content.Intent import android.net.Uri import androidx.activity.ComponentActivity import com.android.messaging.ui.photoviewer.BuglePhotoViewActivity import androidx.core.net.toUri</ID>
+    <ID>ImportOrdering:PrefsMigrator.kt:import android.content.Context import com.android.messaging.R import dev.bipinnatus.messaging.core.data.datastore.MessagingDataStore import dev.bipinnatus.messaging.core.data.datastore.SubscriptionDataStore import java.io.File import kotlinx.coroutines.runBlocking</ID>
+    <ID>ImportOrdering:QueueEngineTestHarness.kt:import com.android.messaging.CharacterizationTestRule import dev.bipinnatus.messaging.core.data.TelephonySmsGatewayImpl import dev.bipinnatus.messaging.core.data.di.QueueEngineAccess import dev.bipinnatus.messaging.core.domain.FgsWindow import dev.bipinnatus.messaging.core.domain.QueueEngine import dev.bipinnatus.messaging.core.domain.QueueEngineConfig import dev.bipinnatus.messaging.core.domain.QueueNotifier import dev.bipinnatus.messaging.core.domain.QueueRetryCounter import dev.bipinnatus.messaging.core.domain.QueueTrigger import dev.bipinnatus.messaging.core.domain.SendOutcome import dev.bipinnatus.messaging.core.domain.SmsSendRequest import dev.bipinnatus.messaging.core.data.queue.SendQueueEngine import dev.bipinnatus.messaging.core.domain.SubscriptionCatalog import dev.bipinnatus.messaging.core.domain.SystemEngineClock import kotlinx.coroutines.CoroutineScope import kotlinx.coroutines.Dispatchers import kotlinx.coroutines.SupervisorJob import kotlinx.coroutines.cancel import java.util.ArrayDeque import java.util.Collections import java.util.concurrent.Callable import java.util.concurrent.ConcurrentHashMap</ID>
+    <ID>ImportOrdering:ShareIntentActivity.kt:import android.content.Context import android.content.Intent import android.media.MediaMetadataRetriever import android.net.Uri import android.os.Bundle import android.support.v7.mms.pdu.ContentType import android.text.TextUtils import androidx.collection.ArrayMap import androidx.compose.ui.platform.ComposeView import androidx.core.content.IntentCompat import com.android.messaging.ui.BaseBugleActivity import com.android.messaging.ui.DraftAttachment import com.android.messaging.ui.DraftMessage import com.android.messaging.ui.UIIntents import com.android.messaging.ui.bindShareIntentPicker import com.android.messaging.ui.draftMessage import com.android.messaging.ui.isSupportedMediaType import com.android.messaging.util.Assert import dagger.hilt.android.AndroidEntryPoint import com.android.messaging.util.FileUtil import com.android.messaging.util.LogUtil import com.android.messaging.util.MediaMetadataRetrieverWrapper import com.android.messaging.util.UriUtil import java.io.BufferedReader import java.io.FileNotFoundException import java.io.IOException import java.io.InputStreamReader</ID>
+    <ID>ImportOrdering:UIIntents.kt:import android.app.Activity import android.app.PendingIntent import android.content.ContentValues import android.content.Context import android.content.Intent import android.graphics.Point import android.net.Uri import android.os.Bundle import com.android.messaging.util.ConversationIdSet</ID>
+    <ID>Indentation:ClassZeroActivity.kt:ClassZeroActivity$ </ID>
+    <ID>Indentation:ConversationMediaPanelTest.kt:ConversationMediaPanelTest.FakeRepos$ </ID>
+    <ID>Indentation:DebugScreen.kt: </ID>
+    <ID>Indentation:LegacyMmsOperationsImpl.kt:LegacyMmsOperationsImpl$ </ID>
+    <ID>Indentation:MediaScratchFileProvider.kt:MediaScratchFileProvider.Companion$ </ID>
+    <ID>Indentation:MessagingNotifierImpl.kt:MessagingNotifierImpl$ </ID>
+    <ID>Indentation:MmsFileProvider.kt:MmsFileProvider.Companion$ </ID>
+    <ID>Indentation:PerSubscriptionSettingsActivity.kt:PerSubscriptionSettingsActivity$ </ID>
+    <ID>Indentation:UIIntentsImpl.kt:UIIntentsImpl$ </ID>
+    <ID>Kdoc:BlockedParticipantsActivity.kt:BlockedParticipantsActivity$/** * S7a P3 拉黑列表翻转桥(ConversationAccess 同款接缝纪律):legacy * [BlockedParticipantsActivity](@AndroidEntryPoint 壳,manifest 不动)的屏数据走 * [BlockedParticipantsViewModel](@HiltViewModel,组合期 hiltViewModel 解析——Activity 壳 * 带 @AndroidEntryPoint 即可,同 Nav3 entries 里 ConversationListViewModel 的解析形态)。 * 空态 = 屏内显式空页(S7a 真机反馈修正:原旧版 finish 语义被感知为"无法跳转")。 */</ID>
+    <ID>Kdoc:ConversationIntents.kt:/** * 会话屏的意图桥(S14/T14.3 拆散,原 ConversationAccess.kt 尾部的三个私有助手按 Q9 * 裁定独立成文件;消费方 = ConversationScreenBindings 的两个绑定点)。 */</ID>
+    <ID>Kdoc:ConversationScreenBindings.kt:/** * 会话页/选人屏的翻转桥装配面(S14/T14.3 拆散,原 ConversationAccess.kt 按 Q9 裁定 * 按职能拆分删除——本文件承接"绑定装配 + slot 实现 + 三态映射"职能;意图桥见 * [ConversationIntents.kt])。 * * U2(phase-5)会话页翻转桥:legacy [ConversationActivity](@AndroidEntryPoint 壳,manifest * 不动)把 [ConversationScreen] 装进 ComposeView;VM 由组合内 hiltViewModel 从 Hilt 图解析 * (S14/T14.2,settings 三屏 c0d8bfb2 同款——EntryPoint 手搓仓库/factory 构造随下线, * 旧"K2 IR 嵌套 lambda 限制"绕道一并撤除)。 */</ID>
+    <ID>Kdoc:PermissionCheckAccess.kt:/** * S7a P1 权限守卫屏翻转桥(照 VCardDetail/ClassZero 的 :app 小屏先例——屏小、无仓库 * 依赖,不设 feature 模块):守卫重定向逻辑(redirectIfNeeded/tryRequestPermission/ * 自动拒绝判定)**原样留在 [com.android.messaging.ui.PermissionCheckActivity]**,本桥只 * 承接展示面(照搬 res/layout/permission_check_activity 的信息结构:宣传语/"操作步骤" * 提示/守卫插图/退出-继续-去设置三按钮)。 * * "自动拒绝"态(系统因"永不再问"秒拒,旧 onRequestPermissionsResult 的 250ms 判定)由 * 宿主经 [newAutoDeniedState] 创建的标志位驱动:继续按钮隐藏、去设置按钮与操作步骤 * 提示显示(旧 View GONE/INVISIBLE/VISIBLE 语义)。 */</ID>
+    <ID>LongMethod:AppNavHost.kt:@Composable fun AppNavHost</ID>
+    <ID>LongMethod:DebugActivity.kt:DebugActivity$override fun onCreate</ID>
+    <ID>LongMethod:DebugScreen.kt:@OptIn(ExperimentalMaterial3Api::class) @Composable fun DebugScreen</ID>
+    <ID>LongMethod:ImageUtils.kt:ImageUtils.ImageResizer$@Throws(FileNotFoundException::class) private fun recodeImage: ByteArray?</ID>
+    <ID>LongMethod:MessagingNotifierImpl.kt:MessagingNotifierImpl$override suspend fun updateErrors</ID>
+    <ID>LongMethod:MessagingNotifierImpl.kt:MessagingNotifierImpl$private fun postConversationNotification</ID>
+    <ID>LongMethod:PeopleAndOptionsActivity.kt:PeopleAndOptionsActivity$override fun onCreate</ID>
+    <ID>LongMethod:PermissionCheckAccess.kt:@Composable fun PermissionCheckScreen</ID>
+    <ID>LongMethod:PrefsMigrator.kt:PrefsMigrator$fun migrate</ID>
+    <ID>LongMethod:ShareIntentActivity.kt:ShareIntentActivity$private fun buildDraftFromIntent</ID>
+    <ID>LongMethod:VCardDetailScreen.kt:@OptIn(ExperimentalMaterial3Api::class) @Composable fun VCardDetailScreen</ID>
+    <ID>LoopWithTooManyJumpStatements:PrefsMigrator.kt:PrefsMigrator$for</ID>
+    <ID>MagicNumber:ClassZeroActivity.kt:ClassZeroActivity$5000</ID>
+    <ID>MagicNumber:DatabaseMessages.kt:DatabaseMessages.MmsMessage$1000</ID>
+    <ID>MagicNumber:DebugScreen.kt:14</ID>
+    <ID>MagicNumber:DebugScreen.kt:30</ID>
+    <ID>MagicNumber:DebugScreen.kt:40</ID>
+    <ID>MagicNumber:ExifInterface.kt:ExifInterface.Companion$180</ID>
+    <ID>MagicNumber:ExifInterface.kt:ExifInterface.Companion$270</ID>
+    <ID>MagicNumber:ExifInterface.kt:ExifInterface.Companion$90</ID>
+    <ID>MagicNumber:FileUtil.kt:FileUtil$99</ID>
+    <ID>MagicNumber:GifTranscoder.kt:GifTranscoder$0.35f</ID>
+    <ID>MagicNumber:GifTranscoder.kt:GifTranscoder$100.0f</ID>
+    <ID>MagicNumber:ImageUtils.kt:ImageUtils.Companion$6</ID>
+    <ID>MagicNumber:ImageUtils.kt:ImageUtils.ImageResizer$16</ID>
+    <ID>MagicNumber:ImageUtils.kt:ImageUtils.ImageResizer$4</ID>
+    <ID>MagicNumber:LaunchConversationActivity.kt:LaunchConversationActivity$5</ID>
+    <ID>MagicNumber:MessagingNotifierImpl.kt:MessagingNotifierImpl$5</ID>
+    <ID>MagicNumber:NotificationPlayer.kt:NotificationPlayer$1000</ID>
+    <ID>MagicNumber:VersionUtil.kt:VersionUtil$10</ID>
+    <ID>MagicNumber:VersionUtil.kt:VersionUtil$1000</ID>
+    <ID>MagicNumber:VersionUtil.kt:VersionUtil$10000</ID>
+    <ID>MatchingDeclarationName:LicenseScreen.kt:LicenseSection</ID>
+    <ID>MaxLineLength:LegacyMmsModule.kt:MmsConfigOverridesSourceImpl$overrides.putString(android.support.v7.mms.UserAgentInfoLoader.CONFIG_UA_PROF_URL, userAgentLoader.getUAProfUrl())</ID>
+    <ID>MaxLineLength:LegacyMmsModule.kt:MmsConfigOverridesSourceImpl$overrides.putString(android.support.v7.mms.UserAgentInfoLoader.CONFIG_USER_AGENT, userAgentLoader.getUserAgent())</ID>
+    <ID>MaxLineLength:MessagingNotifierImplTest.kt:MessagingNotifierImplTest$"read, seen, sent_timestamp) VALUES (100, 98, 8, ${System.currentTimeMillis()}, 1, 1, ${System.currentTimeMillis()})"</ID>
+    <ID>MaxLineLength:MessagingNotifierImplTest.kt:MessagingNotifierImplTest$"read, seen, sent_timestamp) VALUES (101, 99, 106, ${System.currentTimeMillis()}, 1, 1, ${System.currentTimeMillis()})"</ID>
+    <ID>MaxLineLength:MessagingNotifierImplTest.kt:MessagingNotifierImplTest$"read, seen, sent_timestamp) VALUES (96, 95, 8, ${System.currentTimeMillis()}, 1, 1, ${System.currentTimeMillis()})"</ID>
+    <ID>MaxLineLength:MessagingNotifierImplTest.kt:MessagingNotifierImplTest$"read, seen, sent_timestamp) VALUES (97, 96, 106, ${System.currentTimeMillis()}, 1, 1, ${System.currentTimeMillis()})"</ID>
+    <ID>MaxLineLength:PerSubscriptionSettingsActivity.kt:PerSubscriptionSettingsActivity$val</ID>
+    <ID>MaximumLineLength:LegacyMmsModule.kt:MmsConfigOverridesSourceImpl$)</ID>
+    <ID>MaximumLineLength:MessagingNotifierImplTest.kt:MessagingNotifierImplTest$)</ID>
+    <ID>MaximumLineLength:PerSubscriptionSettingsActivity.kt:PerSubscriptionSettingsActivity$(</ID>
+    <ID>ModifierMissing:DebugScreen.kt:@OptIn(ExperimentalMaterial3Api::class) @Composable fun DebugScreen</ID>
+    <ID>ModifierMissing:VCardDetailScreen.kt:@OptIn(ExperimentalMaterial3Api::class) @Composable fun VCardDetailScreen</ID>
+    <ID>MultiLineIfElse:DebugScreen.kt:Mono("(空)")</ID>
+    <ID>MultiLineIfElse:DebugScreen.kt:pending.forEach { Mono("#${it.id} conv=${it.conversationId} ${stateName(it.status)} retry@${it.retryStart}") }</ID>
+    <ID>MultiLineIfElse:FileProvider.kt:FileProvider$ParcelFileDescriptor.MODE_READ_ONLY</ID>
+    <ID>MultiLineIfElse:FileProvider.kt:FileProvider$ParcelFileDescriptor.MODE_WRITE_ONLY or ParcelFileDescriptor.MODE_TRUNCATE</ID>
+    <ID>MultiLineIfElse:FileUtil.kt:FileUtil$R.string.new_file_name_format</ID>
+    <ID>MultiLineIfElse:FileUtil.kt:FileUtil$R.string.new_image_file_name_format</ID>
+    <ID>MultiLineIfElse:ImageUtils.kt:ImageUtils.Companion$constantStateDrawable.newDrawable(context.resources).mutate()</ID>
+    <ID>MultiLineIfElse:ImageUtils.kt:ImageUtils.Companion$drawable</ID>
+    <ID>MultiLineIfElse:ImageUtils.kt:ImageUtils.ImageResizer$1.0f</ID>
+    <ID>MultiLineIfElse:ImageUtils.kt:ImageUtils.ImageResizer$decodedHeight.toFloat() / mHeightLimit.toFloat()</ID>
+    <ID>MultiLineIfElse:ImageUtils.kt:ImageUtils.ImageResizer$decodedWidth.toFloat() / mWidthLimit.toFloat()</ID>
+    <ID>MultiLineIfElse:LegacyMmsOperationsImpl.kt:LegacyMmsOperationsImpl$R.string.download_message_failure</ID>
+    <ID>MultiLineIfElse:LegacyMmsOperationsImpl.kt:LegacyMmsOperationsImpl$R.string.download_message_success</ID>
+    <ID>MultiLineIfElse:LegacyMmsOperationsImpl.kt:LegacyMmsOperationsImpl$R.string.send_message_failure</ID>
+    <ID>MultiLineIfElse:LegacyMmsOperationsImpl.kt:LegacyMmsOperationsImpl$R.string.send_message_success</ID>
+    <ID>MultiLineIfElse:MessagingNotifierImpl.kt:MessagingNotifierImpl$R.string.notification_download_failures_line1_singular</ID>
+    <ID>MultiLineIfElse:MessagingNotifierImpl.kt:MessagingNotifierImpl$R.string.notification_reply_via_mms</ID>
+    <ID>MultiLineIfElse:MessagingNotifierImpl.kt:MessagingNotifierImpl$R.string.notification_reply_via_sms</ID>
+    <ID>MultiLineIfElse:MessagingNotifierImpl.kt:MessagingNotifierImpl$R.string.notification_send_failures_line1_singular</ID>
+    <ID>MultiLineIfElse:NotificationPlayer.kt:NotificationPlayer.CreationAndCompletionThread$AudioManager.AUDIOFOCUS_GAIN_TRANSIENT</ID>
+    <ID>MultiLineIfElse:NotificationPlayer.kt:NotificationPlayer.CreationAndCompletionThread$AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK</ID>
+    <ID>MultiLineIfElse:PhoneUtils.kt:PhoneUtils$PhoneNumberFormat.INTERNATIONAL</ID>
+    <ID>MultiLineIfElse:PhoneUtils.kt:PhoneUtils$PhoneNumberFormat.NATIONAL</ID>
+    <ID>MultiLineIfElse:UIIntentsImpl.kt:UIIntentsImpl$DraftMessage(text = smsBody)</ID>
+    <ID>MultiLineIfElse:UIIntentsImpl.kt:UIIntentsImpl$Intents.Insert.EMAIL</ID>
+    <ID>MultiLineIfElse:UIIntentsImpl.kt:UIIntentsImpl$Intents.Insert.PHONE</ID>
+    <ID>MultiLineIfElse:UIIntentsImpl.kt:UIIntentsImpl$null</ID>
+    <ID>NestedBlockDepth:ImageUtils.kt:ImageUtils.ImageResizer$@Throws(FileNotFoundException::class) private fun recodeImage: ByteArray?</ID>
+    <ID>NestedBlockDepth:ShareIntentActivity.kt:ShareIntentActivity$private fun buildDraftFromIntent</ID>
+    <ID>NewLineAtEndOfFile:LegacyMmsOperationsImpl.kt:com.android.messaging.datamodel.action.LegacyMmsOperationsImpl.kt</ID>
+    <ID>NoBlankLineBeforeRbrace:BugleActionBarActivity.kt:BugleActionBarActivity$ </ID>
+    <ID>NoBlankLineBeforeRbrace:LegacyMmsOperationsImpl.kt:LegacyMmsOperationsImpl$ </ID>
+    <ID>NoBlankLineBeforeRbrace:MmsUtils.kt:MmsUtils$ </ID>
+    <ID>NoBlankLineBeforeRbrace:PerSubscriptionSettingsActivity.kt:PerSubscriptionSettingsActivity$ </ID>
+    <ID>NoBlankLineBeforeRbrace:PhoneUtils.kt:PhoneUtils$ </ID>
+    <ID>NoBlankLineBeforeRbrace:SettingsActivity.kt:SettingsActivity$ </ID>
+    <ID>NoBlankLineBeforeRbrace:VCardDetailActivity.kt:VCardDetailActivity$ </ID>
+    <ID>NoConsecutiveBlankLines:ClassZeroAccess.kt: </ID>
+    <ID>NoConsecutiveBlankLines:ConversationMediaPanelTest.kt:ConversationMediaPanelTest.FakeRepos$ </ID>
+    <ID>NoConsecutiveBlankLines:MessagingNotifierImpl.kt:MessagingNotifierImpl$ </ID>
+    <ID>NoConsecutiveBlankLines:PermissionCheckAccess.kt: </ID>
+    <ID>NoConsecutiveBlankLines:UiUtils.kt:UiUtils$ </ID>
+    <ID>NoConsecutiveBlankLines:VCardDetailScreen.kt: </ID>
+    <ID>NoEmptyFile:ClassZeroAccess.kt:com.android.messaging.ui.ClassZeroAccess.kt</ID>
+    <ID>NoEmptyFirstLineInMethodBlock:BugleApplication.kt:BugleApplication.Companion$ </ID>
+    <ID>NoEmptyFirstLineInMethodBlock:LaunchConversationActivity.kt:LaunchConversationActivity$ </ID>
+    <ID>NoMultipleSpaces:ClassZeroActivity.kt:ClassZeroActivity$ </ID>
+    <ID>NoSemicolons:PhoneUtils.kt:PhoneUtils$;</ID>
+    <ID>NoUnusedImports:AppNavHost.kt:com.android.messaging.ui.AppNavHost.kt</ID>
+    <ID>NoUnusedImports:BlockedParticipantsActivity.kt:com.android.messaging.ui.BlockedParticipantsActivity.kt</ID>
+    <ID>NoUnusedImports:BugleActionBarActivity.kt:com.android.messaging.ui.BugleActionBarActivity.kt</ID>
+    <ID>NoUnusedImports:BugleActivityUtil.kt:com.android.messaging.util.BugleActivityUtil.kt</ID>
+    <ID>NoUnusedImports:BugleCarrierConfigValuesLoader.kt:com.android.messaging.sms.BugleCarrierConfigValuesLoader.kt</ID>
+    <ID>NoUnusedImports:BuglePhotoViewActivity.kt:com.android.messaging.ui.photoviewer.BuglePhotoViewActivity.kt</ID>
+    <ID>NoUnusedImports:BuglePrefsImpl.kt:com.android.messaging.util.BuglePrefsImpl.kt</ID>
+    <ID>NoUnusedImports:ClassZeroAccess.kt:com.android.messaging.ui.ClassZeroAccess.kt</ID>
+    <ID>NoUnusedImports:ConversationActivity.kt:com.android.messaging.ui.conversation.ConversationActivity.kt</ID>
+    <ID>NoUnusedImports:ConversationListActivity.kt:com.android.messaging.ui.conversationlist.ConversationListActivity.kt</ID>
+    <ID>NoUnusedImports:ConversationMediaPanelTest.kt:com.android.messaging.ui.ConversationMediaPanelTest.kt</ID>
+    <ID>NoUnusedImports:DatabaseMessages.kt:com.android.messaging.sms.DatabaseMessages.kt</ID>
+    <ID>NoUnusedImports:DebugActivity.kt:com.android.messaging.debug.DebugActivity.kt</ID>
+    <ID>NoUnusedImports:DebugScreen.kt:com.android.messaging.debug.DebugScreen.kt</ID>
+    <ID>NoUnusedImports:FileUtil.kt:com.android.messaging.util.FileUtil.kt</ID>
+    <ID>NoUnusedImports:LaunchConversationActivity.kt:com.android.messaging.ui.conversation.LaunchConversationActivity.kt</ID>
+    <ID>NoUnusedImports:LegacyMmsModule.kt:com.android.messaging.datamodel.LegacyMmsModule.kt</ID>
+    <ID>NoUnusedImports:LicenseActivity.kt:com.android.messaging.ui.LicenseActivity.kt</ID>
+    <ID>NoUnusedImports:MediaMetadataRetrieverWrapper.kt:com.android.messaging.util.MediaMetadataRetrieverWrapper.kt</ID>
+    <ID>NoUnusedImports:MessagingNotifierImpl.kt:com.android.messaging.datamodel.MessagingNotifierImpl.kt</ID>
+    <ID>NoUnusedImports:MmsConfig.kt:com.android.messaging.sms.MmsConfig.kt</ID>
+    <ID>NoUnusedImports:MmsUtils.kt:com.android.messaging.sms.MmsUtils.kt</ID>
+    <ID>NoUnusedImports:PermissionCheckAccess.kt:com.android.messaging.ui.PermissionCheckAccess.kt</ID>
+    <ID>NoUnusedImports:PhotoViewerAccess.kt:com.android.messaging.ui.PhotoViewerAccess.kt</ID>
+    <ID>NoUnusedImports:ScrolledToNewestSeenTest.kt:com.android.messaging.ui.ScrolledToNewestSeenTest.kt</ID>
+    <ID>NoUnusedImports:SmsReceiver.kt:com.android.messaging.receiver.SmsReceiver.kt</ID>
+    <ID>NoUnusedImports:UIIntentsImpl.kt:com.android.messaging.ui.UIIntentsImpl.kt</ID>
+    <ID>NoUnusedImports:UiUtils.kt:com.android.messaging.util.UiUtils.kt</ID>
+    <ID>NoUnusedImports:UriUtil.kt:com.android.messaging.util.UriUtil.kt</ID>
+    <ID>NoWildcardImports:ClassZeroActivity.kt:import android.os.*</ID>
+    <ID>NoWildcardImports:LicenseScreen.kt:import androidx.compose.runtime.*</ID>
+    <ID>ParameterListWrapping:AccessibilityUtil.kt:AccessibilityUtil$( view: View, accessibilityManager: AccessibilityManager?, textResourceId: Int )</ID>
+    <ID>ParameterListWrapping:AccessibilityUtil.kt:AccessibilityUtil$( view: View, accessibilityManagerParam: AccessibilityManager?, text: CharSequence )</ID>
+    <ID>ParameterListWrapping:Assert.kt:Assert$( `val`: Int, rangeMinInclusive: Int, rangeMaxInclusive: Int )</ID>
+    <ID>ParameterListWrapping:Assert.kt:Assert$( value: Long, rangeMinInclusive: Long, rangeMaxInclusive: Long )</ID>
+    <ID>ParameterListWrapping:BugleSubscriptionPrefs.kt:BugleSubscriptionPrefs$( oldPrefs: BuglePrefs, oldKey: String, newKeyResId: Int, defaultValue: String? )</ID>
+    <ID>ParameterListWrapping:BugleSubscriptionPrefs.kt:BugleSubscriptionPrefs$( oldPrefs: BuglePrefs, oldKey: String, newKeyResId: Int, defaultValueResId: Int )</ID>
+    <ID>ParameterListWrapping:DatabaseMessages.kt:DatabaseMessages.LocalDatabaseMessage$( localId: Long, protocol: Int, uri: String?, timestamp: Long, conversationId: String?, )</ID>
+    <ID>ParameterListWrapping:FileProvider.kt:FileProvider$(uri: Uri, projection: Array&lt;String&gt;?, selection: String?, selectionArgs: Array&lt;String&gt;?, sortOrder: String?)</ID>
+    <ID>ParameterListWrapping:FileProvider.kt:FileProvider$(uri: Uri, values: ContentValues?, selection: String?, selectionArgs: Array&lt;String&gt;?)</ID>
+    <ID>ParameterListWrapping:ImageUtils.kt:ImageUtils.Companion$( bitmap: Bitmap, canvas: Canvas, source: RectF, dest: RectF, bitmapPaintParam: Paint?, fillBackground: Boolean, backgroundColor: Int, strokeColor: Int )</ID>
+    <ID>ParameterListWrapping:ImageUtils.kt:ImageUtils.ImageResizer$( width: Int, height: Int, orientation: Int, widthLimit: Int, heightLimit: Int, byteLimit: Int, uri: Uri, context: Context, contentType: String )</ID>
+    <ID>ParameterListWrapping:ImageUtils.kt:ImageUtils.ImageResizer.Companion$( width: Int, height: Int, orientation: Int, widthLimit: Int, heightLimit: Int, byteLimit: Int, uri: Uri, context: Context, contentType: String )</ID>
+    <ID>ParameterListWrapping:MediaScratchFileProvider.kt:MediaScratchFileProvider$(uri: Uri, projection: Array&lt;String&gt;?, selection: String?, selectionArgs: Array&lt;String&gt;?, sortOrder: String?)</ID>
+    <ID>ParameterListWrapping:MediaScratchFileProvider.kt:MediaScratchFileProvider.Companion$(scratchFileUri: Uri, displayName: String?)</ID>
+    <ID>ParameterListWrapping:MmsSmsUtils.kt:MmsSmsUtils$(destinationHasEmailAddress: Boolean, subId: Int)</ID>
+    <ID>ParameterListWrapping:MmsSmsUtils.kt:MmsSmsUtils.Threads.Companion$( context: Context, recipients: Set&lt;String&gt;)</ID>
+    <ID>ParameterListWrapping:MmsUtils.kt:MmsUtils$( context: Context?, msgs: Array&lt;SmsMessage?&gt;, error: Int)</ID>
+    <ID>ParameterListWrapping:NotificationsUtil.kt:NotificationsUtil$( context: Context, id: String, title: String, priority: Int, groupId: String? )</ID>
+    <ID>ParameterListWrapping:NotificationsUtil.kt:NotificationsUtil$( context: Context, id: String, titleResId: Int, priority: Int, groupId: String? )</ID>
+    <ID>ParameterListWrapping:OsUtil.kt:OsUtil$( values: Set&lt;String&gt;?, delimiter: String )</ID>
+    <ID>ParameterListWrapping:PhoneUtils.kt:PhoneUtils.Companion$( phoneText: String, country: String?, canonical: String )</ID>
+    <ID>ParameterListWrapping:UIIntentsImpl.kt:UIIntentsImpl$(context: Context, conversationId: String, selfId: String?, requiresMms: Boolean, requestCode: Int)</ID>
+    <ID>ParameterListWrapping:UIIntentsImpl.kt:UIIntentsImpl$(context: Context, conversationId: String?, conversationSelfId: String?)</ID>
+    <ID>ParameterListWrapping:UIIntentsImpl.kt:UIIntentsImpl$(context: Context, conversationId: String?, draft: DraftMessage?)</ID>
+    <ID>ParameterListWrapping:UIIntentsImpl.kt:UIIntentsImpl$(context: Context, intent: Intent, requestCode: Int)</ID>
+    <ID>ParameterListWrapping:UIIntentsImpl.kt:UIIntentsImpl$(context: Context, phoneNumber: String, clickPosition: Point?)</ID>
+    <ID>ParameterListWrapping:UIIntentsImpl.kt:UIIntentsImpl$(context: Context, subId: Int, settingTitle: String?)</ID>
+    <ID>ParameterListWrapping:UIIntentsImpl.kt:UIIntentsImpl$(context: Context, updateTargets: Int, conversationIdSet: ConversationIdSet?, requestCode: Int)</ID>
+    <ID>ParameterListWrapping:UriUtil.kt:UriUtil$( context: Context, inputStream: InputStream, targetUri: Uri )</ID>
+    <ID>ParameterListWrapping:UriUtil.kt:UriUtil$( inputStream: InputStream, outputDir: File, contentType: String )</ID>
+    <ID>PropertyName:NotificationPlayer.kt:NotificationPlayer.Companion$private const val mDebug = false</ID>
+    <ID>PropertyWrapping:PerSubscriptionSettingsActivity.kt:PerSubscriptionSettingsActivity$val viewModel = hiltViewModel&lt;PerSubscriptionSettingsViewModel, PerSubscriptionSettingsViewModel.Factory&gt;( creationCallback = { factory -&gt; factory.create(subId = subId) })</ID>
+    <ID>ReturnCount:AccessibilityUtil.kt:AccessibilityUtil$@JvmStatic fun getVocalizedNumber</ID>
+    <ID>ReturnCount:BuglePrefs.kt:BuglePrefs.Companion$@JvmStatic fun getApplicationPrefs: BuglePrefs</ID>
+    <ID>ReturnCount:BuglePrefs.kt:BuglePrefs.Companion$@JvmStatic fun getSubscriptionPrefs: BuglePrefs</ID>
+    <ID>ReturnCount:DebugUtils.kt:DebugUtils$@JvmStatic fun getCaller: StackTraceElement?</ID>
+    <ID>ReturnCount:FileUtil.kt:FileUtil$private fun isContentUriInPrivateDir: Boolean</ID>
+    <ID>ReturnCount:ImageUtils.kt:ImageUtils.Companion$@JvmStatic fun isGif: Boolean</ID>
+    <ID>ReturnCount:ImageUtils.kt:ImageUtils.ImageResizer$@Throws(FileNotFoundException::class) private fun recodeImage: ByteArray?</ID>
+    <ID>ReturnCount:ImageUtils.kt:ImageUtils.ImageResizer$private fun ensureImageSizeSet: Boolean</ID>
+    <ID>ReturnCount:ImageUtils.kt:ImageUtils.ImageResizer$private fun resizeStaticImage: ByteArray?</ID>
+    <ID>ReturnCount:LaunchConversationActivity.kt:LaunchConversationActivity$private fun getBody: String?</ID>
+    <ID>ReturnCount:LegacyMmsOperationsImpl.kt:LegacyMmsOperationsImpl$override fun prepareImagePart: PreparedImagePart?</ID>
+    <ID>ReturnCount:LegacyMmsOperationsImpl.kt:LegacyMmsOperationsImpl$private fun showSendMessageOrManualDownloadActionCompletedToast</ID>
+    <ID>ReturnCount:MediaScratchFileProvider.kt:MediaScratchFileProvider.Companion$private fun getFileWithExtension: File?</ID>
+    <ID>ReturnCount:MmsFileProvider.kt:MmsFileProvider.Companion$private fun getFileInternal: File?</ID>
+    <ID>ReturnCount:MmsSmsUtils.kt:MmsSmsUtils$@JvmStatic fun isAlias: Boolean</ID>
+    <ID>ReturnCount:MmsSmsUtils.kt:MmsSmsUtils$@JvmStatic fun isPhoneNumber: Boolean</ID>
+    <ID>ReturnCount:NoConfirmationSmsSendService.kt:NoConfirmationSmsSendService$override fun onHandleIntent</ID>
+    <ID>ReturnCount:PhoneUtils.kt:PhoneUtils$fun getCarrierName: String?</ID>
+    <ID>ReturnCount:PhoneUtils.kt:PhoneUtils$fun getSimCountry: String?</ID>
+    <ID>ReturnCount:PhoneUtils.kt:PhoneUtils$private fun getEffectiveIncomingSubIdFromSystem: Int</ID>
+    <ID>ReturnCount:ShareIntentActivity.kt:ShareIntentActivity.Companion$private fun extractContentType: String?</ID>
+    <ID>ReturnCount:ShareIntentActivity.kt:ShareIntentActivity.Companion$private fun getTextStringFromContentUri: String?</ID>
+    <ID>ReturnCount:TextUtil.kt:TextUtil$@JvmStatic fun isAllWhitespace: Boolean</ID>
+    <ID>ReturnCount:UriUtil.kt:UriUtil$@DoesNotRunOnMainThread @JvmStatic fun persistContent: Uri?</ID>
+    <ID>ReturnCount:UriUtil.kt:UriUtil$@DoesNotRunOnMainThread @JvmStatic fun persistContentToScratchSpace: Uri?</ID>
+    <ID>ReturnCount:UriUtil.kt:UriUtil$@DoesNotRunOnMainThread private fun copyContent: Uri?</ID>
+    <ID>ReturnCount:UriUtil.kt:UriUtil$@JvmStatic fun parseRecipientsFromSmsMmsUri: String?</ID>
+    <ID>SpacingAroundComma:ForwardMessageActivity.kt:ForwardMessageActivity$,</ID>
+    <ID>SpacingAroundComma:PhoneUtils.kt:PhoneUtils$,</ID>
+    <ID>SpacingAroundComma:ShareIntentActivity.kt:ShareIntentActivity$,</ID>
+    <ID>SpacingAroundCurly:PhoneUtils.kt:PhoneUtils${</ID>
+    <ID>SpacingAroundDoubleColon:MessagingNotifierImpl.kt:MessagingNotifierImpl$::</ID>
+    <ID>SpacingAroundKeyword:PhoneUtils.kt:PhoneUtils$else</ID>
+    <ID>SpacingAroundParens:BugleApplication.kt:BugleApplication$(</ID>
+    <ID>SpacingAroundParens:BugleStaticContext.kt:BugleStaticContext$(</ID>
+    <ID>SpacingAroundParens:BugleUserAgentInfoLoader.kt:BugleUserAgentInfoLoader$(</ID>
+    <ID>SpacingAroundParens:ClassZeroActivity.kt:ClassZeroActivity$(</ID>
+    <ID>SpacingAroundParens:ConversationPickerAccess.kt:(</ID>
+    <ID>SpacingAroundParens:DataStoreSettingsRepository.kt:DataStoreSettingsRepositoryImpl$(</ID>
+    <ID>SpacingAroundParens:DatabaseMessages.kt:DatabaseMessages.MmsMessage$(</ID>
+    <ID>SpacingAroundParens:DatabaseMessages.kt:DatabaseMessages.MmsPart$(</ID>
+    <ID>SpacingAroundParens:DebugActivity.kt:DebugActivity$(</ID>
+    <ID>SpacingAroundParens:FileProvider.kt:FileProvider.Companion$(</ID>
+    <ID>SpacingAroundParens:LegacyMmsOperationsImpl.kt:LegacyMmsOperationsImpl$(</ID>
+    <ID>SpacingAroundParens:MmsSmsUtils.kt:MmsSmsUtils.Threads.Companion$(</ID>
+    <ID>SpacingAroundParens:MmsUtils.kt:MmsUtils$(</ID>
+    <ID>SpacingAroundParens:PerSubscriptionSettingsActivity.kt:PerSubscriptionSettingsActivity$(</ID>
+    <ID>SpacingAroundParens:PrefsMigrator.kt:PrefsMigrator$(</ID>
+    <ID>SpacingAroundParens:PrefsMigratorTest.kt:PrefsMigratorTest$(</ID>
+    <ID>SpacingBetweenDeclarationsWithAnnotations:ExifInterface.kt:ExifInterface.OrientationParams$@JvmField var invertDimensions = false</ID>
+    <ID>SpacingBetweenDeclarationsWithAnnotations:ExifInterface.kt:ExifInterface.OrientationParams$@JvmField var scaleX = 1</ID>
+    <ID>SpacingBetweenDeclarationsWithAnnotations:ExifInterface.kt:ExifInterface.OrientationParams$@JvmField var scaleY = 1</ID>
+    <ID>SpacingBetweenDeclarationsWithComments:ConversationMediaPanelTest.kt:ConversationMediaPanelTest.FakeRepos$// S10/T10.1 补接口新成员(分页读面;非分页测试 fake 发空 PagingData)。</ID>
+    <ID>SpacingBetweenDeclarationsWithComments:ConversationMediaPanelTest.kt:ConversationMediaPanelTest.FakeRepos$// S13② 接口新成员(本 fake 不触达)。</ID>
+    <ID>SpacingBetweenDeclarationsWithComments:ConversationMediaPanelTest.kt:ConversationMediaPanelTest.FakeRepos$// S9/T3.4 接口新成员(本测试不触达)。</ID>
+    <ID>SpacingBetweenDeclarationsWithComments:ImageUtils.kt:ImageUtils.Companion$/** * S7b:旧 ImageRequest.UNSPECIFIED_SIZE(= MessagePartData.UNSPECIFIED_SIZE,值 -1) * 的在岗替代——ImageResizer 的"来源尺寸未知"哨兵。 */</ID>
+    <ID>SpacingBetweenDeclarationsWithComments:MessagingNotifierImpl.kt:MessagingNotifierImpl.Companion$/** 陈年失败不再系统通知的年龄上限(用户裁定;legacy 无此机制)。 */</ID>
+    <ID>SpacingBetweenDeclarationsWithComments:PhoneUtils.kt:PhoneUtils.Companion$/** We always use -1 as default/invalid sub id although system may give us anything negative */</ID>
+    <ID>StatementWrapping:DebugScreen.kt:// 时间戳显示 = 排序键可见化(消息流按 received_timestamp DESC 排序; // 若新消息排到历史之前,先看这里的 ts 是否小于历史行)。 DebugCard(title = "消息(最近 40,新→旧)") { messages.take(40).forEach { Mono( "#${it.id} conv=${it.conversationId} " + "ts=${java.text.SimpleDateFormat("MM-dd HH:mm:ss", java.util.Locale.US) .format(java.util.Date(it.receivedTimestamp ?: 0L))} " + "${stateName(it.status)} " + "seen=${it.seen} read=${it.read} uri=${it.smsUri ?: "-"}", ) } }</ID>
+    <ID>StatementWrapping:DebugScreen.kt:// 最近优先(_id DESC):历史同步后参与者可达数百行,升序 + 截断会把 // 新注入的行(最大 _id)永远藏在列表外(真机 ROUND-4 结论)。 DebugCard(title = "参与者(共 $participantCount,显示最近 ${participants.size},新行在前)") { participants.forEach { // 完整列(诊断参与者数据问题所需:号码三列 + 姓名 + contactId)。 Mono( "#${it.id} sub=${it.subId} blocked=${it.blocked} " + "norm=${it.normalized ?: "∅"} send=${it.send ?: "∅"} " + "disp=${it.display ?: "∅"} name=${it.fullName ?: "∅"} " + "contactId=${it.contactId ?: "∅"}", ) } }</ID>
+    <ID>StatementWrapping:DebugScreen.kt:;</ID>
+    <ID>StatementWrapping:DebugScreen.kt:DebugCard(title = "会话(${conversations.size})") { conversations.take(30).forEach { Mono( "#${it.id} [${it.archiveStatus ?: 0}] ${it.name ?: "?"} " + "| ${it.snippetText ?: ""}", ) } }</ID>
+    <ID>StatementWrapping:DebugScreen.kt:RingLog.clear(); refresh()</ID>
+    <ID>SwallowedException:BugleCarrierConfigValuesLoader.kt:BugleCarrierConfigValuesLoader$e: Resources.NotFoundException</ID>
+    <ID>SwallowedException:DatabaseMessages.kt:DatabaseMessages$e: IllegalArgumentException</ID>
+    <ID>SwallowedException:DatabaseMessages.kt:DatabaseMessages$e: UnsupportedEncodingException</ID>
+    <ID>SwallowedException:FileProvider.kt:FileProvider.Companion$e: IOException</ID>
+    <ID>SwallowedException:FileUtil.kt:FileUtil$e: Exception</ID>
+    <ID>SwallowedException:ImageUtils.kt:ImageUtils.Companion$e: IOException</ID>
+    <ID>SwallowedException:ImageUtils.kt:ImageUtils.ImageResizer$e: IOException</ID>
+    <ID>SwallowedException:ImageUtils.kt:ImageUtils.ImageResizer$e: OutOfMemoryError</ID>
+    <ID>SwallowedException:LegacyMmsModule.kt:MmsConfigOverridesSourceImpl$e: Exception</ID>
+    <ID>SwallowedException:LegacyMmsOperationsImpl.kt:LegacyMmsOperationsImpl$e: Exception</ID>
+    <ID>SwallowedException:LegacyMmsOperationsImpl.kt:LegacyMmsOperationsImpl$e: IOException</ID>
+    <ID>SwallowedException:MmsUtils.kt:MmsUtils$e: NullPointerException</ID>
+    <ID>SwallowedException:MmsUtils.kt:MmsUtils$e: UnsupportedOperationException</ID>
+    <ID>SwallowedException:PhoneUtils.kt:PhoneUtils$e: IllegalStateException</ID>
+    <ID>SwallowedException:PhoneUtils.kt:PhoneUtils$e: android.content.pm.PackageManager.NameNotFoundException</ID>
+    <ID>SwallowedException:ShareIntentActivity.kt:ShareIntentActivity.Companion$e: FileNotFoundException</ID>
+    <ID>SwallowedException:ShareIntentActivity.kt:ShareIntentActivity.Companion$e: IOException</ID>
+    <ID>SwallowedException:UriUtil.kt:UriUtil$e: IOException</ID>
+    <ID>ThrowingExceptionsWithoutMessageOrCause:LegacyMmsOperationsImpl.kt:LegacyMmsOperationsImpl$Exception()</ID>
+    <ID>ThrowingExceptionsWithoutMessageOrCause:LogUtil.kt:LogUtil$Exception()</ID>
+    <ID>TooGenericExceptionCaught:BugleApplication.kt:BugleApplication$ex: Exception</ID>
+    <ID>TooGenericExceptionCaught:BugleCarrierConfigValuesLoader.kt:BugleCarrierConfigValuesLoader$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:FileUtil.kt:FileUtil$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:ImageUtils.kt:ImageUtils.Companion$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:ImageUtils.kt:ImageUtils.ImageResizer$e: NullPointerException</ID>
+    <ID>TooGenericExceptionCaught:LaunchConversationActivity.kt:LaunchConversationActivity$t: Throwable</ID>
+    <ID>TooGenericExceptionCaught:LegacyMmsModule.kt:MmsConfigOverridesSourceImpl$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:LegacyMmsOperationsImpl.kt:LegacyMmsOperationsImpl$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:MediaMetadataRetrieverWrapper.kt:MediaMetadataRetrieverWrapper$e: RuntimeException</ID>
+    <ID>TooGenericExceptionCaught:MmsUtils.kt:MmsUtils$e: NullPointerException</ID>
+    <ID>TooGenericExceptionCaught:NotificationImages.kt:NotificationImages$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:NotificationPlayer.kt:NotificationPlayer$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:NotificationPlayer.kt:NotificationPlayer.CreationAndCompletionThread$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:PhoneUtils.kt:PhoneUtils$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:UriUtil.kt:UriUtil$ex: Exception</ID>
+    <ID>TooManyFunctions:Assert.kt:Assert</ID>
+    <ID>TooManyFunctions:BuglePrefs.kt:BuglePrefs</ID>
+    <ID>TooManyFunctions:BuglePrefsImpl.kt:BuglePrefsImpl : BuglePrefs</ID>
+    <ID>TooManyFunctions:ClassZeroActivity.kt:ClassZeroActivity : AppCompatActivity</ID>
+    <ID>TooManyFunctions:DataStoreSettingsRepository.kt:DataStoreSettingsRepositoryImpl : SettingsRepository</ID>
+    <ID>TooManyFunctions:DatabaseMessages.kt:DatabaseMessages$MmsMessage : DatabaseMessageParcelable</ID>
+    <ID>TooManyFunctions:DatabaseMessages.kt:DatabaseMessages$MmsPart : Parcelable</ID>
+    <ID>TooManyFunctions:LegacyMmsOperationsImpl.kt:LegacyMmsOperationsImpl : LegacyMmsOperations</ID>
+    <ID>TooManyFunctions:LogUtil.kt:LogUtil</ID>
+    <ID>TooManyFunctions:MessagingNotifierImpl.kt:MessagingNotifierImpl : MessagingNotifier</ID>
+    <ID>TooManyFunctions:MmsConfig.kt:MmsConfig</ID>
+    <ID>TooManyFunctions:NotificationImages.kt:NotificationImages</ID>
+    <ID>TooManyFunctions:PhoneUtils.kt:PhoneUtils</ID>
+    <ID>TooManyFunctions:PhoneUtils.kt:PhoneUtils$Companion</ID>
+    <ID>TooManyFunctions:UIIntents.kt:UIIntents</ID>
+    <ID>TooManyFunctions:UIIntentsImpl.kt:UIIntentsImpl : UIIntents</ID>
+    <ID>TooManyFunctions:UriUtil.kt:UriUtil</ID>
+    <ID>TrailingCommaOnCallSite:AccessibilityUtil.kt:AccessibilityUtil$( textResourceId )</ID>
+    <ID>TrailingCommaOnCallSite:ApnsXmlProcessor.kt:ApnsXmlProcessor$( mInputParser.getAttributeValue(null, "mcc"), mInputParser.getAttributeValue(null, "mnc"))</ID>
+    <ID>TrailingCommaOnCallSite:AppNavHost.kt:( activity, conversationId, null /* draft */, null /* activityOptions */, false /* withCustomTransition */ )</ID>
+    <ID>TrailingCommaOnCallSite:ApplicationSettingsActivity.kt:ApplicationSettingsActivity$( UIIntents.UI_INTENT_EXTRA_TOP_LEVEL_SETTINGS, false )</ID>
+    <ID>TrailingCommaOnCallSite:ApplicationSettingsActivity.kt:ApplicationSettingsActivity$( general_settings_activity_title )</ID>
+    <ID>TrailingCommaOnCallSite:ApplicationSettingsActivity.kt:ApplicationSettingsActivity$( this, -1 /* 默认订阅 */, null /* 标题回退 "高级设置" */ )</ID>
+    <ID>TrailingCommaOnCallSite:Assert.kt:Assert$( "Expected value in range [$rangeMinInclusive, " + "$rangeMaxInclusive], but was $`val`", false )</ID>
+    <ID>TrailingCommaOnCallSite:Assert.kt:Assert$( "Expected value in range [$rangeMinInclusive, " + "$rangeMaxInclusive], but was $value", false )</ID>
+    <ID>TrailingCommaOnCallSite:BootAndPackageReplacedReceiver.kt:BootAndPackageReplacedReceiver$( BuglePrefsKeys.LATEST_NOTIFICATION_MESSAGE_TIMESTAMP, Long.MIN_VALUE )</ID>
+    <ID>TrailingCommaOnCallSite:BugleActivityUtil.kt:BugleActivityUtil$( R.string.requires_sms_permissions_close_button )</ID>
+    <ID>TrailingCommaOnCallSite:BugleApplication.kt:BugleApplication$( BuglePrefsKeys.SHARED_PREFERENCES_VERSION, BuglePrefsKeys.SHARED_PREFERENCES_VERSION_DEFAULT )</ID>
+    <ID>TrailingCommaOnCallSite:BugleApplication.kt:BugleApplication$( BuglePrefsKeys.SHARED_PREFERENCES_VERSION, targetVersion )</ID>
+    <ID>TrailingCommaOnCallSite:BugleApplication.kt:BugleApplication.Companion$(object : BroadcastReceiver() { override fun onReceive(context: Context, intent: Intent) { LogUtil.i(TAG, "Carrier config changed. Reloading MMS config.") MmsConfig.loadAsync(context) } }, IntentFilter(CarrierConfigManager.ACTION_CARRIER_CONFIG_CHANGED), 0/* UNAUDITED */)</ID>
+    <ID>TrailingCommaOnCallSite:BugleApplication.kt:BugleApplication.Companion$(object : BroadcastReceiver() { override fun onReceive(context: Context, intent: Intent) { LogUtil.i(TAG, "Carrier config changed. Reloading MMS config.") MmsConfig.loadAsync(context) } }, IntentFilter(CarrierConfigManager.ACTION_CARRIER_CONFIG_CHANGED), RECEIVER_EXPORTED /* UNAUDITED */)</ID>
+    <ID>TrailingCommaOnCallSite:BuglePrefsImpl.kt:BuglePrefsImpl$( getSharedPreferencesName(), Context.MODE_PRIVATE )</ID>
+    <ID>TrailingCommaOnCallSite:BugleSubscriptionPrefs.kt:BugleSubscriptionPrefs$( BuglePrefs.getApplicationPrefs(), "auto_retrieve_mms", R.string.auto_retrieve_mms_pref_key, R.bool.auto_retrieve_mms_pref_default )</ID>
+    <ID>TrailingCommaOnCallSite:BugleSubscriptionPrefs.kt:BugleSubscriptionPrefs$( BuglePrefs.getApplicationPrefs(), "auto_retrieve_mms_when_roaming", R.string.auto_retrieve_mms_when_roaming_pref_key, R.bool.auto_retrieve_mms_when_roaming_pref_default )</ID>
+    <ID>TrailingCommaOnCallSite:BugleSubscriptionPrefs.kt:BugleSubscriptionPrefs$( BuglePrefs.getApplicationPrefs(), "delivery_reports", R.string.delivery_reports_pref_key, R.bool.delivery_reports_pref_default )</ID>
+    <ID>TrailingCommaOnCallSite:BugleSubscriptionPrefs.kt:BugleSubscriptionPrefs$( BuglePrefs.getApplicationPrefs(), "group_messaging", R.string.group_mms_pref_key, R.bool.group_mms_pref_default )</ID>
+    <ID>TrailingCommaOnCallSite:BugleSubscriptionPrefs.kt:BugleSubscriptionPrefs$( BuglePrefs.getApplicationPrefs(), "mms_phone_number", R.string.mms_phone_number_pref_key, null )</ID>
+    <ID>TrailingCommaOnCallSite:ClassZeroActivity.kt:ClassZeroActivity$( msgIntent, UIIntents.UI_INTENT_EXTRA_MESSAGE_VALUES, ContentValues::class.java )</ID>
+    <ID>TrailingCommaOnCallSite:ClassZeroActivity.kt:ClassZeroActivity$( onClick = { onSave() }, content = { Text(stringResource(com.android.messaging.R.string.save)) })</ID>
+    <ID>TrailingCommaOnCallSite:ClassZeroActivity.kt:ClassZeroActivity$(channel?.sound, false, AudioManager.STREAM_NOTIFICATION, OBSERVABLE_CONVERSATION_NOTIFICATION_VOLUME)</ID>
+    <ID>TrailingCommaOnCallSite:ConversationActivity.kt:ConversationActivity$( UIIntents.UI_INTENT_EXTRA_GOTO_CONVERSATION_LIST, false )</ID>
+    <ID>TrailingCommaOnCallSite:DataStoreSettingsRepositoryPrefsTest.kt:DataStoreSettingsRepositoryPrefsTest$("legacy mirror kept for MmsUtils.groupMmsEnabled", false, BuglePrefs.getSubscriptionPrefs(0).getBoolean(key, true))</ID>
+    <ID>TrailingCommaOnCallSite:DataStoreSettingsRepositoryPrefsTest.kt:DataStoreSettingsRepositoryPrefsTest$("legacy mirror kept for MmsUtils.isDeliveryReportRequired", true, BuglePrefs.getSubscriptionPrefs(0).getBoolean(key, false))</ID>
+    <ID>TrailingCommaOnCallSite:DataStoreSettingsRepositoryPrefsTest.kt:DataStoreSettingsRepositoryPrefsTest$("phone pref cleared on empty input", null, SubscriptionDataStore.create(context(), 0).getPhoneNumber())</ID>
+    <ID>TrailingCommaOnCallSite:DatabaseMessages.kt:DatabaseMessages.MmsAddr$( getStringBytes(cursor.getString(INDEX_ADDRESS), CharacterSets.ISO_8859_1), charset)</ID>
+    <ID>TrailingCommaOnCallSite:DatabaseMessages.kt:DatabaseMessages.MmsPart$(TAG, "DatabaseMessages.MmsPart: loading text from file failed: " + e, e)</ID>
+    <ID>TrailingCommaOnCallSite:FileUtil.kt:FileUtil$( fileNameFormat, Locale.getDefault(Locale.Category.FORMAT) )</ID>
+    <ID>TrailingCommaOnCallSite:FileUtil.kt:FileUtil$( if (ContentType.isImageType(contentType)) R.string.new_image_file_name_format else R.string.new_file_name_format )</ID>
+    <ID>TrailingCommaOnCallSite:GifTranscoder.kt:GifTranscoder$( Locale.getDefault(), "Resized GIF (%s) in %d ms, %s =&gt; %s (%.0f%%)", LogUtil.sanitizePII(filePath), elapsedMs, Formatter.formatShortFileSize(context, inputSize), Formatter.formatShortFileSize(context, outputSize), compression * 100.0f )</ID>
+    <ID>TrailingCommaOnCallSite:GifTranscoder.kt:GifTranscoder$( TAG, String.format( Locale.getDefault(), "Resized GIF (%s) in %d ms, %s =&gt; %s (%.0f%%)", LogUtil.sanitizePII(filePath), elapsedMs, Formatter.formatShortFileSize(context, inputSize), Formatter.formatShortFileSize(context, outputSize), compression * 100.0f ) )</ID>
+    <ID>TrailingCommaOnCallSite:ImageUtils.kt:ImageUtils.Companion$( MediaStore.MediaColumns.MIME_TYPE )</ID>
+    <ID>TrailingCommaOnCallSite:ImageUtils.kt:ImageUtils.Companion$( androidx.exifinterface.media.ExifInterface.TAG_ORIENTATION, -1 )</ID>
+    <ID>TrailingCommaOnCallSite:ImageUtils.kt:ImageUtils.Companion$( dest.centerX(), dest.centerX(), dest.width() / 2f - stroke.strokeWidth / 2f, stroke )</ID>
+    <ID>TrailingCommaOnCallSite:ImageUtils.kt:ImageUtils.Companion$( uri.toString(), ContentType.IMAGE_UNSPECIFIED )</ID>
+    <ID>TrailingCommaOnCallSite:ImageUtils.kt:ImageUtils.ImageResizer$( (mQuality * Math.sqrt((1.0 * mByteLimit) / currentSize)).toInt(), (mQuality * QUALITY_SCALE_DOWN_RATIO).toInt() )</ID>
+    <ID>TrailingCommaOnCallSite:ImageUtils.kt:ImageUtils.ImageResizer$( Locale.getDefault(), "Cannot resize image: widthLimit=%d heightLimit=%d byteLimit=%d " + "imageWidth=%d imageHeight=%d", mWidthLimit, mHeightLimit, mByteLimit, mWidth, mHeight )</ID>
+    <ID>TrailingCommaOnCallSite:ImageUtils.kt:ImageUtils.ImageResizer$( LogUtil.BUGLE_IMAGE_TAG, "computeInitialSampleSize: Increasing sampleSize to $sampleSize" + " as h=$imageHeight vs $heightLimitWithSlop" + " w=$imageWidth vs $widthLimitWithSlop" + " p=${imageHeight * imageWidth} vs $pixelLimit" )</ID>
+    <ID>TrailingCommaOnCallSite:ImageUtils.kt:ImageUtils.ImageResizer$( LogUtil.BUGLE_IMAGE_TAG, "computeInitialSampleSize: Initial sampleSize $sampleSize" + " for h=$imageHeight vs $heightLimitWithSlop" + " w=$imageWidth vs $widthLimitWithSlop" + " p=${imageHeight * imageWidth} vs $pixelLimit" )</ID>
+    <ID>TrailingCommaOnCallSite:ImageUtils.kt:ImageUtils.ImageResizer$( LogUtil.BUGLE_IMAGE_TAG, "getResizedImageData - image too big (OutOfMemoryError), will try " + " with smaller scale factor" )</ID>
+    <ID>TrailingCommaOnCallSite:ImageUtils.kt:ImageUtils.ImageResizer$( LogUtil.BUGLE_IMAGE_TAG, "getResizedImageData: Encoded down to " + encoded.size + "@" + mScaled!!.width + "/" + mScaled!!.height + "~" + mQuality )</ID>
+    <ID>TrailingCommaOnCallSite:ImageUtils.kt:ImageUtils.ImageResizer$( LogUtil.BUGLE_IMAGE_TAG, "getResizedImageData: Retrying at sampleSize " + mSampleSize )</ID>
+    <ID>TrailingCommaOnCallSite:ImageUtils.kt:ImageUtils.ImageResizer$( LogUtil.BUGLE_IMAGE_TAG, "getResizedImageData: attempt=$attempt" + " limit (w=$mWidthLimit h=$mHeightLimit) quality=" + mQuality + " scale=$mScaleFactor sampleSize=$mSampleSize" )</ID>
+    <ID>TrailingCommaOnCallSite:ImageUtils.kt:ImageUtils.ImageResizer$( LogUtil.BUGLE_IMAGE_TAG, "getResizedImageData: decoded w,h=" + mDecoded!!.width + "," + mDecoded!!.height )</ID>
+    <ID>TrailingCommaOnCallSite:ImageUtils.kt:ImageUtils.ImageResizer$( LogUtil.BUGLE_IMAGE_TAG, "getResizedImageData: got empty decoded bitmap" )</ID>
+    <ID>TrailingCommaOnCallSite:ImageUtils.kt:ImageUtils.ImageResizer$( LogUtil.BUGLE_IMAGE_TAG, "getResizedImageData: got empty scaled bitmap" )</ID>
+    <ID>TrailingCommaOnCallSite:ImageUtils.kt:ImageUtils.ImageResizer$( LogUtil.BUGLE_IMAGE_TAG, "getResizedImageData: scaled w,h=" + mScaled!!.width + "," + mScaled!!.height )</ID>
+    <ID>TrailingCommaOnCallSite:ImageUtils.kt:ImageUtils.ImageResizer$( LogUtil.BUGLE_IMAGE_TAG, String.format( Locale.getDefault(), "Cannot resize image: widthLimit=%d heightLimit=%d byteLimit=%d " + "imageWidth=%d imageHeight=%d", mWidthLimit, mHeightLimit, mByteLimit, mWidth, mHeight ) )</ID>
+    <ID>TrailingCommaOnCallSite:ImageUtils.kt:ImageUtils.ImageResizer$( MINIMUM_IMAGE_COMPRESSION_QUALITY, Math.min( (mQuality * Math.sqrt((1.0 * mByteLimit) / currentSize)).toInt(), (mQuality * QUALITY_SCALE_DOWN_RATIO).toInt() ) )</ID>
+    <ID>TrailingCommaOnCallSite:ImageUtils.kt:ImageUtils.ImageResizer$( TAG, "Could not create FileInputStream with path of " + outputFilePath, e )</ID>
+    <ID>TrailingCommaOnCallSite:ImageUtils.kt:ImageUtils.ImageResizer$( TAG, "Could not create FileInputStream with path of $inputFilePath", e )</ID>
+    <ID>TrailingCommaOnCallSite:ImageUtils.kt:ImageUtils.ImageResizer$( if (mWidthLimit == 0) 1.0f else decodedWidth.toFloat() / mWidthLimit.toFloat(), if (mHeightLimit == 0) 1.0f else decodedHeight.toFloat() / mHeightLimit.toFloat() )</ID>
+    <ID>TrailingCommaOnCallSite:ImageUtils.kt:ImageUtils.ImageResizer$( mDecoded!!, 0, 0, decodedWidth, decodedHeight, mMatrix, false /* filter */ )</ID>
+    <ID>TrailingCommaOnCallSite:ImageUtils.kt:ImageUtils.ImageResizer$( mOrientationParams.scaleX / mScaleFactor, mOrientationParams.scaleY / mScaleFactor )</ID>
+    <ID>TrailingCommaOnCallSite:ImageUtils.kt:ImageUtils.ImageResizer.Companion$( width, height, orientation, widthLimit, heightLimit, byteLimit, uri, context, contentType )</ID>
+    <ID>TrailingCommaOnCallSite:LaunchConversationActivity.kt:LaunchConversationActivity$(applicationContext, conversationId, mSmsBody)</ID>
+    <ID>TrailingCommaOnCallSite:LogUtil.kt:LogUtil$( android.util.Log.ASSERT, tag, "wtf\n$msg" + '\n' + Log.getStackTraceString(tr) )</ID>
+    <ID>TrailingCommaOnCallSite:MediaScratchFileProvider.kt:MediaScratchFileProvider.Companion$(getDirectory(context), if (TextUtils.isEmpty(extension)) path else path + "." + extension)</ID>
+    <ID>TrailingCommaOnCallSite:MmsConfig.kt:MmsConfig$( CarrierConfigValuesLoader.CONFIG_SEND_MULTIPART_SMS_AS_SEPARATE_MESSAGES, CarrierConfigValuesLoader.CONFIG_SEND_MULTIPART_SMS_AS_SEPARATE_MESSAGES_DEFAULT)</ID>
+    <ID>TrailingCommaOnCallSite:MmsConfig.kt:MmsConfig$(CarrierConfigValuesLoader.CONFIG_ALIAS_ENABLED, CarrierConfigValuesLoader.CONFIG_ALIAS_ENABLED_DEFAULT)</ID>
+    <ID>TrailingCommaOnCallSite:MmsConfig.kt:MmsConfig$(CarrierConfigValuesLoader.CONFIG_ALIAS_MAX_CHARS, CarrierConfigValuesLoader.CONFIG_ALIAS_MAX_CHARS_DEFAULT)</ID>
+    <ID>TrailingCommaOnCallSite:MmsConfig.kt:MmsConfig$(CarrierConfigValuesLoader.CONFIG_ALIAS_MIN_CHARS, CarrierConfigValuesLoader.CONFIG_ALIAS_MIN_CHARS_DEFAULT)</ID>
+    <ID>TrailingCommaOnCallSite:MmsConfig.kt:MmsConfig$(CarrierConfigValuesLoader.CONFIG_ALLOW_ATTACH_AUDIO, CarrierConfigValuesLoader.CONFIG_ALLOW_ATTACH_AUDIO_DEFAULT)</ID>
+    <ID>TrailingCommaOnCallSite:MmsConfig.kt:MmsConfig$(CarrierConfigValuesLoader.CONFIG_CELL_BROADCAST_APP_LINKS, CarrierConfigValuesLoader.CONFIG_CELL_BROADCAST_APP_LINKS_DEFAULT)</ID>
+    <ID>TrailingCommaOnCallSite:MmsConfig.kt:MmsConfig$(CarrierConfigValuesLoader.CONFIG_EMAIL_GATEWAY_NUMBER, CarrierConfigValuesLoader.CONFIG_EMAIL_GATEWAY_NUMBER_DEFAULT)</ID>
+    <ID>TrailingCommaOnCallSite:MmsConfig.kt:MmsConfig$(CarrierConfigValuesLoader.CONFIG_ENABLED_NOTIFY_WAP_MMSC, CarrierConfigValuesLoader.CONFIG_ENABLED_NOTIFY_WAP_MMSC_DEFAULT)</ID>
+    <ID>TrailingCommaOnCallSite:MmsConfig.kt:MmsConfig$(CarrierConfigValuesLoader.CONFIG_ENABLED_TRANS_ID, CarrierConfigValuesLoader.CONFIG_ENABLED_TRANS_ID_DEFAULT)</ID>
+    <ID>TrailingCommaOnCallSite:MmsConfig.kt:MmsConfig$(CarrierConfigValuesLoader.CONFIG_ENABLE_GROUP_MMS, CarrierConfigValuesLoader.CONFIG_ENABLE_GROUP_MMS_DEFAULT)</ID>
+    <ID>TrailingCommaOnCallSite:MmsConfig.kt:MmsConfig$(CarrierConfigValuesLoader.CONFIG_ENABLE_MULTIPART_SMS, CarrierConfigValuesLoader.CONFIG_ENABLE_MULTIPART_SMS_DEFAULT)</ID>
+    <ID>TrailingCommaOnCallSite:MmsConfig.kt:MmsConfig$(CarrierConfigValuesLoader.CONFIG_ENABLE_SMS_DELIVERY_REPORTS, CarrierConfigValuesLoader.CONFIG_ENABLE_SMS_DELIVERY_REPORTS_DEFAULT)</ID>
+    <ID>TrailingCommaOnCallSite:MmsConfig.kt:MmsConfig$(CarrierConfigValuesLoader.CONFIG_MAX_IMAGE_HEIGHT, CarrierConfigValuesLoader.CONFIG_MAX_IMAGE_HEIGHT_DEFAULT)</ID>
+    <ID>TrailingCommaOnCallSite:MmsConfig.kt:MmsConfig$(CarrierConfigValuesLoader.CONFIG_MAX_IMAGE_WIDTH, CarrierConfigValuesLoader.CONFIG_MAX_IMAGE_WIDTH_DEFAULT)</ID>
+    <ID>TrailingCommaOnCallSite:MmsConfig.kt:MmsConfig$(CarrierConfigValuesLoader.CONFIG_MAX_MESSAGE_SIZE, CarrierConfigValuesLoader.CONFIG_MAX_MESSAGE_SIZE_DEFAULT)</ID>
+    <ID>TrailingCommaOnCallSite:MmsConfig.kt:MmsConfig$(CarrierConfigValuesLoader.CONFIG_MAX_MESSAGE_TEXT_SIZE, CarrierConfigValuesLoader.CONFIG_MAX_MESSAGE_TEXT_SIZE_DEFAULT)</ID>
+    <ID>TrailingCommaOnCallSite:MmsConfig.kt:MmsConfig$(CarrierConfigValuesLoader.CONFIG_MAX_SUBJECT_LENGTH, CarrierConfigValuesLoader.CONFIG_MAX_SUBJECT_LENGTH_DEFAULT)</ID>
+    <ID>TrailingCommaOnCallSite:MmsConfig.kt:MmsConfig$(CarrierConfigValuesLoader.CONFIG_RECIPIENT_LIMIT, CarrierConfigValuesLoader.CONFIG_RECIPIENT_LIMIT_DEFAULT)</ID>
+    <ID>TrailingCommaOnCallSite:MmsConfig.kt:MmsConfig$(CarrierConfigValuesLoader.CONFIG_SMS_TO_MMS_TEXT_LENGTH_THRESHOLD, CarrierConfigValuesLoader.CONFIG_SMS_TO_MMS_TEXT_LENGTH_THRESHOLD_DEFAULT)</ID>
+    <ID>TrailingCommaOnCallSite:MmsConfig.kt:MmsConfig$(CarrierConfigValuesLoader.CONFIG_SMS_TO_MMS_TEXT_THRESHOLD, CarrierConfigValuesLoader.CONFIG_SMS_TO_MMS_TEXT_THRESHOLD_DEFAULT)</ID>
+    <ID>TrailingCommaOnCallSite:MmsConfig.kt:MmsConfig$(CarrierConfigValuesLoader.CONFIG_SUPPORT_MMS_CONTENT_DISPOSITION, CarrierConfigValuesLoader.CONFIG_SUPPORT_MMS_CONTENT_DISPOSITION_DEFAULT)</ID>
+    <ID>TrailingCommaOnCallSite:MmsSmsUtils.kt:MmsSmsUtils.Threads.Companion$(LogUtil.BUGLE_DATAMODEL_TAG, "getOrCreateThreadId returned no rows!")</ID>
+    <ID>TrailingCommaOnCallSite:MmsSmsUtils.kt:MmsSmsUtils.Threads.Companion$(context, context.contentResolver, uri, ID_PROJECTION, null, null, null)</ID>
+    <ID>TrailingCommaOnCallSite:MmsUtils.kt:MmsUtils$( Locale.US, "%s != '%s' AND %s = ?", Mms.Part.CONTENT_TYPE, ContentType.APP_SMIL, Mms.Part.MSG_ID)</ID>
+    <ID>TrailingCommaOnCallSite:MmsUtils.kt:MmsUtils$( context, resolver, Sms.CONTENT_URI, TEST_DATE_SENT_PROJECTION, null /*selection*/, null /*selectionArgs*/, Sms.DATE_SENT + " ASC LIMIT 1")</ID>
+    <ID>TrailingCommaOnCallSite:MmsUtils.kt:MmsUtils$( resources.getString(com.android.messaging.R.string.auto_retrieve_mms_pref_key), resources.getBoolean(com.android.messaging.R.bool.auto_retrieve_mms_pref_default))</ID>
+    <ID>TrailingCommaOnCallSite:MmsUtils.kt:MmsUtils$( resources.getString(com.android.messaging.R.string.auto_retrieve_mms_when_roaming_pref_key), resources.getBoolean(com.android.messaging.R.bool.auto_retrieve_mms_when_roaming_pref_default))</ID>
+    <ID>TrailingCommaOnCallSite:MmsUtils.kt:MmsUtils$(context, resolver, MMS_PART_CONTENT_URI, DatabaseMessages.MmsPart.PROJECTION, selection, arrayOf(java.lang.String.valueOf(rowId)), null /*sortOrder*/)</ID>
+    <ID>TrailingCommaOnCallSite:MmsUtils.kt:MmsUtils$(context, resolver, mmsUri, DatabaseMessages.MmsMessage.getProjection(), null /*selection*/, null /*selectionArgs*/, null /*sortOrder*/)</ID>
+    <ID>TrailingCommaOnCallSite:MmsWapPushDeliverReceiver.kt:MmsWapPushDeliverReceiver$( intent, EXTRA_SUBSCRIPTION )</ID>
+    <ID>TrailingCommaOnCallSite:NotificationImages.kt:NotificationImages$( LogUtil.BUGLE_IMAGE_TAG, "NotificationImages: failed to load local avatar resource, " + "switching to fallback rendering" )</ID>
+    <ID>TrailingCommaOnCallSite:NotificationPlayer.kt:NotificationPlayer.CreationAndCompletionThread$( null, mCmd.stream, if (mCmd.looping) AudioManager.AUDIOFOCUS_GAIN_TRANSIENT else AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK )</ID>
+    <ID>TrailingCommaOnCallSite:OsUtil.kt:OsUtil$( // Required to read existing SMS threads Manifest.permission.READ_SMS, // Required for knowing the phone number, number of SIMs, etc. Manifest.permission.READ_PHONE_STATE, // This is not strictly required, but simplifies the contact picker scenarios Manifest.permission.READ_CONTACTS )</ID>
+    <ID>TrailingCommaOnCallSite:PeopleAndOptionsActivity.kt:PeopleAndOptionsActivity$( add_participants_title )</ID>
+    <ID>TrailingCommaOnCallSite:PeopleAndOptionsActivity.kt:PeopleAndOptionsActivity$( confirm_participants )</ID>
+    <ID>TrailingCommaOnCallSite:PeopleAndOptionsActivity.kt:PeopleAndOptionsActivity$( this, newConversationId, null /* draft */ )</ID>
+    <ID>TrailingCommaOnCallSite:PerSubscriptionSettingsActivity.kt:PerSubscriptionSettingsActivity$( UIIntents.UI_INTENT_EXTRA_PER_SUBSCRIPTION_SETTING_TITLE )</ID>
+    <ID>TrailingCommaOnCallSite:PerSubscriptionSettingsActivity.kt:PerSubscriptionSettingsActivity$( UIIntents.UI_INTENT_EXTRA_SUB_ID, PhoneUtils.DEFAULT_SELF_SUB_ID )</ID>
+    <ID>TrailingCommaOnCallSite:PerSubscriptionSettingsActivity.kt:PerSubscriptionSettingsActivity$( advanced_settings_activity_title )</ID>
+    <ID>TrailingCommaOnCallSite:PermissionCheckActivity.kt:PermissionCheckActivity$( Intent( ACTION_APPLICATION_DETAILS_SETTINGS, (PACKAGE_URI_PREFIX + this.packageName).toUri(), ) )</ID>
+    <ID>TrailingCommaOnCallSite:PhoneUtils.kt:PhoneUtils$( TAG, "PhoneUtils.formatForDisplay: invalid phone number " + LogUtil.sanitizePII(phoneText) + " with country " + systemCountry )</ID>
+    <ID>TrailingCommaOnCallSite:PhoneUtils.kt:PhoneUtils$( TAG, "PhoneUtils.getActiveSubscriptionInfo(): empty sub info for $mSubId" )</ID>
+    <ID>TrailingCommaOnCallSite:PhoneUtils.kt:PhoneUtils$( TAG, "PhoneUtils.getActiveSubscriptionInfo: system exception for $mSubId", e )</ID>
+    <ID>TrailingCommaOnCallSite:PhoneUtils.kt:PhoneUtils$( TAG, "PhoneUtils.isDataRoamingEnabled: system return empty sub info for $mSubId" )</ID>
+    <ID>TrailingCommaOnCallSite:PhoneUtils.kt:PhoneUtils$( intent.getIntExtra(extraName, DEFAULT_SELF_SUB_ID) )</ID>
+    <ID>TrailingCommaOnCallSite:PhoneUtils.kt:PhoneUtils$( mContext.contentResolver, Settings.Global.AIRPLANE_MODE_ON, 0 )</ID>
+    <ID>TrailingCommaOnCallSite:PhoneUtils.kt:PhoneUtils$( packageName!!, android.content.pm.PackageManager.ApplicationInfoFlags.of(0) )</ID>
+    <ID>TrailingCommaOnCallSite:PhoneUtils.kt:PhoneUtils.Companion$( Locale.getDefault(), "%03d%03d", Integer.parseInt(mcc), Integer.parseInt(mnc) )</ID>
+    <ID>TrailingCommaOnCallSite:PhoneUtils.kt:PhoneUtils.Companion$( TAG, "PhoneUtils.getValidE164Number(): Not able to parse phone number " + LogUtil.sanitizePII(phoneText) + " for country " + country )</ID>
+    <ID>TrailingCommaOnCallSite:ShareIntentActivity.kt:ShareIntentActivity$( "onAttachFragment: contentUri=%s, intent.getType()=%s, inferredType=%s", contentUri, intent.type, contentType )</ID>
+    <ID>TrailingCommaOnCallSite:ShareIntentActivity.kt:ShareIntentActivity$( LogUtil.BUGLE_TAG, "Ignoring attachment from file URI which are no longer supported." )</ID>
+    <ID>TrailingCommaOnCallSite:ShareIntentActivity.kt:ShareIntentActivity$( LogUtil.BUGLE_TAG, "Unsupported shared content type for $contentUri" + ": $contentType (${intent.type})" )</ID>
+    <ID>TrailingCommaOnCallSite:ShareIntentActivity.kt:ShareIntentActivity$( LogUtil.BUGLE_TAG, "Unsupported shared content type for $uri" + ": $actualContentType" )</ID>
+    <ID>TrailingCommaOnCallSite:ShareIntentActivity.kt:ShareIntentActivity$( LogUtil.BUGLE_TAG, String.format( "onAttachFragment: contentUri=%s, intent.getType()=%s, inferredType=%s", contentUri, intent.type, contentType ) )</ID>
+    <ID>TrailingCommaOnCallSite:ShareIntentActivity.kt:ShareIntentActivity.Companion$( MediaMetadataRetriever.METADATA_KEY_MIMETYPE )</ID>
+    <ID>TrailingCommaOnCallSite:SmsReceiver.kt:SmsReceiver.Companion$( ComponentName(context, NoConfirmationSmsSendService::class.java), PackageManager.COMPONENT_ENABLED_STATE_ENABLED, PackageManager.DONT_KILL_APP )</ID>
+    <ID>TrailingCommaOnCallSite:SmsReceiver.kt:SmsReceiver.Companion$( ComponentName(context, SmsReceiver::class.java), PackageManager.COMPONENT_ENABLED_STATE_DISABLED, PackageManager.DONT_KILL_APP )</ID>
+    <ID>TrailingCommaOnCallSite:SmsReceiver.kt:SmsReceiver.Companion$( ComponentName(context, SmsReceiver::class.java), PackageManager.COMPONENT_ENABLED_STATE_ENABLED, PackageManager.DONT_KILL_APP )</ID>
+    <ID>TrailingCommaOnCallSite:SmsReceiver.kt:SmsReceiver.Companion$( intent, EXTRA_SUB_ID )</ID>
+    <ID>TrailingCommaOnCallSite:SmsReceiver.kt:SmsReceiver.Companion$( notificationTag(context), PendingIntentConstants.SMS_SECONDARY_USER_NOTIFICATION_ID, notification )</ID>
+    <ID>TrailingCommaOnCallSite:UIIntents.kt:UIIntents$(context, conversationId, draft, null, false /* withCustomTransition */)</ID>
+    <ID>TrailingCommaOnCallSite:UIIntentsImpl.kt:UIIntentsImpl$( getConversationActivityIntent(context, conversationId, messageData, false /* withCustomTransition */) )</ID>
+    <ID>TrailingCommaOnCallSite:UIIntentsImpl.kt:UIIntentsImpl$(Intent.ACTION_CALL, Uri.parse(UriUtil.SCHEME_TEL + phoneNumber))</ID>
+    <ID>TrailingCommaOnCallSite:UIIntentsImpl.kt:UIIntentsImpl$(UI_INTENT_EXTRA_CONVERSATION_ID_SET, conversationIdSet.getDelimitedString())</ID>
+    <ID>TrailingCommaOnCallSite:UIIntentsImpl.kt:UIIntentsImpl$(context, conversationId, draft, false /* withCustomTransition */)</ID>
+    <ID>TrailingCommaOnCallSite:UIIntentsImpl.kt:UIIntentsImpl$(context, conversationId, draft, withCustomTransition)</ID>
+    <ID>TrailingCommaOnCallSite:UIIntentsImpl.kt:UIIntentsImpl$(context, conversationId, messageData, false /* withCustomTransition */)</ID>
+    <ID>TrailingCommaOnCallSite:UIIntentsImpl.kt:UIIntentsImpl$(context, conversationId, null, false /* withCustomTransition */)</ID>
+    <ID>TrailingCommaOnCallSite:UIIntentsImpl.kt:UIIntentsImpl$(context, null, draft, false /* withCustomTransition */)</ID>
+    <ID>TrailingCommaOnCallSite:UIIntentsImpl.kt:UIIntentsImpl$(context, requestCode, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE)</ID>
+    <ID>TrailingCommaOnCallSite:UIIntentsImpl.kt:UIIntentsImpl$(requestCode, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE)</ID>
+    <ID>TrailingCommaOnCallSite:UiUtils.kt:UiUtils$( getApplicationContext(), getApplicationContext().getString(messageId), Toast.LENGTH_LONG )</ID>
+    <ID>TrailingCommaOnCallSite:UriUtil.kt:UriUtil$( Arrays.asList( ContentResolver.SCHEME_ANDROID_RESOURCE, ContentResolver.SCHEME_CONTENT, ContentResolver.SCHEME_FILE, SCHEME_BUGLE ) )</ID>
+    <ID>TrailingCommaOnCallSite:UriUtil.kt:UriUtil$( Arrays.asList(SCHEME_SMS, SCHEME_MMS, SCHEME_SMSTO, SCHEME_MMSTO) )</ID>
+    <ID>TrailingCommaOnCallSite:UriUtil.kt:UriUtil$( ContentResolver.SCHEME_ANDROID_RESOURCE, ContentResolver.SCHEME_CONTENT, ContentResolver.SCHEME_FILE, SCHEME_BUGLE )</ID>
+    <ID>TrailingCommaOnCallSite:VersionUtil.kt:VersionUtil$( Locale.US, "%d.%d.%03d", majorBuildNumber / 10000, majorBuildNumber / 1000 % 10, majorBuildNumber % 1000 )</ID>
+    <ID>TrailingCommaOnCallSite:VersionUtil.kt:VersionUtil$( context.packageName, 0 )</ID>
+    <ID>TrailingCommaOnCallSite:WidgetPickConversationActivity.kt:WidgetPickConversationActivity$( AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID )</ID>
+    <ID>TrailingCommaOnDeclarationSite:AccessibilityUtil.kt:AccessibilityUtil$( view: View, accessibilityManager: AccessibilityManager?, textResourceId: Int )</ID>
+    <ID>TrailingCommaOnDeclarationSite:AccessibilityUtil.kt:AccessibilityUtil$( view: View, accessibilityManagerParam: AccessibilityManager?, text: CharSequence )</ID>
+    <ID>TrailingCommaOnDeclarationSite:Assert.kt:Assert$( `val`: Int, rangeMinInclusive: Int, rangeMaxInclusive: Int )</ID>
+    <ID>TrailingCommaOnDeclarationSite:Assert.kt:Assert$( value: Long, rangeMinInclusive: Long, rangeMaxInclusive: Long )</ID>
+    <ID>TrailingCommaOnDeclarationSite:BugleSubscriptionPrefs.kt:BugleSubscriptionPrefs$( oldPrefs: BuglePrefs, oldKey: String, newKeyResId: Int, defaultValue: String? )</ID>
+    <ID>TrailingCommaOnDeclarationSite:BugleSubscriptionPrefs.kt:BugleSubscriptionPrefs$( oldPrefs: BuglePrefs, oldKey: String, newKeyResId: Int, defaultValueResId: Int )</ID>
+    <ID>TrailingCommaOnDeclarationSite:ChangeDefaultSmsAppHelper.kt:ChangeDefaultSmsAppHelper$( requestCode: Int, resultCode: Int, runAfterMadeDefault: Runnable? )</ID>
+    <ID>TrailingCommaOnDeclarationSite:FileProvider.kt:FileProvider$(uri: Uri, projection: Array&lt;String&gt;?, selection: String?, selectionArgs: Array&lt;String&gt;?, sortOrder: String?)</ID>
+    <ID>TrailingCommaOnDeclarationSite:FileProvider.kt:FileProvider$(uri: Uri, values: ContentValues?, selection: String?, selectionArgs: Array&lt;String&gt;?)</ID>
+    <ID>TrailingCommaOnDeclarationSite:ImageUtils.kt:ImageUtils.Companion$( bitmap: Bitmap, canvas: Canvas, source: RectF, dest: RectF, bitmapPaintParam: Paint?, fillBackground: Boolean, backgroundColor: Int, strokeColor: Int )</ID>
+    <ID>TrailingCommaOnDeclarationSite:ImageUtils.kt:ImageUtils.ImageResizer$( width: Int, height: Int, orientation: Int, widthLimit: Int, heightLimit: Int, byteLimit: Int, uri: Uri, context: Context, contentType: String )</ID>
+    <ID>TrailingCommaOnDeclarationSite:ImageUtils.kt:ImageUtils.ImageResizer.Companion$( width: Int, height: Int, orientation: Int, widthLimit: Int, heightLimit: Int, byteLimit: Int, uri: Uri, context: Context, contentType: String )</ID>
+    <ID>TrailingCommaOnDeclarationSite:MediaScratchFileProvider.kt:MediaScratchFileProvider$(uri: Uri, projection: Array&lt;String&gt;?, selection: String?, selectionArgs: Array&lt;String&gt;?, sortOrder: String?)</ID>
+    <ID>TrailingCommaOnDeclarationSite:MediaScratchFileProvider.kt:MediaScratchFileProvider.Companion$(scratchFileUri: Uri, displayName: String?)</ID>
+    <ID>TrailingCommaOnDeclarationSite:MmsSmsUtils.kt:MmsSmsUtils$(destinationHasEmailAddress: Boolean, subId: Int)</ID>
+    <ID>TrailingCommaOnDeclarationSite:MmsSmsUtils.kt:MmsSmsUtils.Threads.Companion$( context: Context, recipients: Set&lt;String&gt;)</ID>
+    <ID>TrailingCommaOnDeclarationSite:MmsUtils.kt:MmsUtils$( context: Context?, msgs: Array&lt;SmsMessage?&gt;, error: Int)</ID>
+    <ID>TrailingCommaOnDeclarationSite:NotificationsUtil.kt:NotificationsUtil$( context: Context, id: String, title: String, priority: Int, groupId: String? )</ID>
+    <ID>TrailingCommaOnDeclarationSite:NotificationsUtil.kt:NotificationsUtil$( context: Context, id: String, titleResId: Int, priority: Int, groupId: String? )</ID>
+    <ID>TrailingCommaOnDeclarationSite:OsUtil.kt:OsUtil$( values: Set&lt;String&gt;?, delimiter: String )</ID>
+    <ID>TrailingCommaOnDeclarationSite:PhoneUtils.kt:PhoneUtils$( listener: SubscriptionManager.OnSubscriptionsChangedListener )</ID>
+    <ID>TrailingCommaOnDeclarationSite:PhoneUtils.kt:PhoneUtils.Companion$( phoneText: String, country: String?, canonical: String )</ID>
+    <ID>TrailingCommaOnDeclarationSite:UIIntentsImpl.kt:UIIntentsImpl$(context: Context, conversationId: String, selfId: String?, requiresMms: Boolean, requestCode: Int)</ID>
+    <ID>TrailingCommaOnDeclarationSite:UIIntentsImpl.kt:UIIntentsImpl$(context: Context, conversationId: String?, conversationSelfId: String?)</ID>
+    <ID>TrailingCommaOnDeclarationSite:UIIntentsImpl.kt:UIIntentsImpl$(context: Context, conversationId: String?, draft: DraftMessage?)</ID>
+    <ID>TrailingCommaOnDeclarationSite:UIIntentsImpl.kt:UIIntentsImpl$(context: Context, intent: Intent, requestCode: Int)</ID>
+    <ID>TrailingCommaOnDeclarationSite:UIIntentsImpl.kt:UIIntentsImpl$(context: Context, phoneNumber: String, clickPosition: Point?)</ID>
+    <ID>TrailingCommaOnDeclarationSite:UIIntentsImpl.kt:UIIntentsImpl$(context: Context, subId: Int, settingTitle: String?)</ID>
+    <ID>TrailingCommaOnDeclarationSite:UIIntentsImpl.kt:UIIntentsImpl$(context: Context, updateTargets: Int, conversationIdSet: ConversationIdSet?, requestCode: Int)</ID>
+    <ID>TrailingCommaOnDeclarationSite:UriUtil.kt:UriUtil$( context: Context, inputStream: InputStream, targetUri: Uri )</ID>
+    <ID>TrailingCommaOnDeclarationSite:UriUtil.kt:UriUtil$( inputStream: InputStream, outputDir: File, contentType: String )</ID>
+    <ID>UnusedParameter:ConversationPickerAccess.kt:activity: ComponentActivity</ID>
+    <ID>UnusedParameter:DatabaseMessages.kt:DatabaseMessages.MmsPart$context: Context?</ID>
+    <ID>UnusedParameter:LicenseScreen.kt:onBack: () -&gt; Unit</ID>
+    <ID>UnusedParameter:MmsUtils.kt:MmsUtils$context: Context?</ID>
+    <ID>WildcardImport:ClassZeroActivity.kt:import android.os.*</ID>
+    <ID>WildcardImport:LicenseScreen.kt:import androidx.compose.runtime.*</ID>
+    <ID>Wrapping:ApnsXmlProcessor.kt:ApnsXmlProcessor$(</ID>
+    <ID>Wrapping:Assert.kt:Assert$( "Expected value in range [$rangeMinInclusive, " + "$rangeMaxInclusive], but was $`val`", false )</ID>
+    <ID>Wrapping:Assert.kt:Assert$( "Expected value in range [$rangeMinInclusive, " + "$rangeMaxInclusive], but was $value", false )</ID>
+    <ID>Wrapping:BootAndPackageReplacedReceiver.kt:BootAndPackageReplacedReceiver$(</ID>
+    <ID>Wrapping:BootAndPackageReplacedReceiver.kt:BootAndPackageReplacedReceiver$(LogUtil.BUGLE_TAG, "BootAndPackageReplacedReceiver got unexpected action: " + intent.action)</ID>
+    <ID>Wrapping:BugleApplication.kt:BugleApplication$(</ID>
+    <ID>Wrapping:BugleApplication.kt:BugleApplication$(LogUtil.BUGLE_TAG, "Shared prefs downgrade requested and ignored. " + "oldVersion = $existingVersion, newVersion = $targetVersion")</ID>
+    <ID>Wrapping:BugleApplication.kt:BugleApplication$(LogUtil.BUGLE_TAG, "Upgrading shared prefs from $existingVersion" + " to $targetVersion")</ID>
+    <ID>Wrapping:BugleApplication.kt:BugleApplication.Companion$(</ID>
+    <ID>Wrapping:BugleApplication.kt:BugleApplication.Companion$(object : BroadcastReceiver() { override fun onReceive(context: Context, intent: Intent) { LogUtil.i(TAG, "Carrier config changed. Reloading MMS config.") MmsConfig.loadAsync(context) } }, IntentFilter(CarrierConfigManager.ACTION_CARRIER_CONFIG_CHANGED), 0/* UNAUDITED */)</ID>
+    <ID>Wrapping:BugleApplication.kt:BugleApplication.Companion$(object : BroadcastReceiver() { override fun onReceive(context: Context, intent: Intent) { LogUtil.i(TAG, "Carrier config changed. Reloading MMS config.") MmsConfig.loadAsync(context) } }, IntentFilter(CarrierConfigManager.ACTION_CARRIER_CONFIG_CHANGED), RECEIVER_EXPORTED /* UNAUDITED */)</ID>
+    <ID>Wrapping:BugleCarrierConfigValuesLoader.kt:BugleCarrierConfigValuesLoader$(</ID>
+    <ID>Wrapping:BugleCarrierConfigValuesLoader.kt:BugleCarrierConfigValuesLoader$(LogUtil.BUGLE_TAG, "Carrier configs loaded: " + values + " from " + loadSource + " for subId=" + subIdEffective)</ID>
+    <ID>Wrapping:BugleCarrierConfigValuesLoader.kt:BugleCarrierConfigValuesLoader.Companion$(</ID>
+    <ID>Wrapping:BugleCarrierConfigValuesLoader.kt:BugleCarrierConfigValuesLoader.Companion$(LogUtil.BUGLE_TAG, "Add carrier values: " + "invalid " + key + "," + value + "," + type)</ID>
+    <ID>Wrapping:BugleStaticContext.kt:BugleStaticContext$(</ID>
+    <ID>Wrapping:BugleUserAgentInfoLoader.kt:BugleUserAgentInfoLoader$(</ID>
+    <ID>Wrapping:BugleUserAgentInfoLoader.kt:BugleUserAgentInfoLoader$(LogUtil.BUGLE_TAG, "Loaded user agent info: " + "UA=" + mUserAgent + ", UAProfUrl=" + mUAProfUrl)</ID>
+    <ID>Wrapping:ClassZeroActivity.kt:ClassZeroActivity$(</ID>
+    <ID>Wrapping:ConversationPickerAccess.kt:(</ID>
+    <ID>Wrapping:DataStoreSettingsRepository.kt:DataStoreSettingsRepositoryImpl$(</ID>
+    <ID>Wrapping:DataStoreSettingsRepositoryPrefsTest.kt:DataStoreSettingsRepositoryPrefsTest$(</ID>
+    <ID>Wrapping:DatabaseMessages.kt:DatabaseMessages.MmsAddr$(</ID>
+    <ID>Wrapping:DatabaseMessages.kt:DatabaseMessages.MmsMessage$(</ID>
+    <ID>Wrapping:DatabaseMessages.kt:DatabaseMessages.MmsPart$(</ID>
+    <ID>Wrapping:DebugActivity.kt:DebugActivity$(</ID>
+    <ID>Wrapping:DebugScreen.kt:// 时间戳显示 = 排序键可见化(消息流按 received_timestamp DESC 排序; // 若新消息排到历史之前,先看这里的 ts 是否小于历史行)。 DebugCard(title = "消息(最近 40,新→旧)") { messages.take(40).forEach { Mono( "#${it.id} conv=${it.conversationId} " + "ts=${java.text.SimpleDateFormat("MM-dd HH:mm:ss", java.util.Locale.US) .format(java.util.Date(it.receivedTimestamp ?: 0L))} " + "${stateName(it.status)} " + "seen=${it.seen} read=${it.read} uri=${it.smsUri ?: "-"}", ) } }</ID>
+    <ID>Wrapping:DebugScreen.kt:// 最近优先(_id DESC):历史同步后参与者可达数百行,升序 + 截断会把 // 新注入的行(最大 _id)永远藏在列表外(真机 ROUND-4 结论)。 DebugCard(title = "参与者(共 $participantCount,显示最近 ${participants.size},新行在前)") { participants.forEach { // 完整列(诊断参与者数据问题所需:号码三列 + 姓名 + contactId)。 Mono( "#${it.id} sub=${it.subId} blocked=${it.blocked} " + "norm=${it.normalized ?: "∅"} send=${it.send ?: "∅"} " + "disp=${it.display ?: "∅"} name=${it.fullName ?: "∅"} " + "contactId=${it.contactId ?: "∅"}", ) } }</ID>
+    <ID>Wrapping:DebugScreen.kt:DebugCard(title = "会话(${conversations.size})") { conversations.take(30).forEach { Mono( "#${it.id} [${it.archiveStatus ?: 0}] ${it.name ?: "?"} " + "| ${it.snippetText ?: ""}", ) } }</ID>
+    <ID>Wrapping:FileProvider.kt:FileProvider$(</ID>
+    <ID>Wrapping:FileProvider.kt:FileProvider.Companion$(</ID>
+    <ID>Wrapping:GifTranscoder.kt:GifTranscoder$( TAG, String.format( Locale.getDefault(), "Resized GIF (%s) in %d ms, %s =&gt; %s (%.0f%%)", LogUtil.sanitizePII(filePath), elapsedMs, Formatter.formatShortFileSize(context, inputSize), Formatter.formatShortFileSize(context, outputSize), compression * 100.0f ) )</ID>
+    <ID>Wrapping:ImageUtils.kt:ImageUtils.ImageResizer$(</ID>
+    <ID>Wrapping:ImageUtils.kt:ImageUtils.ImageResizer$( Locale.getDefault(), "Cannot resize image: widthLimit=%d heightLimit=%d byteLimit=%d " + "imageWidth=%d imageHeight=%d", mWidthLimit, mHeightLimit, mByteLimit, mWidth, mHeight )</ID>
+    <ID>Wrapping:ImageUtils.kt:ImageUtils.ImageResizer$( LogUtil.BUGLE_IMAGE_TAG, "getResizedImageData: Retrying at sampleSize " + mSampleSize )</ID>
+    <ID>Wrapping:ImageUtils.kt:ImageUtils.ImageResizer$( LogUtil.BUGLE_IMAGE_TAG, "getResizedImageData: attempt=$attempt" + " limit (w=$mWidthLimit h=$mHeightLimit) quality=" + mQuality + " scale=$mScaleFactor sampleSize=$mSampleSize" )</ID>
+    <ID>Wrapping:ImageUtils.kt:ImageUtils.ImageResizer$( LogUtil.BUGLE_IMAGE_TAG, "getResizedImageData: decoded w,h=" + mDecoded!!.width + "," + mDecoded!!.height )</ID>
+    <ID>Wrapping:ImageUtils.kt:ImageUtils.ImageResizer$( LogUtil.BUGLE_IMAGE_TAG, "getResizedImageData: scaled w,h=" + mScaled!!.width + "," + mScaled!!.height )</ID>
+    <ID>Wrapping:ImageUtils.kt:ImageUtils.ImageResizer$( LogUtil.BUGLE_IMAGE_TAG, String.format( Locale.getDefault(), "Cannot resize image: widthLimit=%d heightLimit=%d byteLimit=%d " + "imageWidth=%d imageHeight=%d", mWidthLimit, mHeightLimit, mByteLimit, mWidth, mHeight ) )</ID>
+    <ID>Wrapping:ImageUtils.kt:ImageUtils.ImageResizer$( TAG, "Could not create FileInputStream with path of " + outputFilePath, e )</ID>
+    <ID>Wrapping:LaunchConversationActivity.kt:LaunchConversationActivity$(</ID>
+    <ID>Wrapping:LegacyMmsOperationsImpl.kt:LegacyMmsOperationsImpl$(</ID>
+    <ID>Wrapping:LogUtil.kt:LogUtil$( android.util.Log.ASSERT, tag, "wtf\n$msg" + '\n' + Log.getStackTraceString(tr) )</ID>
+    <ID>Wrapping:MediaScratchFileProvider.kt:MediaScratchFileProvider$(</ID>
+    <ID>Wrapping:MediaScratchFileProvider.kt:MediaScratchFileProvider.Companion$(</ID>
+    <ID>Wrapping:MediaScratchFileProvider.kt:MediaScratchFileProvider.Companion$(TAG, "getFileWithExtension: path " + filePath.canonicalPath + " does not start with " + getDirectory(context).canonicalPath)</ID>
+    <ID>Wrapping:MessagingNotifierImplTest.kt:MessagingNotifierImplTest$(</ID>
+    <ID>Wrapping:MmsConfig.kt:MmsConfig$(</ID>
+    <ID>Wrapping:MmsConfig.kt:MmsConfig.Companion$(</ID>
+    <ID>Wrapping:MmsConfig.kt:MmsConfig.Companion$(LogUtil.BUGLE_TAG, "Get mms config failed: invalid subId. subId=" + subId + ", real subId=" + realSubId + ", map=" + sSubIdToMmsConfigMap.keys)</ID>
+    <ID>Wrapping:MmsFileProvider.kt:MmsFileProvider.Companion$(</ID>
+    <ID>Wrapping:MmsFileProvider.kt:MmsFileProvider.Companion$(TAG, "getFile: path " + filePath.canonicalPath + " does not start with " + getDirectory(context).canonicalPath)</ID>
+    <ID>Wrapping:MmsSmsUtils.kt:MmsSmsUtils$(</ID>
+    <ID>Wrapping:MmsSmsUtils.kt:MmsSmsUtils.Threads.Companion$(</ID>
+    <ID>Wrapping:MmsSmsUtils.kt:MmsSmsUtils.Threads.Companion$(LogUtil.BUGLE_DATAMODEL_TAG, "getOrCreateThreadId failed with " + LogUtil.sanitizePII(recipients.toString()))</ID>
+    <ID>Wrapping:MmsUtils.kt:MmsUtils$(</ID>
+    <ID>Wrapping:NotificationPlayer.kt:NotificationPlayer.Command$(</ID>
+    <ID>Wrapping:PerSubscriptionSettingsActivity.kt:PerSubscriptionSettingsActivity$(</ID>
+    <ID>Wrapping:PhoneUtils.kt:PhoneUtils$( TAG, "PhoneUtils.formatForDisplay: invalid phone number " + LogUtil.sanitizePII(phoneText) + " with country " + systemCountry )</ID>
+    <ID>Wrapping:PhoneUtils.kt:PhoneUtils.Companion$( TAG, "PhoneUtils.getValidE164Number(): Not able to parse phone number " + LogUtil.sanitizePII(phoneText) + " for country " + country )</ID>
+    <ID>Wrapping:PrefsMigrator.kt:PrefsMigrator$(</ID>
+    <ID>Wrapping:PrefsMigratorTest.kt:PrefsMigratorTest$(</ID>
+    <ID>Wrapping:ShareIntentActivity.kt:ShareIntentActivity$(</ID>
+    <ID>Wrapping:ShareIntentActivity.kt:ShareIntentActivity$( LogUtil.BUGLE_TAG, "Unsupported shared content type for $contentUri" + ": $contentType (${intent.type})" )</ID>
+    <ID>Wrapping:ShareIntentActivity.kt:ShareIntentActivity$( LogUtil.BUGLE_TAG, "Unsupported shared content type for $uri" + ": $actualContentType" )</ID>
+    <ID>Wrapping:ShareIntentActivity.kt:ShareIntentActivity$( LogUtil.BUGLE_TAG, String.format( "onAttachFragment: contentUri=%s, intent.getType()=%s, inferredType=%s", contentUri, intent.type, contentType ) )</ID>
+    <ID>Wrapping:SmsReceiver.kt:SmsReceiver$(</ID>
+    <ID>Wrapping:UIIntents.kt:UIIntents$(</ID>
+    <ID>Wrapping:UIIntentsImpl.kt:UIIntentsImpl$(</ID>
+    <ID>Wrapping:UriUtil.kt:UriUtil$(</ID>
+  </CurrentIssues>
+</SmellBaseline>

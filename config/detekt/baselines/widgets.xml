@@ -1,0 +1,15 @@
+<?xml version="1.0" ?>
+<SmellBaseline>
+  <ManuallySuppressedIssues/>
+  <CurrentIssues>
+    <ID>ArgumentListWrapping:WidgetsAccess.kt:( context.applicationContext, WidgetsEntryPoint::class.java, )</ID>
+    <ID>ImportOrdering:GlanceConversationListWidget.kt:import android.content.ComponentName import android.content.Context import android.content.Intent import android.graphics.Bitmap import android.graphics.BitmapFactory import android.net.Uri import androidx.compose.runtime.Composable import androidx.compose.ui.graphics.Color import androidx.compose.ui.unit.dp import androidx.glance.GlanceId import androidx.glance.GlanceModifier import androidx.glance.Image import androidx.glance.ImageProvider import androidx.glance.action.ActionParameters import androidx.glance.action.actionParametersOf import androidx.glance.action.clickable import androidx.glance.appwidget.GlanceAppWidget import androidx.glance.appwidget.GlanceAppWidgetReceiver import androidx.glance.appwidget.action.ActionCallback import androidx.glance.appwidget.action.actionRunCallback import androidx.glance.appwidget.cornerRadius import androidx.glance.appwidget.lazy.LazyColumn import androidx.glance.appwidget.lazy.items import androidx.glance.appwidget.provideContent import androidx.glance.background import androidx.glance.layout.Alignment import androidx.glance.layout.Box import androidx.glance.layout.Column import androidx.glance.layout.Row import androidx.glance.layout.fillMaxSize import androidx.glance.layout.fillMaxWidth import androidx.glance.layout.padding import androidx.glance.layout.size import androidx.glance.text.FontWeight import androidx.glance.text.Text import androidx.glance.text.TextStyle import dev.bipinnatus.messaging.core.domain.ArchiveMode import kotlinx.coroutines.flow.collectLatest import androidx.core.net.toUri</ID>
+    <ID>ImportOrdering:WidgetsAccess.kt:import android.content.Context import dagger.hilt.EntryPoint import dagger.hilt.android.EntryPointAccessors import dagger.hilt.InstallIn import dagger.hilt.components.SingletonComponent import dev.bipinnatus.messaging.core.domain.ConversationRepository import dev.bipinnatus.messaging.core.domain.ConversationWidgetBindings</ID>
+    <ID>MagicNumber:GlanceConversationListWidget.kt:0xFFD7E3F9</ID>
+    <ID>MagicNumber:GlanceConversationWidget.kt:GlanceConversationWidget$5</ID>
+    <ID>MatchingDeclarationName:WidgetsAccess.kt:WidgetsEntryPoint</ID>
+    <ID>NoUnusedImports:GlanceConversationListWidget.kt:dev.bipinnatus.messaging.feature.widgets.GlanceConversationListWidget.kt</ID>
+    <ID>NoUnusedImports:GlanceConversationWidget.kt:dev.bipinnatus.messaging.feature.widgets.GlanceConversationWidget.kt</ID>
+    <ID>Wrapping:GlanceConversationWidget.kt:(</ID>
+  </CurrentIssues>
+</SmellBaseline>

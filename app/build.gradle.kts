@@ -48,6 +48,22 @@ android {
         checkReleaseBuilds = false
     }
 
+    // Static analysis (ticket static-analysis-detekt-ktlint): detekt 的默认源判定只看
+    // 模块内 src/main|test/{java,kotlin},不走上面 android.sourceSets 的 AOSP 布局
+    // 注入 —— 根 src/ 树(39 个 .kt,编进 :app 的 legacy 面)必须在此显式补进分析源,
+    // 否则 check gate 对它失明(baseline 生成与 gate 同用普通 detekt 任务,一处补源两边生效)。
+    detekt {
+        source.setFrom(
+            files(
+                "src/main/kotlin",
+                "src/main/java",
+                "src/test/kotlin",
+                "src/test/java",
+                rootProject.file("src"),
+            )
+        )
+    }
+
     // U1 起 :app 自有 Kotlin Compose 文件(AppNavHost/ConversationAccess 桥)——
     // 缺 compose 编译器插件时 @Composable lambda 保持 Function0,运行期
     // ComposeView.setContent 找不到对应成员(真机 NoSuchMethodError,已实证)。

@@ -1,0 +1,23 @@
+<?xml version="1.0" ?>
+<SmellBaseline>
+  <ManuallySuppressedIssues/>
+  <CurrentIssues>
+    <ID>BlankLineBetweenWhenConditions:Theme.kt:when { dynamicColor &amp;&amp; Build.VERSION.SDK_INT &gt;= Build.VERSION_CODES.S -&gt; { val context = LocalContext.current if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context) } darkTheme -&gt; DarkColors else -&gt; LightColors }</ID>
+    <ID>Kdoc:Dimens.kt:/** * 聊天 UI 尺寸令牌(规格 ①)。 * * provenance 的证据用**可检索锚**(字面量片段 + 文件),不用行号——行号会因任何一次无关 * 编辑而漂移(规格 ② 迁移头像时一次漂了 12 条),而 KDoc 的契约是"打开就对得上"。 * 核验:`git grep -nF "&lt;锚片段&gt;" -- &lt;文件&gt;` 命中数 &gt; 0。数值快照本身留在 * `docs/spec/01-*.md` / `02-*.md` 的迁移表里,那是时间切片,过期了不去动代码。 */</ID>
+    <ID>MayBeConstant:Dimens.kt:MessagingAvatarStack$/** 层直径相对外框 size 的比例。provenance = `us`(0.62 使 3 层 + 1 徽标恰好在 44dp 外框里各得 5.6dp 叠压)。②b 落地后允许视觉微调。 */ val layerRatio: Float = 0.62f</ID>
+    <ID>PropertyName:Dimens.kt:MessagingAttachmentPanel$/** 上滑进全屏 / 下滑收起的速度阈值,**Float dp**(不是 Dp:它进的是 velocity 比较)。 */ const val flingThresholdDp: Float = 150f</ID>
+    <ID>PropertyName:Dimens.kt:MessagingAttachmentPanel$const val bigFlingThresholdDp: Float = 1000f</ID>
+    <ID>PropertyName:Dimens.kt:MessagingAvatarStack$/** 最多展开的层数。provenance = `us`(超出者由 +N 徽标代表;4 层在 list 档只剩 17dp 盘,首字母不可读)。 */ const val maxLayers: Int = 3</ID>
+    <ID>PropertyName:Dimens.kt:MessagingBubble$/** * 文本气泡最大宽 = 窗口宽的比例。provenance = `us`(取代"长文本一路顶满行": * 0.78 留出让出对齐侧与 ② 头像档的呼吸位;③ 落地后允许视觉微调)。 */ const val maxWidthFraction: Float = 0.78f</ID>
+    <ID>PropertyName:Dimens.kt:MessagingComposer$/** * 附件键图标旋转角(面板展开态,加号→叉观感;Float 度,进 [androidx.compose.ui.graphics.graphicsLayer])。 * provenance = `stream-measured`,证据 = ⑤草案 §0 C4/§2.3;驱动源随真机反馈 R2 * (2026-10-26)从组件内假面板态改为真实 `panelExpanded` 形参,角度不变。 */ const val attachIconRotation: Float = 225.0f</ID>
+    <ID>PropertyName:Dimens.kt:MessagingComposer$/** 输入框最大行数。原 `maxLines = 4,`。provenance = `current-code`,类型是 Int 不是 Dp。 */ const val maxLines: Int = 4</ID>
+    <ID>PropertyName:Dimens.kt:MessagingGallery$/** * over-image 角标 scrim 的 alpha。provenance = `us`(S15 T15.5 审查推荐: * 缩略图上的白色播放/时长角标补半透明黑 scrim,0.4 取"压得住亮图、不糊死缩略图"档)。 */ const val scrimAlpha: Float = 0.4f</ID>
+    <ID>PropertyName:Dimens.kt:MessagingOverlay$/** * 窗面压暗 alpha,**组合层承担**(压暗层背景 = 黑 × 此档;PT-N4:窗体自带 0.6 已清零)。 * provenance = `stream-measured`(③草案 §4.3「窗面压暗 0.7」;平台常量申报位)。 */ const val dimAlpha: Float = 0.7f</ID>
+    <ID>PropertyName:Dimens.kt:MessagingOverlay$/** 位移动画时长(参照原值 250ms ×1.2)。 */ const val durationMoveMs: Int = 300</ID>
+    <ID>PropertyName:Dimens.kt:MessagingOverlay$/** 位移退场延迟(「卡片先走,气泡归位」的一拍;参照原值 60ms ×1.2)。 */ const val moveExitDelayMs: Int = 80</ID>
+    <ID>PropertyName:Dimens.kt:MessagingOverlay$/** 附随延迟(进;参照原值 120ms ×1.2)。 */ const val attachedDelayMs: Int = 150</ID>
+    <ID>PropertyName:Dimens.kt:MessagingOverlay$/** 附随淡入时长(参照原值 150ms ×1.2)。 */ const val attachedFadeInMs: Int = 180</ID>
+    <ID>PropertyName:Dimens.kt:MessagingOverlay$/** 附随淡出时长(参照原值 100ms ×1.2)。 */ const val attachedFadeOutMs: Int = 120</ID>
+    <ID>PropertyName:Dimens.kt:MessagingOverlay$/** 项禁用内容色的 alpha。provenance = `m3-default`(m3 1.4.0 禁用内容色 0.38 档,① 裁决 R12 口径)。 */ const val itemDisabledAlpha: Float = 0.38f</ID>
+  </CurrentIssues>
+</SmellBaseline>

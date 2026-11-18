@@ -84,6 +84,19 @@ junit = "4.13.2"        # JUnit 4 (legacy-compatible test framework)
 robolectric = "4.17"    # JVM-side Android testing
 turbine = "1.2.1"       # Flow testing (app.cash.turbine)
 
+# ---- static analysis (2026-11-19, ticket static-analysis-detekt-ktlint) -----
+# detekt. 2.0.0-alpha.6 = 对本仓 "alpha/beta/rc/dev rejected" 政策的显式豁免(用户
+# 计划批准):Kotlin 2.4.20 下 detekt 1.x 全线报废(detekt#8865,内嵌编译器元数据版本
+# 上限 2.1,closed not planned;1.23.8 = 2025-02 最后一个 1.x,此后 21 个月无更新),
+# 2.0 alpha 线是唯一可用线(官方构建基线 Kotlin 2.4.10 / Gradle 9.6.1 / AGP 9.3.1,
+# 与本仓 Gradle 9.7.1 / AGP 9.4.1 同代)。Maven 坐标与插件 id 均换新组织 dev.detekt
+# (旧 io.gitlab.arturbosch.detekt 止于 1.x)。禁止降回 1.x —— 必然崩。
+detektPlugin = "2.0.0-alpha.6"
+# mrmans0n/compose-rules 的 detekt 规则集(Compose 专用,io.nlopez.compose.rules:detekt)。
+# 0.6.8 为稳定版,但其 POM 直接依赖 dev.detekt:detekt-core:2.0.0-alpha.6 —— 必须与
+# detektPlugin 同代对齐,升 detekt 时同步升这里。降档参考:detekt 1.23.x 时代对应 0.4.28。
+composeDetektRules = "0.6.8"
+
 # ---- migrated verbatim from Phase 0a build scripts (do not bump casually) --
 androidxActivity = "1.13.0"      # also covers activity-compose (same stable line)
 androidxAnnotation = "1.11.0"
@@ -126,6 +139,18 @@ kotlin-gradlePlugin = { module = "org.jetbrains.kotlin:kotlin-gradle-plugin", ve
 compose-compiler-gradlePlugin = { module = "org.jetbrains.kotlin:compose-compiler-gradle-plugin", version.ref = "kotlin" }
 ksp-gradlePlugin = { module = "com.google.devtools.ksp:symbol-processing-gradle-plugin", version.ref = "ksp" }
 hilt-gradlePlugin = { module = "com.google.dagger:hilt-android-gradle-plugin", version.ref = "hilt" }
+# detekt 2.0 gradle plugin(build-logic classpath;静态分析约定插件按 id 应用需要它)。
+# 注意 catalog 命名惯例:每个 "-" 会多一层 accessor 嵌套(detekt-gradle-plugin 会变成
+# libs.detekt.gradle.plugin),所以用单破折号 + 驼峰(ksp-gradlePlugin / hilt-gradlePlugin
+# 同款)。下面两个规则集构件不是插件 —— 经 DevDetektSetup 程序化查目加入各模块 detektPlugins。
+detekt-gradlePlugin = { module = "dev.detekt:detekt-gradle-plugin", version.ref = "detektPlugin" }
+# ktlint 层:detekt 2.0 官方 ktlint wrapper(2.0 把 formatting 规则集重做成 ktlint 包装,
+# 且官方 ktlint-repackage 重打包防 Kotlin 编译器 classloader 冲突 —— 即 ktlint#3403
+# 的崩溃机制)。独立 ktlint Gradle 插件生态(jlleitschuh/Spotless)都锁死 ktlint 1.x,
+# 在 Kotlin 2.4.20 必崩(ktlint#3403/#3289;ktlint 2.x 的插件支持未发布),故 ktlint 经此接入。
+detekt-ktlintWrapper = { module = "dev.detekt:detekt-rules-ktlint-wrapper", version.ref = "detektPlugin" }
+# Compose 专用 detekt 规则集(detektPlugins 配置消费)。
+detekt-compose = { module = "io.nlopez.compose.rules:detekt", version.ref = "composeDetektRules" }
 
 # ---- Hilt DI (applied by the messaging.hilt convention plugin) -------------
 hilt-android = { group = "com.google.dagger", name = "hilt-android", version.ref = "hilt" }              # phase 0b: :app
@@ -260,7 +285,9 @@ kotlin-parcelize = { id = "org.jetbrains.kotlin.plugin.parcelize", version.ref =
 ksp = { id = "com.google.devtools.ksp", version.ref = "ksp" }                  # phase 0b: Hilt processing on :app
 hilt = { id = "com.google.dagger.hilt.android", version.ref = "hilt" }         # phase 0b: DI on :app
 # lint
-#detekt = { id = "io.gitlab.arturbosch.detekt", version.ref = "detektPlugin"}
+# detekt 2.0 线:插件 id 换新组织 dev.detekt(旧 io.gitlab.arturbosch.detekt 止于 1.x,
+# 在 Kotlin 2.4.20 上报废,见 [versions] 里 detektPlugin 的注释)。
+detekt = { id = "dev.detekt", version.ref = "detektPlugin" }
 #android-junit5 = { id = "de.mannodermaus.android-junit5", version.ref = "androidJunit5GradlePlugin"}
 #android-test = { id = "com.android.test", version.ref = "agp"}
 #paparazzi = { id = "app.cash.paparazzi", version.ref = "paparazzi"}

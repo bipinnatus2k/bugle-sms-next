@@ -1,0 +1,18 @@
+<?xml version="1.0" ?>
+<SmellBaseline>
+  <ManuallySuppressedIssues/>
+  <CurrentIssues>
+    <ID>ComposableParamOrder:MessageSearchScreen.kt:@OptIn(ExperimentalMaterial3Api::class) @Composable fun MessageSearchScreen</ID>
+    <ID>Filename:MessageSearchNavKeys.kt:dev.bipinnatus.messaging.feature.search.MessageSearchNavKeys.kt</ID>
+    <ID>ImportOrdering:MessageSearchEntries.kt:import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel import androidx.lifecycle.compose.collectAsStateWithLifecycle import androidx.navigation3.runtime.EntryProviderScope import androidx.navigation3.runtime.NavKey import androidx.paging.compose.collectAsLazyPagingItems import androidx.compose.runtime.getValue</ID>
+    <ID>LambdaParameterEventTrailing:MessageSearchScreen.kt:onBack: () -&gt; Unit</ID>
+    <ID>MatchingDeclarationName:MessageSearchNavKeys.kt:MessageSearchKey : NavKey</ID>
+    <ID>MatchingDeclarationName:PagingTestHelpers.kt:StaticPagingSource&lt;T : Any&gt; : PagingSource</ID>
+    <ID>NoBlankLineBeforeRbrace:MessageSearchScreen.kt: </ID>
+    <ID>NoEmptyFirstLineInMethodBlock:MessageSearchScreen.kt: </ID>
+    <ID>NoUnusedImports:MessageSearchScreen.kt:dev.bipinnatus.messaging.feature.search.MessageSearchScreen.kt</ID>
+    <ID>ReturnCount:MessageSearchScreen.kt:private fun highlightedText: AnnotatedString</ID>
+    <ID>StringTemplate:MessageSearchEntries.kt:${MessageSearchKey}</ID>
+    <ID>TrailingCommaOnCallSite:MessageSearchScreen.kt:( inputField = { SearchBarDefaults.InputField( query = query, onQueryChange = onQueryChange, onSearch = onQueryChange, expanded = true, onExpandedChange = { }, leadingIcon = { IconButton(onClick = onBack) { Icon( Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.message_search_action_back), ) } }, // singleLine = true, modifier = Modifier .testTag("message_search_field") .focusRequester(focusRequester), placeholder = { Text(stringResource(R.string.message_search_hint)) }, // leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) }, trailingIcon = { if (query.isNotEmpty()) { IconButton(onClick = { onQueryChange("") }) { Icon( Icons.Default.Close, contentDescription = stringResource(R.string.message_search_action_clear), ) } } }, // keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search), ) }, expanded = true, onExpandedChange = { }, content = { } )</ID>
+  </CurrentIssues>
+</SmellBaseline>

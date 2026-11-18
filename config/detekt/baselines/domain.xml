@@ -1,0 +1,39 @@
+<?xml version="1.0" ?>
+<SmellBaseline>
+  <ManuallySuppressedIssues/>
+  <CurrentIssues>
+    <ID>BlankLineBetweenWhenConditions:AvatarTile.kt:when (type) { // 首字母 tile:有姓名无照片(§5.4 T3)。 LETTER_TYPE -&gt; AvatarTile(name = tileNameOf(query), photoUri = null) // 号码/email tile:无姓名无照片 → 渲染成人像字形(§5.4 T4)。 IDENTIFIER_TYPE -&gt; AvatarTile(name = null, photoUri = null) // legacy 包装形态:`m` 是照片,`f` 是兜底 tile;`f` 缺失时不臆造姓名(T5/T6)。 RESOURCE_TYPE -&gt; { val photo = valuesOf(query = query, key = QUERY_PARAMETER_M) .firstOrNull() ?.let(::percentDecode) ?.takeIf { it.isNotBlank() } val fallback = valuesOf(query = query, key = QUERY_PARAMETER_F) .firstOrNull() ?.let(::percentDecode) // 兜底 tile 的名字就是本成员的兜底名;兜底本身是 d/b/未知型时即为 null(T5 末注)。 AvatarTile(name = fallback?.let(::memberOf)?.name, photoUri = photo) } // 默认背景盘 b、SIM 选择器 s、未知型:一律"无身份",不当照片去试(T10/T11)。 else -&gt; AvatarTile(name = null, photoUri = null) }</ID>
+    <ID>ComplexCondition:SmsStatusMapping.kt:type == TELEPHONY_TYPE_FAILED || type == TELEPHONY_TYPE_OUTBOX || type == TELEPHONY_TYPE_QUEUED || (type == TELEPHONY_TYPE_SENT &amp;&amp; status &gt;= TELEPHONY_STATUS_FAILED)</ID>
+    <ID>Kdoc:ContactRepository.kt:/** * 联系人选人域契约(S2/U3):新建会话的联系人数据 + 原始号码校验 + 收件人数上限。 * * 语义锚点(实现侧负责,零漂移): * - 常联系人 = 旧 `ContactUtil.getFrequentContacts`(CONTENT_STREQUENT_URI,加星/常联系, * ContactUtil.java:333-340)经 `FrequentContactsCursorBuilder` 与全表按 lookup key * 合并补号码、滤除无电话条目的语义; * - 全联系人 = 旧 `ContactUtil.getPhones`(Phone.CONTENT_URI + DIRECTORY_DEFAULT, * 每号码一行,按 SORT_KEY_PRIMARY 排,ContactUtil.java:221-236); * - 搜索 = 旧 `ContactUtil.filterPhones`(Phone.CONTENT_FILTER_URI,联系人提供方的 * 名字/号码智能匹配); * - 上限 = 旧 `ContactPickerData.isTooManyParticipants`(MmsConfig recipientLimit, * ContactPickerData.java:188-192); * - 无 READ_CONTACTS 权限时返回空列表(旧 getEmptyQueryData 语义)。 */</ID>
+    <ID>Kdoc:SettingsRepository.kt:/** * 设置域契约(S1/U5):通用设置 + 每卡设置 + 设置 hub 行 + MMS 传输偏好。 * * 语义锚点(全部零漂移,实现层负责): * - 通用面 = 旧 `preferences_application.xml`(SettingsActivity/ApplicationSettingsActivity); * - 每卡面 = 旧 `preferences_per_subscription.xml`(PerSubscriptionSettingsActivity), * 开关写旧 `BugleSubscriptionPrefs(subId)` —— 发送/下载链路读的就是同一份存储; * - hub 行 = 旧 `SettingsData.getSettingsItems()`(常规行 + 多卡每卡一行/单卡"高级"行); * - 传输偏好 = ADR-0003 的手动开关(实现 = TransportModeStore,新能力非旧功能)。 */</ID>
+    <ID>MagicNumber:MessageState.kt:MessageState.INCOMING_AUTO_DOWNLOADING$105</ID>
+    <ID>MagicNumber:MessageState.kt:MessageState.INCOMING_COMPLETE$100</ID>
+    <ID>MagicNumber:MessageState.kt:MessageState.INCOMING_DOWNLOAD_FAILED$106</ID>
+    <ID>MagicNumber:MessageState.kt:MessageState.INCOMING_EXPIRED_OR_NOT_AVAILABLE$107</ID>
+    <ID>MagicNumber:MessageState.kt:MessageState.INCOMING_MANUAL_DOWNLOADING$103</ID>
+    <ID>MagicNumber:MessageState.kt:MessageState.INCOMING_RETRYING_AUTO_DOWNLOAD$104</ID>
+    <ID>MagicNumber:MessageState.kt:MessageState.INCOMING_RETRYING_MANUAL_DOWNLOAD$102</ID>
+    <ID>MagicNumber:MessageState.kt:MessageState.INCOMING_YET_TO_MANUAL_DOWNLOAD$101</ID>
+    <ID>MagicNumber:MessageState.kt:MessageState.OUTGOING_AWAITING_RETRY$7</ID>
+    <ID>MagicNumber:MessageState.kt:MessageState.OUTGOING_DRAFT$3</ID>
+    <ID>MagicNumber:MessageState.kt:MessageState.OUTGOING_FAILED$8</ID>
+    <ID>MagicNumber:MessageState.kt:MessageState.OUTGOING_FAILED_EMERGENCY_NUMBER$9</ID>
+    <ID>MagicNumber:MessageState.kt:MessageState.OUTGOING_RESENDING$6</ID>
+    <ID>MagicNumber:MessageState.kt:MessageState.OUTGOING_SENDING$5</ID>
+    <ID>MagicNumber:MessageState.kt:MessageState.OUTGOING_YET_TO_SEND$4</ID>
+    <ID>MaxLineLength:SendOutcome.kt:SendOutcome$*</ID>
+    <ID>MaxLineLength:SyncService.kt:SyncService$*</ID>
+    <ID>MaxLineLength:TelephonySmsGateway.kt:TelephonySmsGateway$*</ID>
+    <ID>NoConsecutiveBlankLines:TelephonySmsGateway.kt:TelephonySmsGateway$ </ID>
+    <ID>NoMultipleSpaces:AvatarTileTest.kt:AvatarTileTest$ </ID>
+    <ID>NoMultipleSpaces:ConversationListItemTest.kt:ConversationListItemTest$ </ID>
+    <ID>NoUnusedImports:MessageRepository.kt:dev.bipinnatus.messaging.core.domain.MessageRepository.kt</ID>
+    <ID>ReturnCount:AvatarTile.kt:fun avatarTilesOf: List&lt;AvatarTile&gt;</ID>
+    <ID>ReturnCount:SelfIdAutoSwitch.kt:SelfIdAutoSwitch$fun shouldSwitch: Boolean</ID>
+    <ID>SpacingAroundComma:Draft.kt:Draft$,</ID>
+    <ID>TooManyFunctions:ConversationRepository.kt:ConversationRepository</ID>
+    <ID>TooManyFunctions:SettingsRepository.kt:SettingsRepository</ID>
+    <ID>TooManyFunctions:SyncService.kt:SyncService</ID>
+    <ID>TooManyFunctions:TelephonySmsGateway.kt:TelephonySmsGateway</ID>
+  </CurrentIssues>
+</SmellBaseline>

@@ -1,0 +1,9 @@
+<?xml version="1.0" ?>
+<SmellBaseline>
+  <ManuallySuppressedIssues/>
+  <CurrentIssues>
+    <ID>LongMethod:PhotoViewerScreen.kt:@Composable fun PhotoViewerScreen</ID>
+    <ID>ModifierMissing:PhotoViewerScreen.kt:@Composable fun PhotoViewerScreen</ID>
+    <ID>StatementWrapping:PhotoViewerScreen.kt:;</ID>
+  </CurrentIssues>
+</SmellBaseline>

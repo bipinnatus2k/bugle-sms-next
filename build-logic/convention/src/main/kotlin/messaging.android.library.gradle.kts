@@ -1,3 +1,4 @@
+import dev.bipinnatus.messaging.buildlogic.setupDevDetekt
 import org.gradle.api.JavaVersion
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import org.jetbrains.kotlin.gradle.tasks.KotlinJvmCompile
@@ -66,3 +67,8 @@ tasks.withType<KotlinJvmCompile>().configureEach {
         jvmTarget.set(JvmTarget.JVM_17)
     }
 }
+
+// Static analysis (detekt + ktlint wrapper + Compose rules): single implementation
+// source in DevDetektSetup; config/baseline under config/detekt/. Vendored modules
+// opt out in their own build file (see :core:chiptextfield).
+setupDevDetekt()

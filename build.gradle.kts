@@ -15,4 +15,6 @@ plugins {
     alias(libs.plugins.kotlin.compose) apply false
     alias(libs.plugins.ksp) apply false
     alias(libs.plugins.hilt) apply false
+    // detekt 的约定插件按 id 应用这条 classpath(与上方 hilt 同理,load-bearing)。
+    alias(libs.plugins.detekt) apply false
 }

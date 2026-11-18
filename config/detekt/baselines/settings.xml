@@ -1,0 +1,38 @@
+<?xml version="1.0" ?>
+<SmellBaseline>
+  <ManuallySuppressedIssues/>
+  <CurrentIssues>
+    <ID>ArgumentListWrapping:SettingsScreenSmokeTest.kt:SettingsScreenSmokeTest$( viewModel = vm, onGeneralClick = {}, onSubscriptionClick = { _, _ -&gt; }, onBack = {}, )</ID>
+    <ID>ArgumentListWrapping:SettingsScreenSmokeTest.kt:SettingsScreenSmokeTest$( viewModel = vm, title = "SIM 卡 “卡一”", onBack = {}, )</ID>
+    <ID>ArgumentListWrapping:SettingsScreenSmokeTest.kt:SettingsScreenSmokeTest$( viewModel = vm, title = "Settings", showAdvanced = true, onMakeDefaultSmsApp = {}, onOpenSystemNotifications = {}, onOpenAdvanced = {}, onOpenLicense = {}, onBack = {}, )</ID>
+    <ID>ArgumentListWrapping:SettingsScreenSmokeTest.kt:SettingsScreenSmokeTest.FakeRepos$( isDefaultSmsApp = false, defaultSmsAppLabel = "Messages", sendSound = true, swipeToDelete = false, )</ID>
+    <ID>ArgumentListWrapping:SettingsViewModelTest.kt:SettingsViewModelTest.FakeSettingsRepository$( isDefaultSmsApp = true, defaultSmsAppLabel = "Messaging", sendSound = true, swipeToDelete = false, )</ID>
+    <ID>ComposableParamOrder:SettingsScreens.kt:@Composable private fun SettingsRow</ID>
+    <ID>ComposableParamOrder:SettingsScreens.kt:@Composable private fun SwitchRow</ID>
+    <ID>Indentation:SettingsScreens.kt: </ID>
+    <ID>LongMethod:SettingsScreens.kt:@Composable fun GeneralSettingsScreen</ID>
+    <ID>LongMethod:SettingsScreens.kt:@Composable fun PerSubscriptionSettingsScreen</ID>
+    <ID>ModifierMissing:SettingsScreens.kt:@Composable fun GeneralSettingsScreen</ID>
+    <ID>ModifierMissing:SettingsScreens.kt:@Composable fun PerSubscriptionSettingsScreen</ID>
+    <ID>ModifierMissing:SettingsScreens.kt:@Composable fun SettingsHubScreen</ID>
+    <ID>MultiLineIfElse:SettingsScreens.kt:MaterialTheme.colorScheme.onSurface</ID>
+    <ID>MultiLineIfElse:SettingsScreens.kt:MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)</ID>
+    <ID>MultiLineIfElse:SettingsScreens.kt:MaterialTheme.colorScheme.onSurfaceVariant</ID>
+    <ID>MultiLineIfElse:SettingsScreens.kt:MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.38f)</ID>
+    <ID>MultiLineIfElse:SettingsScreens.kt:R.string.group_mms_off_summary</ID>
+    <ID>MultiLineIfElse:SettingsScreens.kt:R.string.group_mms_on_summary</ID>
+    <ID>NoBlankLineBeforeRbrace:SettingsScreens.kt: </ID>
+    <ID>NoBlankLineBeforeRbrace:SettingsViewModels.kt:GeneralSettingsViewModel$ </ID>
+    <ID>NoBlankLineBeforeRbrace:SettingsViewModels.kt:SettingsHubViewModel$ </ID>
+    <ID>NoConsecutiveBlankLines:SettingsViewModels.kt:SettingsHubViewModel$ </ID>
+    <ID>NoUnusedImports:SettingsScreens.kt:dev.bipinnatus.messaging.feature.settings.SettingsScreens.kt</ID>
+    <ID>NoUnusedImports:SettingsViewModels.kt:dev.bipinnatus.messaging.feature.settings.SettingsViewModels.kt</ID>
+    <ID>ParameterNaming:SettingsScreens.kt:onOpenAdvanced: () -&gt; Unit</ID>
+    <ID>StatementWrapping:SettingsScreens.kt:;</ID>
+    <ID>StatementWrapping:SettingsScreens.kt:menuOpen = false; onOpenDebugTools()</ID>
+    <ID>StatementWrapping:SettingsScreens.kt:menuOpen = false; onOpenLicense()</ID>
+    <ID>StatementWrapping:SettingsViewModelTest.kt:SettingsViewModelTest${ Dispatchers.resetMain() }</ID>
+    <ID>StatementWrapping:SettingsViewModelTest.kt:SettingsViewModelTest${ Dispatchers.setMain(dispatcher) }</ID>
+    <ID>StatementWrapping:SettingsViewModelTest.kt:SettingsViewModelTest.FakeSettingsRepository$;</ID>
+  </CurrentIssues>
+</SmellBaseline>
