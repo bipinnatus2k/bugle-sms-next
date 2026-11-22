@@ -37,6 +37,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -75,6 +76,7 @@ fun ContactPickerScreen(
     // S10/T10.3:联系人行分页读面(全表/搜索随 query 分流,VM 承载)。
     val contactRows = viewModel.contactRows.collectAsLazyPagingItems()
     val context = LocalContext.current
+    val resource = LocalResources.current
 
     // S7a.5 用户裁决:TooManyParticipants 不用 Toast → Snackbar(挂本 Scaffold 宿主)。
     val snackbarHostState = remember { SnackbarHostState() }
@@ -82,18 +84,18 @@ fun ContactPickerScreen(
         viewModel.events.collect { event ->
             when (event) {
                 ContactPickerEvent.TooManyParticipants ->
-                    snackbarHostState.showSnackbar(context.getString(R.string.too_many_participants))
+                    snackbarHostState.showSnackbar(resource.getString(R.string.too_many_participants))
 
                 is ContactPickerEvent.InvalidDestination ->
                     Toast.makeText(
                         context,
-                        context.getString(R.string.invalid_destination, event.raw),
+                        resource.getString(R.string.invalid_destination, event.raw),
                         Toast.LENGTH_SHORT,
                     ).show()
 
                 ContactPickerEvent.CreateFailed ->
                     Toast.makeText(
-                        context, context.getString(R.string.create_failed),
+                        context, resource.getString(R.string.create_failed),
                         Toast.LENGTH_SHORT,
                     ).show()
 
