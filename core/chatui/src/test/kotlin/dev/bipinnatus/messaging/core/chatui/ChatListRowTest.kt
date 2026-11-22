@@ -19,8 +19,8 @@ import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -203,7 +203,7 @@ class ChatListRowTest {
 
         fun sample(): Int {
             val bmp = compose.onNodeWithTag("row").captureToImage().asAndroidBitmap()
-            return bmp.getPixel(bmp.width - 2, bmp.height / 2)   // 行右侧空白,不打文字
+            return bmp.getPixel(bmp.width - 2, bmp.height / 2) // 行右侧空白,不打文字
         }
 
         assertEquals("未选中 = 今天的 surface(W8 作废后剩下的颜色半边)", expectedOff.toArgb(), sample())

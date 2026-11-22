@@ -1,8 +1,8 @@
 package dev.bipinnatus.messaging.core.chatui
 
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -13,8 +13,8 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -196,28 +196,45 @@ class ChatBubbleTest {
         }
 
         // 入向选中:D18 红线——同一个点从旧现状的 surfaceVariant 变为 secondaryContainer。
-        assertEquals("selected incoming must paint secondaryContainer inside the stroke band",
-            secondaryContainerArgb, insidePixel())
-        assertEquals("selected incoming stroke must stay primary (D18 ③: only outgoing flips)",
-            primaryArgb, strokePixel())
-        assertTrue("selected incoming text must paint onSecondaryContainer",
-            glyphHits(onSecondaryContainerArgb) > 0)
+        assertEquals(
+            "selected incoming must paint secondaryContainer inside the stroke band",
+            secondaryContainerArgb,
+            insidePixel(),
+        )
+        assertEquals(
+            "selected incoming stroke must stay primary (D18 ③: only outgoing flips)",
+            primaryArgb,
+            strokePixel(),
+        )
+        assertTrue(
+            "selected incoming text must paint onSecondaryContainer",
+            glyphHits(onSecondaryContainerArgb) > 0,
+        )
 
         // 出向选中:底 primary + 描边 onPrimary(D18 ②③ 原文)。
         outgoing.value = true
         compose.waitForIdle()
-        assertEquals("selected outgoing must paint primary as its container",
-            primaryArgb, insidePixel())
-        assertEquals("selected outgoing stroke must flip to onPrimary (D18 ③)",
-            onPrimaryArgb, strokePixel())
+        assertEquals(
+            "selected outgoing must paint primary as its container",
+            primaryArgb,
+            insidePixel(),
+        )
+        assertEquals(
+            "selected outgoing stroke must flip to onPrimary (D18 ③)",
+            onPrimaryArgb,
+            strokePixel(),
+        )
         assertTrue("selected outgoing text must paint onPrimary", glyphHits(onPrimaryArgb) > 0)
 
         // 未选中:底色回到原方向档,零漂移。
         selected.value = false
         outgoing.value = false
         compose.waitForIdle()
-        assertEquals("unselected incoming must keep surfaceVariant",
-            surfaceVariantArgb, insidePixel())
+        assertEquals(
+            "unselected incoming must keep surfaceVariant",
+            surfaceVariantArgb,
+            insidePixel(),
+        )
     }
 
     /**
@@ -244,19 +261,28 @@ class ChatBubbleTest {
             return bitmap.getPixel(bitmap.width - 2, bitmap.height - 2)
         }
 
-        assertEquals("the newest row's aligned bottom corner is the 0dp tail (filled at 2px in)",
-            outgoingContainerArgb, tailPixel())
+        assertEquals(
+            "the newest row's aligned bottom corner is the 0dp tail (filled at 2px in)",
+            outgoingContainerArgb,
+            tailPixel(),
+        )
 
         cluster.value = ChatBubbleCluster.Isolated
         compose.waitForIdle()
-        assertNotEquals("an isolated tail corner (12dp) must cut that pixel away",
-            outgoingContainerArgb, tailPixel())
+        assertNotEquals(
+            "an isolated tail corner (12dp) must cut that pixel away",
+            outgoingContainerArgb,
+            tailPixel(),
+        )
 
         // C2 的脱钩像素脸:`Top` 与更新一条同簇(meta 隐藏)但**角不收紧**——同一点仍是 12dp 角。
         cluster.value = ChatBubbleCluster.Top
         compose.waitForIdle()
-        assertNotEquals("the Top tier must not tighten any corner (decoupled from meta suppression)",
-            outgoingContainerArgb, tailPixel())
+        assertNotEquals(
+            "the Top tier must not tighten any corner (decoupled from meta suppression)",
+            outgoingContainerArgb,
+            tailPixel(),
+        )
     }
 
     /**
@@ -321,8 +347,10 @@ class ChatBubbleTest {
 
         val width = compose.onNodeWithTag("bubble", useUnmergedTree = true)
             .fetchSemanticsNode().boundsInRoot.width
-        assertTrue("bubble must stop at the cap: $width vs $capPx",
-            kotlin.math.abs(width - capPx) <= 1.5f)
+        assertTrue(
+            "bubble must stop at the cap: $width vs $capPx",
+            kotlin.math.abs(width - capPx) <= 1.5f,
+        )
     }
 
     /**
@@ -349,16 +377,20 @@ class ChatBubbleTest {
         val row = compose.onNodeWithTag("row").fetchSemanticsNode().boundsInRoot
         val outgoingBubble = compose.onNodeWithTag("bubble", useUnmergedTree = true)
             .fetchSemanticsNode().boundsInRoot
-        assertTrue("outgoing bubble's right edge must sit on the row's right edge",
-            kotlin.math.abs(outgoingBubble.right - row.right) <= 1.5f)
+        assertTrue(
+            "outgoing bubble's right edge must sit on the row's right edge",
+            kotlin.math.abs(outgoingBubble.right - row.right) <= 1.5f,
+        )
 
         outgoing.value = false
         compose.waitForIdle()
         val incoming = compose.onNodeWithTag("bubble", useUnmergedTree = true)
             .fetchSemanticsNode().boundsInRoot
         val rowAgain = compose.onNodeWithTag("row").fetchSemanticsNode().boundsInRoot
-        assertTrue("incoming bubble's left edge must sit on the row's left edge",
-            kotlin.math.abs(incoming.left - rowAgain.left) <= 1.5f)
+        assertTrue(
+            "incoming bubble's left edge must sit on the row's left edge",
+            kotlin.math.abs(incoming.left - rowAgain.left) <= 1.5f,
+        )
     }
 
     /**
@@ -387,10 +419,14 @@ class ChatBubbleTest {
             "the Top tier must hide meta WITHOUT tightening any corner (C2 decoupling)",
             !ChatBubbleCluster.Top.hasTailCorner && !ChatBubbleCluster.Top.showsMeta,
         )
-        assertTrue("the tail tier must be a right angle under the baseline radius",
-            MessagingBubble.tailCorner < MessagingCorner.bubble)
-        assertTrue("the in-cluster bottom lift must stay the smaller tier",
-            MessagingBubble.bottomLiftClustered < MessagingBubble.bottomLift)
+        assertTrue(
+            "the tail tier must be a right angle under the baseline radius",
+            MessagingBubble.tailCorner < MessagingCorner.bubble,
+        )
+        assertTrue(
+            "the in-cluster bottom lift must stay the smaller tier",
+            MessagingBubble.bottomLiftClustered < MessagingBubble.bottomLift,
+        )
     }
 
     /**

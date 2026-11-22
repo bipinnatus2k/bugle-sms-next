@@ -176,7 +176,8 @@
      ├─ [槽位,本票不实现] 反应排(→ C11;参照在预览上方)
      ├─ 消息预览(复用气泡三层原语;预览态:~~页脚关闭~~(R7 推翻,→ §11:外置说明件照画)、
      │   聚簇位置按被长按那条的快照;
-     │   两侧内缩按方向:入向起点侧 56dp / 出向终点侧 16dp;预览自身可纵向滚动——
+     │   ~~两侧内缩按方向:入向起点侧 56dp / 出向终点侧 16dp~~(R12 推翻,→ §11.6:
+     │   横向 = 整栈方向侧边对齐锚快照同侧边);预览自身可纵向滚动——
      │   内容高于视口时在预览框内滚,不撑破浮层;预览上盖一层透明点击面 = 点它也关闭;
      │   正文包 SelectionContainer(R6,→ §11))
      └─ 动作卡(Surface:圆角 8dp;背景 = 高一档的表面色;投影 4dp;发丝描边 1.2dp)
@@ -420,6 +421,7 @@
 | S7a.5 P-C「气泡元信息行」(meta 画在气泡尾部/内容列内) | `docs/tickets/s7a5-conversation-parity.md` P-C | R7(外置说明件) |
 | 「选中只描边」现状(③ §16.3 PT-B5 实测 `inside(h-5)=surfaceVariant`) | ③-r2 D18 写了裁定但从未实装;③ §6 探针表「现网选中只描边不改底色」作为**历史读数**仍真 | R8(补实装;§6 读数不改) |
 | 预览「页脚关闭」 | 本草案 §4.1/§4.5 | R7(预览说明件照画) |
+| §4.3 浮层两侧内缩 56/16dp(R5 水平内缩句、2026-11-19 卡同档内缩的**实现**) | 参照「入向带 avatar 占位」列表几何的 stream-measured 量;本仓列表无 avatar、气泡贴 8dp 边,内缩把宽气泡浮层重心推过中线到另一侧 | R12(横向 = 锚快照方向边对齐 + 窗内 clamp;卡与预览**可见边对齐**裁定不变,实现改 Column 方向对齐) |
 
 ### 11.3 新增 `us` 数值登记
 
@@ -439,6 +441,62 @@
 | R6 选择手势 | `SelectionContainer` 在预览内的真机长按选择(拖拽把手、系统菜单)——Robolectric magnifier 炸点(③ §6)只允许语义面覆盖 |
 | R9 返回手势 | BackHandler 经 dispatcher 的真实返回已在 Robolectric 派发;真机复核 = 系统手势导航(预测性返回)下「先清选、再退出」的表现 |
 | R7 说明件间距 | 聚簇行 2dp vs 组末/隔离 4dp 的垫高档差在说明件下的观感(§11.3 登记) |
+
+### 11.5 真机反馈修订(2026-11-20,用户):浮层与气泡各在一边(R11)
+
+> 用户真机反馈:长按后的悬浮气泡与动作菜单样式正确,但总是偏到对话气泡的**另一侧**;
+> JVM 截图测试(LTR)正常。怀疑反向布局(`reverseLayout`)——排除:reverseLayout 只翻
+> 纵轴,水平镜像只能来自两窗的布局方向不一致。
+
+**机制(探针实测 + Compose ui 1.12.1 源码核对)**:`Dialog` 读调用侧
+`LocalLayoutDirection.current` 交 `DialogWrapper.setLayoutDirection()`(设窗体 View 方向),
+但 Dialog 组合的 `LocalLayoutDirection` 取自窗内 `AndroidComposeView.layoutDirection`
+(`ProvideCommonCompositionLocals`:`LocalLayoutDirection provides owner.layoutDirection`)——
+初值 = 窗体 context 的 locale 方向,此后**只**由 View 级 `onRtlPropertiesChanged` 回调链更新
+(`AbstractComposeView` 向子 View 急转)。回调链不触发时窗内停在 locale 默认方向:探针实测
+(调用侧注入 RTL、locale 仍 LTR)气泡镜像到左(0–38dp),Dialog 内读 `Ltr`、浮层留在右
+(258–296dp)——恰是「偏到另一侧」;LTR 对照组同侧正常。ar-rSA locale 探针另实测:
+Robolectric 的视图 RTL 解析链不跑(callerConfig=1 而 callerLocal=Ltr),**locale qualifiers
+量不到这条链**,RTL 须经 `CompositionLocalProvider` 注入。
+
+**裁定**:浮层窗布局方向**显式继承**调用侧读数——`ChatBubbleActionOverlay` 函数头读
+`LocalLayoutDirection.current`,Dialog 内整面视觉(压暗层 + `OverlayContent`)包
+`CompositionLocalProvider(LocalLayoutDirection provides callerLayoutDirection)`,不依赖
+View 解析链。LTR 零漂移(截图三轨 verify 全绿);RTL 四格(出/入 × LTR/RTL)由
+`ChatBubbleActionOverlayDirectionTest` 锁(边脸:气泡中心在应在侧 + 预览/卡的方向侧边在
+气泡侧 + 两件该边重合;中心脸对 320dp 窄窗上 250dp 宽的卡恒假,故锁边不锁中心)。两个临时
+探针(OverlayDirectionProbeTest / OverlayRtlLocaleProbeTest)量完删净,读数收本节。
+
+**连带源头修(detekt gate)**:`OverlayContent` 的方向内缩与位移插值抽
+`overlayDirectionInset` / `overlayPreviewTranslation`(internal 纯函数,与
+`anchoredOverlayOffsetY` 同族;CyclomaticComplexMethod 17→≤14);Paparazzi still life 复用
+同一内缩单源(LongMethod 源头修)。`ChatSwipeToRevealTest` LargeClass(HEAD 即 889 行、
+阈 600,此前藏于增量缓存)入 baseline 吸收。
+
+### 11.6 真机反馈修订(2026-11-20,用户简体中文 LTR 截图):浮层重心偏到另一侧(R12)
+
+> 用户真机截图(简中 LTR,长入向消息):列表气泡左缘 8dp;浮层预览与动作卡左缘 64dp
+> (= 窗 margin 8 + 入向内缩 56)。气泡宽(撑到 `maxWidthFraction` 0.78 屏宽)时预览重心
+> 204dp 越过 180dp 中线落右半、卡重心 189dp 同样越线——即「悬浮气泡和菜单偏到对话气泡
+> 的另一边」。JVM 截图轨此前「正常」是因为金标准图本身按错误内缩绘制。R11(Dialog 方向
+> 继承)与本条是**两个独立机制**:本例 LTR,R11 不触发;R11 修复保留作结构保证。
+
+**根因**:§4.3 的 56/16dp 内缩是参照实现「入向带 avatar 占 56dp」列表几何的实测
+(token KDoc 自注:参照给反应排留的呼吸距);本仓列表**无 avatar**,气泡贴
+`contentPadding = MessagingSpacing.s`(8dp)= 浮层 `windowMargin` 同档边——内缩前提不成立,
+宽气泡下把浮层整体推离气泡原边、重心过中线。
+
+**裁定**:固定内缩退役。横向 = 整栈**方向侧边**(出向 End / 入向 Start,物理左右随布局方向)
+对齐**锚快照同侧边**(= 气泡原边;行容器满宽,其方向边即气泡贴边),窗内 clamp
+(`anchoredOverlayOffsetX`,与 `anchoredOverlayOffsetY` 同族纯函数);anchor 缺席 = 贴窗
+margin 边降级。卡与预览**可见边对齐**裁定(2026-11-19)不变,实现改由 Column
+`horizontalAlignment` 方向派生 + 锚定 offset 承担。token `previewStartInset` /
+`previewEndInset` 与契约断言同删;**C11 反应排将来落地时其几何另裁**,不得复活本内缩。
+
+**回归锁**:`ChatBubbleActionOverlayDirectionTest` 六格(窄/宽 × 出/入 × LTR/RTL;中心脸 =
+预览/卡重心与气泡重心同侧 + 边脸 = 预览方向边与气泡该边重合、卡与预览该边重合;宽文案
+撑到宽度上限复现真机截图,修复前 6/6 红);`ChatBubbleActionOverlayTest` 两横向格改锁锚边
+(anchor.left=40 / anchor.right=280 直读)。三轨金标准图重录(record→verify 全绿)。
 
 ---
 

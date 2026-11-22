@@ -22,8 +22,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.longClick
-import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
@@ -809,7 +809,10 @@ class ChatSwipeToRevealTest {
         val freshReports = mutableStateListOf<ChatSwipeDirection?>()
         val staleFires = mutableStateListOf<String>()
         val freshFires = mutableStateListOf<String>()
-        handler = { reportAsScreen(it); staleReports += it }
+        handler = {
+            reportAsScreen(it)
+            staleReports += it
+        }
         cellSink = staleFires
         compose.setContent { revealHost() }
         compose.waitForIdle()
@@ -821,7 +824,10 @@ class ChatSwipeToRevealTest {
         compose.waitForIdle()
 
         // 换一整套 lambda 并逼出一次重组(enabled 是 composable 读过的 state,切它即重组)。
-        handler = { reportAsScreen(it); freshReports += it }
+        handler = {
+            reportAsScreen(it)
+            freshReports += it
+        }
         cellSink = freshFires
         enabled.value = false
         enabled.value = true

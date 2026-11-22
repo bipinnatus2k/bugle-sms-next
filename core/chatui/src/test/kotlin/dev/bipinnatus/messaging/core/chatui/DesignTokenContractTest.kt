@@ -6,11 +6,11 @@ import dev.bipinnatus.messaging.core.designsystem.MessagingAttachmentPanel
 import dev.bipinnatus.messaging.core.designsystem.MessagingAvatarSize
 import dev.bipinnatus.messaging.core.designsystem.MessagingBubble
 import dev.bipinnatus.messaging.core.designsystem.MessagingCamera
-import dev.bipinnatus.messaging.core.designsystem.MessagingDateSeparator
 import dev.bipinnatus.messaging.core.designsystem.MessagingChip
 import dev.bipinnatus.messaging.core.designsystem.MessagingComposer
 import dev.bipinnatus.messaging.core.designsystem.MessagingContactPicker
 import dev.bipinnatus.messaging.core.designsystem.MessagingCorner
+import dev.bipinnatus.messaging.core.designsystem.MessagingDateSeparator
 import dev.bipinnatus.messaging.core.designsystem.MessagingGallery
 import dev.bipinnatus.messaging.core.designsystem.MessagingOverlay
 import dev.bipinnatus.messaging.core.designsystem.MessagingPeopleOptions
@@ -297,13 +297,12 @@ class DesignTokenContractTest {
      * 长按操作浮层几何(③草案 §4/§5.3,2026-10-25 裁定生效;`MessagingShapes.overlayCard`
      * 的取值同锁在此,不动既有 shapes 条)。动画五值 = 裁定值(参照原值整体调慢 ~1.2×,
      * provenance `us`);`dimAlpha` 的平台常量申报位在 Dimens.kt 的 [MessagingOverlay] KDoc。
+     * R12(2026-11-20):56/16 两档方向内缩退役(横向改锚快照方向边对齐),token 与断言同删。
      */
     @Test
-    fun `overlay scale is 07 8 56 16 8 8 4 12 250 40 48 24 12 8 4 24 038 and 300 180 150 120 80`() {
+    fun `overlay scale is 07 8 8 8 4 12 250 40 48 24 12 8 4 24 038 and 300 180 150 120 80`() {
         assertEquals(0.7f, MessagingOverlay.dimAlpha, 0f)
         assertEquals(8.dp, MessagingOverlay.windowMargin)
-        assertEquals(56.dp, MessagingOverlay.previewStartInset)
-        assertEquals(16.dp, MessagingOverlay.previewEndInset)
         assertEquals(8.dp, MessagingOverlay.previewCardGap)
         assertEquals(8.dp, MessagingOverlay.cardCorner)
         assertEquals(4.dp, MessagingOverlay.cardShadow)

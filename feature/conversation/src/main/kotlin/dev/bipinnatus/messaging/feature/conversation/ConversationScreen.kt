@@ -29,6 +29,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.DeleteOutline
@@ -41,6 +42,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -1001,6 +1003,9 @@ private fun MessageBubbleRow(
     val selectAction = ChatBubbleAction(
         label = stringResource(R.string.message_action_select),
         onClick = { onToggleSelection() },
+        // ③草案 §4.3/§4.4:动作项 = 图标 + 文字;D20 图标由调用点交(chatui 不引用具名图标)。
+        // 2026-11-19 截图复核:此前两项都不带图标,菜单成了裸文本行,与参照结构不符。
+        icon = Icons.Filled.CheckCircle,
     )
     val actions = if (message.canCopyToClipboard()) {
         listOf(
@@ -1008,6 +1013,7 @@ private fun MessageBubbleRow(
             ChatBubbleAction(
                 label = stringResource(R.string.message_action_copy_text),
                 onClick = { copyMessageText(context, message.text.orEmpty()) },
+                icon = Icons.Filled.ContentCopy,
             ),
         )
     } else {
@@ -1192,8 +1198,9 @@ private fun ColumnScope.BubbleMessageSections(
  * (与更新一条同簇则整段不显,D7)的判断在调用点 = `cluster.showsMeta`。
  *
  * 水平对齐不在这里写:方向对齐(出向贴右、入向贴左)由 footer 槽宿主的
- * `horizontalAlignment` 承担(ChatBubble/ChatBubbleCore 按方向派生)。字号/色 =
- * 三级文本档(labelSmall + onSurfaceVariant),provenance `us`(③草案 §11 登记);
+ * `horizontalAlignment` 承担(ChatBubble/ChatBubbleCore 按方向派生)。字号 = 三级文本档
+ * (labelSmall);内容色走 `LocalContentColor`——列表侧由 ChatBubbleCore 提供默认
+ * `onSurfaceVariant`,浮层预览在压暗底上换恒定浅色档(③草案 §11 R10),provenance `us`;
  * 与气泡的间距 = 气泡自带的底部垫高档([MessagingBubble.bottomLift]),不另开新档。
  */
 @Composable
@@ -1216,7 +1223,9 @@ private fun BubbleMetaCaption(
                     simName
                 },
                 style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                // 列表侧 = ChatBubbleCore 提供的默认 onSurfaceVariant;浮层预览侧由
+                // ChatBubbleCore(footerContentColor = previewFooterContentColor)换成恒浅色档。
+                color = LocalContentColor.current,
             )
         }
         Text(
@@ -1226,7 +1235,7 @@ private fun BubbleMetaCaption(
                 now
             ),
             style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = LocalContentColor.current,
         )
     }
 }

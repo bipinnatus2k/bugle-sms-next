@@ -174,7 +174,14 @@ internal fun ChatChipRowMixedPreview() {
 @Preview(name = "chips · 空列表(整行不组合)", widthDp = 411, heightDp = 56, showBackground = true)
 @Composable
 internal fun ChatChipRowEmptyPreview() {
-    PreviewFrame { ChatChipRow(chips = emptyList(), onRemove = {}, closeIcon = Icons.Default.Close, removeLabel = "Remove attachment") }
+    PreviewFrame {
+        ChatChipRow(
+            chips = emptyList(),
+            onRemove = {},
+            closeIcon = Icons.Default.Close,
+            removeLabel = "Remove attachment",
+        )
+    }
 }
 
 /** 10 条上限:溢出可横向滚动(PT-3 的观感;屏外 chip 在预览里被裁掉)。 */

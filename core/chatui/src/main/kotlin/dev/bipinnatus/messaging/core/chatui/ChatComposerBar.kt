@@ -101,7 +101,7 @@ data class ChatComposerSim(
  *    只是视觉(§2.4-3 视觉/触达分离)。
  *  - 附件键(C4,R2 修订):[enabled] 为假(不可发)→ 整键不组合;面板展开态下图标旋转
  *    [MessagingComposer.attachIconRotation](加号→叉观感)。**面板态是真实下行**:[panelExpanded]
- *    由调用点传(ConversationScreen 持有 expansion 状态),[onAttach] 语义 = **切换请求**——
+ *    由调用点传(ConversationScreen 持有 expansion 状态), [onAttach] 语义 = **切换请求**——
  *    面板开时调用点收面板、关时展开,判向在调用点。组件内不再持有面板请求假态
  *    (原 `panelRequested` 的"拖拽收起后叉态残留"限界随之消灭,⑤草案 §9 R2)。
  *  - 待发附件块行(R4):[attachments] 非空才组合,在胶囊内、正文上方横滚(缩略图 /

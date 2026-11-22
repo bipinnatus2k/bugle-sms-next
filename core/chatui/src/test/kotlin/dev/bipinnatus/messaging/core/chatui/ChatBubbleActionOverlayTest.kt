@@ -1,6 +1,6 @@
 package dev.bipinnatus.messaging.core.chatui
 
-import android.app.Dialog as AndroidDialog
+import android.view.WindowManager
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.ColumnScope
@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Call
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -19,6 +20,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalDensity
@@ -26,11 +28,11 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.captureToImage
-import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -47,6 +49,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowDialog
+import android.app.Dialog as AndroidDialog
 
 /**
  * `ChatBubbleActionOverlay` 的规格 ③草案测试(§4.5)。
@@ -126,7 +129,10 @@ class ChatBubbleActionOverlayTest {
     /** 全窗面上绝对坐标的点外触摸(PT-R1 手法迁窗):左上角内侧 1px。 */
     private fun tapOutsideEdge() {
         compose.onNodeWithTag(ChatBubbleActionOverlayTags.surface)
-            .performTouchInput { down(Offset(1f, 1f)); up() }
+            .performTouchInput {
+                down(Offset(1f, 1f))
+                up()
+            }
     }
 
     // ------------------------------------------------------------- T9 形状:expanded 两半边
@@ -421,8 +427,11 @@ class ChatBubbleActionOverlayTest {
         val latest: AndroidDialog = ShadowDialog.getLatestDialog()
         val attrs = latest.window!!.attributes
         assertEquals("the platform window animation must be off", 0, attrs.windowAnimations)
-        assertEquals("the platform dim must be off; the 0.7 dim is a composition layer",
-            0f, attrs.dimAmount)
+        assertEquals(
+            "the platform dim must be off; the 0.7 dim is a composition layer",
+            0f,
+            attrs.dimAmount,
+        )
     }
 
     // ------------------------------------------------------------- T12 形状迁移:行局部 + LazyColumn
@@ -472,43 +481,89 @@ class ChatBubbleActionOverlayTest {
     @Test
     fun anchoredOffsetMathClampsAndFallsBackToCentering() {
         // 快照顶在窗内:预览顶 = 快照顶。
-        assertEquals(100, anchoredOverlayOffsetY(anchorTop = 100f, windowHeightPx = 470, stackHeightPx = 152, marginPx = 8))
+        assertEquals(
+            100,
+            anchoredOverlayOffsetY(anchorTop = 100f, windowHeightPx = 470, stackHeightPx = 152, marginPx = 8),
+        )
         // 上越界:clamp 到窗顶 margin。
         assertEquals(8, anchoredOverlayOffsetY(anchorTop = 0f, windowHeightPx = 470, stackHeightPx = 152, marginPx = 8))
         // 下越界(快照贴窗底):整栈上移,底 = 窗底 - margin。
-        assertEquals(310, anchoredOverlayOffsetY(anchorTop = 460f, windowHeightPx = 470, stackHeightPx = 152, marginPx = 8))
+        assertEquals(
+            310,
+            anchoredOverlayOffsetY(anchorTop = 460f, windowHeightPx = 470, stackHeightPx = 152, marginPx = 8),
+        )
         // 无锚点:回退垂直居中((470-152)/2)。
-        assertEquals(159, anchoredOverlayOffsetY(anchorTop = null, windowHeightPx = 470, stackHeightPx = 152, marginPx = 8))
+        assertEquals(
+            159,
+            anchoredOverlayOffsetY(anchorTop = null, windowHeightPx = 470, stackHeightPx = 152, marginPx = 8),
+        )
         // 首帧窗尺寸未到:安全落 margin(不崩、不为负)。
         assertEquals(8, anchoredOverlayOffsetY(anchorTop = 100f, windowHeightPx = 0, stackHeightPx = 0, marginPx = 8))
+        // 真全屏窗:底部安全区独立于顶部 margin(状态栏/导航栏不等高)。
+        assertEquals(
+            392,
+            anchoredOverlayOffsetY(
+                anchorTop = null,
+                windowHeightPx = 1000,
+                stackHeightPx = 200,
+                marginPx = 8,
+                bottomMarginPx = 24,
+            ),
+        )
+        assertEquals(
+            8,
+            anchoredOverlayOffsetY(
+                anchorTop = 0f,
+                windowHeightPx = 1000,
+                stackHeightPx = 200,
+                marginPx = 8,
+                bottomMarginPx = 24,
+            ),
+        )
+        assertEquals(
+            776,
+            anchoredOverlayOffsetY(
+                anchorTop = 2000f,
+                windowHeightPx = 1000,
+                stackHeightPx = 200,
+                marginPx = 8,
+                bottomMarginPx = 24,
+            ),
+        )
     }
 
     /**
-     * R5 正面锁:预览顶 = 快照顶(窗内、不越界),水平贴入向起点侧(窗 margin 8 + 起点内缩 56
-     * ——§4.3 两侧内缩语义沿用)。
+     * R5 正面锁:预览顶 = 快照顶(窗内、不越界);R12 横向锁:整栈方向侧边 = 快照同侧边
+     * (入向 Start 边 = anchor.left;56/16 固定内缩退役,③草案 §11.6)。
      */
     @Test
     fun previewTopAnchorsToTheSnapshotTopAndHugsTheIncomingSide() {
-        compose.setContent { OverlayHost(anchor = Rect(left = 0f, top = 100f, right = 200f, bottom = 150f)) }
+        compose.setContent { OverlayHost(anchor = Rect(left = 40f, top = 100f, right = 200f, bottom = 150f)) }
         expanded.value = true
         compose.waitForIdle()
 
         val preview = compose.onNodeWithTag(ChatBubbleActionOverlayTags.preview).getBoundsInRoot()
-        assertEquals("preview top must sit on the snapshot top",
-            100f, preview.top.value, 1.5f)
-        val window = compose.onNodeWithTag(ChatBubbleActionOverlayTags.surface).getBoundsInRoot()
-        assertEquals("incoming preview must hug the start side at windowMargin + previewStartInset",
-            window.left.value + MessagingOverlay.windowMargin.value + MessagingOverlay.previewStartInset.value,
-            preview.left.value, 1.5f)
+        assertEquals(
+            "preview top must sit on the snapshot top",
+            100f,
+            preview.top.value,
+            1.5f,
+        )
+        assertEquals(
+            "incoming preview start edge must sit on the snapshot start edge (R12)",
+            40f,
+            preview.left.value,
+            1.5f,
+        )
     }
 
-    /** R5 方向半边:出向预览贴终点侧(窗右缘 - 窗 margin 8 - 终点内缩 16)。 */
+    /** R5 方向半边 + R12:出向预览 End 边 = 快照 End 边(anchor.right),不再内缩 16。 */
     @Test
-    fun outgoingPreviewHugsTheEndInsetSide() {
+    fun outgoingPreviewAnchorsToTheSnapshotEndEdge() {
         compose.setContent {
             OverlayHost(
                 outgoing = true,
-                anchor = Rect(left = 100f, top = 100f, right = 320f, bottom = 150f),
+                anchor = Rect(left = 100f, top = 100f, right = 280f, bottom = 150f),
             )
         }
         expanded.value = true
@@ -516,10 +571,12 @@ class ChatBubbleActionOverlayTest {
 
         val preview = compose.onNodeWithTag(ChatBubbleActionOverlayTags.preview).getBoundsInRoot()
         assertEquals("preview top must sit on the snapshot top", 100f, preview.top.value, 1.5f)
-        val window = compose.onNodeWithTag(ChatBubbleActionOverlayTags.surface).getBoundsInRoot()
-        assertEquals("outgoing preview must hug the end side at windowMargin + previewEndInset",
-            window.right.value - MessagingOverlay.windowMargin.value - MessagingOverlay.previewEndInset.value,
-            preview.right.value, 1.5f)
+        assertEquals(
+            "outgoing preview end edge must sit on the snapshot end edge (R12)",
+            280f,
+            preview.right.value,
+            1.5f,
+        )
     }
 
     /** R5 clamp 脸:快照贴窗底时整栈上移,动作卡底不越过窗底 margin。 */
@@ -554,7 +611,9 @@ class ChatBubbleActionOverlayTest {
         val card = compose.onNodeWithTag(ChatBubbleActionOverlayTags.card).getBoundsInRoot()
         assertEquals(
             "centered fallback: window bottom - card bottom must equal the preview top",
-            window.bottom.value - card.bottom.value, preview.top.value, 2f,
+            window.bottom.value - card.bottom.value,
+            preview.top.value,
+            2f,
         )
     }
 
@@ -579,7 +638,93 @@ class ChatBubbleActionOverlayTest {
         )
         assertEquals(
             "the preview footer must be the last element in the scroll frame",
-            preview.bottom.value, footer.bottom.value, 1.5f,
+            preview.bottom.value,
+            footer.bottom.value,
+            1.5f,
+        )
+    }
+
+    // ------------------------------------- R10(2026-11-19 用户反馈):卡片同边 + 压暗底说明件色
+
+    /**
+     * R10 几何锁(入向):动作卡的**起点边**与预览气泡同边(都吃起点内缩 56dp),不再
+     * 贴窗 margin 探出气泡 56dp——旧实现下这条读数是 `card.left=8` vs `preview.left=64`。
+     */
+    @Test
+    fun incomingActionCardSharesThePreviewLeadingEdge() {
+        compose.setContent { OverlayHost(anchor = Rect(left = 0f, top = 100f, right = 200f, bottom = 150f)) }
+        expanded.value = true
+        compose.waitForIdle()
+
+        val preview = compose.onNodeWithTag(ChatBubbleActionOverlayTags.preview).getBoundsInRoot()
+        val card = compose.onNodeWithTag(ChatBubbleActionOverlayTags.card).getBoundsInRoot()
+        assertEquals(
+            "the incoming card's leading edge must sit on the preview's leading edge",
+            preview.left.value,
+            card.left.value,
+            1.5f,
+        )
+    }
+
+    /** R10 几何锁(出向):动作卡的**终点边**与预览气泡同边(都吃终点内缩 16dp)。 */
+    @Test
+    fun outgoingActionCardSharesThePreviewTrailingEdge() {
+        compose.setContent {
+            OverlayHost(
+                outgoing = true,
+                anchor = Rect(left = 100f, top = 100f, right = 320f, bottom = 150f),
+            )
+        }
+        expanded.value = true
+        compose.waitForIdle()
+
+        val preview = compose.onNodeWithTag(ChatBubbleActionOverlayTags.preview).getBoundsInRoot()
+        val card = compose.onNodeWithTag(ChatBubbleActionOverlayTags.card).getBoundsInRoot()
+        assertEquals(
+            "the outgoing card's trailing edge must sit on the preview's trailing edge",
+            preview.right.value,
+            card.right.value,
+            1.5f,
+        )
+    }
+
+    /**
+     * R10 色彩锁:预览侧说明件槽的 `LocalContentColor` = 恒定浅色档(压暗底上的对比度补偿);
+     * 列表侧仍走 [ChatBubbleCore] 的默认 `onSurfaceVariant`(该半边由列表截图/既有用法锁)。
+     */
+    @Test
+    fun previewFooterInheritsTheOverlayLightContentColor() {
+        var footerColor: Color? = null
+        compose.setContent {
+            OverlayHost(
+                previewFooter = {
+                    footerColor = LocalContentColor.current
+                    Text(text = "footer caption")
+                },
+            )
+        }
+        expanded.value = true
+        compose.waitForIdle()
+
+        assertEquals(MessagingOverlay.previewFooterContentColor, footerColor)
+    }
+
+    /**
+     * R10 窗口锁:浮层窗必须 edge-to-edge 布局(`FLAG_LAYOUT_IN_SCREEN`),压暗层才能盖住
+     * 状态栏/导航栏,且 Dialog 窗与 edge-to-edge 的 Activity 窗同原点(快照锚不整体偏一个
+     * 状态栏高——规格 ③草案 §11.4 的遗留复核条款)。
+     */
+    @Test
+    fun dialogWindowIsLaidOutEdgeToEdge() {
+        compose.setContent { OverlayHost() }
+        expanded.value = true
+        compose.waitForIdle()
+
+        val latest: AndroidDialog = ShadowDialog.getLatestDialog()
+        val attrs = latest.window!!.attributes
+        assertTrue(
+            "the overlay dialog must request a full-screen (in-screen) layout",
+            attrs.flags and WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN != 0,
         )
     }
 }

@@ -11,8 +11,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
-import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -289,7 +289,14 @@ class ChatComposerBarTest {
         assertNotEquals("面板展开态应改变图标像素(225° 旋转)", before.hashCode(), after.hashCode())
         assertTrue(
             "旋转前后位图应逐像素不同",
-            (0 until before.width).any { x -> (0 until before.height).any { y -> before.getPixel(x, y) != after.getPixel(x, y) } },
+            (0 until before.width).any { x ->
+                (0 until before.height).any { y ->
+                    before.getPixel(
+                        x,
+                        y,
+                    ) != after.getPixel(x, y)
+                }
+            },
         )
         // 点击 = 切换请求上抛;面板态不归组件(R2),父级收/开由状态所有者执行。
         compose.onNodeWithTag("chat_compose_attach").performClick()

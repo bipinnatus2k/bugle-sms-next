@@ -12,11 +12,14 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.semantics.selected
@@ -101,6 +104,8 @@ internal fun chatBubbleShape(outgoing: Boolean, cluster: ChatBubbleCluster): Sha
  *
  * @param footer 气泡本体**下方**的外部说明件槽(R7 真机反馈修订:meta 移出气泡)。
  *   水平对齐随方向(出向贴右、入向贴左),调用点只写内容、不写对齐;null = 不渲染。
+ * @param footerContentColor [footer] 槽的 `LocalContentColor`(列表行用默认 `onSurfaceVariant`;
+ *   浮层预览在压暗底上要换恒定浅色档,见 `MessagingOverlay.previewFooterContentColor`)。
  */
 @Composable
 internal fun ChatBubbleCore(
@@ -109,6 +114,7 @@ internal fun ChatBubbleCore(
     modifier: Modifier = Modifier,
     selected: Boolean = false,
     border: BorderStroke? = null,
+    footerContentColor: Color = MaterialTheme.colorScheme.onSurfaceVariant,
     footer: (@Composable ColumnScope.() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
@@ -134,7 +140,9 @@ internal fun ChatBubbleCore(
                 border = border,
                 content = content,
             )
-            footer()
+            CompositionLocalProvider(LocalContentColor provides footerContentColor) {
+                footer()
+            }
         }
     }
 }
@@ -207,6 +215,8 @@ private fun ChatBubbleSurface(
  * @param cluster 聚簇位置。`Isolated` 档的几何**等于**现网(I-5):四角仍 12dp、无描边。
  * @param footer 气泡下方的外部说明件槽(R7:meta(时间 + 卡号)由调用点在此渲染,
  *   方向对齐由组件承担;聚簇抑制的判断留在调用点 = `cluster.showsMeta`)。
+ * @param footerContentColor [footer] 槽的 `LocalContentColor`;默认列表底上的
+ *   `onSurfaceVariant`,浮层预览在压暗底上换浅色档(见 [ChatBubbleCore])。
  * @param modifier 挂在**气泡本体**上,不是行容器——满宽与手势由组件持有。
  * @param content `ColumnScope`:调用点在里面写各分区(附件/正文/状态;meta **不在**这里——
  *   R7 后它走 [footer]),分区顶距用 [MessagingBubble.sectionGap](首个分区贴内容区不取)、
@@ -221,6 +231,7 @@ fun ChatBubble(
     onClick: () -> Unit = {},
     selected: Boolean = false,
     cluster: ChatBubbleCluster = ChatBubbleCluster.Isolated,
+    footerContentColor: Color = MaterialTheme.colorScheme.onSurfaceVariant,
     footer: (@Composable ColumnScope.() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
@@ -250,6 +261,7 @@ fun ChatBubble(
                     null
                 },
                 footer = footer,
+                footerContentColor = footerContentColor,
                 content = content,
             )
         }

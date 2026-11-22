@@ -11,6 +11,7 @@ package dev.bipinnatus.messaging.core.designsystem
 
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -375,11 +376,14 @@ object MessagingOverlay {
     /** 全屏列四周内缩。provenance = `stream-measured`(③草案 §4.3);取值 = [MessagingSpacing.s] 别名档。 */
     val windowMargin: Dp = MessagingSpacing.s
 
-    /** 入向预览起点侧内缩(参照给反应排留的呼吸距;C11 本票无反应排,几何照钉)。provenance = `stream-measured`(③草案 §4.3)。 */
-    val previewStartInset: Dp = 56.dp
-
-    /** 出向预览终点侧内缩。provenance = `stream-measured`(③草案 §4.3)。 */
-    val previewEndInset: Dp = 16.dp
+    /**
+     * 浮层预览说明件(meta)的内容色。压暗层是**恒定深色**(黑 × [dimAlpha],不随主题翻转),
+     * 而列表侧说明件的 `onSurfaceVariant` 在浅色主题下是深灰——直接复用会在压暗底上
+     * 趋近不可读(2026-11-19 截图复核)。故预览侧改用恒定浅色档;字号/落位/间隔与列表侧
+     * 仍由同一个小件保证一致(R7)。
+     * provenance = `us`(对压暗底的对比度补偿,列表侧不改)。
+     */
+    val previewFooterContentColor: Color = Color.White.copy(alpha = 0.7f)
 
     /** 预览与动作卡间距。provenance = `stream-measured`(③草案 §4.3);取值 = [MessagingSpacing.s] 别名档。 */
     val previewCardGap: Dp = MessagingSpacing.s
