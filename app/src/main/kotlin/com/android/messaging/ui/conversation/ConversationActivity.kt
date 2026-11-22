@@ -20,21 +20,23 @@ package com.android.messaging.ui.conversation
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
-import android.util.Log
 import android.support.v7.mms.pdu.ContentType
 import android.text.TextUtils
+import android.util.Log
 import android.view.MenuItem
 import android.view.ViewGroup
 import androidx.activity.enableEdgeToEdge
 import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.ui.platform.ComposeView
+import androidx.core.content.IntentCompat
+import androidx.core.net.toUri
 import com.android.messaging.R
 import com.android.messaging.ui.BugleActionBarActivity
+import com.android.messaging.ui.DraftMessage
 import com.android.messaging.ui.UIIntents
 import com.android.messaging.ui.bindConversationScreen
 import com.android.messaging.ui.bindNewConversationScreen
 import com.android.messaging.ui.conversationlist.ConversationListActivity
-import androidx.core.net.toUri
 import dagger.hilt.android.AndroidEntryPoint
 
 /**
@@ -53,6 +55,13 @@ class ConversationActivity : BugleActionBarActivity() {
 
     /** U7-b(搜索跳转锚):null = 普通打开(无锚);非空 = 会话页进场定位该消息。 */
     private var mFocusMessageId: String? = null
+
+    /**
+     * u8:转发/分享链的草稿载体(draft_data extra;UIIntentsImpl.getConversationActivityIntent
+     * 组装、ForwardMessageActivity 选人屏中转)。此前本壳从不消费该 extra,转发选完目标
+     * 会话 composer 恒空白——现两个装载分支都下传,经绑定层 seed 进会话 VM。
+     */
+    private var mInitialDraft: DraftMessage? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -81,6 +90,12 @@ class ConversationActivity : BugleActionBarActivity() {
 
         mConversationId = intent.getStringExtra(UIIntents.UI_INTENT_EXTRA_CONVERSATION_ID)
         mFocusMessageId = intent.getStringExtra(UIIntents.UI_INTENT_EXTRA_FOCUS_MESSAGE_ID)
+        // u8:转发/分享草稿(读取习惯照 ForwardMessageActivity 的 IntentCompat 形)。
+        mInitialDraft = IntentCompat.getParcelableExtra(
+            intent,
+            UIIntents.UI_INTENT_EXTRA_DRAFT_DATA,
+            DraftMessage::class.java,
+        )
 
         // See if we're getting called from a widget to directly display an image or video
         val extraToDisplay =
@@ -106,14 +121,14 @@ class ConversationActivity : BugleActionBarActivity() {
         if (!TextUtils.isEmpty(mConversationId)) {
             val composeView = ComposeView(this)
             setContentView(composeView)
-            composeView.bindConversationScreen(this, mConversationId!!, mFocusMessageId)
+            composeView.bindConversationScreen(this, mConversationId!!, mFocusMessageId, mInitialDraft)
             Log.i("ConvEntryPerf", "activity.onCreate.end") // 真机测量桩(临时,量完移除)
             return
         }
 
         val pickerView = ComposeView(this)
         setContentView(pickerView)
-        pickerView.bindNewConversationScreen(this)
+        pickerView.bindNewConversationScreen(this, mInitialDraft)
     }
 
     override fun onNavigateUp(): Boolean {

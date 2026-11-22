@@ -1,19 +1,14 @@
 package dev.bipinnatus.messaging.feature.conversation
 
-import androidx.paging.PagingData
-import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.junit4.createComposeRule
-import androidx.compose.ui.test.onRoot
-import androidx.compose.ui.test.printToLog
-import androidx.compose.ui.test.onAllNodesWithTag
-import androidx.compose.ui.test.onFirst
-import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.onNodeWithContentDescription
-import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
+import androidx.paging.PagingData
 import dev.bipinnatus.messaging.core.domain.ArchiveMode
 import dev.bipinnatus.messaging.core.domain.Conversation
 import dev.bipinnatus.messaging.core.domain.ConversationDeletion
@@ -50,29 +45,30 @@ class ConversationScreenSmokeTest {
 
         // S7a.5 P-B:消息流从常量改可变流(长按菜单测试用)。
         val messagesFlow = kotlinx.coroutines.flow.MutableStateFlow<List<Message>>(emptyList())
+
         // S10/T10.1 补接口新成员(分页读面;非分页测试 fake 发空 PagingData)。
-    override fun observeConversationListItemsPaged(
-        archiveMode: dev.bipinnatus.messaging.core.domain.ArchiveMode,
-    ): kotlinx.coroutines.flow.Flow<PagingData<dev.bipinnatus.messaging.core.domain.ConversationListItem>> =
-        kotlinx.coroutines.flow.flowOf(PagingData.empty())
+        override fun observeConversationListItemsPaged(
+            archiveMode: dev.bipinnatus.messaging.core.domain.ArchiveMode,
+        ): kotlinx.coroutines.flow.Flow<PagingData<dev.bipinnatus.messaging.core.domain.ConversationListItem>> =
+            kotlinx.coroutines.flow.flowOf(PagingData.empty())
 
-    // S10/T10.2 补接口新成员(消息流分页读面;与 messagesFlow 同源,本测试要真行)。
-    override suspend fun readMessageStreamOrder(
-        conversationId: String,
-    ): List<dev.bipinnatus.messaging.core.domain.MessageStreamOrder> = emptyList()
+        // S10/T10.2 补接口新成员(消息流分页读面;与 messagesFlow 同源,本测试要真行)。
+        override suspend fun readMessageStreamOrder(
+            conversationId: String,
+        ): List<dev.bipinnatus.messaging.core.domain.MessageStreamOrder> = emptyList()
 
-    override fun observeMessagesPaged(
-        conversationId: String,
-    ): kotlinx.coroutines.flow.Flow<androidx.paging.PagingData<dev.bipinnatus.messaging.core.domain.Message>> =
-        staticPagedFlow(messagesFlow.value)
+        override fun observeMessagesPaged(
+            conversationId: String,
+        ): kotlinx.coroutines.flow.Flow<androidx.paging.PagingData<dev.bipinnatus.messaging.core.domain.Message>> =
+            staticPagedFlow(messagesFlow.value)
 
-
-    override fun observeMessages(conversationId: String): Flow<List<Message>> = messagesFlow
+        override fun observeMessages(conversationId: String): Flow<List<Message>> = messagesFlow
 
         override fun observeDraft(conversationId: String): Flow<Draft?> = flowOf(null)
         val titleFlow = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
         val selfSubIds = kotlinx.coroutines.flow.MutableStateFlow<
-            List<dev.bipinnatus.messaging.core.domain.SelfSubscription>>(emptyList())
+            List<dev.bipinnatus.messaging.core.domain.SelfSubscription>,
+            >(emptyList())
         override fun observeConversationTitle(conversationId: String): Flow<String?> = titleFlow
         override fun observeActiveSelfSubscriptions():
             Flow<List<dev.bipinnatus.messaging.core.domain.SelfSubscription>> = selfSubIds
@@ -82,9 +78,13 @@ class ConversationScreenSmokeTest {
         ): Flow<List<ConversationListItem>> = flowOf(emptyList())
 
         val archivedCalls = mutableListOf<Boolean>()
-        override suspend fun archiveConversation(conversationId: String) { archivedCalls += true }
+        override suspend fun archiveConversation(conversationId: String) {
+            archivedCalls += true
+        }
 
-        override suspend fun unarchiveConversation(conversationId: String) { archivedCalls += false }
+        override suspend fun unarchiveConversation(conversationId: String) {
+            archivedCalls += false
+        }
 
         val deleteCalls = mutableListOf<ConversationDeletion>()
         override suspend fun deleteConversations(conversations: List<ConversationDeletion>) {
@@ -93,27 +93,33 @@ class ConversationScreenSmokeTest {
         override suspend fun getOrCreateConversation(recipients: List<String>): String = "conv-created"
 
         override suspend fun markConversationRead(conversationId: String) = Unit
+
         // S13② 接口新成员(本 fake 不触达)。
         override suspend fun markAllMessagesSeen() = Unit
         override suspend fun markConversationMessagesSeen(conversationId: String) = Unit
-    override suspend fun setConversationFocus(conversationId: String) = Unit
-    override suspend fun unsetConversationFocus() = Unit
+        override suspend fun setConversationFocus(conversationId: String) = Unit
+        override suspend fun unsetConversationFocus() = Unit
 
         // S7a P3/P4 补接口新成员(不参与本测试)。
         val participantsFlow = kotlinx.coroutines.flow.MutableStateFlow<
-            List<dev.bipinnatus.messaging.core.domain.Participant>>(emptyList())
+            List<dev.bipinnatus.messaging.core.domain.Participant>,
+            >(emptyList())
         override fun observeConversationParticipants(conversationId: String):
             Flow<List<dev.bipinnatus.messaging.core.domain.Participant>> = participantsFlow
+
         // S7a.5 P-C:会话内 self 参与者流(卡号解析)。
         val selfParticipantsFlow = kotlinx.coroutines.flow.MutableStateFlow<
-            List<dev.bipinnatus.messaging.core.domain.Participant>>(emptyList())
+            List<dev.bipinnatus.messaging.core.domain.Participant>,
+            >(emptyList())
         override fun observeConversationSelfParticipants(conversationId: String):
             Flow<List<dev.bipinnatus.messaging.core.domain.Participant>> = selfParticipantsFlow
         override fun observeBlockedParticipants():
             Flow<List<dev.bipinnatus.messaging.core.domain.Participant>> = flowOf(emptyList())
+
         // S7a.5 P-A:options 可变流。
         val optionsFlow = kotlinx.coroutines.flow.MutableStateFlow<
-            dev.bipinnatus.messaging.core.domain.ConversationOptions?>(null)
+            dev.bipinnatus.messaging.core.domain.ConversationOptions?,
+            >(null)
         override fun observeConversationOptions(conversationId: String):
             Flow<dev.bipinnatus.messaging.core.domain.ConversationOptions?> = optionsFlow
         override suspend fun setDestinationBlocked(
@@ -123,6 +129,7 @@ class ConversationScreenSmokeTest {
         ) = Unit
 
         override suspend fun sendMessage(message: OutgoingMessage) = Unit
+
         // S9/T3.4 接口新成员(本测试不触达)。
         override suspend fun sendMessageToRecipients(
             recipientsJoined: String,
@@ -137,9 +144,15 @@ class ConversationScreenSmokeTest {
         val deletedMessages = mutableListOf<String>()
         val resentMessages = mutableListOf<String>()
         val redownloadedMms = mutableListOf<String>()
-        override suspend fun deleteMessage(messageId: String) { deletedMessages += messageId }
-        override suspend fun resendMessage(messageId: String) { resentMessages += messageId }
-        override suspend fun redownloadMms(messageId: String) { redownloadedMms += messageId }
+        override suspend fun deleteMessage(messageId: String) {
+            deletedMessages += messageId
+        }
+        override suspend fun resendMessage(messageId: String) {
+            resentMessages += messageId
+        }
+        override suspend fun redownloadMms(messageId: String) {
+            redownloadedMms += messageId
+        }
     }
 
     @Test
@@ -281,7 +294,9 @@ class ConversationScreenSmokeTest {
         // 删除:确认框 → 入队(cutoff = options.sortTimestamp)→ 关屏。
         composeRule.runOnUiThread {
             repos.optionsFlow.value = dev.bipinnatus.messaging.core.domain.ConversationOptions(
-                conversationId = "conv-smoke", archived = false, sortTimestamp = 99L,
+                conversationId = "conv-smoke",
+                archived = false,
+                sortTimestamp = 99L,
             )
         }
         composeRule.onNodeWithTag("conversation_top_bar_overflow").performClick()
@@ -317,6 +332,7 @@ class ConversationScreenSmokeTest {
         id: String,
         state: dev.bipinnatus.messaging.core.domain.MessageState,
         text: String? = "hello",
+        receivedTimestamp: Long = 1_000,
     ) = Message(
         id = id,
         conversationId = "conv-smoke",
@@ -325,8 +341,8 @@ class ConversationScreenSmokeTest {
         state = state,
         protocol = dev.bipinnatus.messaging.core.domain.Protocol.SMS,
         text = text,
-        sentTimestamp = 1_000,
-        receivedTimestamp = 1_000,
+        sentTimestamp = receivedTimestamp,
+        receivedTimestamp = receivedTimestamp,
     )
 
     /**
@@ -334,7 +350,10 @@ class ConversationScreenSmokeTest {
      * DrawCache 处 NPE(Bitmap.createBitmap 返回 null,Robolectric 4.17 +
      * compose 1.9 图形栈局限),测试关涟漪不改交互语义。
      */
-    private fun setContentScreen(repos: FakeRepos) {
+    private fun setContentScreen(
+        repos: FakeRepos,
+        onForwardMessages: (List<Message>) -> Unit = {},
+    ) {
         composeRule.setContent {
             androidx.compose.runtime.CompositionLocalProvider(
                 androidx.compose.foundation.LocalIndication provides NoRipple,
@@ -347,7 +366,7 @@ class ConversationScreenSmokeTest {
                 ConversationScreen(
                     viewModel = viewModel,
                     onBack = {},
-                    onForwardMessage = {},
+                    onForwardMessages = onForwardMessages,
                     mediaPickerPanel = noMediaPicker,
                 )
             }
@@ -393,24 +412,49 @@ class ConversationScreenSmokeTest {
     }
 
     @Test
-    fun selection_multiSelect_hidesSingleActions_deleteDelegatesMulti() {
+    fun selection_multiSelect_batchCopyAndForward_deleteDelegatesMulti() {
         val repos = FakeRepos()
+        // 时间锚:1(旧)→ 2(新),复制/转发断言按时间正序。
         repos.messagesFlow.value = listOf(
-            message("2", dev.bipinnatus.messaging.core.domain.MessageState.INCOMING_COMPLETE, text = "second"),
-            message("1", dev.bipinnatus.messaging.core.domain.MessageState.INCOMING_COMPLETE, text = "first"),
+            message(
+                "2",
+                dev.bipinnatus.messaging.core.domain.MessageState.INCOMING_COMPLETE,
+                text = "second",
+                receivedTimestamp = 2_000,
+            ),
+            message(
+                "1",
+                dev.bipinnatus.messaging.core.domain.MessageState.INCOMING_COMPLETE,
+                text = "first",
+                receivedTimestamp = 1_000,
+            ),
         )
-        setContentScreen(repos)
+        var forwarded: List<Message>? = null
+        setContentScreen(repos, onForwardMessages = { forwarded = it })
         longPressThenSelect("first")
         composeRule.onNodeWithText("second").performClick()
-        // 多选(恰好一条才有的动作全部隐藏;单条语义 = 旧 ActionMode 的单消息形态)。
+        // u8 批量化:多选下复制/转发可见(旧版单条门控在此被推翻);分享/详情仍单条限定。
         composeRule.onNodeWithTag("message_action_share").assertDoesNotExist()
-        composeRule.onNodeWithTag("message_action_copy").assertDoesNotExist()
+        composeRule.onNodeWithTag("message_action_copy").assertExists()
         composeRule.onNodeWithTag("message_action_delete").assertExists()
+        // 复制 = 可复制条目按时间正序拼接。
+        composeRule.onNodeWithTag("message_action_copy").performClick()
+        val clipboard = org.robolectric.RuntimeEnvironment.getApplication()
+            .getSystemService(android.content.ClipboardManager::class.java)
+        assertEquals("first\nsecond", clipboard.primaryClip?.getItemAt(0)?.text?.toString())
+        // 退出选择态后重进,再验证批量转发(溢出项;时间正序整体交给桥侧合并)。
+        longPressThenSelect("first")
+        composeRule.onNodeWithText("second").performClick()
         composeRule.onNodeWithTag("message_action_overflow").performClick()
-        composeRule.onNodeWithText("Forward").assertDoesNotExist()
+        composeRule.onNodeWithText("Forward").assertExists()
         composeRule.onNodeWithText("View details").assertDoesNotExist()
-        composeRule.onNodeWithText("Send").assertDoesNotExist()
-        composeRule.onNodeWithText("Download").assertDoesNotExist()
+        composeRule.onNodeWithText("Forward").performClick()
+        composeRule.runOnUiThread {
+            assertEquals(listOf("1", "2"), forwarded?.map { it.id })
+        }
+        // 转发回调清选退出选择态(onForward 装配语义);重进选择态再验批量删除。
+        longPressThenSelect("first")
+        composeRule.onNodeWithText("second").performClick()
         // 删除对多选生效:确认框 → 逐条入队。
         composeRule.onNodeWithTag("message_action_delete").performClick()
         composeRule.onNodeWithText("Delete this message?").assertExists()
@@ -418,6 +462,35 @@ class ConversationScreenSmokeTest {
         composeRule.runOnUiThread {
             assertEquals(listOf("1", "2"), repos.deletedMessages.sorted())
         }
+    }
+
+    @Test
+    fun selection_mixedWithUnforwardable_forwardHidden_copyStillWorks() {
+        val repos = FakeRepos()
+        // 一条可转发 + 一条失败出向(不可转发):批量转发门控 = 整批均可转发 → 隐藏;
+        // 复制门控 = 任一可复制 → 仍在。文案区分两气泡(onNodeWithText 撞双节点)。
+        repos.messagesFlow.value = listOf(
+            message(
+                "2",
+                dev.bipinnatus.messaging.core.domain.MessageState.OUTGOING_FAILED,
+                text = "boom",
+                receivedTimestamp = 2_000,
+            ),
+            message(
+                "1",
+                dev.bipinnatus.messaging.core.domain.MessageState.INCOMING_COMPLETE,
+                receivedTimestamp = 1_000,
+            ),
+        )
+        setContentScreen(repos)
+        longPressThenSelect("boom")
+        composeRule.onNodeWithText("hello").performClick()
+        composeRule.onNodeWithTag("message_action_overflow").performClick()
+        composeRule.onNodeWithText("Forward").assertDoesNotExist()
+        composeRule.onNodeWithTag("message_action_copy").assertExists()
+        // 单条门控项照旧单条限定:多选下重发/详情不出现。
+        composeRule.onNodeWithText("Send").assertDoesNotExist()
+        composeRule.onNodeWithText("View details").assertDoesNotExist()
     }
 
     @Test
@@ -539,9 +612,12 @@ class ConversationScreenSmokeTest {
             // (SaveAttachmentTask onPostExecute 的 error plural 取词)。
             val result = saveAttachmentsToStorage(
                 context,
-                listOf(dev.bipinnatus.messaging.core.domain.MessageAttachment(
-                    "content://media/1", "image/png",
-                )),
+                listOf(
+                    dev.bipinnatus.messaging.core.domain.MessageAttachment(
+                        "content://media/1",
+                        "image/png",
+                    ),
+                ),
             )
             assertEquals(1, result.failed)
             showAttachmentSaveToast(context, result)
@@ -549,4 +625,5 @@ class ConversationScreenSmokeTest {
                 "Couldn't save 1 attachment",
                 org.robolectric.shadows.ShadowToast.getTextOfLatestToast(),
             )
-        }}
+        }
+}

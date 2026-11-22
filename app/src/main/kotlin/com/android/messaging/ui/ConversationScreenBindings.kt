@@ -27,13 +27,15 @@ import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import dev.bipinnatus.messaging.core.data.di.SyncAccess
 import dev.bipinnatus.messaging.core.designsystem.BugleTheme
+import dev.bipinnatus.messaging.core.domain.OutgoingAttachment
+import dev.bipinnatus.messaging.feature.contactpicker.ContactPickerScreen
+import dev.bipinnatus.messaging.feature.contactpicker.ContactPickerViewModel
 import dev.bipinnatus.messaging.feature.conversation.ComposerPanelExpansion
+import dev.bipinnatus.messaging.feature.conversation.ConversationDraftSeed
 import dev.bipinnatus.messaging.feature.conversation.ConversationScreen
 import dev.bipinnatus.messaging.feature.conversation.ConversationViewModel
 import dev.bipinnatus.messaging.feature.conversation.MediaPick
 import dev.bipinnatus.messaging.feature.conversation.MediaPickerPanelSlot
-import dev.bipinnatus.messaging.feature.contactpicker.ContactPickerScreen
-import dev.bipinnatus.messaging.feature.contactpicker.ContactPickerViewModel
 import dev.bipinnatus.messaging.feature.mediapicker.MediaPickerExpansion
 import dev.bipinnatus.messaging.feature.mediapicker.MediaPickerItem
 import dev.bipinnatus.messaging.feature.mediapicker.MediaPickerPanel
@@ -87,15 +89,38 @@ private val mediaPickerPanelSlot: MediaPickerPanelSlot =
  * [focusMessageId] = U7-b(2026-11-09)搜索跳转锚:null = 普通打开;非空经
  * assisted factory 注入 VM(进场一次性换算成反向列表行位,Screen 消费)。
  * 新建会话语权(空的 save-part)落点切换携带 null(建好即到最新,无锚)。
+ *
+ * [initialDraft] = u8:转发/分享链的草稿载体(draft_data extra,ConversationActivity
+ * 读回)。此处投影为域种子 [ConversationDraftSeed] 经 assisted factory 注入 VM,
+ * VM init 即顶替进 composer(播种时机归 VM:VM fresh 实例播一次,见其 KDoc)。
  */
 @Composable
-private fun ConversationContent(activity: ComponentActivity, conversationId: String, focusMessageId: String?) {
+private fun ConversationContent(
+    activity: ComponentActivity,
+    conversationId: String,
+    focusMessageId: String?,
+    initialDraft: DraftMessage?,
+) {
     // 真机反馈缓解桩:进场先挡住进场同步(Room 单连接串行化——首载窗口里任何同步都
     // 拉长"加载中"),首载完成回调放行;量完连桩移除。
     SyncAccess.conversationFirstLoadPresented = false
+    // u8:载体 → 域种子投影(attachment 对 (uri, 类型);无草稿 = null,VM 侧零播种)。
+    val initialSeed = initialDraft?.let { draft ->
+        ConversationDraftSeed(
+            text = draft.text,
+            attachments = draft.attachments.map { attachment ->
+                OutgoingAttachment(
+                    uri = attachment.uri.toString(),
+                    contentType = attachment.contentType,
+                )
+            },
+        )
+    }
     ConversationScreen(
         viewModel = hiltViewModel<ConversationViewModel, ConversationViewModel.Factory>(
-            creationCallback = { factory -> factory.create(conversationId, focusMessageId) },
+            creationCallback = { factory ->
+                factory.create(conversationId, focusMessageId, initialSeed)
+            },
         ),
         onBack = { activity.finish() },
         onOpenAttachment = { uri, contentType ->
@@ -110,7 +135,8 @@ private fun ConversationContent(activity: ComponentActivity, conversationId: Str
         // 两个绑定点共用)。
         onDial = { destination -> startDial(activity, destination) },
         onAddContact = { destination -> startAddContact(activity, destination) },
-        onForwardMessage = { message -> startForward(activity, message) },
+        // u8:批量化签名(浮层单条 = 单元素列表,顶栏多选 = 时间正序选中集;桥内合并)。
+        onForwardMessages = { messages -> startForward(activity, messages) },
         mediaPickerPanel = mediaPickerPanelSlot,
         onFirstPagePresented = { SyncAccess.conversationFirstLoadPresented = true },
     )
@@ -121,11 +147,13 @@ fun ComposeView.bindConversationScreen(
     activity: ComponentActivity,
     conversationId: String,
     focusMessageId: String? = null,
+    // u8:转发/分享草稿(draft_data extra;null = 普通打开)。
+    initialDraft: DraftMessage? = null,
 ) {
     setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
     setContent {
         BugleTheme {
-            ConversationContent(activity, conversationId, focusMessageId)
+            ConversationContent(activity, conversationId, focusMessageId, initialDraft)
         }
     }
 }
@@ -135,8 +163,10 @@ fun ComposeView.bindConversationScreen(
  * 装载 [ContactPickerScreen]。会话建好后**就地切换**为 [ConversationScreen](同一
  * ComposeView,保持 document-task 语义,不新开 task):建的 conversationId 落组合状态,
  * 分支重组时经 [ConversationContent] 以 assisted factory 携新 id 从图解析会话 VM。
+ * [initialDraft] = u8:转发到新会话链(launchCreateNewConversationActivity)的草稿,
+ * 建好就地切换时一并种子进 composer。
  */
-fun ComposeView.bindNewConversationScreen(activity: ComponentActivity) {
+fun ComposeView.bindNewConversationScreen(activity: ComponentActivity, initialDraft: DraftMessage? = null) {
     setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
     var createdConversationId by mutableStateOf<String?>(null)
     setContent {
@@ -151,8 +181,8 @@ fun ComposeView.bindNewConversationScreen(activity: ComponentActivity) {
                     onBack = { activity.finish() },
                 )
             } else {
-                // 就地切换落点(建好即到最新):无锚(focusMessageId null)。
-                ConversationContent(activity, conversationId, null)
+                // 就地切换落点(建好即到最新):无锚(focusMessageId null);u8 草稿种子照带。
+                ConversationContent(activity, conversationId, null, initialDraft)
             }
         }
     }

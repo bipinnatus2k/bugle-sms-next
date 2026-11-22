@@ -7,9 +7,9 @@ import dev.bipinnatus.messaging.core.domain.ArchiveMode
 import dev.bipinnatus.messaging.core.domain.Conversation
 import dev.bipinnatus.messaging.core.domain.ConversationDeletion
 import dev.bipinnatus.messaging.core.domain.ConversationListItem
-import dev.bipinnatus.messaging.core.domain.Message
 import dev.bipinnatus.messaging.core.domain.ConversationRepository
 import dev.bipinnatus.messaging.core.domain.Draft
+import dev.bipinnatus.messaging.core.domain.Message
 import dev.bipinnatus.messaging.core.domain.MessageRepository
 import dev.bipinnatus.messaging.core.domain.OutgoingMessage
 import kotlinx.coroutines.Dispatchers
@@ -20,14 +20,14 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
-import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.resetMain
-import kotlinx.coroutines.test.setMain
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Before
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
 
 /**
@@ -37,7 +37,10 @@ import org.junit.Test
 class ConversationViewModelTest {
 
     private class FakeConversationRepository : ConversationRepository {
-        val drafts = MutableSharedFlow<Draft?>(replay = 1, onBufferOverflow = kotlinx.coroutines.channels.BufferOverflow.DROP_OLDEST)
+        val drafts = MutableSharedFlow<Draft?>(
+            replay = 1,
+            onBufferOverflow = kotlinx.coroutines.channels.BufferOverflow.DROP_OLDEST,
+        )
         val readCalls = mutableListOf<String>()
         val focused = mutableListOf<String>()
         val archived = mutableListOf<Pair<String, Boolean>>()
@@ -46,58 +49,84 @@ class ConversationViewModelTest {
         override fun observeDraft(conversationId: String) = drafts
         val titleFlow = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
         val selfSubsFlow = kotlinx.coroutines.flow.MutableStateFlow<
-            List<dev.bipinnatus.messaging.core.domain.SelfSubscription>>(emptyList())
+            List<dev.bipinnatus.messaging.core.domain.SelfSubscription>,
+            >(emptyList())
         val messagesFlow = kotlinx.coroutines.flow.MutableStateFlow<List<Message>>(emptyList())
         override fun observeConversationTitle(conversationId: String): Flow<String?> = titleFlow
         override fun observeActiveSelfSubscriptions():
             Flow<List<dev.bipinnatus.messaging.core.domain.SelfSubscription>> = selfSubsFlow
-        override suspend fun markConversationRead(conversationId: String) { readCalls += conversationId }
+        override suspend fun markConversationRead(conversationId: String) {
+            readCalls += conversationId
+        }
+
         // S13② 接口新成员(本 fake 不触达)。
         override suspend fun markAllMessagesSeen() = Unit
         override suspend fun markConversationMessagesSeen(conversationId: String) = Unit
-    override suspend fun setConversationFocus(conversationId: String) { focused += conversationId }
-    override suspend fun unsetConversationFocus() = Unit
-        override suspend fun archiveConversation(conversationId: String) { archived += conversationId to true }
-        override suspend fun unarchiveConversation(conversationId: String) { archived += conversationId to false }
-        override suspend fun deleteConversations(conversations: List<ConversationDeletion>) { deleted += conversations }
+        override suspend fun setConversationFocus(conversationId: String) {
+            focused += conversationId
+        }
+        override suspend fun unsetConversationFocus() = Unit
+        override suspend fun archiveConversation(conversationId: String) {
+            archived += conversationId to true
+        }
+        override suspend fun unarchiveConversation(conversationId: String) {
+            archived += conversationId to false
+        }
+        override suspend fun deleteConversations(conversations: List<ConversationDeletion>) {
+            deleted += conversations
+        }
         override suspend fun getOrCreateConversation(recipients: List<String>): String = "conv-created"
-        override fun observeConversations(archiveMode: ArchiveMode): kotlinx.coroutines.flow.Flow<List<Conversation>> = flowOf(emptyList())
+        override fun observeConversations(
+            archiveMode: ArchiveMode,
+        ): kotlinx.coroutines.flow.Flow<List<Conversation>> = flowOf(
+            emptyList(),
+        )
+
         // S10/T10.1 补接口新成员(分页读面;非分页测试 fake 发空 PagingData)。
-    override fun observeConversationListItemsPaged(
-        archiveMode: dev.bipinnatus.messaging.core.domain.ArchiveMode,
-    ): kotlinx.coroutines.flow.Flow<PagingData<dev.bipinnatus.messaging.core.domain.ConversationListItem>> =
-        kotlinx.coroutines.flow.flowOf(PagingData.empty())
+        override fun observeConversationListItemsPaged(
+            archiveMode: dev.bipinnatus.messaging.core.domain.ArchiveMode,
+        ): kotlinx.coroutines.flow.Flow<PagingData<dev.bipinnatus.messaging.core.domain.ConversationListItem>> =
+            kotlinx.coroutines.flow.flowOf(PagingData.empty())
 
-    // S10/T10.2 补接口新成员(消息流分页读面;与 messagesFlow 同源,本测试要真行)。
-    // U7-b:序事实读改可配置(跳位换算的 fake 数据面)。
-    var streamTrace: List<dev.bipinnatus.messaging.core.domain.MessageStreamOrder> = emptyList()
-    override suspend fun readMessageStreamOrder(
-        conversationId: String,
-    ): List<dev.bipinnatus.messaging.core.domain.MessageStreamOrder> = streamTrace
+        // S10/T10.2 补接口新成员(消息流分页读面;与 messagesFlow 同源,本测试要真行)。
+        // U7-b:序事实读改可配置(跳位换算的 fake 数据面)。
+        var streamTrace: List<dev.bipinnatus.messaging.core.domain.MessageStreamOrder> = emptyList()
+        override suspend fun readMessageStreamOrder(
+            conversationId: String,
+        ): List<dev.bipinnatus.messaging.core.domain.MessageStreamOrder> = streamTrace
 
-    override fun observeMessagesPaged(
-        conversationId: String,
-    ): kotlinx.coroutines.flow.Flow<androidx.paging.PagingData<dev.bipinnatus.messaging.core.domain.Message>> =
-        staticPagedFlow(messagesFlow.value)
+        override fun observeMessagesPaged(
+            conversationId: String,
+        ): kotlinx.coroutines.flow.Flow<androidx.paging.PagingData<dev.bipinnatus.messaging.core.domain.Message>> =
+            staticPagedFlow(messagesFlow.value)
 
+        override fun observeMessages(conversationId: String): kotlinx.coroutines.flow.Flow<List<Message>> = messagesFlow
+        override fun observeConversationListItems(
+            archiveMode: ArchiveMode,
+        ): kotlinx.coroutines.flow.Flow<List<ConversationListItem>> = flowOf(
+            emptyList(),
+        )
 
-    override fun observeMessages(conversationId: String): kotlinx.coroutines.flow.Flow<List<Message>> = messagesFlow
-        override fun observeConversationListItems(archiveMode: ArchiveMode): kotlinx.coroutines.flow.Flow<List<ConversationListItem>> = flowOf(emptyList())
         // S7a P3/P4 补接口新成员(不参与本测试)。
         val participantsFlow = kotlinx.coroutines.flow.MutableStateFlow<
-            List<dev.bipinnatus.messaging.core.domain.Participant>>(emptyList())
+            List<dev.bipinnatus.messaging.core.domain.Participant>,
+            >(emptyList())
         override fun observeConversationParticipants(conversationId: String):
             kotlinx.coroutines.flow.Flow<List<dev.bipinnatus.messaging.core.domain.Participant>> = participantsFlow
+
         // S7a.5 P-C 补接口新成员。
         val selfParticipantsFlow = kotlinx.coroutines.flow.MutableStateFlow<
-            List<dev.bipinnatus.messaging.core.domain.Participant>>(emptyList())
+            List<dev.bipinnatus.messaging.core.domain.Participant>,
+            >(emptyList())
         override fun observeConversationSelfParticipants(conversationId: String):
             kotlinx.coroutines.flow.Flow<List<dev.bipinnatus.messaging.core.domain.Participant>> = selfParticipantsFlow
         override fun observeBlockedParticipants():
             kotlinx.coroutines.flow.Flow<List<dev.bipinnatus.messaging.core.domain.Participant>> = flowOf(emptyList())
+
         // S7a.5 P-A:options 从常量改可变流(归档态/删除 cutoff 数据面)。
         val optionsFlow = kotlinx.coroutines.flow.MutableStateFlow<
-            dev.bipinnatus.messaging.core.domain.ConversationOptions?>(null)
+            dev.bipinnatus.messaging.core.domain.ConversationOptions?,
+            >(null)
         override fun observeConversationOptions(conversationId: String):
             kotlinx.coroutines.flow.Flow<dev.bipinnatus.messaging.core.domain.ConversationOptions?> = optionsFlow
         override suspend fun setDestinationBlocked(
@@ -113,7 +142,10 @@ class ConversationViewModelTest {
         val deletedMessages = mutableListOf<String>()
         val resentMessages = mutableListOf<String>()
         val redownloadedMms = mutableListOf<String>()
-        override suspend fun sendMessage(message: OutgoingMessage) { sent += message }
+        override suspend fun sendMessage(message: OutgoingMessage) {
+            sent += message
+        }
+
         // S9/T3.4 接口新成员(本测试不触达)。
         override suspend fun sendMessageToRecipients(
             recipientsJoined: String,
@@ -121,12 +153,20 @@ class ConversationViewModelTest {
             subject: String?,
             subId: Int,
         ) = Unit
-        override suspend fun saveDraft(conversationId: String, text: String) { savedDrafts += conversationId to text }
+        override suspend fun saveDraft(conversationId: String, text: String) {
+            savedDrafts += conversationId to text
+        }
 
         // S7a.5 P-B 补接口新成员。
-        override suspend fun deleteMessage(messageId: String) { deletedMessages += messageId }
-        override suspend fun resendMessage(messageId: String) { resentMessages += messageId }
-        override suspend fun redownloadMms(messageId: String) { redownloadedMms += messageId }
+        override suspend fun deleteMessage(messageId: String) {
+            deletedMessages += messageId
+        }
+        override suspend fun resendMessage(messageId: String) {
+            resentMessages += messageId
+        }
+        override suspend fun redownloadMms(messageId: String) {
+            redownloadedMms += messageId
+        }
     }
 
     private val convRepo = FakeConversationRepository()
@@ -134,17 +174,25 @@ class ConversationViewModelTest {
     private val dispatcher = StandardTestDispatcher()
 
     @Before
-    fun setUp() { Dispatchers.setMain(dispatcher) }
+    fun setUp() {
+        Dispatchers.setMain(dispatcher)
+    }
 
     @After
-    fun tearDown() { Dispatchers.resetMain() }
+    fun tearDown() {
+        Dispatchers.resetMain()
+    }
 
     /** S11/T11.3 默认应用门替身(可变,验发送面可用性的现查跟随)。 */
     private val gate = dev.bipinnatus.messaging.core.domain.DefaultSmsAppGate { defaultApp }
     private var defaultApp = true
 
-    private fun viewModel(conversationId: String = "conv-1", focusMessageId: String? = null) =
-        ConversationViewModel(convRepo, msgRepo, conversationId, focusMessageId, gate)
+    private fun viewModel(
+        conversationId: String = "conv-1",
+        focusMessageId: String? = null,
+        initialSeed: ConversationDraftSeed? = null,
+    ) =
+        ConversationViewModel(convRepo, msgRepo, conversationId, focusMessageId, gate, initialSeed)
 
     @Test
     fun send_sendsBodyToConversation_andClearsDraftText() = runTest(dispatcher) {
@@ -350,7 +398,9 @@ class ConversationViewModelTest {
         vm.options.test {
             assertEquals("初始未装载", null, awaitItem())
             convRepo.optionsFlow.value = dev.bipinnatus.messaging.core.domain.ConversationOptions(
-                conversationId = "conv-1", archived = true, sortTimestamp = 1234L,
+                conversationId = "conv-1",
+                archived = true,
+                sortTimestamp = 1234L,
             )
             assertEquals(true, awaitItem()?.archived)
             cancelAndIgnoreRemainingEvents()
@@ -388,7 +438,9 @@ class ConversationViewModelTest {
         backgroundScope.launch { vm.options.collect {} }
         runCurrent()
         convRepo.optionsFlow.value = dev.bipinnatus.messaging.core.domain.ConversationOptions(
-            conversationId = "conv-1", archived = false, sortTimestamp = 42L,
+            conversationId = "conv-1",
+            archived = false,
+            sortTimestamp = 42L,
         )
         runCurrent()
         vm.deleteConversation()
@@ -428,6 +480,53 @@ class ConversationViewModelTest {
         assertEquals(listOf("42"), msgRepo.deletedMessages)
         assertEquals(listOf("43"), msgRepo.resentMessages)
         assertEquals(listOf("44"), msgRepo.redownloadedMms)
+    }
+
+    // ------------------------------------------------------------------ u8 转发草稿种子
+
+    /** u8 种子固定样本(文本 + 一条附件;各用例共用)。 */
+    private fun seed() = ConversationDraftSeed(
+        text = "fwd body",
+        attachments = listOf(
+            dev.bipinnatus.messaging.core.domain.OutgoingAttachment(
+                uri = "content://part/1",
+                contentType = "image/jpeg",
+            ),
+        ),
+    )
+
+    @Test
+    fun initialSeed_seedsComposer_andBlocksDraftFlowOverwrite() = runTest(dispatcher) {
+        val vm = viewModel(initialSeed = seed())
+        runCurrent()
+        assertEquals("fwd body", vm.draftText.value)
+        assertEquals("content://part/1", vm.attachments.value.single().uri)
+        // DB 草稿流随后的发射不得覆盖种子(userEdited 门;种子顶替既有草稿语义)。
+        convRepo.drafts.emit(Draft(conversationId = "conv-1", messageId = null, text = "stale"))
+        advanceUntilIdle()
+        assertEquals("fwd body", vm.draftText.value)
+    }
+
+    @Test
+    fun initialSeed_thenSend_carriesSeedIntoOutgoingMessage() = runTest(dispatcher) {
+        val vm = viewModel(initialSeed = seed())
+        runCurrent()
+        vm.send()
+        runCurrent()
+        val sent = msgRepo.sent.single()
+        assertEquals("fwd body", sent.body)
+        assertEquals("content://part/1", sent.attachments.single().uri)
+        // 发送后 composer 清空(既有 send 语义不受种子影响)。
+        assertEquals("", vm.draftText.value)
+    }
+
+    @Test
+    fun persistDraft_writesSeededContent() = runTest(dispatcher) {
+        val vm = viewModel(initialSeed = seed())
+        runCurrent()
+        vm.persistDraft()
+        runCurrent()
+        assertEquals(listOf("conv-1" to "fwd body"), msgRepo.savedDrafts)
     }
 
     // ------------------------------------------------------------------ U7-b 跳转锚换算

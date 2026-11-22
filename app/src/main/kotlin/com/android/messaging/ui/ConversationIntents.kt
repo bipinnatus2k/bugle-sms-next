@@ -64,22 +64,34 @@ internal fun startAddContact(activity: ComponentActivity, destination: String) {
 
 /**
  * S7a.5 P-B:转发(旧 forward_message_menu 分支,ConversationFragment.java:352-359):
- * 屏幕回调带现代 Message,桥内按旧 createForwardedMessage(ConversationData.java
- * :668-695)组装草稿形态的 MessageData(文本部件 + 附件转 PendingAttachmentData,
- * 取目标会话时落 scratch;主题列本侧未建,"Fwd:" 前缀暂缺——票据偏差),再走
+ * 桥内按旧 createForwardedMessage(ConversationData.java:668-695)组装草稿形态的
+ * DraftMessage(文本 + 附件对;主题列本侧未建,"Fwd:" 前缀暂缺——票据偏差),再走
  * launchForwardMessageActivity(ForwardMessageActivity 承载转发选人屏)。
+ *
+ * u8:批量化——接受任意选中集([Message] 列表,调用方按时间正序交入),经
+ * [mergedForwardDraft] 合并为**一份**转发草稿(浮层单条转发 = 单元素列表,同一入口)。
  */
-internal fun startForward(activity: ComponentActivity, message: Message) {
-    // S13③:载体换型 DraftMessage(旧 MessageData + 文本部件 + PendingAttachmentData
-    // 组装链的等价投影;文本空串归一 null 同 createSharedMessage 门)。
-    val draft = DraftMessage(
-        text = message.text?.takeIf { it.isNotEmpty() },
-        attachments = message.attachments.map { attachment ->
+internal fun startForward(activity: ComponentActivity, messages: List<Message>) {
+    UIIntents.get().launchForwardMessageActivity(activity, mergedForwardDraft(messages))
+}
+
+/**
+ * u8:转发草稿合并(旧 createForwardedMessage 的现代等价,单条/批量共用):文本 =
+ * 各条非空文本按传入序换行拼接(空集归一 null,同 createSharedMessage 的
+ * !TextUtils.isEmpty 门——单条语义与旧 startForward 逐字节一致);附件 = 各条附件对
+ * flatMap(同序)。
+ */
+internal fun mergedForwardDraft(messages: List<Message>): DraftMessage = DraftMessage(
+    text = messages
+        .mapNotNull { message -> message.text?.takeIf { it.isNotEmpty() } }
+        .joinToString("\n")
+        .takeIf { it.isNotEmpty() },
+    attachments = messages.flatMap { message ->
+        message.attachments.map { attachment ->
             DraftAttachment(
                 contentType = attachment.contentType,
                 uri = attachment.uri.toUri(),
             )
-        },
-    )
-    UIIntents.get().launchForwardMessageActivity(activity, draft)
-}
+        }
+    },
+)

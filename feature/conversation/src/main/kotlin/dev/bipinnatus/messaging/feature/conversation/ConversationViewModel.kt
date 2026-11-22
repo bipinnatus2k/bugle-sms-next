@@ -54,6 +54,16 @@ class ConversationViewModel @AssistedInject constructor(
      */
     private val defaultSmsAppGate: DefaultSmsAppGate =
         DefaultSmsAppGate { true },
+    /**
+     * u8:转发/分享进会话的草稿种子(draft_data extra 的域投影,null = 普通打开)。
+     * init 即顶替进 composer 全量并置 userEdited 挡 DB 草稿流覆盖——种子必须压过
+     * 目标会话既有草稿;离开时 [persistDraft] 按既有语义落成会话草稿。VM 每 fresh
+     * 实例播种一次:配置变更 VM 存活不重播,进程死亡/Activity 重建(CLEAR_TOP)时
+     * intent extra 重读(legacy 同语义),会话页离开时 DB 草稿腿兜底。附件 = 消息
+     * 部件源 uri(同应用可读;外部分享链的授权由 intent ClipData 携带)。
+     */
+    @Assisted("initialSeed")
+    val initialSeed: ConversationDraftSeed? = null,
 ) : ViewModel() {
 
     /**
@@ -184,6 +194,12 @@ class ConversationViewModel @AssistedInject constructor(
     private var userEdited = false
 
     init {
+        // u8:种子先于一切落位(顶替 composer 全量;userEdited 挡后续 DB 草稿流覆盖)。
+        initialSeed?.let { seed ->
+            _draftText.value = seed.text.orEmpty()
+            _attachments.value = seed.attachments
+            userEdited = true
+        }
         computeJumpTarget()
         // 进入即聚焦(抑制本会话通知,旧 setConversationFocus 语义;内存态,零成本)。
         // 自动已读**不在 init 发**:首个 ON_RESUME 必经 onResumedUi 承担同一语义——
@@ -309,13 +325,24 @@ class ConversationViewModel @AssistedInject constructor(
     /**
      * 组合内 hiltViewModel 的 assisted 入口(S14/T14.2;conversationId / focusMessageId
      * 是运行期参数,照 PerSubscriptionSettingsViewModel 先例;宿主 = :app 的
-     * @AndroidEntryPoint 壳)。focusMessageId null = 普通打开(无锚)。
+     * @AndroidEntryPoint 壳)。focusMessageId null = 普通打开(无锚);initialSeed null =
+     * 无转发/分享草稿(u8)。
      */
     @AssistedFactory
     interface Factory {
         fun create(
             @Assisted("conversationId") conversationId: String,
             @Assisted("focusMessageId") focusMessageId: String?,
+            @Assisted("initialSeed") initialSeed: ConversationDraftSeed?,
         ): ConversationViewModel
     }
 }
+
+/**
+ * u8:转发/分享链的草稿种子(域投影;:app 侧由 DraftMessage 映射——载体因 @Parcelize
+ * 留 :app,见其 KDoc)。文本可空(纯附件转发),附件 = 消息部件 (uri, 类型) 对。
+ */
+data class ConversationDraftSeed(
+    val text: String?,
+    val attachments: List<OutgoingAttachment>,
+)

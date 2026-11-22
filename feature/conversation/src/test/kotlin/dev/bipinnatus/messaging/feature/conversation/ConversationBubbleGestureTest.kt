@@ -11,8 +11,8 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.longClick
-import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -94,8 +94,7 @@ class ConversationBubbleGestureTest {
 
         override fun observeActiveSelfSubscriptions(): Flow<List<SelfSubscription>> = selfSubIds
 
-        override fun observeConversationParticipants(conversationId: String):
-            Flow<List<Participant>> = participantsFlow
+        override fun observeConversationParticipants(conversationId: String): Flow<List<Participant>> = participantsFlow
 
         override fun observeConversationSelfParticipants(conversationId: String):
             Flow<List<Participant>> = selfParticipantsFlow
@@ -110,6 +109,7 @@ class ConversationBubbleGestureTest {
         override suspend fun deleteConversations(conversations: List<ConversationDeletion>) = Unit
         override suspend fun getOrCreateConversation(recipients: List<String>): String = "conv-created"
         override suspend fun markConversationRead(conversationId: String) = Unit
+
         // S13② 接口新成员(本 fake 不触达)。
         override suspend fun markAllMessagesSeen() = Unit
         override suspend fun markConversationMessagesSeen(conversationId: String) = Unit
@@ -130,7 +130,12 @@ class ConversationBubbleGestureTest {
         ) = Unit
 
         override suspend fun saveDraft(conversationId: String, text: String) = Unit
-        override suspend fun deleteMessage(messageId: String) = Unit
+
+        // u8:浮层删除回调的落点面(确认框后逐条入队)。
+        val deletedMessages = mutableListOf<String>()
+        override suspend fun deleteMessage(messageId: String) {
+            deletedMessages += messageId
+        }
         override suspend fun resendMessage(messageId: String) = Unit
         override suspend fun redownloadMms(messageId: String) = Unit
     }
@@ -150,6 +155,8 @@ class ConversationBubbleGestureTest {
     private fun setContentScreen(
         repos: FakeRepos,
         onOpenAttachment: (uri: String, contentType: String) -> Unit = { _, _ -> },
+        // u8:浮层转发回调捕获面(单条 = 单元素列表)。
+        onForwardMessages: (List<Message>) -> Unit = {},
     ) {
         composeRule.setContent {
             CompositionLocalProvider(LocalIndication provides NoRipple) {
@@ -162,7 +169,7 @@ class ConversationBubbleGestureTest {
                     viewModel = viewModel,
                     onBack = {},
                     onOpenAttachment = onOpenAttachment,
-                    onForwardMessage = {},
+                    onForwardMessages = onForwardMessages,
                     mediaPickerPanel = noMediaPicker,
                 )
             }
@@ -204,8 +211,9 @@ class ConversationBubbleGestureTest {
     // ------------------------------------------------------------------ T13–T16 浮层本体
 
     /**
-     * T13/W1:长按气泡**不再**直接进多选,而是弹出「多选 + 复制文字」两项;
-     * `"1 selected"` 不存在是这一条的全部意义(旧形状在这里会直接进选择模式)。
+     * T13/W1:长按气泡**不再**直接进多选,而是弹出动作浮层(u8 后 = 多选/复制文字/
+     * 转发/查看详情/删除五条);`"1 selected"` 不存在是这一条的全部意义(旧形状在这里
+     * 会直接进选择模式)。
      */
     @Test
     fun longPressOpensActionOverlay_withoutEnteringSelection() {
@@ -218,6 +226,73 @@ class ConversationBubbleGestureTest {
         composeRule.onNodeWithText("Select").assertExists()
         composeRule.onNodeWithText("Copy text").assertExists()
         composeRule.onNodeWithText("1 selected").assertDoesNotExist()
+    }
+
+    /**
+     * u8(2026-11-22 用户裁定,推翻 ③ D10):浮层动作集扩为五条——「转发/查看详情/删除」
+     * 补回,可见性门控与选择顶栏同源;浮层「转发」经 onForwardMessages 报单条(单元素
+     * 列表,顶栏批量与浮层单条共用桥侧合并)。
+     */
+    @Test
+    fun overlayForwardItem_reportsSingleMessage_viaForwardMessages() {
+        val repos = FakeRepos()
+        repos.messagesFlow.value = listOf(
+            message("1", MessageState.INCOMING_COMPLETE, text = "hello"),
+        )
+        var forwarded: List<Message>? = null
+        setContentScreen(repos, onForwardMessages = { forwarded = it })
+        longPress("hello")
+        composeRule.onNodeWithText("Forward").assertExists()
+        composeRule.onNodeWithText("View details").assertExists()
+        composeRule.onNodeWithText("Delete").assertExists()
+        composeRule.onNodeWithText("Forward").performClick()
+        composeRule.runOnUiThread {
+            assertEquals(listOf("1"), forwarded?.map { it.id })
+        }
+    }
+
+    /** u8:失败出向不可转发(canForwardMessage 门控与顶栏同源)→ 浮层无「转发」项。 */
+    @Test
+    fun overlayFailedOutgoing_hidesForward_keepsDetailsAndDelete() {
+        val repos = FakeRepos()
+        repos.messagesFlow.value = listOf(
+            message("1", MessageState.OUTGOING_FAILED, text = "boom"),
+        )
+        setContentScreen(repos)
+        longPress("boom")
+        composeRule.onNodeWithText("Forward").assertDoesNotExist()
+        composeRule.onNodeWithText("View details").assertExists()
+        composeRule.onNodeWithText("Delete").assertExists()
+    }
+
+    /** u8:浮层「删除」= 确认框 → 确认后逐条入队(复用屏级 deleteCandidates 面)。 */
+    @Test
+    fun overlayDeleteItem_opensConfirmation_andDeletesOnConfirm() {
+        val repos = FakeRepos()
+        repos.messagesFlow.value = listOf(
+            message("1", MessageState.INCOMING_COMPLETE, text = "hello"),
+        )
+        setContentScreen(repos)
+        longPress("hello")
+        composeRule.onNodeWithText("Delete").performClick()
+        composeRule.onNodeWithText("Delete this message?").assertExists()
+        composeRule.onNodeWithText("Delete").performClick()
+        composeRule.runOnUiThread {
+            assertEquals(listOf("1"), repos.deletedMessages)
+        }
+    }
+
+    /** u8:浮层「查看详情」= 详情对话框(复用屏级 detailsMessage 面)。 */
+    @Test
+    fun overlayDetailsItem_opensDetailsDialog() {
+        val repos = FakeRepos()
+        repos.messagesFlow.value = listOf(
+            message("1", MessageState.INCOMING_COMPLETE, text = "hello"),
+        )
+        setContentScreen(repos)
+        longPress("hello")
+        composeRule.onNodeWithText("View details").performClick()
+        composeRule.onNodeWithText("Message details").assertExists()
     }
 
     /** T14/D10:浮层首项「多选」= 选择模式的唯一入口(长按本身不再兼任)。 */
@@ -424,12 +499,18 @@ class ConversationBubbleGestureTest {
         val repos = FakeRepos()
         repos.messagesFlow.value = listOf(
             message(
-                "2", MessageState.OUTGOING_COMPLETE, text = "outbound",
-                selfId = "3", senderParticipantId = "7",
+                "2",
+                MessageState.OUTGOING_COMPLETE,
+                text = "outbound",
+                selfId = "3",
+                senderParticipantId = "7",
             ),
             message(
-                "1", MessageState.INCOMING_COMPLETE, text = "inbound",
-                selfId = "3", senderParticipantId = "7",
+                "1",
+                MessageState.INCOMING_COMPLETE,
+                text = "inbound",
+                selfId = "3",
+                senderParticipantId = "7",
             ),
         )
         setContentScreen(repos)
@@ -538,8 +619,22 @@ class ConversationBubbleGestureTest {
             ),
         )
         repos.messagesFlow.value = listOf(
-            message("2", MessageState.INCOMING_COMPLETE, text = "today", at = midnight + 30_000, selfId = "3", senderParticipantId = "7"),
-            message("1", MessageState.INCOMING_COMPLETE, text = "yesterday", at = midnight - 30_000, selfId = "3", senderParticipantId = "7"),
+            message(
+                "2",
+                MessageState.INCOMING_COMPLETE,
+                text = "today",
+                at = midnight + 30_000,
+                selfId = "3",
+                senderParticipantId = "7",
+            ),
+            message(
+                "1",
+                MessageState.INCOMING_COMPLETE,
+                text = "yesterday",
+                at = midnight - 30_000,
+                selfId = "3",
+                senderParticipantId = "7",
+            ),
         )
         setContentScreen(repos)
         // 分隔行确实在。这里不能数个数:最旧一组尾部也补一条头部分隔(deriveConversationRows

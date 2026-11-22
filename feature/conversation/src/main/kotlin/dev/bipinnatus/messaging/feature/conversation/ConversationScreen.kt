@@ -7,15 +7,14 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -25,15 +24,18 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.automirrored.filled.Shortcut
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Description
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.AlertDialog
@@ -55,9 +57,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.snapshotFlow
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -96,8 +98,8 @@ import dev.bipinnatus.messaging.core.domain.SelfSubscription
 import dev.bipinnatus.messaging.core.util.rememberKeyboardVisibleState
 import io.github.oikvpqya.compose.fastscroller.VerticalScrollbar
 import io.github.oikvpqya.compose.fastscroller.material3.defaultMaterialScrollbarStyle
-import kotlin.math.abs
 import kotlinx.coroutines.launch
+import kotlin.math.abs
 
 /**
  * 会话页(U2,phase-5):消息流 + 发送栏,Compose 化的 ConversationActivity 内容。
@@ -118,14 +120,15 @@ fun ConversationScreen(
     onOpenPeopleAndOptions: () -> Unit = {},
     onDial: (destination: String) -> Unit = {},
     onAddContact: (destination: String) -> Unit = {},
-    onForwardMessage: (message: Message) -> Unit = {},
+    // u8:批量化——浮层转发传单条(listOf),选择顶栏转发传时间正序的选中集,桥侧
+    // (startForward)合并为一份转发草稿。
+    onForwardMessages: (messages: List<Message>) -> Unit = {},
     // U4 面板缝(hygiene T2.2):附件选择器 UI 由 :app 注入(见 MediaPickerPanelSlot)。
     mediaPickerPanel: MediaPickerPanelSlot,
     // 真机反馈缓解桩(临时,量完移除):分页首载完成时回调一次——:app 侧据此放行
     // 进场同步(SyncAccess 单连接串行化,见 immediateSync KDoc)。
     onFirstPagePresented: () -> Unit = {},
 ) {
-
     val draftText by viewModel.draftText.collectAsStateWithLifecycle()
     val attachments by viewModel.attachments.collectAsStateWithLifecycle()
     val title by viewModel.title.collectAsStateWithLifecycle()
@@ -267,15 +270,18 @@ fun ConversationScreen(
             if (inSelectionMode) {
                 MessageSelectionTopBar(
                     selectedCount = selectedIds.size,
-                    single = singleSelected,
+                    selected = selectedMessages,
                     selectionHasAttachments = selectedMessages.any { it.attachments.isNotEmpty() },
                     onClear = { clearSelection() },
                     onShare = {
                         singleSelected?.let { shareMessage(context, it) }
                         clearSelection()
                     },
+                    // u8:批量转发 = 时间正序的选中集整体交给桥侧合并;批量复制 = 可复制
+                    // 条目按时间正序拼接(无文本条目跳过——复制是"拷走可拷的",转发是
+                    // "整批带走",门控不对称的语义根源)。
                     onForward = {
-                        singleSelected?.let(onForwardMessage)
+                        onForwardMessages(selectedMessages.sortedBy { it.receivedTimestamp })
                         clearSelection()
                     },
                     onSaveAttachments = {
@@ -289,7 +295,13 @@ fun ConversationScreen(
                         clearSelection()
                     },
                     onCopy = {
-                        singleSelected?.text?.let { copyMessageText(context, it) }
+                        selectedMessages
+                            .filter { it.canCopyToClipboard() }
+                            .sortedBy { it.receivedTimestamp }
+                            .mapNotNull { it.text }
+                            .joinToString("\n")
+                            .takeIf { it.isNotEmpty() }
+                            ?.let { copyMessageText(context, it) }
                         clearSelection()
                     },
                     onViewDetails = {
@@ -328,13 +340,12 @@ fun ConversationScreen(
         Column(
             modifier = Modifier
                 .padding(padding)
-                .fillMaxSize()
+                .fillMaxSize(),
         ) {
-
             Box(
                 modifier = Modifier
                     .weight(1f)
-                    .fillMaxWidth()
+                    .fillMaxWidth(),
             ) {
                 // ⑤草案 §9 R3:SIM 选择从 composer 左端账号位(D6/C7,已被真机反馈推翻)
                 // 改成胶囊内尾部按钮 + 锚定小卡选择器(见底部 ChatComposerBar 的 sims 面)。
@@ -383,7 +394,7 @@ fun ConversationScreen(
                                 Box(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .height(MessagingBubble.placeholderRowHeight)
+                                        .height(MessagingBubble.placeholderRowHeight),
                                 )
                                 return@items
                             }
@@ -397,9 +408,9 @@ fun ConversationScreen(
                                     // 对占位/未装载返回 null。
                                     val older =
                                         (if (index + 1 < rows.itemCount) rows[index + 1] else null)
-                                                as? ConversationRow.MessageRow
-                                    val newer = (if (index > 0) rows[index - 1] else null)
                                             as? ConversationRow.MessageRow
+                                    val newer = (if (index > 0) rows[index - 1] else null)
+                                        as? ConversationRow.MessageRow
                                     MessageBubbleRow(
                                         message = row.message,
                                         onOpenAttachment = onOpenAttachment,
@@ -411,12 +422,16 @@ fun ConversationScreen(
                                         cluster = clusterOf(
                                             older?.message,
                                             row.message,
-                                            newer?.message
+                                            newer?.message,
                                         ),
                                         selected = row.message.id in selectedIds,
                                         selectionMode = inSelectionMode,
                                         onToggleSelection = { toggleSelection(row.message.id) },
                                         now = nowMillis,
+                                        // u8:浮层转发/详情/删除落回屏级状态(与选择顶栏同源)。
+                                        onForwardMessage = { onForwardMessages(listOf(it)) },
+                                        onViewDetails = { detailsMessage = it },
+                                        onDeleteRequest = { deleteCandidates = setOf(it.id) },
                                     )
                                 }
 
@@ -470,7 +485,7 @@ fun ConversationScreen(
                         // 规格 ⑤ D9/E3+E4:纯附件消息此前发不出去(按钮只看文本,而 VM 允许
                         // 纯附件)——这是本票要修的现网缺陷。
                         sendEnabled = sendAllowed &&
-                                (draftText.isNotBlank() || attachments.isNotEmpty()),
+                            (draftText.isNotBlank() || attachments.isNotEmpty()),
                         placeholder = if (sendAllowed) {
                             stringResource(R.string.conversation_compose_placeholder)
                         } else {
@@ -526,13 +541,12 @@ fun ConversationScreen(
                     }
                 }
 
-
                 // ⑤草案 §9 R4:面板缝 7→6 参(onConfirm 移除)——选择即时回调入 VM
                 // 待发集,收面 = 附件键切换请求/返回/拖拽(onDismiss)。
                 AnimatedVisibility(
                     expansion != ComposerPanelExpansion.COLLAPSED,
                     enter = expandVertically(expandFrom = Alignment.Top),
-                    exit = shrinkVertically(shrinkTowards = Alignment.Top)
+                    exit = shrinkVertically(shrinkTowards = Alignment.Top),
                 ) {
                     mediaPickerPanel(
                         attachments.map { MediaPick(it.uri, it.contentType) },
@@ -667,10 +681,13 @@ private fun ConversationTopBar(
                     DropdownMenuItem(
                         text = {
                             Text(
-                                stringResource(R.string.conversation_action_call)
+                                stringResource(R.string.conversation_action_call),
                             )
                         },
-                        onClick = { menuOpen = false; onDial(peerPhone) },
+                        onClick = {
+                            menuOpen = false
+                            onDial(peerPhone)
+                        },
                     )
                 }
                 // 添加联系人(旧 action_add_contact:804-810):一对一且对方未关联
@@ -680,7 +697,7 @@ private fun ConversationTopBar(
                     DropdownMenuItem(
                         text = {
                             Text(
-                                stringResource(R.string.conversation_action_add_contact)
+                                stringResource(R.string.conversation_action_add_contact),
                             )
                         },
                         onClick = {
@@ -694,10 +711,13 @@ private fun ConversationTopBar(
                 DropdownMenuItem(
                     text = {
                         Text(
-                            stringResource(R.string.people_and_options_title)
+                            stringResource(R.string.people_and_options_title),
                         )
                     },
-                    onClick = { menuOpen = false; onOpenPeopleAndOptions() },
+                    onClick = {
+                        menuOpen = false
+                        onOpenPeopleAndOptions()
+                    },
                 )
                 // 归档/取消归档(旧 action_archive/unarchive:802-808,按当前态二选一;
                 // 归档后关屏 = 旧 closeConversation 语义)。
@@ -705,9 +725,12 @@ private fun ConversationTopBar(
                     text = {
                         Text(
                             stringResource(
-                                if (options?.archived == true) R.string.people_options_unarchive
-                                else R.string.people_options_archive,
-                            )
+                                if (options?.archived == true) {
+                                    R.string.people_options_unarchive
+                                } else {
+                                    R.string.people_options_archive
+                                },
+                            ),
                         )
                     },
                     onClick = {
@@ -724,10 +747,13 @@ private fun ConversationTopBar(
                 DropdownMenuItem(
                     text = {
                         Text(
-                            stringResource(R.string.conversation_action_delete)
+                            stringResource(R.string.conversation_action_delete),
                         )
                     },
-                    onClick = { menuOpen = false; onRequestDeleteConversation() },
+                    onClick = {
+                        menuOpen = false
+                        onRequestDeleteConversation()
+                    },
                 )
             }
         },
@@ -736,21 +762,25 @@ private fun ConversationTopBar(
 
 /**
  * 消息选择模式顶栏(S7a.5 P-B 用户裁决版,③ 之后仍是**多动作唯一真相**:分享/转发/保存/
- * 详情/重发/下载/删除都活在这里,长按浮层只带「多选」+「复制文字」两条(D10)。
+ * 详情/重发/下载/删除都活在这里;u8(2026-11-22 用户裁定)起长按浮层扩为
+ * 「多选/复制文字/转发/查看详情/删除」五条,浮层与顶栏的转发/删除/详情语义同源。
  * 长按浮层在本票回来了:早期"sheet 形态做不了多选、手势也让系统复制抢掉"的裁决已作废——
  * 多选改由浮层首项进入,自由复制活在浮层自带的选择容器里,而气泡正文的选择容器摘掉之后
  * 长按才送达指针栈(③ D1 + §3.1 实测)。本顶栏即旧单消息 ActionMode
  * (res/menu/conversation_fragment_select_menu.xml 的会话列表屏同款承载:
  * Close 退出 + 计数标题 + 动作图标 + 溢出菜单)。动作可见性:
- *  - 单条动作(分享/复制图标,转发/保存/详情/重发/下载溢出项)仅恰好选中一条且
- *    满足旧可见性条件(见 [Message] 扩展)时显示;
+ *  - 分享/详情/重发/下载保持旧版单条门控(仅恰好选中一条且满足旧可见性条件,
+ *    见 [Message] 扩展);
+ *  - u8 批量化(旧版无,新能力):复制对"任一可复制"生效(拷走可拷的,无文本条目
+ *    跳过),转发对"整批均可转发"生效(不静默丢弃不可转发条目——两条门控不对称
+ *    的语义根源,见屏侧 onCopy/onForward 装配);
  *  - 删除对任意选中集生效(多选批量删除 = 逐条入队)。
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun MessageSelectionTopBar(
     selectedCount: Int,
-    single: Message?,
+    selected: List<Message>,
     selectionHasAttachments: Boolean,
     onClear: () -> Unit,
     onShare: () -> Unit,
@@ -762,6 +792,8 @@ private fun MessageSelectionTopBar(
     onDownload: () -> Unit,
     onDelete: () -> Unit,
 ) {
+    // 单条动作的门控基准(分享/详情/重发/下载保持旧版单条语义)。
+    val single = selected.singleOrNull()
     TopAppBar(
         title = { Text(stringResource(R.string.message_selection_title, selectedCount)) },
         navigationIcon = {
@@ -781,7 +813,9 @@ private fun MessageSelectionTopBar(
                     )
                 }
             }
-            if (single?.canCopyToClipboard() == true) {
+            // u8 批量化:复制对"任一可复制"生效;转发对"整批均可转发"生效(单选时
+            // 与旧版单条门控等价)。分享/详情/重发/下载保持旧版单条门控不动。
+            if (selected.any { it.canCopyToClipboard() }) {
                 IconButton(onClick = onCopy, modifier = Modifier.testTag("message_action_copy")) {
                     Icon(
                         Icons.Filled.ContentCopy,
@@ -800,34 +834,49 @@ private fun MessageSelectionTopBar(
                 )
             }
             DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                if (single?.canForwardMessage == true) {
+                if (selected.isNotEmpty() && selected.all { it.canForwardMessage }) {
                     DropdownMenuItem(
                         text = { Text(stringResource(R.string.message_action_forward)) },
-                        onClick = { menuOpen = false; onForward() },
+                        onClick = {
+                            menuOpen = false
+                            onForward()
+                        },
                     )
                 }
                 if (selectionHasAttachments) {
                     DropdownMenuItem(
                         text = { Text(stringResource(R.string.message_action_save_attachment)) },
-                        onClick = { menuOpen = false; onSaveAttachments() },
+                        onClick = {
+                            menuOpen = false
+                            onSaveAttachments()
+                        },
                     )
                 }
                 if (single != null) {
                     DropdownMenuItem(
                         text = { Text(stringResource(R.string.message_action_view_details)) },
-                        onClick = { menuOpen = false; onViewDetails() },
+                        onClick = {
+                            menuOpen = false
+                            onViewDetails()
+                        },
                     )
                 }
                 if (single?.showResend == true) {
                     DropdownMenuItem(
                         text = { Text(stringResource(R.string.message_action_resend)) },
-                        onClick = { menuOpen = false; onResend() },
+                        onClick = {
+                            menuOpen = false
+                            onResend()
+                        },
                     )
                 }
                 if (single?.showDownload == true) {
                     DropdownMenuItem(
                         text = { Text(stringResource(R.string.message_action_download)) },
-                        onClick = { menuOpen = false; onDownload() },
+                        onClick = {
+                            menuOpen = false
+                            onDownload()
+                        },
                     )
                 }
             }
@@ -840,7 +889,6 @@ private fun MessageSelectionTopBar(
         },
     )
 }
-
 
 /**
  * 气泡卡号名解析(S7a.5 P-C):多卡(活动 self ≥ 2)时按 message.selfId 取所用订阅名
@@ -860,6 +908,7 @@ internal fun simSubscriptionName(
 }
 
 /** 聚簇时间窗(旧 DateUtils.MINUTE_IN_MILLIS,ConversationMessageData.java:151 同值)。 */
+
 /** 真机测量桩 tag(临时:进场加载链路计时,量完连桩移除)。 */
 private const val PERF_TAG = "ConvEntryPerf"
 
@@ -877,19 +926,19 @@ private const val SIM_OPTION_AUTO = "auto"
  */
 private fun isDialableNumber(destination: String): Boolean =
     destination.any { it.isDigit() } &&
-            destination.all { it.isDigit() || it in "+()-. " }
+        destination.all { it.isDigit() || it in "+()-. " }
 
 /** 两条消息是否同簇(旧 ConversationMessageData.canClusterWithMessage 的判定面,内容零改动)。 */
 private fun sameCluster(a: Message?, b: Message?): Boolean =
     a != null && b != null &&
-            a.senderParticipantId == b.senderParticipantId &&
-            a.state.isIncoming == b.state.isIncoming &&
-            a.selfId == b.selfId &&
-            abs(a.receivedTimestamp - b.receivedTimestamp) <= CLUSTER_WINDOW_MILLIS
+        a.senderParticipantId == b.senderParticipantId &&
+        a.state.isIncoming == b.state.isIncoming &&
+        a.selfId == b.selfId &&
+        abs(a.receivedTimestamp - b.receivedTimestamp) <= CLUSTER_WINDOW_MILLIS
 
 /**
  * 由两侧邻居窥视推出聚簇位置。视觉轴:reverseLayout 下 index 越大越靠上,
- * 故 [older] = index + 1(上方),[newer] = index - 1(下方);任一侧取到 null
+ * 故 [older] = index + 1(上方), [newer] = index - 1(下方);任一侧取到 null
  * (流首、占位未装载、日期分隔行)即不同簇。
  */
 private fun clusterOf(older: Message?, current: Message, newer: Message?): ChatBubbleCluster {
@@ -935,8 +984,13 @@ private fun MessageBubbleRow(
     selectionMode: Boolean,
     onToggleSelection: () -> Unit,
     now: Long,
+    // u8:浮层动作补回(转发/详情/删除)的回调面——语义与选择顶栏同源,均由屏级
+    // 状态承载(detailsMessage / deleteCandidates / onForwardMessages)。
+    onForwardMessage: (Message) -> Unit = {},
+    onViewDetails: (Message) -> Unit = {},
+    onDeleteRequest: (Message) -> Unit = {},
 ) {
-    var overlayOpen by remember { mutableStateOf(false) }   // D5:行局部
+    var overlayOpen by remember { mutableStateOf(false) } // D5:行局部
     // 行容器的窗口坐标矩形(布局回调持续刷新)与长按瞬间的**快照**(值,③草案 §4.2)。
     var rowRect by remember { mutableStateOf<Rect?>(null) }
     var anchor by remember { mutableStateOf<Rect?>(null) }
@@ -997,9 +1051,14 @@ private fun MessageBubbleRow(
     }
 
     // 不能写成 buildList { add(ChatBubbleAction(label = stringResource(…), …)) }:
-    // stringResource 是 @Composable,非 composable 的 lambda 里调不到(③ §8.2)。
+    // stringResource 是 @Composable,非 composable 的 lambda 里调不到(③ §8.2)——
+    // 动作条目的构造须落在组合体内文(listOfNotNull 的实参表达式即为组合体内文)。
     // 动作 onClick **不再关 expanded**:关闭由浮层相位机承担,出窗动画播完才回调
     // onDismissRequest(③草案 §4.2;在这里直落会绕过出窗动画)。
+    //
+    // u8(2026-11-22 用户裁定):动作集从「多选 + 复制文字」扩为五条——转发/查看详情/
+    // 删除补回,可见性门控与选择顶栏同源(canForwardMessage / canCopyToClipboard,
+    // 详情与删除常驻,删除为破坏性观感)。③ D10(浮层只放两条)自此推翻。
     val selectAction = ChatBubbleAction(
         label = stringResource(R.string.message_action_select),
         onClick = { onToggleSelection() },
@@ -1007,18 +1066,38 @@ private fun MessageBubbleRow(
         // 2026-11-19 截图复核:此前两项都不带图标,菜单成了裸文本行,与参照结构不符。
         icon = Icons.Filled.CheckCircle,
     )
-    val actions = if (message.canCopyToClipboard()) {
-        listOf(
-            selectAction,
+    val actions = listOfNotNull(
+        selectAction,
+        if (message.canCopyToClipboard()) {
             ChatBubbleAction(
                 label = stringResource(R.string.message_action_copy_text),
                 onClick = { copyMessageText(context, message.text.orEmpty()) },
                 icon = Icons.Filled.ContentCopy,
-            ),
-        )
-    } else {
-        listOf(selectAction)
-    }
+            )
+        } else {
+            null
+        },
+        if (message.canForwardMessage) {
+            ChatBubbleAction(
+                label = stringResource(R.string.message_action_forward),
+                onClick = { onForwardMessage(message) },
+                icon = Icons.AutoMirrored.Filled.Shortcut,
+            )
+        } else {
+            null
+        },
+        ChatBubbleAction(
+            label = stringResource(R.string.message_action_view_details),
+            onClick = { onViewDetails(message) },
+            icon = Icons.Filled.Info,
+        ),
+        ChatBubbleAction(
+            label = stringResource(R.string.message_action_delete_message),
+            onClick = { onDeleteRequest(message) },
+            icon = Icons.Filled.DeleteOutline,
+            destructive = true,
+        ),
+    )
     // C10-A 收场面:经浮层「多选」进入选择态时把行局部开关落回——否则选择态
     // 退出(清选/删除/分享等)后这一行的浮层会被陈旧的 true 原样重开。
     LaunchedEffect(selectionMode) {
@@ -1089,6 +1168,7 @@ private fun ColumnScope.BubbleMessageSections(
     now: Long,
 ) {
     var firstSection = true
+
     // 分区顶距:首个分区贴内容区,其余 sectionGap(③草案 §3.3「分区间距 8dp」)。
     fun sectionTop(): Modifier =
         if (firstSection) {
@@ -1232,7 +1312,7 @@ private fun BubbleMetaCaption(
             text = messageTimeString(
                 context,
                 message.receivedTimestamp,
-                now
+                now,
             ),
             style = MaterialTheme.typography.labelSmall,
             color = LocalContentColor.current,
