@@ -1,6 +1,8 @@
 # u9 — 短信接收分析流水线:验证码提取 + 垃圾按条隔离(垃圾箱)+ 异步打标
 
-**状态:设计定稿(2026-11-22),待实现。** 用户三裁定:
+**状态:T1-T4 已实现(2026-11-22,commit 247a8ad7/f467a309 → b4547df7 → 1520f673 →
+732f480c → 68ff7d57 → T4c);T5(异步 tag 腿)与 T6(ML 适配器)按票面登记后置,
+`tags` 列/`spamSource=MODEL` 接口位已预留。** 用户三裁定:
 ①垃圾按**单条短信**判定、独立垃圾箱屏(blocked 是会话黑名单,垃圾可能来自正常发件人的
 营销短信,会话级屏蔽会误伤正常消息);②实现**参考网上已有项目**(登记见 §2,许可证
 约束硬性);③拦截开关 **per-subscription**(每卡规则/意愿可能不同)。
@@ -195,3 +197,48 @@ T6(后置)ML 适配器:离线训练(训练链参考 SMSFilters Notebook 面,数�
 
 T1-T3 完成即覆盖两条硬约束(拦截持久保证 = T2 查询排除 + 写侧跳过;验证码出口 = T3);
 T4 是垃圾箱闭环;T5/T6 纯增量随时可补。
+
+## 9. 完成登记(2026-11-22,T1-T4)
+
+| 任务 | 状态 | commit |
+|---|---|---|
+| T1 契约 + :core:analysis 规则包 | ✅ 21 测 + detekt 零报 | 247a8ad7 |
+| 票面落盘 | ✅ | f467a309 |
+| T2 门禁接线 + 全读面排除 + per-sub 开关 | ✅ :core:data/app detekt+测试绿 | b4547df7 |
+| T3 通知复制验证码动作 | ✅ 通知器 12/12 + receiver 2/2 | 1520f673 |
+| T4a 垃圾箱数据面(域契约/仓库/翻案) | ✅ 4/4 | 732f480c |
+| T4b 垃圾箱屏 + Nav3 + 列表入口 | ✅ spambox 3/3 | 68ff7d57 |
+| T4c per-sub 开关屏 | ✅ :feature:settings 绿 | (本笔) |
+| T5 异步 tag 腿 | 后置(tags 列已预留) | — |
+| T6 ML 适配器 | 后置(spamSource=MODEL 接口位已预留;**预热钩子一并后置**——§3.1 的启动排水链预热是为模型冷加载(100-300ms 惊刺)设计的,T1 规则同步微秒级无预热需求;模型落地时预热随它一并接) | — |
+
+**落地细化(intercepted 位,§3.3/§3.2 的实施裁定)**:侧表加 `intercepted` 列作为
+**门禁语义锚**——排除谓词(通知/消息流三读)与垃圾箱读源都读 intercepted,不读
+verdict;verdict 纯观测。解开了票面原文的两处字面冲突:§3.5「开关只门禁拦截,
+验证码提取不受其门」+ §3.2「开关关闭 = 与今天逐字节一致」——开关关时**分析照跑**
+(验证码照提取、analysis 行照落、verdict 照存观测),intercepted=0(零拦截痕迹,
+消息行为与旧链一致,垃圾箱/通知/消息流全不排除)。SPAM 判定行不再有「双处出现/
+连坐」歧义。
+
+**T2 惊讶点登记**:resolveReadSeen 的 baseRead 表达式中 `(a ?: false) || b` 的
+括号——`a ?: false || b` 会按 `a ?: (false || b)` 解析(elvis 优先级低于 ||),
+审核自查修正,无生产影响(测试锁定)。
+
+**code-review 处置(rev.1,2026-11-22)**:Standards 轴零硬违规,四件小修随行
+(settings.gradle.kts 新模块注释统一英文;六个新源文件补 AOSP license header;
+VerificationCodeExtractor 文件头按 Apache-2.0 §4(a) 显式保留上游 zhidao8/
+SmsCodeHelper 许可声明;见 rev.1 窄化)。**Spec 轴两项处置**:
+1. §1「receive 链读开关走仓库内存缓存(不得在接收线程做磁盘 IO)」——**窄化
+   落实(rev.1)**:投影改直读 `SubscriptionDataStore.getSpamFilter`(键同源
+   buglesub_spam_filter;DataStore 进程内首读后缓存,后续读为内存),不经
+   SettingsRepository 全量装配(每读携带 MmsConfig carrier 配置读 + PhoneUtils
+   副面,接收线程不该重复触碰)。**未做独立缓存类**:与引擎
+   deliveryReportsSource 先例同型 runBlocking 形态;真机 ANALYZE 读数(latency_us
+   列)若超标再上活流缓存——登记为观测门,非放弃。
+2. §3.1 预热钩子 → 后置(见 T6 行)。
+
+**真机复核项(沿「intent 实发不测」惯例,§6.4 原清单)**:端到端 ANALYZE RingLog
+读数(verdict/intercepted/score/source/code/latencyUs 六段);垃圾短信不弹通知 +
+垃圾箱入口出现 + 「不是垃圾」翻案后会话列表重现;复制验证码按钮端到端(真剪贴板);
+per-sub 开关切换后的拦截行为;冷启动首条短信延迟(门禁分析耗时 = ANALYZE 行
+latency_us 列)。

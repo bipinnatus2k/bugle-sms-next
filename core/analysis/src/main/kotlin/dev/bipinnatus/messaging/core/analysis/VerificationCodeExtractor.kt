@@ -12,6 +12,12 @@
  * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
  * See the License for the specific language governing permissions and
  * limitations under the License.
+ *
+ * 本文件派生自 zhidao8/SmsCodeHelper(https://github.com/zhidao8/SmsCodeHelper,
+ * 仓库级 Apache License 2.0)。按 Apache-2.0 §4(a) 在此显式保留上游许可声明:
+ * 该项目的默认关键词门/候选正则/取优打分(AppPreference.kt 常量 + SmsAnalyzer.kt
+ * getBestCode)以 Apache-2.0 许可发布;本移植保留其算法语义并逐条标注来源
+ * (类 KDoc 与 docs/tickets/u9-sms-analysis-pipeline.md §2 登记)。
  */
 package dev.bipinnatus.messaging.core.analysis
 

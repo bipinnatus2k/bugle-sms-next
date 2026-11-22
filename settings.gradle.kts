@@ -44,7 +44,8 @@ include(":feature:photoviewer")
 include(":feature:mediapicker")
 // Message search (U7): compound search (keyword × SIM) over the app-owned message store.
 include(":feature:search")
-// Spambox (u9): 拦截消息隔离区(按条消息;blocked = 会话黑名单是另一维度)。
+// Spambox (u9): intercepted-message quarantine (per-message; blocked = the
+// conversation-level blacklist, a separate axis).
 include(":feature:spambox")
 // Glance widgets (S5): conversation-list + single-conversation app widgets.
 include(":feature:widgets")

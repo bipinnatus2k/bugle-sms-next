@@ -384,8 +384,8 @@ object DataModule {
      * 侧(通知/toast 残余面)。
      *
      * u9:门禁分析器(:core:analysis 的图绑定,经 SingletonComponent 聚合取用)与
-     * per-sub 开关投影([SettingsRepository.getSubscriptionSettings].spamFilterEnabled,
-     * 同 [sendQueueEngine] 的 deliveryReportsSource 先例)在此接线。
+     * per-sub 开关投影在此接线——投影**窄读 DataStore 键**(SubscriptionDataStore,
+     * 理由见函数体注释),不经 SettingsRepository 全量装配。
      */
     @Provides
     @Singleton
@@ -395,15 +395,20 @@ object DataModule {
         gateway: TelephonySmsGateway,
         legacy: LegacySmsReceiveOperations,
         analyzer: dev.bipinnatus.messaging.core.domain.SmsContentAnalyzer,
-        settings: dev.bipinnatus.messaging.core.domain.SettingsRepository,
     ): ReceiveSmsUseCase = ReceiveSmsUseCase(
         context = context,
         database = database,
         gateway = gateway,
         legacy = legacy,
         analyzer = analyzer,
+        // u9 审查窄化(rev.1):直读 DataStore 键(经 SubscriptionDataStore,进程内
+        // 首读后缓存),不走 SettingsRepository.getSubscriptionSettings 全量装配——
+        // 后者每读携带 MmsConfig(carrier 配置读)+ PhoneUtils 副面,接收线程不该
+        // 重复触碰(票面 §1「不得在接收线程做磁盘 IO」的窄化落实;开关语义同源
+        // 同键 buglesub_spam_filter,默认 true)。
         spamFilterEnabled = { subId ->
-            settings.getSubscriptionSettings(subId).spamFilterEnabled
+            dev.bipinnatus.messaging.core.data.datastore.SubscriptionDataStore
+                .create(context, subId).getSpamFilter(true)
         },
         orchestratorFactory = receiveOrchestratorFactory(context, database),
     )
