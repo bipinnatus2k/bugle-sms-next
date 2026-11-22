@@ -41,6 +41,7 @@
   再说"——本票照办:**不抽**。
 - **不是顶栏动作集的重写**。`MessageSelectionTopBar` 的分享/转发/保存/详情/重发/下载
   七个动作**一个都不动**,唯一真相仍在那里(§13.2 R-1)。本票浮层只放**两条**动作(§8.4)。
+  **u8(2026-11-22)推翻:浮层五条 + 多选批量复制/转发,见 §17。**
 - **不是 composer**。`SimSelectorRow`("自动" + 订阅 chip 那行)、`ComposeBar`、附件面板
   全属 ⑤(①§8:"composer / 附件面板三态 / SIM 覆盖层 / chip 样式令牌 | 规格 ⑤")。
   本票**不碰**它们,连里面的裸 dp 与硬编码中文都不收口——那是 ⑤ 的交付面。
@@ -308,7 +309,7 @@ h7 只交出一个 `BorderStroke`,描边形状由 `Surface` 自己的 `shape` �
 | D7 | 聚簇用 `ChatBubbleCluster` 枚举(4 档)承载,`tightTop/tightBottom/showsMeta` 全部**由它派生** | §3.10-6:今天 meta 抑制由 `showMeta` 形参单独驱动,圆角单独写死 12dp。收成一个枚举后,"与更新一条同簇"只有一处真相(meta 抑制 = `!showsMeta` = 下缘收紧)。**否**:两个 bool 形参——把"哪条边收紧"的算术散到调用点 |
 | D8 | 尾角收成 `MessagingCorner.bubbleClustered`(4dp),**只收尾侧**(出向 = End 侧,入向 = Start 侧),其余角保持 12dp | ① 给该令牌的定位就是"内侧小圆角/外侧大圆角",且 `MessagingCorner` 的 KDoc 明写"供需要非对称圆角的调用点自行组装 Shape"。像素可证(§3.8 h3)。**否**:四角一起收——那与"气泡主体圆角 12dp"的档失去区分,也和方向对齐无关 |
 | D9 | 选中态走 `Surface(border = BorderStroke(MessagingBubble.selectionStroke, colorScheme.primary))`,**不用** `Modifier.border`;并补 `Modifier.semantics { this.selected = selected }` | §3.8:两条画法像素同值(h6/h7 `x1=ff0000ff`),但 h6 要再手写一次圆角 → 两真相。今天气泡**没有任何** selected 语义(P5 要求的形状它缺)。描边**不加底色**:气泡 container 已是 `primaryContainer`/`surfaceVariant`,而入向 container 恰是 ⑦ 的选中色 `surfaceVariant`,同色不可辨(⑦ D11 那条"两个语义不该同色"在此更硬) |
-| D10 | 浮层动作 = **「多选」+「复制」两条**;其余单条动作唯一真相仍在顶栏 | ①§9.1 只要求"内含多选入口",自由复制已由正文容器满足。把顶栏七项抄进浮层 = 两套可见性真相要各自维护。**否**:抄整套 |
+| D10 | 浮层动作 = **「多选」+「复制」两条**;其余单条动作唯一真相仍在顶栏 | ①§9.1 只要求"内含多选入口",自由复制已由正文容器满足。把顶栏七项抄进浮层 = 两套可见性真相要各自维护。**否**:抄整套。**u8(2026-11-22 用户裁定)推翻:浮层扩为五条,见 §17.1** |
 | D11 | 复制项可见性复用 `Message.canCopyToClipboard()`,复制动作复用 `copyMessageText(...)` | 两者都活在 `:feature:conversation`(`MessageActions.kt` **只读不改**)。顶栏与浮层同判据 = 一处真相 |
 | D12 | SIM/meta 区段的**可见性与文案规则一个字不改**(多卡才显、入向 `conversation_incoming_sim_name`、空名不显、聚簇整段抑制) | §3.10-6:这套判定有 legacy 锚点(旧 `ConversationMessageView` 的 `sim_name`/`message_status` 行),且今天**零测试**。本票给它上锁(T19–T21),不在同一票里既改规则又补锁 |
 | D13 | 文本气泡最大宽 = `widthIn(max = LocalConfiguration.current.screenWidthDp.dp * MessagingBubble.maxWidthFraction)`,`maxWidthFraction = 0.78f`(`us`) | §3.7:该写法截断精确(249.6/250.0)。今天文本气泡**无上限**,长文本一路顶到行两端,D7/D8 的尾角在这种形状下读不出聚簇。**否**:固定 200dp 上限(平板上荒谬)、`fillMaxWidth(0.78f)`(那是**强制**宽度,短气泡会被撑开) |
@@ -1049,7 +1050,8 @@ G14 措辞同 ⑦ G10:**不允许任何既有失败**。Windows 上跑前照 AGE
 
 - **R-1** 浮层与顶栏的**动作重叠**:今天浮层只有「多选」「复制」两条(D10)。
   若产品要把转发/详情/分享也放进浮层,那要先解决"两处可见性真相"的收敛方向(把动作集抽成
-  一个 `List<MessageAction>` 由一处计算),那是独立的重构票。
+  一个 `List<MessageAction>` 由一处计算),那是独立的重构票。**u8(2026-11-22 用户裁定)已做:
+  浮层扩为五条,可见性判定仍单点在 `Message` 扩展,见 §17.1。**
 - **R-2** `MessagingAvatarSize.bubble = 28dp` **仍零调用点**。① 的 KDoc 说"③ 起用",
   本票**不用**它并在 §0 明写理由:气泡旁画不画头像、群聊画谁,是产品裁(需要用户拍),
   且入向/出向两侧的头像与 ②b 的 `avatarTilesOf` 投影要一起设计。**留下的尾巴**:
@@ -1738,3 +1740,48 @@ actions 段整块替换（§8.2 的"两条"变五条，逐项带图标；`buildL
 | `AGENTS.md` Gotcha 8 / 12 / Testing Quirks | — | 补三条本轮浮出的实测：`TestTag` 不随合并上收而 `selected` 会；`DpRect` 没有 `center`；长按 `SelectionContainer` 在 NATIVE 图形模式下仍炸 magnifier（PT-C1 是新增证据，旧记的那条只说了软渲染） |
 
 
+
+
+## 17. u8 追加裁定：浮层动作补全 + 多选批量复制/转发（2026-11-22 用户裁定）
+
+本节是 u8 票（`docs/tickets/u8-message-action-completion.md`）对 ③ 的三处翻案登记；
+细节以票据为准，这里只记**推翻了什么**。
+
+### 17.1 D10 / §13.2 R-1 被推翻：浮层动作集从两条扩为五条
+
+- 浮层动作 = **多选 / 复制文字 / 转发 / 查看详情 / 删除**（顺序即此；删除为
+  `destructive` 观感）。转发与复制的可见性门控与顶栏**同源**
+  （`canForwardMessage` / `canCopyToClipboard`，`MessageActions.kt` 不动），
+  详情与删除常驻。R-1 里"两套可见性真相要各自维护"的顾虑以"可见性判定扩展
+  全部落在 `Message` 扩展一处"化解——浮层与顶栏各自**引用**同一真相，不各自计算。
+- 顶栏仍是**分享 / 保存附件 / 重发 / 下载**这四个单条动作的唯一真相（一字未动）；
+  查看/删除/转发/复制在两处语义同源（浮层删除复用屏级确认框、详情复用
+  `detailsMessage`、转发汇入 `onForwardMessages`）。
+- 动作项构造仍受 ③ §8.2 的 buildList 限制（`stringResource` 是 @Composable）——
+  五条以 `listOfNotNull` + 条件表达式写在组合体内文（u8 实测沿用）。
+
+### 17.2 多选复制/转发批量生效（新能力，旧版无）
+
+- 选择顶栏：复制对"任一可复制"生效（按时间正序拼接、无文本条目跳过）；转发对
+  "整批均可转发"生效（合并为一份草稿，不静默丢弃不可转发条目——两条门控不对称
+  的语义根源）。分享/详情/重发/下载保持旧版单条门控一字不改。
+- 屏回调 `onForwardMessage: (Message) -> Unit` 泛化为
+  `onForwardMessages: (List<Message>) -> Unit`；桥侧 `mergedForwardDraft(messages)`
+  合并（单条 = 单元素列表，同一入口）。
+
+### 17.3 转发断腿修复：draft_data extra 终于有了消费者
+
+u8 探索发现（票面登记）：`UIIntentsImpl.getConversationActivityIntent` 把
+`DraftMessage` 放进 ConversationActivity 的 intent extra，但该壳从不消费——
+转发选完目标会话 composer 恒空白（③ 交付时转发链本身就没打通，s7a5 的
+"intent 实发 = 真机复核项"条款实际拦住了它）。u8 修复：
+
+- ConversationActivity 读回 extra（IntentCompat 形照 ForwardMessageActivity），
+  两个装载分支（既有会话 / 新建会话就地切换）都下传；
+- 绑定层投影为域种子 `ConversationDraftSeed`（:feature:conversation；:app 的
+  `DraftMessage` 因 @Parcelize 不可下沉，见其 KDoc）经 assisted factory 注入
+  VM——组合内 `hiltViewModel` 保持内联进目标组合参数（compose-rules
+  ViewModelInjection 约定），**不走** 屏级函数播种（那是被规则打回的中间形态）；
+- VM init 播种顶替 composer 全量并置 `userEdited` 挡 DB 草稿流覆盖；VM fresh
+  实例播一次（配置变更 VM 存活不重播，进程死亡/CLEAR_TOP 重建由 intent 重读 +
+  DB 草稿腿兜底）。"分享进会话"（sms_body 路径，同 extra）顺带复活。
