@@ -33,5 +33,7 @@ data class SubscriptionSettingsUiState(
     val autoRetrieveMms: Boolean = true,
     val autoRetrieveMmsWhenRoaming: Boolean = false,
     val deliveryReports: Boolean = false,
+    /** u9:垃圾拦截开关(默认 true = 票面 §7 裁定 5;只门禁拦截,验证码提取不受门)。 */
+    val spamFilterEnabled: Boolean = true,
     val editable: Boolean = true,
 )

@@ -52,6 +52,9 @@ class SettingsScreenSmokeTest {
         override suspend fun setAutoRetrieveMms(subId: Int, enabled: Boolean) = Unit
         override suspend fun setAutoRetrieveMmsWhenRoaming(subId: Int, enabled: Boolean) = Unit
         override suspend fun setDeliveryReports(subId: Int, enabled: Boolean) = Unit
+
+        // 补接口新成员(u9)。
+        override suspend fun setSpamFilter(subId: Int, enabled: Boolean) = Unit
         override suspend fun getMmsTransportMode() = MmsTransportPreference.AUTO
         override suspend fun setMmsTransportMode(mode: MmsTransportPreference) = Unit
     }

@@ -77,6 +77,11 @@ class SettingsViewModelTest {
             calls += "delivery=$subId,$enabled"
         }
 
+        // 补接口新成员(u9)。
+        override suspend fun setSpamFilter(subId: Int, enabled: Boolean) {
+            calls += "spamfilter=$subId,$enabled"
+        }
+
         override suspend fun getMmsTransportMode(): MmsTransportPreference = transport
         override suspend fun setMmsTransportMode(mode: MmsTransportPreference) {
             calls += "transport=$mode"; transport = mode

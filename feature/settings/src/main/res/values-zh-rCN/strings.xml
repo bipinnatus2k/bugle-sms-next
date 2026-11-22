@@ -27,6 +27,9 @@
     <string name="roaming_row">漫游时自动检索</string>
     <string name="roaming_summary">漫游时自动检索彩信</string>
     <string name="advanced_category">高级</string>
+    <string name="spam_filter_category">垃圾拦截</string>
+    <string name="spam_filter_row">拦截垃圾短信</string>
+    <string name="spam_filter_summary">在通知弹出前拦截疑似垃圾短信;验证码提取不受此开关影响</string>
     <string name="delivery_reports_row">短信送达情况报告</string>
     <string name="delivery_reports_summary">了解您发的每条短信的送达情况</string>
 

@@ -31,6 +31,10 @@
     <string name="roaming_row">Roaming auto-retrieve</string>
     <string name="roaming_summary">Automatically retrieve MMS when roaming</string>
     <string name="advanced_category">Advanced</string>
+    <!-- u9 T4: per-subscription spam filter -->
+    <string name="spam_filter_category">Spam filtering</string>
+    <string name="spam_filter_row">Block spam messages</string>
+    <string name="spam_filter_summary">Intercept suspected spam before notification; verification codes are always extracted</string>
     <string name="delivery_reports_row">SMS delivery reports</string>
     <string name="delivery_reports_summary">Request a delivery report for each SMS you send</string>
 

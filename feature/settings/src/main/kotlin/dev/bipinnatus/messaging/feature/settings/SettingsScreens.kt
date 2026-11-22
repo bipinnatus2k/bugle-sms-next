@@ -393,6 +393,18 @@ fun PerSubscriptionSettingsScreen(
                     )
                 }
             }
+            // u9:垃圾拦截开关(独立小节,与 MMS/送达报告并列;高级区不再受
+            // deliveryReportsAllowed 门——垃圾拦截非运营商能力)。
+            item { SectionHeader(stringResource(R.string.spam_filter_category)) }
+            item {
+                SwitchRow(
+                    title = stringResource(R.string.spam_filter_row),
+                    summary = stringResource(R.string.spam_filter_summary),
+                    checked = state.spamFilterEnabled,
+                    enabled = state.editable,
+                    onCheckedChange = viewModel::setSpamFilter,
+                )
+            }
         }
     }
 

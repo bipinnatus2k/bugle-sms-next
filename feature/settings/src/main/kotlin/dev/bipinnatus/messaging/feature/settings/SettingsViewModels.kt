@@ -99,6 +99,7 @@ class PerSubscriptionSettingsViewModel @AssistedInject constructor(
                 autoRetrieveMms = s.autoRetrieveMms,
                 autoRetrieveMmsWhenRoaming = s.autoRetrieveMmsWhenRoaming,
                 deliveryReports = s.deliveryReports,
+                spamFilterEnabled = s.spamFilterEnabled,
                 editable = s.editable,
             )
         }
@@ -130,6 +131,12 @@ class PerSubscriptionSettingsViewModel @AssistedInject constructor(
     fun setDeliveryReports(enabled: Boolean) {
         _state.value = _state.value.copy(deliveryReports = enabled)
         viewModelScope.launch { settingsRepository.setDeliveryReports(subId, enabled) }
+    }
+
+    /** u9:垃圾拦截开关(只门禁拦截;验证码提取随分析照跑,不受此门)。 */
+    fun setSpamFilter(enabled: Boolean) {
+        _state.value = _state.value.copy(spamFilterEnabled = enabled)
+        viewModelScope.launch { settingsRepository.setSpamFilter(subId, enabled) }
     }
 
     @AssistedFactory
