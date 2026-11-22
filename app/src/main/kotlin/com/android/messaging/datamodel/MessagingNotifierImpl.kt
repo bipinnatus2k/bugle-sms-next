@@ -382,6 +382,33 @@ class MessagingNotifierImpl @Inject constructor(
         } catch (_: Exception) {
             // 通知本体已可发,无回复动作降级。
         }
+        // u9 T3:最新行带验证码 → 「复制验证码」动作(SmsCodeCopyReceiver 承载;
+        // 折叠态动作 = 快捷回复 + 本条,展示无压力)。动作意图带整条 code——通知即
+        // 自包含,receiver 不回库(通知数据源就是行集快照)。
+        latest.verificationCode?.let { code ->
+            val copyIntent = Intent(context, com.android.messaging.receiver.SmsCodeCopyReceiver::class.java)
+                .setAction(com.android.messaging.receiver.SmsCodeCopyReceiver.ACTION_COPY_SMS_CODE)
+                .putExtra(com.android.messaging.receiver.SmsCodeCopyReceiver.EXTRA_CODE, code)
+                .putExtra(
+                    com.android.messaging.receiver.SmsCodeCopyReceiver.EXTRA_CONVERSATION_ID,
+                    convId.toString(),
+                )
+            // 请求码与 content/reply 的 convId 取模族错开(同族 requestCode 不同类型
+            // 意图在 FLAG_UPDATE_CURRENT 下的覆写面隔离开)。
+            val copyPendingIntent = PendingIntent.getBroadcast(
+                context,
+                (convId % (Int.MAX_VALUE - 1)).toInt() + CODE_COPY_REQUEST_OFFSET,
+                copyIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            )
+            builder.addAction(
+                NotificationCompat.Action.Builder(
+                    R.drawable.ic_content_copy,
+                    context.getString(R.string.notification_copy_code),
+                    copyPendingIntent,
+                ).build(),
+            )
+        }
         NotificationManagerCompat.from(context)
             .notify(MESSAGES_TAG, convId.toInt(), builder.build())
     }
@@ -448,6 +475,10 @@ class MessagingNotifierImpl @Inject constructor(
         const val SUMMARY_ID = 2
         const val MESSAGES_GROUP = "sms"
         const val ERROR_LIST_REQUEST = 4
+
+        /** u9:复制验证码动作的 PendingIntent 请求码偏移(与 convId 取模族错开)。 */
+        const val CODE_COPY_REQUEST_OFFSET = 5
+
         /** 陈年失败不再系统通知的年龄上限(用户裁定;legacy 无此机制)。 */
         const val FAILURE_NOTIFY_MAX_AGE_MS = 3L * 24 * 60 * 60 * 1000
         const val MAX_MESSAGES = 8

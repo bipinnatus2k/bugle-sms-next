@@ -239,6 +239,8 @@
     <string name="notification_reply_via_mms">Reply via MMS</string>
     <!-- Notification voice reply prompt (visible on wearable device only). [CHAR LIMIT=15] -->
     <string name="notification_reply_prompt">Reply</string>
+    <!-- u9: notification action label - copy the extracted verification code to the clipboard. [CHAR LIMIT=15] -->
+    <string name="notification_copy_code">Copy code</string>
     <string name="ellipsis" translatable="false">...</string>
     <!-- The bottom line on a wearable notification that shows how many participants in the conversation -->
     <plurals name="wearable_participant_count">

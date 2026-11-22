@@ -245,4 +245,64 @@ class MessagingNotifierImplTest {
             posted.`when`,
         )
     }
+
+    // ---- u9 T3:验证码通知动作(latest 行带码 → 动作在场;意图自包含,receiver 测试
+    // 另行覆盖剪贴板/取消腿)-----------------------------------------------------
+
+    private fun seedCodeConversation(convId: Long, messageId: Long, code: String?) {
+        val received = System.currentTimeMillis() - 30_000L
+        exec(
+            "INSERT INTO conversations (_id, sort_timestamp, archive_status, name) " +
+                "VALUES ($convId, 1000, 0, '银行')",
+        )
+        exec(
+            "INSERT INTO messages (_id, conversation_id, message_status, received_timestamp, " +
+                "read, seen) VALUES ($messageId, $convId, 100, $received, 0, 0)",
+        )
+        exec(
+            "INSERT INTO parts (_id, message_id, conversation_id, text, content_type) " +
+                "VALUES ($messageId, $messageId, $convId, '您的验证码135790', 'text/plain')",
+        )
+        if (code != null) {
+            exec(
+                "INSERT INTO message_analysis (message_id, spam_verdict, spam_score, " +
+                    "spam_source, verification_code, latency_us, analyzed_at, intercepted) " +
+                    "VALUES ($messageId, 'CLEAN', 0.0, 'NONE', '$code', 0, $received, 0)",
+            )
+        }
+    }
+
+    @Test
+    fun updateMessages_latestRowWithCode_addsCopyCodeAction() = runTest {
+        seedCodeConversation(101, 102, code = "135790")
+
+        notifier.updateMessages(silent = false, conversationId = null)
+
+        val posted = manager.activeNotifications.single { it.id == 101 }.notification
+        val copyTitle = RuntimeEnvironment.getApplication()
+            .getString(com.android.messaging.R.string.notification_copy_code)
+        // 快捷回复动作在本环境降级缺席(UIIntents 无 Hilt 图,既有 try/catch 语义),
+        // 动作区断言只锁复制动作本身;两动作并存的组合形态由真机复核。
+        val actions = posted.actions.orEmpty()
+        val copyAction = actions.firstOrNull { it.title == copyTitle }
+        assertNotNull(
+            "「复制验证码」动作必须在场(动作集 = ${actions.map { it.title }})",
+            copyAction,
+        )
+    }
+
+    @Test
+    fun updateMessages_latestRowWithoutCode_hasNoCopyCodeAction() = runTest {
+        seedCodeConversation(103, 104, code = null)
+
+        notifier.updateMessages(silent = false, conversationId = null)
+
+        val posted = manager.activeNotifications.single { it.id == 103 }.notification
+        val copyTitle = RuntimeEnvironment.getApplication()
+            .getString(com.android.messaging.R.string.notification_copy_code)
+        assertTrue(
+            "无码行不得挂复制动作(动作集 = ${posted.actions.orEmpty().map { it.title }})",
+            posted.actions.orEmpty().none { it.title == copyTitle },
+        )
+    }
 }

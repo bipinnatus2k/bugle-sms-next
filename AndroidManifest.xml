@@ -342,6 +342,12 @@
 
         <!-- Sms and Mms related items -->
 
+        <!-- u9 T3: notification "copy verification code" action carrier (not exported:
+             reachable only from this app's own notification actions; no intent-filter). -->
+        <receiver
+            android:name=".receiver.SmsCodeCopyReceiver"
+            android:exported="false" />
+
         <!-- Intents for Notification and Pre-KLP Delivery -->
         <!-- Registered with the highest possible priority (max_int) -->
         <receiver

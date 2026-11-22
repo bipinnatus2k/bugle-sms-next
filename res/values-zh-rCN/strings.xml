@@ -83,6 +83,8 @@
     <string name="notification_reply_via_sms" msgid="6990127304684161722">"通过短信回复"</string>
     <string name="notification_reply_via_mms" msgid="6706012871186064035">"通过彩信回复"</string>
     <string name="notification_reply_prompt" msgid="1836023392294480241">"回复"</string>
+    <!-- u9 T3:新增条目(未走 AOSP 翻译管线,无 msgid) -->
+    <string name="notification_copy_code">"复制验证码"</string>
     <plurals name="wearable_participant_count" formatted="false" msgid="3037889420270036143">
       <item quantity="other"><xliff:g id="COUNT_1">%d</xliff:g> 位参与者</item>
       <item quantity="one"><xliff:g id="COUNT_0">%d</xliff:g> 位参与者</item>
