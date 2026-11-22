@@ -48,6 +48,9 @@ include(":feature:search")
 include(":feature:widgets")
 
 include(":core:mmslib")
+// SMS content analysis (u9): receive-gate rules engine — spam keyword scoring +
+// verification-code extraction (SmsCodeHelper Apache-2.0 port). Contract in :core:domain.
+include(":core:analysis")
 // Clean-room chat UI primitives (spec 01): avatar / bubble / list row / swipe / composer.
 // Tokens live in :core:designsystem; this module holds the components that consume them.
 include(":core:chatui")

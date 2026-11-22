@@ -1,0 +1,72 @@
+package dev.bipinnatus.messaging.core.analysis
+
+import dev.bipinnatus.messaging.core.domain.MessageAnalysis
+import dev.bipinnatus.messaging.core.domain.SpamSource
+import dev.bipinnatus.messaging.core.domain.SpamVerdict
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+/**
+ * 分析器组合面测试(u9 T1):验证码守卫(码在身永不拦)/ verdict-source 组合 /
+ * 失败策略(超时 → unknown;分析体异常 → unknown)。引擎以 lambda 替身驱动,
+ * 组合逻辑与真实引擎的接线由 AnalysisModule 的方法引用装配保证。
+ */
+class SmsContentAnalyzerImplTest {
+
+    private fun analyzer(
+        code: (String) -> String? = { null },
+        spam: SpamEvaluation = SpamEvaluation(0, false, 0f),
+        timeoutMillis: Long = DEFAULT_TEST_TIMEOUT_MILLIS,
+    ): SmsContentAnalyzerImpl = SmsContentAnalyzerImpl(code, { spam }, timeoutMillis)
+
+    @Test
+    fun spamVerdictPassesThroughWithRulesSource() = runTest {
+        val result = analyzer(spam = SpamEvaluation(2, true, 1f))
+            .analyze("1065710", "双11大促回T退订", 4)
+        assertEquals(SpamVerdict.SPAM, result.spamVerdict)
+        assertEquals(SpamSource.RULES, result.spamSource)
+        assertEquals(1f, result.spamScore, 0.001f)
+        assertEquals(null, result.verificationCode)
+    }
+
+    @Test
+    fun cleanWithNoRulesHasNoneSource() = runTest {
+        val result = analyzer().analyze("13800138000", "明天开会", 4)
+        assertEquals(SpamVerdict.CLEAN, result.spamVerdict)
+        assertEquals(SpamSource.NONE, result.spamSource)
+        assertEquals(0f, result.spamScore, 0.001f)
+    }
+
+    @Test
+    fun verificationCodeGuardsAgainstSpamVerdict() = runTest {
+        // 码守卫:规则判 SPAM 但验证码在身 → CLEAN,码与计分保留(观测)。
+        val result = analyzer(
+            code = { "4321" },
+            spam = SpamEvaluation(2, true, 1f),
+        ).analyze("10690", "验证码4321,回T退订", 4)
+        assertEquals(SpamVerdict.CLEAN, result.spamVerdict)
+        assertEquals("4321", result.verificationCode)
+        assertEquals(SpamSource.RULES, result.spamSource)
+        assertEquals(1f, result.spamScore, 0.001f)
+    }
+
+    @Test
+    fun timeoutYieldsUnknown() = runTest {
+        // timeoutMillis = 0:预算为零,块不可执行 → unknown(超时路径裁判)。
+        val result = analyzer(timeoutMillis = 0).analyze("10086", "验证码9988", 4)
+        assertEquals(MessageAnalysis.unknown(), result)
+    }
+
+    @Test
+    fun analysisExceptionYieldsUnknown() = runTest {
+        val result = analyzer(
+            code = { throw IllegalStateException("rules engine exploded") },
+        ).analyze("10086", "验证码9988", 4)
+        assertEquals(MessageAnalysis.unknown(), result)
+    }
+
+    private companion object {
+        const val DEFAULT_TEST_TIMEOUT_MILLIS = 1000L
+    }
+}
