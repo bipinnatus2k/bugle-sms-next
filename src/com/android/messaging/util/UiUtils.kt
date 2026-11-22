@@ -24,7 +24,6 @@ import android.view.View
 import android.view.animation.Animation
 import android.view.animation.ScaleAnimation
 import android.widget.Toast
-import com.android.messaging.Factory
 import com.android.messaging.R
 import com.android.messaging.ui.UIIntents
 
@@ -60,7 +59,7 @@ object UiUtils {
     }
 
     private fun getApplicationContext(): Context {
-        return Factory.get().applicationContext
+        return BugleStaticContext.get()
     }
 
 

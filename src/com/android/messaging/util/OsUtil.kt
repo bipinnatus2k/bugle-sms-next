@@ -21,7 +21,6 @@ import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
 import android.os.UserManager
-import com.android.messaging.Factory
 import java.util.Hashtable
 
 /**
@@ -36,7 +35,7 @@ object OsUtil {
     @JvmStatic
     fun isSecondaryUser(): Boolean {
         if (sIsSecondaryUser == null) {
-            val context = Factory.get().applicationContext
+            val context = BugleStaticContext.get()
             var isSecondaryUser = false
 
             val uh = android.os.Process.myUserHandle()
@@ -91,7 +90,7 @@ object OsUtil {
         if (!sPermissions.containsKey(permission) ||
             sPermissions[permission] == PackageManager.PERMISSION_DENIED
         ) {
-            val context = Factory.get().applicationContext
+            val context = BugleStaticContext.get()
             val permissionState = context.checkSelfPermission(permission)
             sPermissions[permission] = permissionState
         }

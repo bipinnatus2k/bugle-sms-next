@@ -27,7 +27,7 @@ import android.text.TextUtils
 
 import androidx.collection.SimpleArrayMap
 
-import com.android.messaging.Factory
+import com.android.messaging.util.BugleStaticContext
 import com.android.messaging.util.Assert
 import com.android.messaging.util.LogUtil
 
@@ -114,7 +114,7 @@ class MediaScratchFileProvider : FileProvider() {
         }
 
         private fun getFileWithExtension(path: String?, extension: String?): File? {
-            val context: Context = Factory.get().applicationContext
+            val context: Context = BugleStaticContext.get()
             val filePath = File(getDirectory(context),
                 if (TextUtils.isEmpty(extension)) path else path + "." + extension)
 

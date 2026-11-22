@@ -26,17 +26,17 @@ import android.graphics.Point
 import android.net.Uri
 import android.os.Bundle
 
-import com.android.messaging.Factory
-import com.android.messaging.datamodel.data.MessageData
 import com.android.messaging.util.ConversationIdSet
 
 /**
  * A central repository of Intents used to start activities.
  *
- * S7b L3a:Java -> Kotlin 逐行搬移。保留抽象类形态(Factory/FactoryImpl/TestFactory 的
- * getUIIntents 缝在本批后仍为 Java,且 UIIntentsImpl 是唯一生产实现——非 object):
- * 常量以 companion const val 落位(Java 消费方 UIIntents.UI_INTENT_EXTRA_* / 
- * UIIntents.ACTION_RESET_NOTIFICATIONS 语法不变),get() 以 @JvmStatic 落位。
+ * S7b L3a:Java -> Kotlin 逐行搬移。保留抽象类形态(UIIntentsImpl 是唯一生产实现——
+ * 非 object):常量以 companion const val 落位,get() 以 @JvmStatic 落位。
+ *
+ * S13③:Factory/FactoryImpl/TestFactory 的 getUIIntents 缝消亡——get() 改
+ * EntryPoint 直取(testOverride 供无 Hilt 特征测试),抽象签名携型的草稿载体
+ * MessageData 整体换型 DraftMessage(见 DraftMessage.kt)。
  */
 abstract class UIIntents {
     /**
@@ -53,7 +53,7 @@ abstract class UIIntents {
     open fun launchConversationActivity(
         context: Context,
         conversationId: String?,
-        draft: MessageData?,
+        draft: DraftMessage?,
     ) {
         launchConversationActivity(context, conversationId, draft, null,
             false /* withCustomTransition */)
@@ -65,7 +65,7 @@ abstract class UIIntents {
     abstract fun launchConversationActivity(
         context: Context,
         conversationId: String?,
-        draft: MessageData?,
+        draft: DraftMessage?,
         activityOptions: Bundle?,
         withCustomTransition: Boolean,
     )
@@ -106,7 +106,7 @@ abstract class UIIntents {
     /**
      * Launch an activity to start a new conversation
      */
-    abstract fun launchCreateNewConversationActivity(context: Context, draft: MessageData?)
+    abstract fun launchCreateNewConversationActivity(context: Context, draft: DraftMessage?)
 
     /**
      * Launch an activity to change settings.
@@ -151,7 +151,7 @@ abstract class UIIntents {
     /**
      * Launch an activity to let the user forward a message
      */
-    abstract fun launchForwardMessageActivity(context: Context, message: MessageData)
+    abstract fun launchForwardMessageActivity(context: Context, message: DraftMessage)
 
     /**
      * Launch an activity to show details for a VCard
@@ -224,7 +224,7 @@ abstract class UIIntents {
     abstract fun getPendingIntentForConversationActivity(
         context: Context,
         conversationId: String?,
-        draft: MessageData?,
+        draft: DraftMessage?,
     ): PendingIntent
 
     /**
@@ -283,9 +283,24 @@ abstract class UIIntents {
     abstract fun launchBrowserForUrl(context: Context, url: String)
 
     companion object {
+        // S13③:测试注入位(Robolectric 特征测试无 Hilt;QueueEngineAccess 同款纪律,
+        // 每测试须在 finally 清除)。
+        @Volatile
+        var testOverride: UIIntents? = null
+
+        /**
+         * S13③:原 Factory 缝的 getUIIntents()(FactoryImpl.kt:168 构造)随 Factory
+         * 四件消亡,体改 EntryPoint 直取(BugleStaticContext 引导装配的上下文;24 处
+         * :app 直呼点签名零改)。UIIntentsImpl 为 @Singleton @Inject(构造零依赖),
+         * 绑定见 UIIntentsImpl.kt 的 UIIntentsModule。
+         */
         @JvmStatic
         fun get(): UIIntents {
-            return Factory.get().getUIIntents()
+            testOverride?.let { return it }
+            return dagger.hilt.android.EntryPointAccessors.fromApplication(
+                com.android.messaging.util.BugleStaticContext.get(),
+                UIIntentsEntryPoint::class.java,
+            ).uiIntents()
         }
 
         // Intent extras
@@ -351,4 +366,14 @@ abstract class UIIntents {
         // Message position to scroll to.
         const val UI_INTENT_EXTRA_MESSAGE_POSITION = "message_position"
     }
+}
+
+/**
+ * S13③:非注入消费方(UIIntents.get() 的 24 处直呼点 + 特征测试外的 EntryPoint 面)从
+ * SingletonComponent 单例图取 UIIntents 绑定的窗口(NotifierAccess 同款 EntryPoint 纪律)。
+ */
+@dagger.hilt.EntryPoint
+@dagger.hilt.InstallIn(dagger.hilt.components.SingletonComponent::class)
+interface UIIntentsEntryPoint {
+    fun uiIntents(): UIIntents
 }

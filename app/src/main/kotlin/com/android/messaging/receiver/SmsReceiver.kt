@@ -31,7 +31,6 @@ import android.provider.Telephony.Sms
 import android.telephony.SmsMessage
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
-import com.android.messaging.Factory
 import com.android.messaging.R
 import com.android.messaging.datamodel.NoConfirmationSmsSendService
 import com.android.messaging.datamodel.ReceiveOpsDirect
@@ -65,7 +64,7 @@ final class SmsReceiver : BroadcastReceiver() {
                     // TODO: update this with the actual constant from Telephony
                     "android.provider.Telephony.MMS_DOWNLOADED" == action)
             ) {
-                postNewMessageSecondaryUserNotification()
+                postNewMessageSecondaryUserNotification(context)
             }
         }
     }
@@ -157,16 +156,19 @@ final class SmsReceiver : BroadcastReceiver() {
             messageValues.put(Sms.SUBSCRIPTION_ID, subId)
 
             if (messages[0]?.messageClass == SmsMessage.MessageClass.CLASS_0) {
-                Factory.get().getUIIntents().launchClassZeroActivity(context, messageValues)
+                // S13③:Factory 的 UIIntents 取例 → UIIntents.get()(EntryPoint 缝,
+                // Class-0 分支零改)。
+                UIIntents.get().launchClassZeroActivity(context, messageValues)
             } else {
                 // S7b L2.3d:ReceiveSmsMessageAction 删除,直连入口(体=ReceiveSmsUseCase + 引擎扳机)。
-                ReceiveOpsDirect.receiveSmsAsync(messageValues)
+                ReceiveOpsDirect.receiveSmsAsync(context, messageValues)
             }
         }
 
         @JvmStatic
-        fun postNewMessageSecondaryUserNotification() {
-            val context = Factory.get().applicationContext
+        fun postNewMessageSecondaryUserNotification(context: Context) {
+            // S13③:Factory 上下文 → onReceive 的 context 直传;通知 tag
+            // (applicationContext.packageName)随 context 形参同址。
             val resources = context.resources
             val pendingIntent = UIIntents.get()
                 .getPendingIntentForSecondaryUserNewMessageNotification(context)
@@ -184,22 +186,20 @@ final class SmsReceiver : BroadcastReceiver() {
             bigTextStyle.bigText(resources.getString(R.string.secondary_user_new_message_title))
             val notification = bigTextStyle.build()!!
 
-            val notificationManager = NotificationManagerCompat.from(
-                Factory.get().applicationContext
-            )
+            val notificationManager = NotificationManagerCompat.from(context)
 
             val defaults = Notification.DEFAULT_LIGHTS or Notification.DEFAULT_VIBRATE
             notification.defaults = defaults
 
             notificationManager.notify(
-                notificationTag,
+                notificationTag(context),
                 PendingIntentConstants.SMS_SECONDARY_USER_NOTIFICATION_ID,
                 notification
             )
         }
 
-        private val notificationTag: String
-            get() = Factory.get().applicationContext.packageName + ":secondaryuser"
+        private fun notificationTag(context: Context): String =
+            context.packageName + ":secondaryuser"
 
         /**
          * Get the SMS messages from the specified SMS intent.

@@ -21,9 +21,8 @@ import android.os.Bundle
 import android.support.v7.mms.CarrierConfigValuesLoader
 import android.telephony.SubscriptionInfo
 
-import com.android.messaging.Factory
-import com.android.messaging.datamodel.data.ParticipantData
 import com.android.messaging.util.Assert
+import com.android.messaging.util.BugleStaticContext
 import com.android.messaging.util.LogUtil
 import com.android.messaging.util.PhoneUtils
 
@@ -183,7 +182,7 @@ class MmsConfig private constructor(private val mSubId: Int, private val mValues
         private val sSubIdToMmsConfigMap = HashMap<Int, MmsConfig>()
 
         // The fallback values
-        private val sFallback = MmsConfig(ParticipantData.DEFAULT_SELF_SUB_ID, Bundle())
+        private val sFallback = MmsConfig(PhoneUtils.DEFAULT_SELF_SUB_ID, Bundle())
 
         init {
             sKeyTypeMap[CarrierConfigValuesLoader.CONFIG_ENABLED_MMS] = KEY_TYPE_BOOL
@@ -240,10 +239,15 @@ class MmsConfig private constructor(private val mSubId: Int, private val mValues
 
         /**
          * Same as load() but doing it using an async thread from SafeAsyncTask thread pool.
+         *
+         * S13③:加 context 形参——Factory 的 carrierConfigValuesLoader 缝随 Factory 四件
+         * 消亡,loader 改由调用方传入的 context 在本体重建(三调用方 BugleApplication
+         * 引导链/订阅变更监听/carrier receiver 均持 context;旧体取的 Factory 上下文与
+         * 其同对象)。
          */
         @JvmStatic
-        fun loadAsync() {
-            Executors.newSingleThreadExecutor().execute { load() }
+        fun loadAsync(context: android.content.Context) {
+            Executors.newSingleThreadExecutor().execute { load(context) }
         }
 
         /**
@@ -251,8 +255,8 @@ class MmsConfig private constructor(private val mSubId: Int, private val mValues
          */
         @JvmStatic
         @Synchronized
-        fun load() {
-            val loader = Factory.get().carrierConfigValuesLoader
+        fun load(context: android.content.Context) {
+            val loader = BugleCarrierConfigValuesLoader(context.applicationContext)
             // Rebuild the entire MmsConfig map.
             synchronized(sSubIdToMmsConfigMap) { sSubIdToMmsConfigMap.clear() }
             loader.reset()
@@ -270,7 +274,7 @@ class MmsConfig private constructor(private val mSubId: Int, private val mValues
         }
 
         private fun addMmsConfig(mmsConfig: MmsConfig) {
-            Assert.isTrue(mmsConfig.mSubId != ParticipantData.DEFAULT_SELF_SUB_ID)
+            Assert.isTrue(mmsConfig.mSubId != PhoneUtils.DEFAULT_SELF_SUB_ID)
             synchronized(sSubIdToMmsConfigMap) {
                 sSubIdToMmsConfigMap[mmsConfig.mSubId] = mmsConfig
             }

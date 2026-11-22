@@ -45,11 +45,22 @@ class MessagingNotifierImplTest {
     private lateinit var notifier: MessagingNotifierImpl
     private lateinit var manager: NotificationManager
 
+    /**
+     * S13③:旧 DataModel.get() try/catch 降级(null = "无抑制")的等价 fake——恒 false
+     * (isFocused/isNewMessageObservable),保持独立测试环境与生产的抑制行为同语义
+     * (聚焦抑制面由 ReceiveSmsTestHarness 经真实 ConversationFocusState 承载)。
+     */
+    private val noSuppressionUiReads = object :
+        dev.bipinnatus.messaging.core.data.di.ConversationUiReadAccess.ConversationUiReads {
+        override fun isFocusedConversation(conversationId: String): Boolean = false
+        override fun isNewMessageObservable(conversationId: String): Boolean = false
+    }
+
     @Before
     fun setUp() {
         val context: Context = RuntimeEnvironment.getApplication()
         db = BugleDatabase.create(context, "s4-notifier-test-${System.nanoTime()}")
-        notifier = MessagingNotifierImpl(context, db.notificationDao())
+        notifier = MessagingNotifierImpl(context, db.notificationDao(), noSuppressionUiReads)
         manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
     }
 

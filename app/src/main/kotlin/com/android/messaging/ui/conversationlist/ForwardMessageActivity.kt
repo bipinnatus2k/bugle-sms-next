@@ -20,8 +20,8 @@ package com.android.messaging.ui.conversationlist
 import android.os.Bundle
 import androidx.compose.ui.platform.ComposeView
 import androidx.core.content.IntentCompat
-import com.android.messaging.datamodel.data.MessageData
 import com.android.messaging.ui.BaseBugleActivity
+import com.android.messaging.ui.DraftMessage
 import com.android.messaging.ui.UIIntents
 import com.android.messaging.ui.bindForwardMessagePicker
 import dagger.hilt.android.AndroidEntryPoint
@@ -44,8 +44,9 @@ class ForwardMessageActivity : BaseBugleActivity() {
         // S3b flip (ticket s3b-entry-flips): the pick-mode list fragment below is replaced
         // by a ComposeView picker (feature/conversationlist ConversationPickerScreen); pick
         // handling (launch conversation with the forwarded draft) lives in the Kotlin bridge.
-        val mDraftMessage: MessageData? =
-            IntentCompat.getParcelableExtra(intent,UIIntents.UI_INTENT_EXTRA_DRAFT_DATA, MessageData::class.java)
+        // S13③:载体换型 DraftMessage(extra 键名不变)。
+        val mDraftMessage: DraftMessage? =
+            IntentCompat.getParcelableExtra(intent,UIIntents.UI_INTENT_EXTRA_DRAFT_DATA, DraftMessage::class.java)
         val composeView = ComposeView(this)
         composeView.bindForwardMessagePicker(this, mDraftMessage)
         setContentView(composeView)

@@ -40,16 +40,10 @@ import androidx.localbroadcastmanager.content.LocalBroadcastManager;
 
 import com.android.messaging.CharacterizationTestApplication;
 import com.android.messaging.CharacterizationTestRule;
-import com.android.messaging.datamodel.BugleDatabaseOperations;
-import com.android.messaging.datamodel.DatabaseHelper;
-import com.android.messaging.datamodel.DatabaseHelper.ConversationColumns;
-import com.android.messaging.datamodel.DatabaseHelper.MessageColumns;
-import com.android.messaging.datamodel.DatabaseHelper.ParticipantColumns;
-import com.android.messaging.datamodel.data.MessageData;
-import com.android.messaging.datamodel.data.ParticipantData;
 import com.android.messaging.receiver.SmsReceiver;
 import com.android.messaging.ui.ClassZeroActivity;
 import com.android.messaging.ui.UIIntents;
+import com.android.messaging.util.PhoneUtils;
 
 import org.junit.After;
 import org.junit.Before;
@@ -64,10 +58,8 @@ import org.robolectric.shadows.ShadowContentResolver;
 import org.robolectric.shadows.ShadowContentResolver.InsertStatement;
 import org.robolectric.shadows.ShadowSubscriptionManager;
 
-import java.lang.reflect.Field;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 import java.util.concurrent.atomic.AtomicReference;
 
 /**
@@ -102,16 +94,10 @@ public class ReceiveSmsMessageActionCharacterizationTest {
     public final CharacterizationTestRule rule = new CharacterizationTestRule();
 
     @Before
-    public void resetLegacyStaticParticipantCaches() throws Exception {
-        // Infra gap workaround: CharacterizationTestRule rebuilds bugle_db per test, but two
-        // participant-id caches are plain statics on the sandbox classloader and survive across
-        // tests. Without this reset, test N+1 reuses participant ROW IDS recorded during test N,
-        // so the fresh database has no such rows and the action chain dies with NPEs
-        // (BugleDatabaseOperations.java:70, ParticipantData.java:48). Reflection stays in the
-        // test source set: src/** is untouched.
-        clearStaticMap(BugleDatabaseOperations.class
-                .getDeclaredField("sNormalizedPhoneNumberToParticipantIdCache"));
-        clearStaticMap(ParticipantData.class.getDeclaredField("sSubIdtoParticipantIdCache"));
+    public void installReceiveUseCaseChain() {
+        // S13③:BDO/ParticipantData 的两个静态 participant-id 缓存随符号消亡(缓存的现代
+        // 承接 = SyncConversationOrchestrator 的 run 级缓存,非跨测试静态),反射重置块随之
+        // 退役;rule 的静态复位面见 CharacterizationTestRule.resetSandboxStatics。
         // Y4 flip: install the real use case chain into the ReceiveSmsAccess test seam.
         ReceiveSmsTestHarness.install(rule);
     }
@@ -119,13 +105,6 @@ public class ReceiveSmsMessageActionCharacterizationTest {
     @After
     public void clearReceiveUseCaseOverride() {
         ReceiveSmsTestHarness.clear();
-    }
-
-    private static void clearStaticMap(final Field field) throws Exception {
-        field.setAccessible(true);
-        synchronized (field.get(null)) {
-            ((Map<?, ?>) field.get(null)).clear();
-        }
     }
 
     private static final String SENDER = "15557654321";
@@ -259,38 +238,34 @@ public class ReceiveSmsMessageActionCharacterizationTest {
 
         // --- bugle messages row ------------------------------------------------
         rule.runOffMainThread(() -> {
-            try (Cursor cursor = DatabaseHelper.getInstance(rule.getApplicationContext()).getDatabase().query(
-                    DatabaseHelper.MESSAGES_TABLE,
-                    new String[] { MessageColumns.STATUS, MessageColumns.READ,
-                            MessageColumns.SEEN, MessageColumns.CONVERSATION_ID,
-                            MessageColumns.SMS_MESSAGE_URI, MessageColumns.RECEIVED_TIMESTAMP },
-                    null, null, null, null, null)) {
+            try (Cursor cursor = rule.getRoomDatabase().getOpenHelper().getWritableDatabase().query(
+                    "SELECT message_status, read, seen, conversation_id, sms_message_uri, "
+                            + "received_timestamp FROM messages", new Object[0])) {
                 assertEquals("exactly one bugle message row", 1, cursor.getCount());
                 assertTrue(cursor.moveToFirst());
                 // MessageData.createReceivedSmsMessage (MessageData.java:288):
                 // mStatus = BUGLE_STATUS_INCOMING_COMPLETE (100).
-                assertEquals(MessageData.BUGLE_STATUS_INCOMING_COMPLETE,
-                        cursor.getInt(cursor.getColumnIndexOrThrow(MessageColumns.STATUS)));
+                assertEquals(100 /* BUGLE_STATUS_INCOMING_COMPLETE */,
+                        cursor.getInt(cursor.getColumnIndexOrThrow("message_status")));
                 // seen/read were false: not focused, not observable, not blocked
                 // (ReceiveSmsMessageAction.java:107-110).
-                assertEquals(0, cursor.getInt(cursor.getColumnIndexOrThrow(MessageColumns.READ)));
-                assertEquals(0, cursor.getInt(cursor.getColumnIndexOrThrow(MessageColumns.SEEN)));
+                assertEquals(0, cursor.getInt(cursor.getColumnIndexOrThrow("read")));
+                assertEquals(0, cursor.getInt(cursor.getColumnIndexOrThrow("seen")));
                 // ReceiveSmsMessageAction.java:147-148 stores the telephony insert uri.
                 assertEquals(telephonyUri, cursor.getString(
-                        cursor.getColumnIndexOrThrow(MessageColumns.SMS_MESSAGE_URI)));
+                        cursor.getColumnIndexOrThrow("sms_message_uri")));
                 assertEquals(DATE, cursor.getLong(
-                        cursor.getColumnIndexOrThrow(MessageColumns.RECEIVED_TIMESTAMP)));
+                        cursor.getColumnIndexOrThrow("received_timestamp")));
                 assertEquals("1", cursor.getString(
-                        cursor.getColumnIndexOrThrow(MessageColumns.CONVERSATION_ID)));
+                        cursor.getColumnIndexOrThrow("conversation_id")));
             }
         });
 
         // Text part stored (MessagePartData.createTextMessagePart, MessageData.java:292,
         // persisted by insertNewMessageInTransaction, BugleDatabaseOperations.java:1035).
         rule.runOffMainThread(() -> {
-            try (Cursor cursor = DatabaseHelper.getInstance(rule.getApplicationContext()).getDatabase().query(
-                    DatabaseHelper.PARTS_TABLE,
-                    new String[] { "text" }, null, null, null, null, null)) {
+            try (Cursor cursor = rule.getRoomDatabase().getOpenHelper().getWritableDatabase().query(
+                    "SELECT text FROM parts", new Object[0])) {
                 assertEquals(1, cursor.getCount());
                 assertTrue(cursor.moveToFirst());
                 assertEquals(BODY, cursor.getString(0));
@@ -299,30 +274,26 @@ public class ReceiveSmsMessageActionCharacterizationTest {
 
         // --- conversation row ---------------------------------------------------
         rule.runOffMainThread(() -> {
-            try (Cursor cursor = DatabaseHelper.getInstance(rule.getApplicationContext()).getDatabase().query(
-                    DatabaseHelper.CONVERSATIONS_TABLE,
-                    new String[] { ConversationColumns._ID, ConversationColumns.SMS_THREAD_ID,
-                            ConversationColumns.SNIPPET_TEXT, ConversationColumns.SORT_TIMESTAMP,
-                            ConversationColumns.PARTICIPANT_COUNT,
-                            ConversationColumns.CURRENT_SELF_ID },
-                    null, null, null, null, null)) {
+            try (Cursor cursor = rule.getRoomDatabase().getOpenHelper().getWritableDatabase().query(
+                    "SELECT _id, sms_thread_id, snippet_text, sort_timestamp, "
+                            + "participant_count, current_self_id FROM conversations", new Object[0])) {
                 assertEquals("exactly one conversation", 1, cursor.getCount());
                 assertTrue(cursor.moveToFirst());
                 assertEquals(THREAD_ID, cursor.getLong(
-                        cursor.getColumnIndexOrThrow(ConversationColumns.SMS_THREAD_ID)));
+                        cursor.getColumnIndexOrThrow("sms_thread_id")));
                 // updateConversationMetadataInTransaction -> snippet
                 // (addSnippetTextAndPreviewToContentValues, BugleDatabaseOperations.java:581).
                 assertEquals(BODY, cursor.getString(
-                        cursor.getColumnIndexOrThrow(ConversationColumns.SNIPPET_TEXT)));
+                        cursor.getColumnIndexOrThrow("snippet_text")));
                 // SORT_TIMESTAMP = message received time (BugleDatabaseOperations.java:527).
                 assertEquals(DATE, cursor.getLong(
-                        cursor.getColumnIndexOrThrow(ConversationColumns.SORT_TIMESTAMP)));
+                        cursor.getColumnIndexOrThrow("sort_timestamp")));
                 // Surprise: PARTICIPANT_COUNT counts SENDERS only - getOrCreateConversation
                 // passes [rawSender] (BugleDatabaseOperations.java:190-192) and
                 // createConversationInTransaction stores participants.size()
                 // (BugleDatabaseOperations.java:359); the self id lives in CURRENT_SELF_ID.
                 assertEquals(1, cursor.getInt(
-                        cursor.getColumnIndexOrThrow(ConversationColumns.PARTICIPANT_COUNT)));
+                        cursor.getColumnIndexOrThrow("participant_count")));
             }
         });
 
@@ -334,12 +305,9 @@ public class ReceiveSmsMessageActionCharacterizationTest {
         // (c) the message self for SUB_ID_2 (ReceiveSmsMessageAction.java:144-145).
         final List<String> participants = new ArrayList<>();
         rule.runOffMainThread(() -> {
-            try (Cursor cursor = DatabaseHelper.getInstance(rule.getApplicationContext()).getDatabase().query(
-                    DatabaseHelper.PARTICIPANTS_TABLE,
-                    new String[] { ParticipantColumns.SUB_ID,
-                            ParticipantColumns.NORMALIZED_DESTINATION,
-                            ParticipantColumns.SEND_DESTINATION },
-                    null, null, null, null, null)) {
+            try (Cursor cursor = rule.getRoomDatabase().getOpenHelper().getWritableDatabase().query(
+                    "SELECT sub_id, normalized_destination, send_destination "
+                            + "FROM participants", new Object[0])) {
                 while (cursor.moveToNext()) {
                     participants.add(cursor.getInt(0) + "/" + cursor.getString(1)
                             + "/" + cursor.getString(2));
@@ -471,12 +439,10 @@ public class ReceiveSmsMessageActionCharacterizationTest {
         // != message sub 2 -> auto-switch.
         final AtomicReference<String> sub2SelfId = new AtomicReference<>();
         rule.runOffMainThread(() -> {
-            try (Cursor cursor = DatabaseHelper.getInstance(rule.getApplicationContext()).getDatabase().query(
-                    DatabaseHelper.PARTICIPANTS_TABLE,
-                    new String[] { ParticipantColumns._ID, ParticipantColumns.SIM_SLOT_ID,
-                            ParticipantColumns.NORMALIZED_DESTINATION },
-                    ParticipantColumns.SUB_ID + "=?",
-                    new String[] { Integer.toString(SUB_ID_2) }, null, null, null)) {
+            try (Cursor cursor = rule.getRoomDatabase().getOpenHelper().getWritableDatabase().query(
+                    "SELECT _id, sim_slot_id, normalized_destination FROM participants "
+                            + "WHERE sub_id=?",
+                    new Object[] { Integer.toString(SUB_ID_2) })) {
                 assertTrue("message self participant exists", cursor.moveToFirst());
                 sub2SelfId.set(cursor.getString(0));
                 assertEquals("SIM 2 self is active: slot comes from SubscriptionInfo",
@@ -484,13 +450,10 @@ public class ReceiveSmsMessageActionCharacterizationTest {
                 assertTrue("SIM 2 self number was refreshed from SubscriptionInfo",
                         cursor.getString(2) != null && cursor.getString(2).length() > 0);
             }
-            try (Cursor cursor = DatabaseHelper.getInstance(rule.getApplicationContext()).getDatabase().rawQuery(
-                    "SELECT p." + ParticipantColumns.SUB_ID
-                            + " FROM " + DatabaseHelper.CONVERSATIONS_TABLE + " c"
-                            + " JOIN " + DatabaseHelper.PARTICIPANTS_TABLE
-                            + " p ON p." + ParticipantColumns._ID
-                            + " = c." + ConversationColumns.CURRENT_SELF_ID,
-                    null)) {
+            try (Cursor cursor = rule.getRoomDatabase().getOpenHelper().getWritableDatabase().query(
+                    "SELECT p.sub_id FROM conversations c"
+                            + " JOIN participants p ON p._id = c.current_self_id",
+                    new Object[0])) {
                 assertTrue(cursor.moveToFirst());
                 assertEquals("conversation self id auto-switched to the message SIM",
                         SUB_ID_2, cursor.getInt(0));
@@ -543,26 +506,21 @@ public class ReceiveSmsMessageActionCharacterizationTest {
 
         final AtomicReference<String> defaultSelfId = new AtomicReference<>();
         rule.runOffMainThread(() -> {
-            try (Cursor cursor = DatabaseHelper.getInstance(rule.getApplicationContext()).getDatabase().query(
-                    DatabaseHelper.PARTICIPANTS_TABLE,
-                    new String[] { ParticipantColumns._ID, ParticipantColumns.SIM_SLOT_ID },
-                    ParticipantColumns.SUB_ID + "=?",
-                    new String[] { Integer.toString(SUB_ID_2) }, null, null, null)) {
+            try (Cursor cursor = rule.getRoomDatabase().getOpenHelper().getWritableDatabase().query(
+                    "SELECT _id, sim_slot_id FROM participants WHERE sub_id=?",
+                    new Object[] { Integer.toString(SUB_ID_2) })) {
                 assertTrue("message self participant still exists", cursor.moveToFirst());
                 assertEquals("but it is inactive: no SubscriptionInfo to refresh from",
-                        ParticipantData.INVALID_SLOT_ID, cursor.getInt(1));
+                        -1 /* INVALID_SLOT_ID */, cursor.getInt(1));
             }
-            try (Cursor cursor = DatabaseHelper.getInstance(rule.getApplicationContext()).getDatabase().rawQuery(
-                    "SELECT p." + ParticipantColumns._ID + ", p." + ParticipantColumns.SUB_ID
-                            + " FROM " + DatabaseHelper.CONVERSATIONS_TABLE + " c"
-                            + " JOIN " + DatabaseHelper.PARTICIPANTS_TABLE
-                            + " p ON p." + ParticipantColumns._ID
-                            + " = c." + ConversationColumns.CURRENT_SELF_ID,
-                    null)) {
+            try (Cursor cursor = rule.getRoomDatabase().getOpenHelper().getWritableDatabase().query(
+                    "SELECT p._id, p.sub_id FROM conversations c"
+                            + " JOIN participants p ON p._id = c.current_self_id",
+                    new Object[0])) {
                 assertTrue(cursor.moveToFirst());
                 defaultSelfId.set(cursor.getString(0));
                 assertEquals("conversation self id still the default self",
-                        ParticipantData.DEFAULT_SELF_SUB_ID, cursor.getInt(1));
+                        PhoneUtils.DEFAULT_SELF_SUB_ID, cursor.getInt(1));
             }
         });
 
@@ -624,11 +582,11 @@ public class ReceiveSmsMessageActionCharacterizationTest {
         // ... and no bugle rows at all. (The participants table keeps exactly the ONE default
         // self row that DatabaseHelper.createDatabase seeds at bootstrap,
         // DatabaseHelper.java:778-780 - CLASS_0 must not add anything.)
-        assertTableEmpty(DatabaseHelper.MESSAGES_TABLE);
-        assertTableEmpty(DatabaseHelper.CONVERSATIONS_TABLE);
+        assertTableEmpty("messages");
+        assertTableEmpty("conversations");
         rule.runOffMainThread(() -> {
-            try (Cursor cursor = DatabaseHelper.getInstance(rule.getApplicationContext()).getDatabase().query(
-                    DatabaseHelper.PARTICIPANTS_TABLE, null, null, null, null, null, null)) {
+            try (Cursor cursor = rule.getRoomDatabase().getOpenHelper().getWritableDatabase().query(
+                    "SELECT * FROM participants", new Object[0])) {
                 assertEquals("only the bootstrapped default self participant exists",
                         1, cursor.getCount());
             }
@@ -651,17 +609,15 @@ public class ReceiveSmsMessageActionCharacterizationTest {
         // getExistingConversation (BugleDatabaseOperations.java:248-266) matches on
         // SMS_THREAD_ID, so both messages land in the same conversation.
         rule.runOffMainThread(() -> {
-            try (Cursor cursor = DatabaseHelper.getInstance(rule.getApplicationContext()).getDatabase().query(
-                    DatabaseHelper.MESSAGES_TABLE,
-                    new String[] { MessageColumns.CONVERSATION_ID },
-                    null, null, null, null, null)) {
+            try (Cursor cursor = rule.getRoomDatabase().getOpenHelper().getWritableDatabase().query(
+                    "SELECT conversation_id FROM messages", new Object[0])) {
                 assertEquals(2, cursor.getCount());
                 while (cursor.moveToNext()) {
                     assertEquals("1", cursor.getString(0));
                 }
             }
-            try (Cursor cursor = DatabaseHelper.getInstance(rule.getApplicationContext()).getDatabase().query(
-                    DatabaseHelper.PARTICIPANTS_TABLE, null, null, null, null, null, null)) {
+            try (Cursor cursor = rule.getRoomDatabase().getOpenHelper().getWritableDatabase().query(
+                    "SELECT * FROM participants", new Object[0])) {
                 assertEquals("sender/self participants are reused, no new rows",
                         3, cursor.getCount());
             }
@@ -670,8 +626,8 @@ public class ReceiveSmsMessageActionCharacterizationTest {
 
     private void assertTableEmpty(final String table) throws Exception {
         rule.runOffMainThread(() -> {
-            try (Cursor cursor = DatabaseHelper.getInstance(rule.getApplicationContext()).getDatabase().query(
-                    table, new String[] { "1" }, null, null, null, null, null)) {
+            try (Cursor cursor = rule.getRoomDatabase().getOpenHelper().getWritableDatabase().query(
+                    "SELECT 1 FROM " + table, new Object[0])) {
                 assertEquals(table + " must be empty", 0, cursor.getCount());
             }
         });

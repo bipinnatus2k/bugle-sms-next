@@ -20,7 +20,7 @@ package com.android.messaging.datamodel
 import android.content.Context
 import android.net.Uri
 
-import com.android.messaging.Factory
+import com.android.messaging.util.BugleStaticContext
 import com.android.messaging.util.LogUtil
 
 import java.io.File
@@ -63,7 +63,7 @@ class MmsFileProvider : FileProvider() {
         }
 
         private fun getFileInternal(path: String?): File? {
-            val context: Context = Factory.get().applicationContext
+            val context: Context = BugleStaticContext.get()
             val filePath = File(getDirectory(context), path + ".dat")
 
             try {

@@ -22,7 +22,6 @@ import android.text.TextUtils
 import android.view.View
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityManager
-import com.android.messaging.Factory
 import com.android.messaging.R
 
 /**
@@ -41,7 +40,7 @@ object AccessibilityUtil {
         view: View, accessibilityManager: AccessibilityManager?,
         textResourceId: Int
     ) {
-        val text = Factory.get().applicationContext.resources.getString(
+        val text = BugleStaticContext.get().resources.getString(
             textResourceId
         )
         announceForAccessibilityCompat(view, accessibilityManager, text)

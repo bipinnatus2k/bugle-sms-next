@@ -21,7 +21,6 @@ import android.graphics.Bitmap
 import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.text.TextUtils
-import com.android.messaging.Factory
 import java.io.IOException
 
 /**
@@ -35,7 +34,7 @@ class MediaMetadataRetrieverWrapper {
 
     @Throws(IOException::class)
     fun setDataSource(uri: Uri) {
-        val resolver = Factory.get().applicationContext.contentResolver
+        val resolver = BugleStaticContext.get().contentResolver
         try {
             resolver.openAssetFileDescriptor(uri, "r").use { fd ->
                 if (fd == null) {

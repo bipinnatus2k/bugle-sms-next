@@ -23,7 +23,6 @@ import android.net.Uri
 import android.os.Environment
 import android.os.ParcelFileDescriptor
 import android.support.v7.mms.pdu.ContentType
-import com.android.messaging.Factory
 import com.android.messaging.R
 import java.io.File
 import java.io.IOException
@@ -73,7 +72,7 @@ object FileUtil {
     @Throws(IOException::class)
     fun getNewFile(directory: File, contentType: String): File {
         val fileExtension = ContentType.getExtensionFromMimeType(contentType)
-        val context = Factory.get().applicationContext
+        val context = BugleStaticContext.get()
         val fileNameFormat = context.getString(
             if (ContentType.isImageType(contentType)) R.string.new_image_file_name_format
             else R.string.new_file_name_format
@@ -105,7 +104,7 @@ object FileUtil {
             return false
         }
         try {
-            val context = Factory.get().applicationContext
+            val context = BugleStaticContext.get()
             val pfd = context.contentResolver.openFileDescriptor(uri, "r")
             val fd = pfd!!.fd
             // Use the file descriptor to find out the read file path through symbolic link.

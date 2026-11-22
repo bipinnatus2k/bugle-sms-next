@@ -61,12 +61,14 @@ public class SchemaParityTest {
     @Rule
     public final CharacterizationTestRule rule = new CharacterizationTestRule();
 
+    // S13③:DatabaseHelper.*_TABLE 常量随 DatabaseHelper 消亡换字面量(票据终态注:
+    // schema 裁判保留,常量源 = 字面量;视图 SELECT 体判读仍走 :core:data LegacySchemaSql)。
     private static final List<String> EXPECTED_TABLES = List.of(
-            DatabaseHelper.CONVERSATIONS_TABLE,
-            DatabaseHelper.MESSAGES_TABLE,
-            DatabaseHelper.PARTS_TABLE,
-            DatabaseHelper.PARTICIPANTS_TABLE,
-            DatabaseHelper.CONVERSATION_PARTICIPANTS_TABLE,
+            "conversations",
+            "messages",
+            "parts",
+            "participants",
+            "conversation_participants",
             // S11/T11.1 追加:发送回执台账两表(Room @Entity;非 legacy 表,登记为
             // Room 侧合法增量——特性面 = manifest 回执结算,见 SendReceiptEntity KDoc)。
             "send_receipts",

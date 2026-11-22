@@ -19,7 +19,6 @@ import androidx.activity.ComponentActivity
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
-import com.android.messaging.datamodel.data.MessageData
 import com.android.messaging.ui.conversationlist.ShareIntentActivity
 import dev.bipinnatus.messaging.core.designsystem.BugleTheme
 import dev.bipinnatus.messaging.feature.conversationlist.ConversationPickerScreen
@@ -37,7 +36,7 @@ private fun ComposeView.prepare(activity: ComponentActivity) {
 }
 
 /** 转发目标选择(旧 ForwardMessageActivity:选中即携 draft 拉起会话页)。 */
-fun ComposeView.bindForwardMessagePicker(activity: ComponentActivity, draft: MessageData?) {
+fun ComposeView.bindForwardMessagePicker(activity: ComponentActivity, draft: DraftMessage?) {
     prepare(activity)
     setContent {
         BugleTheme {
@@ -61,7 +60,7 @@ fun ComposeView.bindForwardMessagePicker(activity: ComponentActivity, draft: Mes
 }
 
 /** 分享目标选择(旧 ShareIntentFragment 的选择面;draft 由 Activity 侧 legacy 逻辑构建)。 */
-fun ComposeView.bindShareIntentPicker(activity: ShareIntentActivity, draft: MessageData?) {
+fun ComposeView.bindShareIntentPicker(activity: ShareIntentActivity, draft: DraftMessage?) {
     prepare(activity)
     setContent {
         BugleTheme {

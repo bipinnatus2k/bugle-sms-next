@@ -174,7 +174,9 @@ fun AppNavHost(activity: ComponentActivity) {
                     // 直写 + refreshAfterMarkAllSeen(旧 BugleNotifications.markAllMessagesAsSeen
                     // 直连体随 legacy 读库/构建链在 ② 删除,溯源锚见 ScrolledToNewestSeen)。
                     onScrolledToNewestChanged = { scrolledToNewest ->
-                        com.android.messaging.datamodel.DataModel.get()
+                        // S13③:DataModel 焦点态直取改 ConversationFocusState
+                        // (写先于 SEEN 触发的现序保留)。
+                        dev.bipinnatus.messaging.core.data.ConversationFocusState
                             .setConversationListScrolledToNewestConversation(scrolledToNewest)
                         if (scrolledToNewest) {
                             ScrolledToNewestSeen.markAllMessagesSeen(activity)

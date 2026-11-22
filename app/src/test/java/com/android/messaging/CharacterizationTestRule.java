@@ -16,14 +16,8 @@
 package com.android.messaging;
 
 import android.content.Context;
-import android.database.sqlite.SQLiteDatabase;
-import android.database.sqlite.SQLiteOpenHelper;
 
-import com.android.messaging.datamodel.BugleDatabaseOperations;
-import com.android.messaging.datamodel.DatabaseHelper;
-import com.android.messaging.datamodel.DatabaseWrapper;
 import com.android.messaging.datamodel.action.SyncAccessTestDouble;
-import com.android.messaging.datamodel.data.ParticipantData;
 
 import org.junit.rules.TestRule;
 import org.junit.runner.Description;
@@ -31,8 +25,6 @@ import org.junit.runners.model.Statement;
 import org.robolectric.RuntimeEnvironment;
 
 import java.io.File;
-import java.lang.reflect.Field;
-import java.util.Map;
 import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
@@ -40,40 +32,48 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 
 import dev.bipinnatus.messaging.core.data.BugleDatabase;
-import dev.bipinnatus.messaging.core.data.LegacyDatabaseBridge;
+import dev.bipinnatus.messaging.core.data.ConversationFocusState;
+import dev.bipinnatus.messaging.core.data.di.ConversationSelfIdNotifierAccess;
+import dev.bipinnatus.messaging.core.data.di.ConversationUiReadAccess;
+import dev.bipinnatus.messaging.core.data.di.QueueEngineAccess;
+import dev.bipinnatus.messaging.core.data.di.ReceiveMmsAccess;
+import dev.bipinnatus.messaging.core.data.di.ReceiveSmsAccess;
+import dev.bipinnatus.messaging.core.data.di.SyncAccess;
+import com.android.messaging.ui.UIIntents;
+import com.android.messaging.util.BuglePrefs;
+import com.android.messaging.util.BugleStaticContext;
+import com.android.messaging.util.PhoneUtils;
 
 /**
- * JUnit rule that wires the legacy code under test for Robolectric characterization tests.
+ * JUnit rule that wires the code under test for Robolectric characterization tests.
  *
- * <p>Per test it:
+ * <p>S13③ seam-extinction slim-down. Per test it:
  * <ol>
  *   <li>grabs the Robolectric application context,</li>
- *   <li>closes and clears the {@link DatabaseHelper} singleton via reflection (the sandbox
- *       classloader — and therefore that static — can be reused across tests),</li>
- *   <li>clears the {@link LegacyDatabaseBridge} and deletes any leftover bugle_db files, so
- *       every test starts from an empty database,</li>
- *   <li><b>X2 ownership handover:</b> opens the Room {@link BugleDatabase} on the worker
- *       thread first — Room is now the sole opener/creator of bugle_db, so the file is born
- *       with the Room schema (identity check passes) — and hands the raw connection to the
- *       bridge,</li>
- *   <li>registers a fresh {@link TestFactory} (real {@link com.android.messaging.datamodel.DataModelImpl}),
- *       then eagerly opens the legacy wrapper (DatabaseHelper.getDatabase) off the main thread: with the bridge
- *       in place this returns a {@link DatabaseWrapper} wrapping the Room-owned connection
- *       (the legacy SQLiteOpenHelper path is never taken),</li>
+ *   <li>installs the bootstrap static context ({@link BugleStaticContext}, the replacement of
+ *       the deleted {@code FactoryImpl.register} wiring) and resets every static that survives
+ *       the sandbox classloader across tests (PhoneUtils per-subId cache, BuglePrefs caches,
+ *       ConversationFocusState, {@code UIIntents.testOverride} and the other Access test
+ *       overrides) — each with the same finally-reset discipline the existing
+ *       {@code testOverride} seams follow,</li>
+ *   <li>clears and deletes any leftover bugle_db files, so every test starts from an empty
+ *       database,</li>
+ *   <li>opens the Room {@link BugleDatabase} on the worker thread (Room is the sole
+ *       opener/creator of bugle_db) and exposes it via {@link #getRoomDatabase()} — the legacy
+ *       wrapper/bridge handover is gone with the S13③ deletions, so the Room open IS the
+ *       bootstrap,</li>
+ *   <li>installs the SyncAccess double (the Room-create callback can reach the sync watermark
+ *       reset path before anything else exists),</li>
  *   <li>exposes {@link #runOffMainThread}: a single-worker executor used to run actions and DB
- *       work. Legacy {@code Assert.isNotMainThread()} guards fire on Robolectric's main (test)
- *       thread, so all Action/DB execution MUST go through this.</li>
+ *       work. Legacy {@code Assert.isNotMainThread()} guards (now only on paths that still carry
+ *       them) fire on Robolectric's main (test) thread, so Action/DB execution MUST go through
+ *       this.</li>
  * </ol>
- *
- * <p>The intended action execution strategy is <b>synchronous direct execution</b>: tests in the
- * {@code com.android.messaging.datamodel.action} package call the {@code protected}
- * {@code Action.executeAction()} directly, bypassing ActionService/JobIntentService entirely.
  */
 public class CharacterizationTestRule implements TestRule {
     private static final String[] DB_FILE_SUFFIXES = {"", "-journal", "-wal", "-shm"};
 
     private Context mAppContext;
-    private TestFactory mFactory;
     private ExecutorService mExecutor;
     private BugleDatabase mRoomDatabase;
 
@@ -94,17 +94,15 @@ public class CharacterizationTestRule implements TestRule {
 
     private void setUp() throws Exception {
         mAppContext = RuntimeEnvironment.getApplication();
-        // S6/C3: install the SyncAccess double FIRST — the Room-create callback can reach
-        // onCreateTables (sync watermark reset) before the factory/DB exist.
+        // S13③:statics reset FIRST (it clears every Access testOverride), THEN install the
+        // SyncAccess double — S6/C3's "double first" ordering means first among the doubles,
+        // after the reset pass (the reset wiping a just-installed double was measured: the
+        // receive chain's SyncAccess.syncService fell through to EntryPointAccessors and
+        // fast-failed in a no-Hilt sandbox).
+        resetSandboxStatics();
         SyncAccessTestDouble.INSTANCE.install();
-        resetDatabaseHelperSingleton();
-        resetStaticParticipantIdCaches();
-        // Defensive: a stale handle from a previous test in this sandbox would wrap a closed
-        // connection (the bridge static survives the sandbox classloader, like sHelperInstance).
-        LegacyDatabaseBridge.clearHandle();
-        // Same file name as production: Room and the legacy helper both mean bugle_db, and the
-        // whole point of the handover is that they share one file, one owner.
-        deleteDatabaseFiles(DatabaseHelper.DATABASE_NAME);
+        // Same file name as production: Room owns bugle_db.
+        deleteDatabaseFiles(BugleDatabase.DATABASE_NAME);
 
         mExecutor = Executors.newSingleThreadExecutor(runnable -> {
             final Thread thread = new Thread(runnable, "CharacterizationWorker");
@@ -112,21 +110,10 @@ public class CharacterizationTestRule implements TestRule {
             return thread;
         });
 
-        // X2: Room opens (and, on a fresh file, creates) bugle_db on the worker thread BEFORE
-        // any legacy access; the raw framework connection is handed to the bridge.
+        // S13③: Room opens (and, on a fresh file, creates) bugle_db on the worker thread BEFORE
+        // any access; the legacy bridge handover is gone — the Room open is the bootstrap.
         runOffMainThread(() -> {
             mRoomDatabase = BugleDatabase.create(mAppContext, BugleDatabase.DATABASE_NAME);
-            LegacyDatabaseBridge.openAndSetHandle(mRoomDatabase);
-            return null;
-        });
-
-        mFactory = TestFactory.register(mAppContext);
-
-        // Eagerly obtain the DatabaseWrapper on the worker thread: goes through the bridge and
-        // fails loudly here if the handover is broken. (The legacy SQLiteOpenHelper bootstrap
-        // that used to run at this point is gone - Room owns schema creation now.)
-        runOffMainThread(() -> {
-            DatabaseHelper.getInstance(mAppContext).getDatabase();
             return null;
         });
     }
@@ -137,15 +124,38 @@ public class CharacterizationTestRule implements TestRule {
             mExecutor.shutdownNow();
             mExecutor = null;
         }
-        // Close the Room database (owner of the connection) before dropping the bridge handle,
-        // then clear the legacy helper singleton so the next test in this sandbox constructs a
-        // DatabaseHelper bound to its own context.
+        // Close the Room database (owner of the connection) and reset every static that the
+        // next test in this sandbox must not inherit (stale context, stale caches, focus state).
         if (mRoomDatabase != null) {
             mRoomDatabase.close();
             mRoomDatabase = null;
         }
-        LegacyDatabaseBridge.clearHandle();
-        resetDatabaseHelperSingleton();
+        resetSandboxStatics();
+        BugleStaticContext.resetForTest();
+    }
+
+    /**
+     * S13③:每测试装配/复位静态面(BugleStaticContext 装配 + 全部静态缓存的 finally 复位
+     * 纪律,与既有 testOverride 同款)。新增静态装配(notifier 注入位/上下文持有)的
+     * 复位职责逐项落在这里与各 harness 的 clear()。
+     */
+    private void resetSandboxStatics() {
+        BugleStaticContext.install(mAppContext);
+        PhoneUtils.resetInstanceCacheForTest();
+        BuglePrefs.resetForTest();
+        ConversationFocusState.resetForTest();
+        UIIntents.Companion.setTestOverride(null);
+        clearAccessOverrides();
+    }
+
+    /** Access 对象的 testOverride 复位(rule 侧兜底;各 harness 仍须在自己的 finally 清除)。 */
+    private static void clearAccessOverrides() {
+        ReceiveSmsAccess.INSTANCE.setTestOverride(null);
+        ReceiveMmsAccess.INSTANCE.setTestOverride(null);
+        SyncAccess.INSTANCE.setTestOverride(null);
+        QueueEngineAccess.INSTANCE.setTestOverride(null);
+        ConversationUiReadAccess.INSTANCE.setTestOverride(null);
+        ConversationSelfIdNotifierAccess.INSTANCE.setTestOverride(null);
     }
 
     /** The Robolectric application context for the current test. */
@@ -153,15 +163,9 @@ public class CharacterizationTestRule implements TestRule {
         return mAppContext;
     }
 
-    /** The per-test registered factory. */
-    public TestFactory getFactory() {
-        return mFactory;
-    }
-
     /**
-     * The Room {@link BugleDatabase} opened for this test (the owner of the bridged bugle_db
-     * connection). Room-side access must also stay off the main thread - wrap usage in
-     * {@link #runOffMainThread}.
+     * The Room {@link BugleDatabase} opened for this test (the sole owner of bugle_db).
+     * Room-side access must stay off the main thread - wrap usage in {@link #runOffMainThread}.
      */
     public BugleDatabase getRoomDatabase() {
         return mRoomDatabase;
@@ -195,34 +199,9 @@ public class CharacterizationTestRule implements TestRule {
         });
     }
 
-    /**
-     * Convenience accessor for the real {@link DatabaseWrapper} (must be consumed on the worker
-     * thread only — wrap usage in {@link #runOffMainThread}).
-     */
-    public DatabaseWrapper getDatabase() throws Exception {
-        return runOffMainThread(() -> DatabaseHelper.getInstance(mAppContext).getDatabase());
-    }
-
     /** Functional interface so worker lambdas may throw checked exceptions. */
     public interface ThrowingRunnable {
         void run() throws Exception;
-    }
-
-    /**
-     * Closes and nulls out {@code DatabaseHelper.sHelperInstance} via reflection. The field is
-     * private static; reflection is the only reset path that leaves src/** untouched.
-     */
-    private static void resetDatabaseHelperSingleton() throws Exception {
-        final Field field = DatabaseHelper.class.getDeclaredField("sHelperInstance");
-        field.setAccessible(true);
-        final Object oldHelper = field.get(null);
-        if (oldHelper instanceof SQLiteOpenHelper) {
-            // close() is idempotent and safe even if the DB file is already gone. With the X2
-            // bridge in place the helper typically never opened its own handle, so this is a
-            // no-op; it only matters for the transitional no-bridge fallback.
-            ((SQLiteOpenHelper) oldHelper).close();
-        }
-        field.set(null, null);
     }
 
     private void deleteDatabaseFiles(final String name) {
@@ -232,23 +211,5 @@ public class CharacterizationTestRule implements TestRule {
                 throw new IllegalStateException("Unable to delete leftover db file " + dbFile);
             }
         }
-    }
-
-    /**
-     * Clears {@code BugleDatabaseOperations.sNormalizedPhoneNumberToParticipantIdCache} and
-     * {@code ParticipantData.sSubIdtoParticipantIdCache}. Both survive across tests in the same
-     * Robolectric sandbox: stale hits make legacy inserts skip the participants row, so a fresh
-     * database would end up with phantom participants (W1b/W1c/W1d each hit this independently;
-     * W1d's own copy missed the phone-number cache). Done here so every test starts clean even
-     * if a test class forgets its own reset.
-     */
-    private static void resetStaticParticipantIdCaches() throws Exception {
-        final Field byPhone = BugleDatabaseOperations.class.getDeclaredField(
-                "sNormalizedPhoneNumberToParticipantIdCache");
-        byPhone.setAccessible(true);
-        ((Map<?, ?>) byPhone.get(null)).clear();
-        final Field bySubId = ParticipantData.class.getDeclaredField("sSubIdtoParticipantIdCache");
-        bySubId.setAccessible(true);
-        ((Map<?, ?>) bySubId.get(null)).clear();
     }
 }

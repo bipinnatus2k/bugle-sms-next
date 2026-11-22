@@ -37,6 +37,7 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.bipinnatus.messaging.core.data.debug.RingLog
 import dagger.hilt.components.SingletonComponent
 import dev.bipinnatus.messaging.core.data.dao.NotificationDao
+import dev.bipinnatus.messaging.core.data.di.ConversationUiReadAccess
 import dev.bipinnatus.messaging.core.data.mapping.concatenatedPartsToText
 import dev.bipinnatus.messaging.core.domain.MessagingNotifier
 import javax.inject.Inject
@@ -63,6 +64,14 @@ abstract class MessagingNotifierModule {
 class MessagingNotifierImpl @Inject constructor(
     @ApplicationContext private val context: Context,
     private val dao: NotificationDao,
+    /**
+     * S13③:DataModel 焦点/可观察读(dataModelOrNull try/catch 降级)改注入缝——生产 =
+     * 图内单例(LegacyConversationUiBridgeImpl → ConversationFocusState);测试环境
+     * (无 Hilt)直接构造时必须补 fake,且 fake 语义须 = 旧 dataModelOrNull()==null 的
+     * "无抑制"(isFocused/isNewMessageObservable 恒 false),否则测试与生产的抑制行为
+     * 劈叉(MessagingNotifierImplTest.kt:52 构造点随改)。
+     */
+    private val conversationUiReads: ConversationUiReadAccess.ConversationUiReads,
 ) : MessagingNotifier {
 
     override suspend fun updateMessages(silent: Boolean, conversationId: String?) =
@@ -75,8 +84,8 @@ class MessagingNotifierImpl @Inject constructor(
                     dev.bipinnatus.messaging.core.data.dao.NOTIFICATION_MAX_AGE_MS,
             )
                 .filter { conversationId == null || it.conversationId.toString() == conversationId }
-            fun isFocused(convId: Long): Boolean = dataModelOrNull()
-                ?.isFocusedConversation(convId.toString()) ?: false
+            fun isFocused(convId: Long): Boolean =
+                conversationUiReads.isFocusedConversation(convId.toString())
             val convInfos = dao.conversationNames(rows.map { it.conversationId }.distinct())
                 .associate { it.id to it }
 
@@ -128,11 +137,9 @@ class MessagingNotifierImpl @Inject constructor(
 //        rows = rows.filter { it.receivedTimestamp >= ageCutoff }
         // 旧守卫(MessageNotificationState.java:1123):可观察会话(列表停在最新或
         // 会话聚焦)不发失败系统通知——列表/会话内已有红色失败标注。
-        val dataModel = dataModelOrNull()
-        if (dataModel != null) {
-            rows = rows.filterNot {
-                dataModel.isNewMessageObservable(it.conversationId.toString())
-            }
+        // S13③:DataModel 的 try/catch 降级读点退役,改注入的 ConversationUiReads。
+        rows = rows.filterNot {
+            conversationUiReads.isNewMessageObservable(it.conversationId.toString())
         }
         if (rows.isEmpty()) {
             NotificationManagerCompat.from(context).cancel(ERROR_TAG, ERROR_ID)
@@ -257,13 +264,6 @@ class MessagingNotifierImpl @Inject constructor(
         }
 
     // ---- 内部 ----
-
-    /** Factory 未就绪环境(独立测试)返回 null,守卫按"无抑制"降级。 */
-    private fun dataModelOrNull(): DataModel? = try {
-        DataModel.get()
-    } catch (_: Exception) {
-        null
-    }
 
     private fun convIdFor(conversationId: String): Int =
         conversationId.toIntOrNull() ?: 0
@@ -451,30 +451,6 @@ class MessagingNotifierImpl @Inject constructor(
         /** 陈年失败不再系统通知的年龄上限(用户裁定;legacy 无此机制)。 */
         const val FAILURE_NOTIFY_MAX_AGE_MS = 3L * 24 * 60 * 60 * 1000
         const val MAX_MESSAGES = 8
-    }
-}
-
-/** BugleNotifications 收口转发的 Java 入口(S4;fire-and-forget,旧 post 本就异步)。 */
-object LegacyNotifierBridge {
-    @JvmStatic
-    fun updateMessages(
-        notifier: dev.bipinnatus.messaging.core.domain.MessagingNotifier,
-        silent: Boolean,
-        conversationId: String?,
-    ) {
-        kotlinx.coroutines.GlobalScope.launch(kotlinx.coroutines.Dispatchers.IO) {
-            notifier.updateMessages(silent, conversationId)
-        }
-    }
-
-    @JvmStatic
-    fun updateErrors(
-        notifier: dev.bipinnatus.messaging.core.domain.MessagingNotifier,
-        silent: Boolean,
-    ) {
-        kotlinx.coroutines.GlobalScope.launch(kotlinx.coroutines.Dispatchers.IO) {
-            notifier.updateErrors(silent)
-        }
     }
 }
 

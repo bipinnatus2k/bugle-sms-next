@@ -20,16 +20,27 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import com.android.messaging.BugleApplication
-import com.android.messaging.Factory
-import com.android.messaging.datamodel.BugleNotifications
+import com.android.messaging.util.BuglePrefs
 import com.android.messaging.util.BuglePrefsKeys
 import com.android.messaging.util.LogUtil
+import dagger.hilt.EntryPoint
+import dagger.hilt.InstallIn
+import dagger.hilt.android.EntryPointAccessors
+import dagger.hilt.components.SingletonComponent
+import dev.bipinnatus.messaging.core.domain.MessagingNotifier
 import java.util.concurrent.Executors
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.GlobalScope
+import kotlinx.coroutines.launch
 
 /**
  * Receives notification of boot completion and package replacement
  *
  * S7b L3a:Java -> Kotlin 逐行搬移。
+ *
+ * S13③:applicationPrefs 写走改缝后的 BuglePrefs accessor(同 store 同键零漂移);
+ * 通知腿(旧 BugleNotifications.update(true, UPDATE_MESSAGES))改 EntryPoint 直取
+ * MessagingNotifier 单腿直呼。
  */
 class BootAndPackageReplacedReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
@@ -37,14 +48,16 @@ class BootAndPackageReplacedReceiver : BroadcastReceiver() {
             Intent.ACTION_MY_PACKAGE_REPLACED == intent.action
         ) {
             // Repost unseen notifications
-            Factory.get().applicationPrefs.putLong(
+            BuglePrefs.getApplicationPrefs().putLong(
                 BuglePrefsKeys.LATEST_NOTIFICATION_MESSAGE_TIMESTAMP, Long.MIN_VALUE
             )
             // S7b L2.3c:UpdateMessageNotificationAction 删除(体=一行通知刷新)。后台单发
-            // 执行器承载(旧 action 体运行于 ActionService 线程;BugleNotifications.update
-            // 断言非主线程)。
+            // 执行器承载(旧 action 体运行于 ActionService 线程;旧 BugleNotifications.update
+            // 断言非主线程)。S13③:UPDATE_MESSAGES 单腿直呼(silent=true)。
             Executors.newSingleThreadExecutor().execute {
-                BugleNotifications.update(true /* silent */, BugleNotifications.UPDATE_MESSAGES)
+                GlobalScope.launch(Dispatchers.IO) {
+                    notifier(context).updateMessages(silent = true, conversationId = null)
+                }
             }
 
             BugleApplication.updateAppConfig(context)
@@ -53,4 +66,16 @@ class BootAndPackageReplacedReceiver : BroadcastReceiver() {
                 + intent.action)
         }
     }
+
+    /** S13③:通知器 EntryPoint 供给(NotifierAccess/MessagingCoreEntryPoint 同型纪律)。 */
+    @EntryPoint
+    @InstallIn(SingletonComponent::class)
+    interface BootNotifierEntryPoint {
+        fun messagingNotifier(): MessagingNotifier
+    }
+
+    private fun notifier(context: Context): MessagingNotifier =
+        EntryPointAccessors.fromApplication(
+            context.applicationContext, BootNotifierEntryPoint::class.java,
+        ).messagingNotifier()
 }

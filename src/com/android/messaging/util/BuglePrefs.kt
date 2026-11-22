@@ -16,7 +16,7 @@
 
 package com.android.messaging.util
 
-import com.android.messaging.Factory
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Thin wrapper to get/set shared prefs values.
@@ -24,6 +24,12 @@ import com.android.messaging.Factory
  * S7b L3.4: Java -> Kotlin 忠实搬移(常量收 companion const——Java 侧静态读取面
  * BuglePrefs.X 零差;null 传参面(getString 默认值/putString 值/getBytes)按 Java
  * 平台语义显式可空)。
+ *
+ * S13③:Factory 缝消亡,两个静态 accessor 的取例来路改为引导装配的
+ * [BugleStaticContext](FactoryImpl.register 原时序位装配):applicationPrefs 收编
+ * FactoryImpl 的单例缓存(mBugleApplicationPrefs),subscriptionPrefs 收编其
+ * effectiveSubId 归一 + per-subId 缓存(FactoryImpl.kt:87-100 逐行语义)。
+ * 测试沙箱跨测试存活性由 CharacterizationTestRule 每测试复位(见 resetForTest)。
  */
 abstract class BuglePrefs {
     /**
@@ -128,12 +134,36 @@ abstract class BuglePrefs {
          */
         const val NO_SHARED_PREFERENCES_VERSION = -1
 
+        // S13③:FactoryImpl 的 prefs 单例/缓存收编(mSubscriptionPrefs 稀疏数组 → 并发表;
+        // effectiveSubId 归一 + 双检语义逐行保留)。
+        @Volatile
+        private var sApplicationPrefs: BuglePrefs? = null
+
+        private val sSubscriptionPrefsCache = ConcurrentHashMap<Int, BuglePrefs>()
+
+        /**
+         * Test-only:静态缓存跨 Robolectric 测试存活,rule 每测试清空(生产不调用)。
+         * public 而非 internal:CharacterizationTestRule 为 Java 源集(internal 名修饰不可见)。
+         */
+        @JvmStatic
+        fun resetForTest() {
+            sApplicationPrefs = null
+            sSubscriptionPrefsCache.clear()
+        }
+
         /**
          * Gets the SharedPreferences accessor to the application-wide preferences.
          */
         @JvmStatic
         fun getApplicationPrefs(): BuglePrefs {
-            return Factory.get().applicationPrefs
+            // FactoryImpl.register 原构造的单例(BugleApplicationPrefs)语义:同实例同 store。
+            sApplicationPrefs?.let { return it }
+            synchronized(this) {
+                sApplicationPrefs?.let { return it }
+                return BugleApplicationPrefs(BugleStaticContext.get()).also {
+                    sApplicationPrefs = it
+                }
+            }
         }
 
         /**
@@ -141,7 +171,16 @@ abstract class BuglePrefs {
          */
         @JvmStatic
         fun getSubscriptionPrefs(subId: Int): BuglePrefs {
-            return Factory.get().getSubscriptionPrefs(subId)
+            // FactoryImpl.getSubscriptionPrefs(FactoryImpl.kt:87-100)的收编体:
+            // effectiveSubId 归一 + 双检缓存,逐行对应。
+            val effectiveSubId = PhoneUtils.getDefault().getEffectiveSubId(subId)
+            sSubscriptionPrefsCache[effectiveSubId]?.let { return it }
+            synchronized(this) {
+                sSubscriptionPrefsCache[effectiveSubId]?.let { return it }
+                return BugleSubscriptionPrefs(BugleStaticContext.get(), effectiveSubId).also {
+                    sSubscriptionPrefsCache[effectiveSubId] = it
+                }
+            }
         }
     }
 }

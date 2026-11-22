@@ -36,11 +36,13 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.core.content.IntentCompat
+import android.app.NotificationChannel
+import android.media.AudioManager
 import com.android.messaging.R.string
 import com.android.messaging.R.string.save
-import com.android.messaging.datamodel.BugleNotifications
 import com.android.messaging.datamodel.ReceiveOpsDirect
 import com.android.messaging.util.Assert
+import com.android.messaging.util.NotificationsUtil
 import dev.bipinnatus.messaging.core.designsystem.BugleTheme
 
 /**
@@ -94,8 +96,48 @@ class ClassZeroActivity : AppCompatActivity() {
         }
         queue.add(messageValues!!)
         // Show a notification to let the user know a new message has arrived
-        BugleNotifications.playClassZeroNotification()
+        playClassZeroNotification()
         return true
+    }
+
+    /**
+     * S13③:旧 BugleNotifications.playObservableConversationNotificationSound(null)
+     * (BugleNotifications.kt:93-122)的 Class-0 音腿原样落位(转发壳消亡,唯一消费方
+     * = 本 Activity):铃声模式门(NORMAL 之外静默)、半音量(0.25)、渠道音缺省回退
+     * 默认渠道、5 秒后停(连续铃声处理)逐行保留;NotificationPlayer 随腿同迁
+     * (:app util,构造注入 context)。conversationId 为 null(旧 playClassZeroNotification
+     * 固定传 null,NotificationsUtil.getNotificationChannel(context, null!!) 走默认渠道
+     * 分支——!! 不可达于 null 实参,原样保留 channel 判空回退)。
+     */
+    private fun playClassZeroNotification() {
+        val context: android.content.Context = applicationContext
+        val audioManager = context
+            .getSystemService(android.content.Context.AUDIO_SERVICE) as AudioManager
+        val silenced =
+            audioManager.ringerMode != AudioManager.RINGER_MODE_NORMAL
+        if (silenced) {
+            return
+        }
+
+        val player = com.android.messaging.util.NotificationPlayer(
+            context, com.android.messaging.util.LogUtil.BUGLE_TAG)
+        // 旧体(BugleNotifications.kt:111-115):channel 按会话 id 查、空则回退默认渠道。
+        // Class-0 腿固定传 null——旧代码 `conversationId!!` 在 null 实参上必抛(潜伏崩溃,
+        // 非 null 断言错置于可空形参);此处按该腿本意走"会话渠道(此处恒 null)→ 默认渠道
+        // 回退"两行,可观察行为 = 默认渠道音,不恢复崩溃。
+// NotificationsUtil.getNotificationChannel 的 id 形参非空:Class-0 无会话渠道,
+        // 直查默认渠道(旧 null 实参链路的本意位)。
+        var channel: NotificationChannel? =
+            NotificationsUtil.getNotificationChannel(context, NotificationsUtil.DEFAULT_CHANNEL_ID)
+        if (channel == null) {
+            channel = NotificationsUtil.getNotificationChannel(context, NotificationsUtil.DEFAULT_CHANNEL_ID)
+        }
+        player.play(channel?.sound, false,
+            AudioManager.STREAM_NOTIFICATION,
+            OBSERVABLE_CONVERSATION_NOTIFICATION_VOLUME)
+
+        // Stop the sound after five seconds to handle continuous ringtones
+        com.android.messaging.util.ThreadUtil.getMainThreadHandler().postDelayed(player::stop, 5000)
     }
 
     private fun processNextMessage() {
@@ -113,7 +155,7 @@ class ClassZeroActivity : AppCompatActivity() {
     private fun saveMessage() {
         mMessageValues!!.put(Sms.Inbox.READ, if (mRead) 1 else 0)
         // S7b L2.3d:ReceiveSmsMessageAction 删除,直连入口(体=ReceiveSmsUseCase + 引擎扳机)。
-        ReceiveOpsDirect.receiveSmsAsync(mMessageValues!!)
+        ReceiveOpsDirect.receiveSmsAsync(applicationContext, mMessageValues!!)
     }
 
     /** 取消(旧 mCancelListener):丢弃本条,展示下一条。 */
@@ -217,6 +259,13 @@ class ClassZeroActivity : AppCompatActivity() {
         private const val VERBOSE = false
         private const val TAG = "display_00"
         private const val ON_AUTO_SAVE = 1
+
+        /**
+         * This is the volume at which to play the observable-conversation notification sound,
+         * expressed as a fraction of the system notification volume.
+         * (S13③:自 BugleNotifications.OBSERVABLE_CONVERSATION_NOTIFICATION_VOLUME 迁址。)
+         */
+        private const val OBSERVABLE_CONVERSATION_NOTIFICATION_VOLUME = 0.25f
 
         /** Default timer to dismiss the dialog. */
         private const val DEFAULT_TIMER = (5 * 60 * 1000).toLong()

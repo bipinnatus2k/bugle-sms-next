@@ -16,7 +16,7 @@
 package com.android.messaging.datamodel
 
 import android.content.ContentValues
-import com.android.messaging.Factory
+import android.content.Context
 import com.android.messaging.util.PhoneUtils
 import dev.bipinnatus.messaging.core.data.di.QueueEngineAccess
 import dev.bipinnatus.messaging.core.data.di.ReceiveMmsAccess
@@ -36,6 +36,9 @@ import java.util.concurrent.Executors
  * 非默认时旧逻辑只挂退避闹钟/register(死基建,非默认应用本就不可发/不可下载),不触引擎;
  * 成为默认应用时由启动排水(healOnStartup + pokePendingSubIds)兜底扳机。
  * 特征测试环境(无 SMS 角色、无 Hilt 图)门为 false,不触达引擎——与旧行为等价。
+ *
+ * S13③:Factory 上下文 ×2 随 Factory 四件消亡——两方法加 context 形参
+ * (三个调用方的 onReceive/onCreate 均持 context;executor 内不再经 Factory 取上下文)。
  */
 object ReceiveOpsDirect {
 
@@ -45,9 +48,8 @@ object ReceiveOpsDirect {
 
     /** 旧 ReceiveSmsMessageAction.executeAction 的直连形态(SMS;SmsReceiver/ClassZeroActivity)。 */
     @JvmStatic
-    fun receiveSmsAsync(messageValues: ContentValues) {
+    fun receiveSmsAsync(context: Context, messageValues: ContentValues) {
         executor.execute {
-            val context = Factory.get().applicationContext
             val result = ReceiveSmsAccess.receiveSms(context, messageValues)
             if (result.inserted && PhoneUtils.getDefault().isDefaultSmsApp()) {
                 QueueEngineAccess.pokeSendAndDownload(context, result.subId)
@@ -61,9 +63,8 @@ object ReceiveOpsDirect {
      * (旧 schedule→findNextMessageToDownload→enqueueDownload 的等价)。
      */
     @JvmStatic
-    fun receiveMmsAsync(subId: Int, pushData: ByteArray) {
+    fun receiveMmsAsync(context: Context, subId: Int, pushData: ByteArray) {
         executor.execute {
-            val context = Factory.get().applicationContext
             ReceiveMmsAccess.receiveMms(context, subId, pushData)
             if (PhoneUtils.getDefault().isDefaultSmsApp()) {
                 QueueEngineAccess.pokeSendAndDownload(context, subId)

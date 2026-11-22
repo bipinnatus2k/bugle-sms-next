@@ -2,7 +2,6 @@ package com.android.messaging.datamodel.action
 
 import android.telephony.SubscriptionManager
 import com.android.messaging.CharacterizationTestRule
-import com.android.messaging.datamodel.BugleNotifications
 import com.android.messaging.datamodel.LegacyConversationUiBridgeImpl
 import com.android.messaging.datamodel.LegacySmsReceiveOperationsImpl
 import com.android.messaging.datamodel.MessagingNotifierImpl
@@ -59,6 +58,7 @@ object ReceiveSmsTestHarness {
                 null
             }
         }
+        val uiBridge = LegacyConversationUiBridgeImpl()
         val refresher = ParticipantRefresher(
             context = context,
             codec = SyncPhoneCodec(
@@ -69,11 +69,29 @@ object ReceiveSmsTestHarness {
             ),
             subscriptionInfoForSub = subscriptionInfoForSub,
         )
+        // S13② 重锚 + S13③ 注入位换型:通知腿直呼 MessagingNotifier——legacy 转发壳
+        // (BugleNotifications.setModernNotifier 注入位)随壳消亡,注入位改为 harness 每
+        // install 新建 SequencedModernNotifier(MessagingNotifierImpl,MessagingNotifierImplTest
+        // :52 同款构造:app context + 当前测试 rule 的 Room 库 NotificationDao +
+        // ConversationUiReads = 本 harness 的 uiBridge,焦点态读 ConversationFocusState)
+        // 并传入被测缝(LegacySmsReceiveOperationsImpl 的构造注入)。包装 = 顺序化执行器
+        // 承载(见 clear 的排空注)。**每 install 必须新建**——rule 的 Room 库每测试关闭重建,
+        // 复用上一测试的 notifier 会把通知腿绑到已闭库(dao 读被 guarded 吞掉 = 静默无通知,
+        // 2026-10-30 mustFix 复审实测语义)。
+        val sequencedNotifier = SequencedModernNotifier(
+            MessagingNotifierImpl(
+                context,
+                rule.getRoomDatabase().notificationDao(),
+                uiBridge,
+            ),
+            notifierExecutor.asCoroutineDispatcher(),
+        )
+        installedNotifier = sequencedNotifier
         ReceiveSmsAccess.testOverride = ReceiveSmsUseCase(
             context = context,
             database = rule.getRoomDatabase(),
             gateway = gateway,
-            legacy = LegacySmsReceiveOperationsImpl(),
+            legacy = LegacySmsReceiveOperationsImpl(sequencedNotifier),
             orchestratorFactory = { gw ->
                 SyncConversationOrchestrator(
                     database = rule.getRoomDatabase(),
@@ -83,21 +101,22 @@ object ReceiveSmsTestHarness {
                 )
             },
         )
-        val uiBridge = LegacyConversationUiBridgeImpl()
         ConversationUiReadAccess.testOverride = uiBridge
         ConversationSelfIdNotifierAccess.testOverride = uiBridge
-        // S13② 重锚前置:通知腿改锚现代通知面(S4 choke 转发)——②内删后
-        // BugleNotifications 的 legacy 构建链不存在,sModernNotifier==null 路径消亡;
-        // 特征测试的通知断言经 MessagingNotifierImpl(MessagingNotifierImplTest:52 同款
-        // 构造:app context + 同一 Room 持有的 bugle_db 的 NotificationDao)在
-        // MessagingStyle 面上观测。包装 = 顺序化执行器承载(见 clear 的排空注)。
-        BugleNotifications.setModernNotifier(
-            SequencedModernNotifier(
-                MessagingNotifierImpl(context, rule.getRoomDatabase().notificationDao()),
-                notifierExecutor.asCoroutineDispatcher(),
-            ),
-        )
+        // S13③:UIIntents.get() 改 EntryPoint 直取(无 Hilt 沙箱快速失败)——CLASS_0 分支
+        // (SmsReceiver.deliverSmsMessages → launchClassZeroActivity)经此缝,注入真实实现
+        // (构造零依赖;clear() 复位)。
+        com.android.messaging.ui.UIIntents.testOverride =
+            com.android.messaging.ui.UIIntentsImpl()
     }
+
+    /**
+     * S13③:通知注入位 = 本对象(harness 每 install 新建/持有 notifier,clear() 排空后
+     * 置 null);var 而非 lazy 单例——rule 的 Room 库每测试关闭重建,跨测试复用会静默失效
+     * (旧 BugleNotifications.setModernNotifier 注入位同款 per-test 新建/复位形态)。
+     */
+    @Volatile
+    private var installedNotifier: SequencedModernNotifier? = null
 
     /** 现代通知腿的顺序化执行器(install 建,clear 排空后弃用;见 [clear] 注)。 */
     private val notifierExecutor =
@@ -155,7 +174,11 @@ object ReceiveSmsTestHarness {
         try {
             notifierExecutor.submit { }.get(10, java.util.concurrent.TimeUnit.SECONDS)
         } finally {
-            BugleNotifications.setModernNotifier(null)
+            // S13③:旧 BugleNotifications.setModernNotifier(null) 复位随壳消亡;注入位 =
+            // 每 install 新建的 installedNotifier(排空后置 null 拆注入,防下一测试误用
+            // 已闭库 notifier——同旧注入位 finally 复位纪律)。
+            com.android.messaging.ui.UIIntents.testOverride = null
+            installedNotifier = null
         }
     }
 }

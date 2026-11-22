@@ -37,9 +37,6 @@ import androidx.core.app.TaskStackBuilder
 import androidx.localbroadcastmanager.content.LocalBroadcastManager
 import com.android.messaging.R
 import com.android.messaging.datamodel.MediaScratchFileProvider
-import com.android.messaging.datamodel.data.MessageData
-import com.android.messaging.datamodel.data.MessagePartData
-import com.android.messaging.datamodel.data.ParticipantData
 import com.android.messaging.receiver.NotificationReceiver
 import com.android.messaging.sms.MmsSmsUtils
 import com.android.messaging.ui.appsettings.ApplicationSettingsActivity
@@ -52,8 +49,10 @@ import com.android.messaging.ui.conversationlist.ForwardMessageActivity
 import com.android.messaging.ui.conversationsettings.PeopleAndOptionsActivity
 import com.android.messaging.ui.photoviewer.BuglePhotoViewActivity
 import com.android.messaging.util.Assert
+import com.android.messaging.util.BugleStaticContext
 import com.android.messaging.util.ConversationIdSet
 import com.android.messaging.util.LogUtil
+import com.android.messaging.util.PhoneUtils
 import com.android.messaging.util.UiUtils
 import com.android.messaging.util.UriUtil
 
@@ -62,15 +61,20 @@ import com.android.messaging.util.UriUtil
  *
  * S7b L3a:Java -> Kotlin 逐行搬移(方法面 = L2 修剪后现剩全部 launch/pendingIntent/get* 方法;
  * 行为零漂移,含 L2.2 的两处合成 uri "bugle-conversation://" 与直连 photo viewer 改写)。
+ *
+ * S13③:UIIntentsImpl 唯一实现改 @Singleton @Inject(现构造零依赖),绑定见下方
+ * UIIntentsModule(LegacySmsReceiveModule 同型);FactoryImpl.register 的构造位随
+ * Factory 四件消亡,UIIntents.get() 经 EntryPoint 取本单例。
  */
-class UIIntentsImpl : UIIntents() {
+@javax.inject.Singleton
+class UIIntentsImpl @javax.inject.Inject constructor() : UIIntents() {
     /**
      * Get an intent which takes you to a conversation
      */
     private fun getConversationActivityIntent(
         context: Context,
         conversationId: String?,
-        draft: MessageData?,
+        draft: DraftMessage?,
         withCustomTransition: Boolean,
     ): Intent {
         val intent = Intent(context, ConversationActivity::class.java)
@@ -89,15 +93,15 @@ class UIIntentsImpl : UIIntents() {
             // If draft attachments came from an external content provider via a share intent, we
             // need to propagate the URI permissions through to ConversationActivity. This requires
             // putting the URIs into the ClipData (setData also works, but accepts only one URI).
+            // S13③:附件部件面 = DraftMessage.attachments(旧 MessagePartData.isAttachment()
+            // 部件的 (contentType, uri) 对)。
             var clipData: ClipData? = null
-            for (partData in draft.getParts()) {
-                if (partData.isAttachment()) {
-                    val uri = partData.getContentUri()
-                    if (clipData == null) {
-                        clipData = ClipData.newRawUri("Attachments", uri)
-                    } else {
-                        clipData.addItem(ClipData.Item(uri))
-                    }
+            for (attachment in draft.attachments) {
+                val uri = attachment.uri
+                if (clipData == null) {
+                    clipData = ClipData.newRawUri("Attachments", uri)
+                } else {
+                    clipData.addItem(ClipData.Item(uri))
                 }
             }
             if (clipData != null) {
@@ -137,7 +141,7 @@ class UIIntentsImpl : UIIntents() {
     override fun launchConversationActivity(
         context: Context,
         conversationId: String?,
-        draft: MessageData?,
+        draft: DraftMessage?,
         activityOptions: Bundle?,
         withCustomTransition: Boolean,
     ) {
@@ -176,8 +180,10 @@ class UIIntentsImpl : UIIntents() {
         conversationId: String?,
         smsBody: String?,
     ) {
+        // S13③:旧 createDraftSmsMessage(conversationId, null, smsBody) 的载体投影——
+        // 该链只携文本部件(主题空、无附件),空 body 同旧 = 无草稿 extra。
         val messageData = if (TextUtils.isEmpty(smsBody)) null
-        else MessageData.createDraftSmsMessage(conversationId, null, smsBody)
+        else DraftMessage(text = smsBody)
         TaskStackBuilder.create(context)
             .addNextIntentWithParentStack(
                 getConversationActivityIntent(context, conversationId, messageData,
@@ -186,7 +192,7 @@ class UIIntentsImpl : UIIntents() {
             .startActivities()
     }
 
-    override fun launchCreateNewConversationActivity(context: Context, draft: MessageData?) {
+    override fun launchCreateNewConversationActivity(context: Context, draft: DraftMessage?) {
         val intent = getConversationActivityIntent(context, null, draft,
             false /* withCustomTransition */)
         context.startActivity(intent)
@@ -237,7 +243,7 @@ class UIIntentsImpl : UIIntents() {
         context.startActivity(classZeroIntent)
     }
 
-    override fun launchForwardMessageActivity(context: Context, message: MessageData) {
+    override fun launchForwardMessageActivity(context: Context, message: DraftMessage) {
         val forwardMessageIntent = Intent(context, ForwardMessageActivity::class.java)
             .putExtra(UI_INTENT_EXTRA_DRAFT_DATA, message)
         context.startActivity(forwardMessageIntent)
@@ -311,7 +317,7 @@ class UIIntentsImpl : UIIntents() {
 
     override fun getPendingIntentForConversationActivity(context: Context,
                                                          conversationId: String?,
-                                                         draft: MessageData?): PendingIntent {
+                                                         draft: DraftMessage?): PendingIntent {
         val intent = getConversationActivityIntent(context, conversationId, draft,
             false /* withCustomTransition */)
         // Ensure that the platform doesn't reuse PendingIntents across conversations
@@ -379,7 +385,7 @@ class UIIntentsImpl : UIIntents() {
     }
 
     override fun getAdvancedSettingsIntent(context: Context): Intent {
-        return getPerSubscriptionSettingsIntent(context, ParticipantData.DEFAULT_SELF_SUB_ID, null)
+        return getPerSubscriptionSettingsIntent(context, PhoneUtils.DEFAULT_SELF_SUB_ID, null)
     }
 
     override fun getChangeDefaultSmsAppIntent(activity: Activity): Intent {
@@ -433,4 +439,13 @@ class UIIntentsImpl : UIIntents() {
         private const val MEDIA_SCANNER_PACKAGE = "com.android.providers.media"
         private const val MEDIA_SCANNER_SCAN_ACTION = "android.media.IMediaScannerService"
     }
+}
+
+/** S13③:UIIntents → UIIntentsImpl 的单例绑定(LegacySmsReceiveModule 同型)。 */
+@dagger.Module
+@dagger.hilt.InstallIn(dagger.hilt.components.SingletonComponent::class)
+abstract class UIIntentsModule {
+    @dagger.Binds
+    @javax.inject.Singleton
+    abstract fun bindUIIntents(impl: UIIntentsImpl): UIIntents
 }

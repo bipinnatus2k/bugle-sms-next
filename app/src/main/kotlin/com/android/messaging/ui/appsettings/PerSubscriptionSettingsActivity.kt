@@ -21,9 +21,9 @@ import android.os.Bundle
 import androidx.activity.compose.setContent
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import com.android.messaging.R.string.advanced_settings_activity_title
-import com.android.messaging.datamodel.data.ParticipantData
 import com.android.messaging.ui.BugleActionBarActivity
 import com.android.messaging.ui.UIIntents
+import com.android.messaging.util.PhoneUtils
 import dagger.hilt.android.AndroidEntryPoint
 import dev.bipinnatus.messaging.core.designsystem.BugleTheme
 import dev.bipinnatus.messaging.feature.settings.PerSubscriptionSettingsScreen
@@ -48,7 +48,7 @@ class PerSubscriptionSettingsActivity : BugleActionBarActivity() {
             UIIntents.UI_INTENT_EXTRA_PER_SUBSCRIPTION_SETTING_TITLE
         )
         val subId = intent.getIntExtra(
-            UIIntents.UI_INTENT_EXTRA_SUB_ID, ParticipantData.DEFAULT_SELF_SUB_ID
+            UIIntents.UI_INTENT_EXTRA_SUB_ID, PhoneUtils.DEFAULT_SELF_SUB_ID
         )
 
         // U5 flip (S1, exemption filed in ticket S1): the legacy preference fragment below is

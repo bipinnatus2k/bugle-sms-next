@@ -23,7 +23,6 @@ import android.net.Uri
 import android.os.ParcelFileDescriptor
 import android.provider.MediaStore
 import android.text.TextUtils
-import com.android.messaging.Factory
 import com.android.messaging.datamodel.MediaScratchFileProvider
 import com.android.messaging.util.Assert.DoesNotRunOnMainThread
 import com.google.common.io.ByteStreams
@@ -163,7 +162,7 @@ object UriUtil {
         Assert.isNotMainThread()
         if (isLocalResourceUri(uri)) {
             try {
-                Factory.get().applicationContext
+                BugleStaticContext.get()
                     .contentResolver.openFileDescriptor(uri, "r").use { pfd ->
                         return Math.max(pfd!!.statSize, 0)
                     }
@@ -201,7 +200,7 @@ object UriUtil {
     @DoesNotRunOnMainThread
     @JvmStatic
     fun persistContentToScratchSpace(inputStream: InputStream): Uri? {
-        val context = Factory.get().applicationContext
+        val context = BugleStaticContext.get()
         val scratchSpaceUri = MediaScratchFileProvider.buildMediaScratchSpaceUri(null)
         return copyContent(context, inputStream, scratchSpaceUri)
     }
@@ -215,7 +214,7 @@ object UriUtil {
     @JvmStatic
     fun persistContentToScratchSpace(sourceUri: Uri): Uri? {
         var inputStream: InputStream? = null
-        val context = Factory.get().applicationContext
+        val context = BugleStaticContext.get()
         try {
             inputStream = if (isLocalResourceUri(sourceUri)) {
                 context.contentResolver.openInputStream(sourceUri)
@@ -275,7 +274,7 @@ object UriUtil {
             return null
         }
 
-        val context = Factory.get().applicationContext
+        val context = BugleStaticContext.get()
         try {
             val targetUri = Uri.fromFile(FileUtil.getNewFile(outputDir, contentType))
             return copyContent(context, inputStream, targetUri)

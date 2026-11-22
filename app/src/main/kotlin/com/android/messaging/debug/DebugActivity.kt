@@ -80,7 +80,7 @@ class DebugActivity : BugleActionBarActivity() {
                             appendLine("recipientLimit(-1): ${mmsConfig.recipientLimit(-1)}")
                             appendLine("maxMessageSize(-1): ${mmsConfig.maxMessageSize(-1)}")
                             appendLine("列表停在最新: ${listScrolledToNewest()}")
-                            appendLine("聚焦抑制: 由 DataModel 判断(会话页打开中)")
+                            appendLine("聚焦抑制: 由 ConversationFocusState 判断(会话页打开中)")
                         }
                     },
                     syncStatus = {
@@ -116,12 +116,11 @@ class DebugActivity : BugleActionBarActivity() {
         }
     }
 
-    private fun listScrolledToNewest(): String = try {
-        com.android.messaging.datamodel.DataModel.get()
+    private fun listScrolledToNewest(): String =
+        // S13③:DataModel 的 try/catch 降级退役——焦点态恒可读
+        // (ConversationFocusState 纯内存 object,无 Factory 就绪前提)。
+        dev.bipinnatus.messaging.core.data.ConversationFocusState
             .isConversationListScrolledToNewestConversation().toString()
-    } catch (_: Exception) {
-        "未知(Factory 未就绪)"
-    }
 
     /** 水位显示:哨兵 -1 = 从未同步(SyncManager/LAST_SYNC_TIME_DEFAULT 语义),否则本地时间。 */
     private fun formatWatermark(millis: Long): String =

@@ -17,7 +17,6 @@ package com.android.messaging.datamodel
 
 import android.content.Context
 import com.android.messaging.R
-import com.android.messaging.datamodel.data.ParticipantData
 import com.android.messaging.sms.MmsConfig
 import com.android.messaging.util.BuglePrefs
 import com.android.messaging.util.PhoneUtils
@@ -115,7 +114,7 @@ class DataStoreSettingsRepositoryImpl @Inject constructor(
         // 旧 SettingsData loader:participants WHERE sub_id <> -2(SettingsData.java:141-146);
         // S12 起同一投影走 ConversationDao.settingsSelfRows(Room 直读)。
         val selfs = conversationDao
-            .settingsSelfRows(otherThanSelfSubId = ParticipantData.OTHER_THAN_SELF_SUB_ID)
+            .settingsSelfRows(otherThanSelfSubId = PhoneUtils.OTHER_THAN_SELF_SUB_ID)
         // 活动性以系统订阅列表为准(旧 ParticipantData.isActiveSubscription 的语义等价)。
         val activeSubIds = PhoneUtils.getDefault().getActiveSubscriptionInfoList()
             ?.map { it.subscriptionId }?.toSet() ?: emptySet()
@@ -142,7 +141,7 @@ class DataStoreSettingsRepositoryImpl @Inject constructor(
 
             else -> listOf(
                 SettingsSelfRow(
-                    subId = ParticipantData.DEFAULT_SELF_SUB_ID,
+                    subId = PhoneUtils.DEFAULT_SELF_SUB_ID,
                     title = context.getString(R.string.advanced_settings_activity_title),
                     detail = "",
                 ),

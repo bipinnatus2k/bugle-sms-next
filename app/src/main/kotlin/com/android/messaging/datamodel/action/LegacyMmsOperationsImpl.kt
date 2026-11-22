@@ -5,15 +5,19 @@ import android.content.Context
 import android.net.Uri
 import android.provider.Telephony.Mms
 import android.support.v7.mms.pdu.ContentType
-import com.android.messaging.datamodel.BugleNotifications
-import com.android.messaging.datamodel.data.MessageData
+import android.widget.Toast
+import com.android.messaging.R
 import com.android.messaging.mmslib.SqliteWrapper
 import com.android.messaging.sms.MmsUtils
-import com.android.messaging.datamodel.BugleNotifications.UPDATE_ALL
+import com.android.messaging.util.AccessibilityUtil
+import com.android.messaging.util.BugleStaticContext
 import com.android.messaging.util.ImageUtils
 import com.android.messaging.util.ImageUtils.ImageResizer
 import com.android.messaging.util.LogUtil
 import com.android.messaging.util.PhoneUtils
+import com.android.messaging.util.ThreadUtil
+import dev.bipinnatus.messaging.core.data.ConversationFocusState
+import dev.bipinnatus.messaging.core.domain.MessagingNotifier
 import dev.bipinnatus.messaging.core.domain.TelephonySmsGateway
 import dev.bipinnatus.messaging.core.data.mms.FinalizedMmsPart
 import dev.bipinnatus.messaging.core.data.mms.FinalizedMmsRecord
@@ -29,6 +33,9 @@ import java.io.IOException
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.GlobalScope
+import kotlinx.coroutines.launch
 
 /**
  * legacy MMS 操作缝的 :app 适配器。**S12 收窄**:bugle_db 半边(占位行事务/失败收尾的
@@ -36,6 +43,13 @@ import javax.inject.Singleton
  * 独占的非 DB 面——telephony 读取(loadMms + 投影)、媒体预处理(ImageResizer)、偏好读
  * (allowMmsAutoRetrieve)与 UI 收尾(toast/通知;通知状态机按票面"刻意不做"归 legacy)。
  * 方法体 = 旧静态方法链的原样搬移(行号逐条标注)。
+ *
+ * S13③:通知腿(BugleNotifications.update)随转发壳终结直呼注入的 [MessagingNotifier]
+ * (UPDATE_ALL = 消息/失败两腿按原序,fire-and-forget 同旧 LegacyNotifierBridge 的
+ * GlobalScope(IO) 形态);BugleActionToasts.onSendMessageOrManualDownloadActionCompleted
+ * 体折叠进 [showSendMessageOrManualDownloadActionCompletedToast](唯一活外部调用 =
+ * onDownloadSettledFailureUi;onMessageReceived 腿已由 LegacySmsReceiveOperationsImpl
+ * .toastMessageReceived 替代);MessageData 常量迁本类 companion。
  */
 @Singleton
 class LegacyMmsOperationsImpl @Inject constructor(
@@ -45,7 +59,20 @@ class LegacyMmsOperationsImpl @Inject constructor(
     private val finalizer: MmsReceiveFinalizer,
     /** 接收 toast 的共享实现(无障碍面;与 SMS 接收同一实现,单一事实源)。 */
     private val receiveUiOperations: LegacySmsReceiveOperations,
+    /** S13③:现代通知器直呼面(旧 BugleNotifications.update 的等价入参面)。 */
+    private val notifier: MessagingNotifier,
 ) : LegacyMmsOperations {
+
+    companion object {
+        private const val TAG = LogUtil.BUGLE_DATAMODEL_TAG
+
+        /**
+         * S13③:MessageData 退场后随折叠腿迁址的终态常量(值 = MessageData
+         * .BUGLE_STATUS_INCOMING_DOWNLOAD_FAILED = 106;唯一消费点 = 本类
+         * onDownloadSettledFailureUi 的失败错误通知门,CLID:202 消费方随 CLID 同亡)。
+         */
+        private const val BUGLE_STATUS_INCOMING_DOWNLOAD_FAILED = 106
+    }
 
     // ------------------------------------------------------------------
     // 发送侧
@@ -128,7 +155,23 @@ class LegacyMmsOperationsImpl @Inject constructor(
                 payload.messageText,
             )
         }
-        BugleNotifications.update(false /*silent*/, outcome.row.conversationId, UPDATE_ALL)
+        notifyAsync(outcome.row.conversationId, errorsToo = true)
+    }
+
+    /**
+     * S13③:旧 BugleNotifications.update(silent, conversationId, coverage) 转发壳的直呼
+     * 等价物——errorsToo = true 时 UPDATE_ALL(消息腿 + 失败腿按原序,BugleNotifications
+     * .update :74-79 的 coverage 掩码语义);fire-and-forget 同旧 LegacyNotifierBridge 的
+     * GlobalScope(Dispatchers.IO) 形态,Assert.isNotMainThread 线程纪律由此保持(主线程
+     * 调用点不阻塞等待)。
+     */
+    private fun notifyAsync(conversationId: String?, errorsToo: Boolean) {
+        GlobalScope.launch(Dispatchers.IO) {
+            notifier.updateMessages(false /* silent */, conversationId)
+            if (errorsToo) {
+                notifier.updateErrors(false /* silent */)
+            }
+        }
     }
 
     override fun onDownloadSettledFailureUi(params: MmsDownloadFailureParams, ui: MmsFailureUi) {
@@ -144,14 +187,83 @@ class LegacyMmsOperationsImpl @Inject constructor(
                 )
             }
         } else {
-            BugleActionToasts.onSendMessageOrManualDownloadActionCompleted( // :368-374
+            showSendMessageOrManualDownloadActionCompletedToast( // :368-374
                 params.conversationId, false /*success*/,
                 MmsUtils.MMS_REQUEST_MANUAL_RETRY, false /*isSms*/, params.subId, false /*isSend*/,
             )
         }
-        if (params.bugleStatus == MessageData.BUGLE_STATUS_INCOMING_DOWNLOAD_FAILED) {
-            // 失败错误通知(旧 :383-385)
-            BugleNotifications.update(false, BugleNotifications.UPDATE_ERRORS)
+        // 失败错误通知(旧 :383-385,UPDATE_ERRORS 单腿直呼)。
+        if (params.bugleStatus == BUGLE_STATUS_INCOMING_DOWNLOAD_FAILED) {
+            GlobalScope.launch(Dispatchers.IO) {
+                notifier.updateErrors(false /* silent */)
+            }
+        }
+    }
+
+    /**
+     * S13③:旧 BugleActionToasts.onSendMessageOrManualDownloadActionCompleted
+     * (BugleActionToasts.kt:57-106)的原样折叠——触摸探索门 + 失败/重试文案逐行搬移;
+     * 数据模型读点改 [ConversationFocusState],上下文改 [BugleStaticContext]。
+     */
+    private fun showSendMessageOrManualDownloadActionCompletedToast(
+        conversationId: String?,
+        success: Boolean,
+        status: Int,
+        isSms: Boolean,
+        subId: Int,
+        isSend: Boolean,
+    ) {
+        // We only show notifications for two cases, i.e. when mobile data is off or when we are
+        // in airplane mode, both of which fail fast with permanent failures.
+        if (!success && status == MmsUtils.MMS_REQUEST_MANUAL_RETRY) {
+            val phoneUtils = PhoneUtils.get(subId)
+            if (phoneUtils.isAirplaneModeOn()) {
+                if (isSend) {
+                    showToast(R.string.send_message_failure_airplane_mode)
+                } else {
+                    showToast(R.string.download_message_failure_airplane_mode)
+                }
+                return
+            } else if (!isSms && !phoneUtils.isMobileDataEnabled()) {
+                if (isSend) {
+                    showToast(R.string.send_message_failure_no_data)
+                } else {
+                    showToast(R.string.download_message_failure_no_data)
+                }
+                return
+            }
+        }
+
+        if (AccessibilityUtil.isTouchExplorationEnabled(BugleStaticContext.get())) {
+            val isFocusedConversation = ConversationFocusState.isFocusedConversation(conversationId)
+            if (isFocusedConversation && success) {
+                // Using View.announceForAccessibility may be preferable, but we do not have a
+                // View, and so we use a toast instead.
+                showToast(if (isSend) R.string.send_message_success
+                    else R.string.download_message_success)
+                return
+            }
+
+            // {@link MessageNotificationState#checkFailedMessages} does not post a notification for
+            // failures in observable conversations. For accessibility, we provide an indication
+            // here.
+            val isObservableConversation = ConversationFocusState.isNewMessageObservable(
+                conversationId)
+            if (isObservableConversation && !success) {
+                showToast(if (isSend) R.string.send_message_failure
+                    else R.string.download_message_failure)
+            }
+        }
+    }
+
+    /** 旧 BugleActionToasts.showToast(Int)(BugleActionToasts.kt:126-131)的原样搬移。 */
+    private fun showToast(messageResId: Int) {
+        ThreadUtil.getMainThreadHandler().post {
+            Toast.makeText(
+                BugleStaticContext.get(),
+                BugleStaticContext.get().getString(messageResId),
+                Toast.LENGTH_LONG,
+            ).show()
         }
     }
 
@@ -192,7 +304,7 @@ class LegacyMmsOperationsImpl @Inject constructor(
             }
         }
         // Show a notification(:550);provider 播发(:553-557)随 L2.2 删除——现代读者走 Room 失效桥。
-        BugleNotifications.update(false /*silent*/, outcome.conversationId, BugleNotifications.UPDATE_ALL)
+        notifyAsync(outcome.conversationId, errorsToo = true)
         return outcome.finalized
     }
 
@@ -244,7 +356,4 @@ class LegacyMmsOperationsImpl @Inject constructor(
         }
     }
 
-    companion object {
-        private const val TAG = LogUtil.BUGLE_DATAMODEL_TAG
-    }
 }

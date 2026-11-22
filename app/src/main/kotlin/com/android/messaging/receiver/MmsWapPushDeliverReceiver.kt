@@ -41,18 +41,19 @@ class MmsWapPushDeliverReceiver : BroadcastReceiver() {
             )
             // 旧行为:平台类型 byte[] 直传 Kotlin 非空参数(入口非空检查);!! 同型。
             val data = intent.getByteArrayExtra(EXTRA_DATA)!!
-            mmsReceived(subId, data)
+            mmsReceived(context, subId, data)
         }
     }
 
-    private fun mmsReceived(subId: Int, data: ByteArray) {
+    // S13③:context 自 onReceive 直传(旧 Factory 上下文的同对象)。
+    private fun mmsReceived(context: Context, subId: Int, data: ByteArray) {
         if (!PhoneUtils.getDefault().isSmsEnabled()) {
             return
         }
 
         // S7b L2.3d:ReceiveMmsMessageAction 删除,直连入口(体=ReceiveMmsUseCase + 引擎扳机,
         // auto-download 占位行由下载车道及时拉取)。
-        ReceiveOpsDirect.receiveMmsAsync(subId, data)
+        ReceiveOpsDirect.receiveMmsAsync(context, subId, data)
     }
 
     companion object {

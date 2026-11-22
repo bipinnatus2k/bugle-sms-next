@@ -22,10 +22,12 @@ import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
 
 /**
- * S4 通知收口引导:把 Hilt 图里的 [dev.bipinnatus.messaging.core.domain.MessagingNotifier]
- * 注册进 legacy `BugleNotifications` 的静态转发钩子——此后 legacy/现代所有
- * `update(...)` 调用(SMS/MMS 接收、引擎失败、MarkAsRead/NoConfirmation/Boot 等)
- * 都由现代实现出通知,防双通知。QueueEngineAccess 同款 EntryPoint 接缝纪律。
+ * S4 通知收口引导。S13③:legacy `BugleNotifications` 转发壳终结(setModernNotifier/
+ * sModernNotifier 随壳消亡),本引导只剩**启动未读重建腿**——S11/T11.5:启动按未读重建
+ * (用户规格"app 首次启动就应显示未读通知")——进程死亡期间收到的消息/未处理通知在下次
+ * 进程创建时恢复(静默,避免每次进程冷启动响铃;通知已在栏的重复 notify 同 id = 原位更新
+ * 不重复弹)。**显式保留,误删 = 进程冷启动不恢复未读通知(用户规格回退)**。
+ * 引导线程 runBlocking:rebuild 是小 DAO 读 + 通知重发,启动屏障内可承受。
  */
 object NotifierAccess {
 
@@ -41,11 +43,6 @@ object NotifierAccess {
         val notifier = EntryPointAccessors.fromApplication(
             context.applicationContext, NotifierEntryPoint::class.java,
         ).messagingNotifier()
-        BugleNotifications.setModernNotifier(notifier)
-        // S11/T11.5:启动按未读重建(用户规格"app 首次启动就应显示未读通知")——
-        // 进程死亡期间收到的消息/未处理通知在下次进程创建时恢复(静默,避免每次
-        // 进程冷启动响铃;通知已在栏的重复 notify 同 id = 原位更新不重复弹)。
-        // 引导线程 runBlocking:rebuild 是小 DAO 读 + 通知重发,启动屏障内可承受。
         kotlinx.coroutines.runBlocking {
             kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                 runCatching { notifier.updateMessages(silent = true) }

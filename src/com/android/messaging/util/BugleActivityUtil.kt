@@ -22,7 +22,8 @@ import android.app.AlertDialog
 import android.content.Context
 import android.os.UserManager
 import com.android.messaging.R
-import com.android.messaging.datamodel.DataModel
+import dev.bipinnatus.messaging.core.data.di.ParticipantRefreshAccess
+import dev.bipinnatus.messaging.core.data.di.SyncAccess
 import kotlin.system.exitProcess
 
 /**
@@ -41,7 +42,12 @@ object BugleActivityUtil {
      */
     @JvmStatic
     fun onActivityResume(context: Context, activity: Activity): Boolean {
-        DataModel.get().onActivityResume()
+        // S13③:DataModel 的 onActivityResume(DataModelImpl.kt:67-77 两腿)直呼
+        // 展开,顺序保持:updateSyncObserver(同步观察注册,TelephonySyncObserver.register
+        // 已锁幂等)先、refreshParticipantsIfNeeded(参与者刷新)后;src/ 侧 import
+        // dev.bipinnatus 的先例 = DatabaseHelper → LegacyDatabaseBridge。
+        SyncAccess.updateSyncObserver(context)
+        ParticipantRefreshAccess.refreshParticipantsIfNeeded(context)
 
         // Validate all requirements to run are met
         return checkHasSmsPermissionsForUser(context, activity)

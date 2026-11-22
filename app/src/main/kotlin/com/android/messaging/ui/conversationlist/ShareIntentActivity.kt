@@ -17,6 +17,7 @@
  */
 package com.android.messaging.ui.conversationlist
 
+import android.content.Context
 import android.content.Intent
 import android.media.MediaMetadataRetriever
 import android.net.Uri
@@ -26,13 +27,13 @@ import android.text.TextUtils
 import androidx.collection.ArrayMap
 import androidx.compose.ui.platform.ComposeView
 import androidx.core.content.IntentCompat
-import com.android.messaging.Factory
-import com.android.messaging.datamodel.data.MessageData
-import com.android.messaging.datamodel.data.MessagePartData
-import com.android.messaging.datamodel.data.PendingAttachmentData
 import com.android.messaging.ui.BaseBugleActivity
+import com.android.messaging.ui.DraftAttachment
+import com.android.messaging.ui.DraftMessage
 import com.android.messaging.ui.UIIntents
 import com.android.messaging.ui.bindShareIntentPicker
+import com.android.messaging.ui.draftMessage
+import com.android.messaging.ui.isSupportedMediaType
 import com.android.messaging.util.Assert
 import dagger.hilt.android.AndroidEntryPoint
 import com.android.messaging.util.FileUtil
@@ -47,10 +48,16 @@ import java.io.InputStreamReader
 /**
  * S14/T14.2:@AndroidEntryPoint 壳(manifest 不动)——Compose 绑定内的 hiltViewModel
  * 由此取得图的 ViewModelProvider。
+ *
+ * S13③:草稿载体 MessageData → [DraftMessage](UI_INTENT_EXTRA_DRAFT_DATA 键名不变);
+ * createSharedMessage 的归一语义(空文本 → null)由 draftMessage 助手承载;两个
+ * companion 助手改收 context 形参(调用方法均持 Activity context,companion 不持态)。
  */
 @AndroidEntryPoint
 class ShareIntentActivity : BaseBugleActivity() {
-    private var mDraftMessage: MessageData? = null
+    /** 构建中的草稿(文本/主题先落,附件挂 [mDraftAttachments],setContentView 前合体)。 */
+    private var mDraftMessage: DraftMessage? = null
+    private val mDraftAttachments = mutableListOf<DraftAttachment>()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -78,6 +85,7 @@ class ShareIntentActivity : BaseBugleActivity() {
         // ComposeView picker; the draft-building logic (old onAttachFragment body) is preserved
         // verbatim, renamed buildDraftFromIntent, and now runs directly in onCreate.
         buildDraftFromIntent()
+        mDraftMessage = mDraftMessage?.copy(attachments = mDraftAttachments.toList())
         val composeView = ComposeView(this)
         composeView.bindShareIntentPicker(this, mDraftMessage)
         setContentView(composeView)
@@ -102,7 +110,7 @@ class ShareIntentActivity : BaseBugleActivity() {
                 )
                 return
             }
-            val contentType = extractContentType(contentUri, intent.type)
+            val contentType = extractContentType(this, contentUri, intent.type)
             if (LogUtil.isLoggable(LogUtil.BUGLE_TAG, LogUtil.DEBUG)) {
                 LogUtil.d(
                     LogUtil.BUGLE_TAG, String.format(
@@ -115,16 +123,16 @@ class ShareIntentActivity : BaseBugleActivity() {
                 var sharedText = intent.getStringExtra(Intent.EXTRA_TEXT)
                 if (sharedText == null) {
                     // Try to get text string from content uri.
-                    sharedText = getTextStringFromContentUri(contentUri)
+                    sharedText = getTextStringFromContentUri(this, contentUri)
                 }
                 if (sharedText != null) {
-                    mDraftMessage = MessageData.createSharedMessage(sharedText, sharedSubject)
+                    mDraftMessage = draftMessage(sharedText, sharedSubject)
                 } else {
                     mDraftMessage = null
                 }
-            } else if (MessagePartData.isSupportedMediaType(contentType)) {
+            } else if (isSupportedMediaType(contentType)) {
                 if (contentUri != null) {
-                    mDraftMessage = MessageData.createSharedMessage(null, sharedSubject)
+                    mDraftMessage = draftMessage(null, sharedSubject)
                     // isSupportedMediaType(null) == false(ContentType null-safe + list 不含 null),
                     // 旧 Java @NonNull 参数在岗前置守卫;Kotlin 用 !! 显式化同前置条件。
                     addSharedPartToDraft(contentType!!, contentUri)
@@ -155,17 +163,17 @@ class ShareIntentActivity : BaseBugleActivity() {
                         )
                         continue
                     }
-                    val actualContentType = extractContentType(uri, contentType)
+                    val actualContentType = extractContentType(this, uri, contentType)
                     if (ContentType.TEXT_PLAIN == actualContentType) {
                         // Try to get text string from content uri.
-                        val sharedText = getTextStringFromContentUri(uri)
+                        val sharedText = getTextStringFromContentUri(this, uri)
                         if (sharedText != null) {
                             if (strBuffer.length > 0) {
                                 strBuffer.append("\n")
                             }
                             strBuffer.append(sharedText)
                         }
-                    } else if (MessagePartData.isSupportedMediaType(actualContentType)) {
+                    } else if (isSupportedMediaType(actualContentType)) {
                         // isSupportedMediaType(null) == false(同 ACTION_SEND 分支注释)。
                         uriMap.put(uri, actualContentType!!)
                     } else {
@@ -178,8 +186,7 @@ class ShareIntentActivity : BaseBugleActivity() {
                 }
 
                 if (strBuffer.isNotEmpty() || !uriMap.isEmpty()) {
-                    mDraftMessage =
-                        MessageData.createSharedMessage(strBuffer.toString(), sharedSubject)
+                    mDraftMessage = draftMessage(strBuffer.toString(), sharedSubject)
                     for ((key, value) in uriMap) {
                         addSharedPartToDraft(value, key)
                     }
@@ -199,18 +206,20 @@ class ShareIntentActivity : BaseBugleActivity() {
         if (FileUtil.isInPrivateDir(uri)) {
             Assert.fail("Cannot send private file $uri")
         } else {
-            mDraftMessage!!.addPart(
-                PendingAttachmentData.createPendingAttachmentData(contentType, uri)
-            )
+            // S13③:PendingAttachmentData.createPendingAttachmentData 的 (contentType, uri)
+            // 载荷对(旧 pending part 的 scratch 落盘发生在会话侧,载体只携源 uri——同旧)。
+            mDraftAttachments.add(DraftAttachment(contentType, uri))
         }
     }
 
     companion object {
-        private fun getTextStringFromContentUri(contentUri: Uri?): String? {
+        // S13③:两助手改收 context 形参(调用方法均持 Activity context;旧体取的
+        // 旧 Factory 上下文与其同对象)。
+        private fun getTextStringFromContentUri(context: Context, contentUri: Uri?): String? {
             if (contentUri == null) {
                 return null
             }
-            val resolver = Factory.get().applicationContext.contentResolver
+            val resolver = context.contentResolver
             var reader: BufferedReader? = null
             try {
                 val `in` = resolver.openInputStream(contentUri)
@@ -238,7 +247,11 @@ class ShareIntentActivity : BaseBugleActivity() {
             return null
         }
 
-        private fun extractContentType(uri: Uri?, contentType: String?): String? {
+        private fun extractContentType(
+            context: Context,
+            uri: Uri?,
+            contentType: String?,
+        ): String? {
             if (uri == null) {
                 return contentType
             }
@@ -247,7 +260,7 @@ class ShareIntentActivity : BaseBugleActivity() {
             // https://developer.android.com/training/secure-file-sharing/retrieve-info.html
             // Some implementations of MediaMetadataRetriever get things horribly
             // wrong for common formats such as jpeg (reports as video/ffmpeg)
-            val resolver = Factory.get().applicationContext.contentResolver
+            val resolver = context.contentResolver
             val typeFromExtension = resolver.getType(uri)
             if (typeFromExtension != null) {
                 return typeFromExtension

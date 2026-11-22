@@ -32,9 +32,8 @@ import android.telephony.TelephonyManager
 import android.text.TextUtils
 import androidx.annotation.RequiresApi
 import androidx.collection.ArrayMap
-import com.android.messaging.Factory
 import com.android.messaging.R
-import com.android.messaging.datamodel.data.ParticipantData
+import android.support.v7.mms.MmsManager
 import com.android.messaging.sms.MmsSmsUtils
 import com.google.i18n.phonenumbers.NumberParseException
 import com.google.i18n.phonenumbers.PhoneNumberUtil
@@ -42,6 +41,7 @@ import com.google.i18n.phonenumbers.PhoneNumberUtil.PhoneNumberFormat
 import com.google.i18n.phonenumbers.Phonenumber.PhoneNumber
 import java.util.Locale
 import java.util.Objects
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * This class abstracts away platform dependency of calling telephony related
@@ -61,7 +61,9 @@ import java.util.Objects
  * TestFactory 的 PhoneUtils::new 构造器引用随主构造器保留)。
  */
 open class PhoneUtils(val mSubId: Int) {
-    private val mContext: Context = Factory.get().applicationContext
+    // S13③:Factory 上下文改引导装配静态上下文(FactoryImpl.register
+    // 传入的本就是同一 applicationContext)。
+    private val mContext: Context = BugleStaticContext.get()
     private val mTelephonyManager: TelephonyManager =
         mContext.getSystemService(Context.TELEPHONY_SERVICE) as TelephonyManager
     private val mSubscriptionManager: SubscriptionManager =
@@ -183,7 +185,7 @@ open class PhoneUtils(val mSubId: Int) {
      * conversations and subscription-specific settings, for the given "nominal" sub id.
      *
      * For pre-L-MR1 platform, this should always be
-     * ParticipantData.DEFAULT_SELF_SUB_ID;
+     * DEFAULT_SELF_SUB_ID;
      *
      * On the other hand, for L-MR1 and above, DEFAULT_SELF_SUB_ID will be mapped to the system
      * default subscription id for SMS.
@@ -192,7 +194,7 @@ open class PhoneUtils(val mSubId: Int) {
      * @return the real subId if we can convert
      */
     fun getEffectiveSubId(subId: Int): Int {
-        if (subId == ParticipantData.DEFAULT_SELF_SUB_ID) {
+        if (subId == DEFAULT_SELF_SUB_ID) {
             return getDefaultSmsSubscriptionId()
         }
         return subId
@@ -229,7 +231,7 @@ open class PhoneUtils(val mSubId: Int) {
         val systemDefaultSubId = SmsManager.getDefaultSmsSubscriptionId()
         if (systemDefaultSubId < 0) {
             // Always use -1 for any negative subId from system
-            return ParticipantData.DEFAULT_SELF_SUB_ID
+            return DEFAULT_SELF_SUB_ID
         }
         return systemDefaultSubId
     }
@@ -238,7 +240,7 @@ open class PhoneUtils(val mSubId: Int) {
      * Returns if there's currently a system default SIM selected for sending SMS.
      */
     fun getHasPreferredSmsSim(): Boolean {
-        return getDefaultSmsSubscriptionId() != ParticipantData.DEFAULT_SELF_SUB_ID
+        return getDefaultSmsSubscriptionId() != DEFAULT_SELF_SUB_ID
     }
 
     /**
@@ -253,7 +255,7 @@ open class PhoneUtils(val mSubId: Int) {
      */
     fun getEffectiveIncomingSubIdFromSystem(intent: Intent, extraName: String): Int {
         return getEffectiveIncomingSubIdFromSystem(
-            intent.getIntExtra(extraName, ParticipantData.DEFAULT_SELF_SUB_ID)
+            intent.getIntExtra(extraName, DEFAULT_SELF_SUB_ID)
         )
     }
 
@@ -262,7 +264,7 @@ open class PhoneUtils(val mSubId: Int) {
             if (getActiveSubscriptionCount() > 1) {
                 // For multi-SIM device, we can not decide which SIM to use if system
                 // does not know either. So just make it the invalid sub id.
-                return ParticipantData.DEFAULT_SELF_SUB_ID
+                return DEFAULT_SELF_SUB_ID
             }
             // For single-SIM device, it must come from the only SIM we have
             return getDefaultSmsSubscriptionId()
@@ -581,11 +583,36 @@ open class PhoneUtils(val mSubId: Int) {
 
         private val EMPTY_SUBSCRIPTION_LIST: List<SubscriptionInfo> = ArrayList()
 
+        // S13③:ParticipantData 退场后 subId 哨兵迁址(值逐字保留——DEFAULT 自
+        // android.support.v7.mms.MmsManager.DEFAULT_SUB_ID,OTHER_THAN = DEFAULT-1;
+        // 消费方 DataStoreSettingsRepository/NoConfirmationSmsSendService/
+        // PerSubscriptionSettingsActivity/UIIntentsImpl/MmsConfig 同批换型)。
+        /** We always use -1 as default/invalid sub id although system may give us anything negative */
+        const val DEFAULT_SELF_SUB_ID = MmsManager.DEFAULT_SUB_ID
+
+        // This needs to be something apart from valid or DEFAULT_SELF_SUB_ID
+        const val OTHER_THAN_SELF_SUB_ID = DEFAULT_SELF_SUB_ID - 1
+
         // The canonical phone number cache
         // Each country gets its own cache. The following maps from ISO country code to
         // the country's cache. Each cache maps from original phone number to canonicalized phone
         private val sCanonicalPhoneNumberCache =
             ArrayMap<String, ArrayMap<String, String>>()
+
+        // S13③:per-subId 实例缓存自 FactoryImpl(FactoryImpl.java 期 sPhoneUtilsInstanceCacheLMR1
+        // /FactoryImpl.kt:115-130)收编——FactoryImpl.getPhoneUtils 的哨兵解析(SmsManager
+        // .getDefaultSmsSubscriptionId 回退)与 putIfAbsent 语义逐行保留。静态缓存跨测试存活
+        // 语义原样(CharacterizationTestRule 每测试复位,见 resetInstanceCacheForTest)。
+        private val sPhoneUtilsInstanceCacheLMR1 = ConcurrentHashMap<Int, PhoneUtils>()
+
+        /**
+         * Test-only:FactoryImpl 静态缓存在测试沙箱跨测试存活,rule 每测试清空(生产不调用)。
+         * public 而非 internal:CharacterizationTestRule 为 Java 源集(internal 名修饰不可见)。
+         */
+        @JvmStatic
+        fun resetInstanceCacheForTest() {
+            sPhoneUtilsInstanceCacheLMR1.clear()
+        }
 
         /**
          * A convenient get() method that uses the default SIM. Use this when SIM is
@@ -595,7 +622,7 @@ open class PhoneUtils(val mSubId: Int) {
          */
         @JvmStatic
         fun getDefault(): PhoneUtils {
-            return Factory.get().getPhoneUtils(ParticipantData.DEFAULT_SELF_SUB_ID)
+            return get(DEFAULT_SELF_SUB_ID)
         }
 
         /**
@@ -607,7 +634,21 @@ open class PhoneUtils(val mSubId: Int) {
          */
         @JvmStatic
         fun get(subId: Int): PhoneUtils {
-            return Factory.get().getPhoneUtils(subId)
+            // FactoryImpl.getPhoneUtils(FactoryImpl.kt:115-130)的收编体(哨兵解析逐行)。
+            var effectiveSubId = subId
+            if (effectiveSubId == DEFAULT_SELF_SUB_ID) {
+                effectiveSubId = SmsManager.getDefaultSmsSubscriptionId()
+            }
+            if (effectiveSubId < 0) {
+                LogUtil.w(LogUtil.BUGLE_TAG, "PhoneUtils.getForLMR1(): invalid subId = $effectiveSubId")
+                effectiveSubId = DEFAULT_SELF_SUB_ID
+            }
+            var instance = sPhoneUtilsInstanceCacheLMR1[effectiveSubId]
+            if (instance == null) {
+                instance = PhoneUtils(effectiveSubId)
+                sPhoneUtilsInstanceCacheLMR1.putIfAbsent(effectiveSubId, instance)
+            }
+            return instance
         }
 
         private fun getLocaleCountry(): String? {

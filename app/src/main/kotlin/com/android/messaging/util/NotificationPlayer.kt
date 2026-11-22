@@ -26,7 +26,6 @@ import android.net.Uri
 import android.os.Looper
 import android.os.PowerManager
 import android.os.SystemClock
-import com.android.messaging.Factory
 import java.util.LinkedList
 
 /**
@@ -42,8 +41,12 @@ import java.util.LinkedList
  * S7b L3.4: Java -> Kotlin 忠实搬移(CreationAndCompletionThread 的 Looper 载体/
  * synchronized(this)+notify 的握手、mCompletionHandlingLock 上的线程换血、
  * focus 请求/放弃分支与延迟告警阈值逐行保留)。
+ *
+ * S13③:Class-0 音腿(旧 BugleNotifications.playObservableConversationNotificationSound)
+ * 落 ClassZeroActivity,本类随腿同迁 src/ → :app(Factory 上下文两行改构造注入 context;
+ * play 的 5 秒停/半音量/铃声模式门在调用侧 ClassZeroActivity,见其 KDoc)。
  */
-class NotificationPlayer(tag: String?) : OnCompletionListener {
+class NotificationPlayer(private val mContext: Context, tag: String?) : OnCompletionListener {
     private class Command {
         var code = 0
         var uri: Uri? = null
@@ -75,14 +78,14 @@ class NotificationPlayer(tag: String?) : OnCompletionListener {
             Looper.prepare()
             mLooper = Looper.myLooper()
             synchronized(this) {
-                val audioManager = Factory.get().applicationContext
+                val audioManager = mContext
                     .getSystemService(Context.AUDIO_SERVICE) as AudioManager
                 try {
                     val player = MediaPlayer()
                     val attributes = AudioAttributes.Builder()
                     attributes.setLegacyStreamType(mCmd.stream)
                     player.setAudioAttributes(attributes.build())
-                    player.setDataSource(Factory.get().applicationContext, mCmd.uri!!)
+                    player.setDataSource(mContext, mCmd.uri!!)
                     player.isLooping = mCmd.looping
                     player.setVolume(mCmd.volume, mCmd.volume)
                     player.prepare()

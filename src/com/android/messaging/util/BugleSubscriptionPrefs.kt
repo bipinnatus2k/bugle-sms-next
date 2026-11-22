@@ -18,7 +18,6 @@ package com.android.messaging.util
 
 import android.content.Context
 import android.text.TextUtils
-import com.android.messaging.Factory
 import com.android.messaging.R
 
 /**
@@ -78,7 +77,7 @@ class BugleSubscriptionPrefs(context: Context, private val mSubId: Int) :
         oldPrefs: BuglePrefs, oldKey: String,
         newKeyResId: Int, defaultValueResId: Int
     ) {
-        val resources = Factory.get().applicationContext.resources
+        val resources = BugleStaticContext.get().resources
         val defaultValue = resources.getBoolean(defaultValueResId)
         val oldValue = oldPrefs.getBoolean(oldKey, defaultValue)
 
@@ -92,7 +91,7 @@ class BugleSubscriptionPrefs(context: Context, private val mSubId: Int) :
         oldPrefs: BuglePrefs, oldKey: String,
         newKeyResId: Int, defaultValue: String?
     ) {
-        val resources = Factory.get().applicationContext.resources
+        val resources = BugleStaticContext.get().resources
         val oldValue = oldPrefs.getString(oldKey, defaultValue)
 
         // Only migrate pref value if it's different than the default.

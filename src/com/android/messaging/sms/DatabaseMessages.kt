@@ -35,9 +35,8 @@ import android.text.TextUtils
 import android.util.Log
 import android.webkit.MimeTypeMap
 
-import com.android.messaging.Factory
-import com.android.messaging.datamodel.data.MessageData
 import com.android.messaging.util.LogUtil
+import com.android.messaging.util.BugleStaticContext
 import com.android.messaging.util.MediaMetadataRetrieverWrapper
 import com.android.messaging.util.PhoneUtils
 
@@ -55,6 +54,11 @@ import java.util.ArrayList
  * part 媒体加载与 parcel 顺序逐字节保留;消费方 LegacyMmsOperationsImpl/MmsUtils 同批适配)。
  */
 object DatabaseMessages {
+    // S13③:MessageData 退场后随本文件在岗消费迁址的协议常量(值逐字保留,0 = SMS /
+    // 1 = MMS;原消费 = MmsMessage/SmsMessage 的 getProtocol 覆盖)。
+    const val PROTOCOL_SMS = 0
+    const val PROTOCOL_MMS = 1
+
     private val TAG = LogUtil.BUGLE_TAG
 
     abstract class DatabaseMessage {
@@ -123,7 +127,7 @@ object DatabaseMessages {
         }
 
         override fun getProtocol(): Int {
-            return MessageData.PROTOCOL_SMS
+            return PROTOCOL_SMS
         }
 
         override fun getTimestampInMillis(): Long {
@@ -353,7 +357,7 @@ object DatabaseMessages {
         }
 
         override fun getProtocol(): Int {
-            return MessageData.PROTOCOL_MMS
+            return PROTOCOL_MMS
         }
 
         override fun getTimestampInMillis(): Long {
@@ -588,7 +592,7 @@ object DatabaseMessages {
             } else {
                 // Not embedded, load from disk
                 val resolver =
-                    Factory.get().applicationContext.contentResolver
+                    BugleStaticContext.get().contentResolver
                 val uri = getDataUri()
                 var `is`: java.io.InputStream? = null
                 val baos = ByteArrayOutputStream()
@@ -624,7 +628,7 @@ object DatabaseMessages {
          * Load image file of an image part and parse the dimensions and type
          */
         private fun loadImage() {
-            val context: Context = Factory.get().applicationContext
+            val context: Context = BugleStaticContext.get()
             val resolver = context.contentResolver
             val uri = getDataUri()
             // We have to get the width and height of the image -- they're needed when adding

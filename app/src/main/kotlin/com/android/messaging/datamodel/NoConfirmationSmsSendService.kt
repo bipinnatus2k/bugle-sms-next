@@ -23,7 +23,7 @@ import android.os.Bundle
 import android.telephony.TelephonyManager
 import android.text.TextUtils
 import androidx.core.app.RemoteInput
-import com.android.messaging.datamodel.data.ParticipantData
+import com.android.messaging.util.PhoneUtils
 import com.android.messaging.ui.UIIntents
 import com.android.messaging.ui.conversationlist.ConversationListActivity
 import com.android.messaging.util.LogUtil
@@ -34,6 +34,9 @@ import dagger.hilt.android.EntryPointAccessors
 import dagger.hilt.components.SingletonComponent
 import dev.bipinnatus.messaging.core.domain.MessageRepository
 import dev.bipinnatus.messaging.core.domain.OutgoingMessage
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.GlobalScope
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 
 /**
@@ -74,7 +77,7 @@ class NoConfirmationSmsSendService : IntentService(NoConfirmationSmsSendService:
             intent.getBooleanExtra(UIIntents.UI_INTENT_EXTRA_REQUIRES_MMS, false)
         val message = getText(intent, Intent.EXTRA_TEXT)
         val subject = getText(intent, Intent.EXTRA_SUBJECT)
-        val subId = extras.getInt(EXTRA_SUBSCRIPTION, ParticipantData.DEFAULT_SELF_SUB_ID)
+        val subId = extras.getInt(EXTRA_SUBSCRIPTION, PhoneUtils.DEFAULT_SELF_SUB_ID)
 
         // Get a comma-separated list of recipients
         val recipients = UriUtil.parseRecipientsFromSmsMmsUri(intent.data)
@@ -118,14 +121,19 @@ class NoConfirmationSmsSendService : IntentService(NoConfirmationSmsSendService:
                             conversationId = conversationId!!,
                             body = message!!,
                             subject = subject,
-                            subId = ParticipantData.DEFAULT_SELF_SUB_ID,
+                            subId = PhoneUtils.DEFAULT_SELF_SUB_ID,
                             forceMms = requiresMms,
                         ),
                     )
                 }
             }
             // S7b L2.3c:UpdateMessageNotificationAction 删除(体=一行通知刷新),直连。
-            BugleNotifications.update(true /* silent */, BugleNotifications.UPDATE_MESSAGES)
+            // S13③:BugleNotifications.update(true, UPDATE_MESSAGES) 转发壳终结 → 单腿
+            // 直呼(EntryPoint 保留面取通知器;fire-and-forget 同旧 LegacyNotifierBridge
+            // GlobalScope(IO) 形态)。
+            GlobalScope.launch(Dispatchers.IO) {
+                notifier().updateMessages(silent = true, conversationId = null)
+            }
         }
     }
 
@@ -148,12 +156,20 @@ class NoConfirmationSmsSendService : IntentService(NoConfirmationSmsSendService:
     @InstallIn(SingletonComponent::class)
     interface NoConfirmationSendEntryPoint {
         fun messageRepository(): MessageRepository
+
+        /** S13③:通知腿的 EntryPoint 供给(MessagingCoreEntryPoint.messagingNotifier 同一单例)。 */
+        fun messagingNotifier(): dev.bipinnatus.messaging.core.domain.MessagingNotifier
     }
 
     private fun messageRepository(): MessageRepository =
         EntryPointAccessors.fromApplication(
             applicationContext, NoConfirmationSendEntryPoint::class.java,
         ).messageRepository()
+
+    private fun notifier(): dev.bipinnatus.messaging.core.domain.MessagingNotifier =
+        EntryPointAccessors.fromApplication(
+            applicationContext, NoConfirmationSendEntryPoint::class.java,
+        ).messagingNotifier()
 
     companion object {
         private const val TAG = LogUtil.BUGLE_TAG

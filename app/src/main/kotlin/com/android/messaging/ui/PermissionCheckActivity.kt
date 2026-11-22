@@ -26,7 +26,6 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.MutableState
 import androidx.core.net.toUri
-import com.android.messaging.Factory
 import com.android.messaging.util.OsUtil
 import dev.bipinnatus.messaging.core.designsystem.BugleTheme
 
@@ -124,7 +123,10 @@ class PermissionCheckActivity : ComponentActivity() {
             return false
         }
 
-        Factory.get().onRequiredPermissionsAcquired()
+        // S13③:Factory 的 onRequiredPermissionsAcquired → Application 直取(同进程
+        // 强类型;单次守卫在 BugleApplication 内保留——反复进出权限页不重复 initializeSync)。
+        (application as com.android.messaging.BugleApplication)
+            .onRequiredPermissionsAcquired()
         redirect()
         return true
     }

@@ -10,13 +10,23 @@ import dagger.Module
 import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
 import dev.bipinnatus.messaging.core.data.queue.SendFailureNotifier
+import dev.bipinnatus.messaging.core.domain.MessagingNotifier
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.GlobalScope
+import kotlinx.coroutines.launch
 
 @Singleton
-class LegacySendFailureNotifier @Inject constructor() : SendFailureNotifier {
+class LegacySendFailureNotifier @Inject constructor(
+    // S13③:BugleNotifications 转发壳终结——UPDATE_ERRORS 单腿直呼现代通知器
+    // (fire-and-forget 同旧 LegacyNotifierBridge GlobalScope(IO) 形态)。
+    private val notifier: MessagingNotifier,
+) : SendFailureNotifier {
     override fun onSendFailed(messageId: Long, conversationId: String?, subId: Int) {
-        BugleNotifications.update(false /*silent*/, BugleNotifications.UPDATE_ERRORS)
+        GlobalScope.launch(Dispatchers.IO) {
+            notifier.updateErrors(false /* silent */)
+        }
     }
 }
 

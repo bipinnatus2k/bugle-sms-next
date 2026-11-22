@@ -19,9 +19,6 @@ import android.content.Intent
 import android.provider.ContactsContract
 import androidx.activity.ComponentActivity
 import androidx.core.net.toUri
-import com.android.messaging.datamodel.data.MessageData
-import com.android.messaging.datamodel.data.MessagePartData
-import com.android.messaging.datamodel.data.PendingAttachmentData
 import dev.bipinnatus.messaging.core.domain.Message
 
 /**
@@ -73,19 +70,16 @@ internal fun startAddContact(activity: ComponentActivity, destination: String) {
  * launchForwardMessageActivity(ForwardMessageActivity 承载转发选人屏)。
  */
 internal fun startForward(activity: ComponentActivity, message: Message) {
-    val draft = MessageData()
-    message.text?.takeIf { it.isNotEmpty() }?.let { text ->
-        draft.addPart(
-            MessagePartData.createTextMessagePart(text),
-        )
-    }
-    message.attachments.forEach { attachment ->
-        draft.addPart(
-            PendingAttachmentData.createPendingAttachmentData(
-                attachment.contentType,
-                attachment.uri.toUri(),
-            ),
-        )
-    }
+    // S13③:载体换型 DraftMessage(旧 MessageData + 文本部件 + PendingAttachmentData
+    // 组装链的等价投影;文本空串归一 null 同 createSharedMessage 门)。
+    val draft = DraftMessage(
+        text = message.text?.takeIf { it.isNotEmpty() },
+        attachments = message.attachments.map { attachment ->
+            DraftAttachment(
+                contentType = attachment.contentType,
+                uri = attachment.uri.toUri(),
+            )
+        },
+    )
     UIIntents.get().launchForwardMessageActivity(activity, draft)
 }

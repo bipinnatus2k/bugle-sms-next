@@ -1,10 +1,6 @@
 package com.android.messaging.datamodel.action
 
 import com.android.messaging.CharacterizationTestRule
-import com.android.messaging.Factory
-import com.android.messaging.datamodel.BugleDatabaseOperations
-import com.android.messaging.datamodel.DatabaseHelper
-import com.android.messaging.datamodel.DatabaseHelper.MessageColumns
 import dev.bipinnatus.messaging.core.data.TelephonySmsGatewayImpl
 import dev.bipinnatus.messaging.core.data.di.QueueEngineAccess
 import dev.bipinnatus.messaging.core.domain.FgsWindow
@@ -154,32 +150,41 @@ object QueueEngineTestHarness {
      * S7b L2.3a: SendMessageAction.queueForSendInBackground 的方法体逐行收编(Action 类已删,
      * 唯一调用方是本 harness 的特征测试)。语义零漂移:readMessage + canSendMessage 前置守卫,
      * 通过则 engine.enqueue;返回值 = 是否委托成功。
+     *
+     * S13③:"→仓储面"落地:DatabaseHelper+BDO.readMessage(legacy wrapper)随缝消亡——
+     * 读改 rule.getRoomDatabase() 的 Room 连接(旧 canSendMessage 前置守卫 = 状态 ∈
+     * {YET_TO_SEND(4), AWAITING_RETRY(7)},与 MessageData.canSendMessage 的两值判定逐值
+     * 对应),engine 直取(QueueEngineAccess.engine 的图/override 缝不变)。守卫与返回
+     * 语义保留。repo 面无 MessageDao 单行读,raw SupportSQLiteDatabase 查询为等价读点。
      */
     @JvmStatic
-    fun queueForSend(messageId: String): Boolean {
-        val db = DatabaseHelper.getInstance(Factory.get().applicationContext).getDatabase()
-        val message = BugleDatabaseOperations.readMessage(db, messageId)
-        if (message == null || !message.canSendMessage()) {
+    fun queueForSend(rule: CharacterizationTestRule, messageId: String): Boolean {
+        val status = rowStatus(rule, messageId)
+        val canSendMessage = status == 4 /* BUGLE_STATUS_OUTGOING_YET_TO_SEND */ ||
+            status == 7 /* BUGLE_STATUS_OUTGOING_AWAITING_RETRY */
+        if (!canSendMessage) {
             return false
         }
-        QueueEngineAccess.engine(Factory.get().applicationContext)
+        QueueEngineAccess.engine(rule.getApplicationContext())
             .enqueue(messageId.toLong())
         return true
     }
 
-    /** Reads the current message_status of [messageId] off the rule's worker thread. */
+    /**
+     * Reads the current message_status of [messageId] off the rule's worker thread.
+     * S13③:DatabaseHelper wrapper → rule.getRoomDatabase() 的 SupportSQLiteDatabase 直查
+     * (messages/message_status/_id 列名 = legacy 列名,同库同列)。
+     */
     @JvmStatic
     @Throws(Exception::class)
     fun rowStatus(rule: CharacterizationTestRule, messageId: String): Int =
         rule.runOffMainThread(
             Callable {
-                val db = DatabaseHelper.getInstance(Factory.get().applicationContext).getDatabase()
+                val db = rule.getRoomDatabase().openHelper.writableDatabase
+                // SupportSQLiteDatabase.query 的两参形态(sql + bindArgs;列名 = legacy 同名)。
                 db.query(
-                    DatabaseHelper.MESSAGES_TABLE,
-                    arrayOf(MessageColumns.STATUS),
-                    MessageColumns._ID + "=?",
-                    arrayOf(messageId),
-                    null, null, null,
+                    "SELECT message_status FROM messages WHERE _id=?",
+                    arrayOf<Any?>(messageId),
                 ).use { cursor ->
                     if (cursor.moveToFirst()) cursor.getInt(0) else -1
                 }

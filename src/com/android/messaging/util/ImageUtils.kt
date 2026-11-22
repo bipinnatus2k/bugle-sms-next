@@ -33,7 +33,6 @@ import android.net.Uri
 import android.provider.MediaStore
 import android.support.v7.mms.pdu.ContentType
 import android.text.TextUtils
-import com.android.messaging.Factory
 import com.android.messaging.datamodel.MediaScratchFileProvider
 //import com.android.messaging.datamodel.media.ImageRequest
 import com.android.messaging.util.Assert.DoesNotRunOnMainThread
@@ -458,7 +457,9 @@ class ImageUtils private constructor() {
                 mScaled = null
             } else if (currentSize <= 0 && !mHasReclaimedMemory) {
                 // Then before we subsample try cleaning up our cached memory
-                Factory.get().reclaimMemory()
+                // S13③:Factory 的 reclaimMemory 行纯删(reclaimMemory 链 no-op——
+                // registerMemoryCache 全仓零调用,mMemoryCaches 恒空,见票据订正;原分支
+                // 的首次标记/日志语义保留,无内存回收可观察差异)。
                 mHasReclaimedMemory = true
                 LogUtil.v(LogUtil.BUGLE_IMAGE_TAG, "getResizedImageData: Retrying after reclaiming memory ")
             } else {
@@ -605,7 +606,8 @@ class ImageUtils private constructor() {
                     LogUtil.w(TAG, "OutOfMemory converting bitmap to bytes.")
                     oomCount++
                     if (oomCount <= MAX_OOM_COUNT) {
-                        Factory.get().reclaimMemory()
+                        // S13③:Factory 的 reclaimMemory 行纯删(reclaimMemory 链
+                        // no-op,见票据订正;OOM 重试计数与上抛语义原样)。
                     } else {
                         LogUtil.w(TAG, "Failed to convert bitmap to bytes. Out of Memory.")
                     }
@@ -755,7 +757,7 @@ class ImageUtils private constructor() {
             }
             if (ContentType.isImageType(contentType)) {
                 try {
-                    val contentResolver = Factory.get().applicationContext
+                    val contentResolver = BugleStaticContext.get()
                         .contentResolver
                     val inputStream = contentResolver.openInputStream(contentUri)
                     return isGif(inputStream)

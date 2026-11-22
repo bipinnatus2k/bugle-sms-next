@@ -20,7 +20,6 @@ package com.android.messaging.receiver
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import com.android.messaging.datamodel.BugleNotifications
 import com.android.messaging.util.LogUtil
 import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
@@ -49,8 +48,8 @@ class NotificationReceiver : BroadcastReceiver() {
         // S9/T3.4:手动重下载 MMS(下载失败通知按钮)经 MessageRepository 核心直写
         // (T3.2;通知刷新在仓储内无条件)。BroadcastReceiver 主线程:旧
         // redownloadMessageAsync 的单发执行器形态保留,suspend 经 runBlocking 承载。
-        if (BugleNotifications.ACTION_MANUAL_REDOWNLOAD_MMS == intent.action) {
-            val messageId = intent.getStringExtra(BugleNotifications.EXTRA_REDOWNLOAD_MESSAGE_ID)
+        if (ACTION_MANUAL_REDOWNLOAD_MMS == intent.action) {
+            val messageId = intent.getStringExtra(EXTRA_REDOWNLOAD_MESSAGE_ID)
             if (messageId != null) {
                 redownloadExecutor.execute {
                     runBlocking {
@@ -77,6 +76,14 @@ class NotificationReceiver : BroadcastReceiver() {
     companion object {
         // Logging
         const val TAG = LogUtil.BUGLE_TAG
+
+        // S13③:重下载 intent 契约常量自 BugleNotifications 迁址(S7b L2.3c:手动重下载
+        // MMS 通知按钮的 intent 契约,旧 RedownloadMmsAction 载体的等价物;消费方 = 本
+        // receiver 的重下载分支,键值逐字保留——NotificationReceiver 自身的通知按钮
+        // 点击 intents 必须继续命中)。
+        const val ACTION_MANUAL_REDOWNLOAD_MMS =
+            "com.android.messaging.BugleNotifications.ACTION_MANUAL_REDOWNLOAD_MMS"
+        const val EXTRA_REDOWNLOAD_MESSAGE_ID = "message_id"
 
         /** 旧 redownloadMessageAsync 的单发执行器形态(旧 ActionService 线程同纪律)。 */
         private val redownloadExecutor = java.util.concurrent.Executors.newSingleThreadExecutor {
