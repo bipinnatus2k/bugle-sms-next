@@ -5,6 +5,7 @@ import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import dev.bipinnatus.messaging.core.data.entity.MessageAnalysisEntity
+import kotlinx.coroutines.flow.Flow
 
 /**
  * 消息分析侧表 DAO(u9 T2):接收门禁链的写入面 + 翻案面。
@@ -38,7 +39,56 @@ interface AnalysisDao {
     /** 翻案前的判定读(垃圾箱屏确认对话的语义源;无行 = 未分析)。 */
     @Query("SELECT spam_verdict FROM message_analysis WHERE message_id = :messageId")
     suspend fun spamVerdictOf(messageId: Long): String?
+
+    /**
+     * 垃圾箱读源(u9 T4):intercepted=1 的行(锚同排除谓词),新→旧。
+     * Flow 由 Room 失效驱动(翻案/删除即时反映)。snippet = parts 的
+     * quote('|') 聚合形态(仓库层解码,同 [NotificationDao.unreadMessages] 的 textParts)。
+     */
+    @Query(
+        "SELECT m._id AS messageId, m.conversation_id AS conversationId, " +
+            "p.display_destination AS senderDestination, texts.parts_texts AS snippet, " +
+            "m.received_timestamp AS receivedTimestamp " +
+            "FROM message_analysis ma " +
+            "JOIN messages m ON m._id = ma.message_id " +
+            "LEFT JOIN participants p ON p._id = m.sender_id " +
+            "LEFT JOIN ( " +
+            "  SELECT message_id, group_concat(quote(ifnull(text, '')), '|') AS parts_texts " +
+            "  FROM parts " +
+            "  WHERE content_type IN ('text/plain', 'text/html', 'application/vnd.wap.xhtml+xml') " +
+            "  GROUP BY message_id " +
+            ") AS texts ON texts.message_id = m._id " +
+            "WHERE ma.intercepted = 1 " +
+            "ORDER BY m.received_timestamp DESC",
+    )
+    fun observeSpamRows(): Flow<List<SpamRow>>
+
+    /**
+     * 翻案输入行(会话/时间戳——补推会话元数据的入参);仅 intercepted=1 的行
+     * 可翻案(未拦截行/无行 = null → 上层 no-op)。
+     */
+    @Query(
+        "SELECT m.conversation_id AS conversationId, m.received_timestamp AS receivedTimestamp " +
+            "FROM message_analysis ma JOIN messages m ON m._id = ma.message_id " +
+            "WHERE ma.message_id = :messageId AND ma.intercepted = 1",
+    )
+    suspend fun interceptedRow(messageId: Long): InterceptedRow?
 }
+
+/** 垃圾箱行([AnalysisDao.observeSpamRows] 的载体;snippet 为聚合编码形态)。 */
+data class SpamRow(
+    val messageId: Long,
+    val conversationId: Long,
+    val senderDestination: String?,
+    val snippet: String?,
+    val receivedTimestamp: Long,
+)
+
+/** [AnalysisDao.interceptedRow] 的载体(翻案补推入参)。 */
+data class InterceptedRow(
+    val conversationId: Long,
+    val receivedTimestamp: Long,
+)
 
 /**
  * 消息流/通知读面的 **message_analysis LEFT JOIN**(u9):无行 = 未分析 = 不排除

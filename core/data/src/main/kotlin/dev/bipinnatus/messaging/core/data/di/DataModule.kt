@@ -409,6 +409,27 @@ object DataModule {
     )
 
     /**
+     * u9 T4:垃圾箱仓库(读源/翻案/删除)。orchestrator 经 receiveOrchestratorFactory
+     * 造(低频用户操作,翻案路径不吃 get-or-create 缓存);删除腿复用
+     * [MessageRepository][dev.bipinnatus.messaging.core.domain.MessageRepository]
+     * 的完整删除语义。
+     */
+    @Provides
+    @Singleton
+    fun spamboxRepository(
+        @ApplicationContext context: Context,
+        database: BugleDatabase,
+        gateway: TelephonySmsGateway,
+        messageRepository: dev.bipinnatus.messaging.core.domain.MessageRepository,
+    ): dev.bipinnatus.messaging.core.domain.SpamboxRepository =
+        dev.bipinnatus.messaging.core.data.RoomSpamboxRepository(
+            database = database,
+            analysisDao = database.analysisDao(),
+            messageRepository = messageRepository,
+            orchestrator = receiveOrchestratorFactory(context, database)(gateway),
+        )
+
+    /**
      * MMS 下载成功的最终落行承接者(S6/C4):消费方 = :app 的 LegacyMmsOperationsImpl
      * (telephony/通知面留在 :app,落库半边在此)。
      */
