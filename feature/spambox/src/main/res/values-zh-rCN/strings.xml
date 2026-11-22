@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- u9 T4: 垃圾箱屏 -->
+    <string name="spambox_title">垃圾箱</string>
+    <string name="spambox_empty">暂无拦截消息</string>
+    <string name="spambox_unknown_sender">未知发件人</string>
+    <string name="spambox_action_not_spam">不是垃圾</string>
+    <string name="spambox_action_delete">删除</string>
+</resources>

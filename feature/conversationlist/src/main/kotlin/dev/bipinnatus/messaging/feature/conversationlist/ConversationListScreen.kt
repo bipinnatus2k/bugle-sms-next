@@ -147,6 +147,8 @@ fun ConversationListScreen(
     /** U7(message_search):全局消息搜索入口(两模式同挂;搜索不按归档桶过滤)。 */
     onOpenSearch: () -> Unit = {},
     onOpenBlocked: () -> Unit = {},
+    /** u9 T4:垃圾箱入口(溢出菜单;仅未归档模式挂——归档页菜单本就极简)。 */
+    onOpenSpambox: () -> Unit = {},
     /** 翻选回调携带整行(VM 在选中时刻捕获 cutoff/destination 快照,分页下全量不可得)。 */
     onToggleSelection: (String, Long, String?) -> Unit,
     onArchiveSelection: (Boolean) -> Unit,
@@ -336,6 +338,7 @@ fun ConversationListScreen(
                     onOpenBlocked = onOpenBlocked,
                     onOpenSettings = onOpenSettings,
                     onOpenSearch = onOpenSearch,
+                    onOpenSpambox = onOpenSpambox,
                 )
             }
         },
@@ -573,6 +576,7 @@ private fun ListTopBar(
     onOpenBlocked: () -> Unit,
     onOpenSettings: () -> Unit,
     onOpenSearch: () -> Unit,
+    onOpenSpambox: () -> Unit = {},
 ) {
     TopAppBar(
         title = {
@@ -643,6 +647,21 @@ private fun ListTopBar(
                         },
                         onClick = { menuOpen = false; onOpenBlocked() },
                     )
+                    if (archiveMode == ArchiveMode.ACTIVE) {
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    stringResource(
+                                        R.string.conversation_list_action_spambox,
+                                    ),
+                                )
+                            },
+                            onClick = {
+                                menuOpen = false
+                                onOpenSpambox()
+                            },
+                        )
+                    }
                     DropdownMenuItem(
                         text = {
                             Text(

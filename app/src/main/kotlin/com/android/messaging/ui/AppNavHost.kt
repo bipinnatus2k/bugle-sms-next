@@ -34,8 +34,10 @@ import dev.bipinnatus.messaging.feature.conversationlist.ConversationListKey
 import dev.bipinnatus.messaging.feature.conversationlist.conversationListEntries
 import dev.bipinnatus.messaging.feature.search.MessageSearchKey
 import dev.bipinnatus.messaging.feature.search.messageSearchEntries
-import java.util.concurrent.Executors
+import dev.bipinnatus.messaging.feature.spambox.SpamboxKey
+import dev.bipinnatus.messaging.feature.spambox.spamboxEntries
 import kotlinx.coroutines.runBlocking
+import java.util.concurrent.Executors
 
 /**
  * P2:legacy 菜单 → Nav3 归档目的地的入栈桥。归档入口自本票起不再开 Activity
@@ -162,6 +164,13 @@ fun AppNavHost(activity: ComponentActivity) {
                             backStack.add(MessageSearchKey)
                         }
                     },
+                    // u9 T4:溢出菜单「垃圾箱」→ Nav3 入栈(浏览型目的地,同搜索/
+                    // 归档守卫形态)。
+                    onOpenSpambox = {
+                        if (backStack.lastOrNull() !is SpamboxKey) {
+                            backStack.add(SpamboxKey)
+                        }
+                    },
                     // S10/T10.5:多选工具条的单选"加联系人"(旧 select_menu
                     // action_add_contact → UIIntents.launchAddContactActivity)。
                     onAddContact = { destination ->
@@ -193,6 +202,10 @@ fun AppNavHost(activity: ComponentActivity) {
                         )
                     },
                     // 搜索屏非根目的地:返回 = 出栈(根判定在 conversationListEntries 的接线)。
+                    onBack = { backStack.removeLastOrNull() },
+                )
+                // u9 T4:垃圾箱目的地(spamboxEntries 同聚合;非根目的地,返回 = 出栈)。
+                spamboxEntries(
                     onBack = { backStack.removeLastOrNull() },
                 )
             },

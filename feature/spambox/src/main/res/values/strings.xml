@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- u9 T4: spambox screen -->
+    <string name="spambox_title">Spam</string>
+    <string name="spambox_empty">No blocked messages</string>
+    <string name="spambox_unknown_sender">Unknown sender</string>
+    <string name="spambox_action_not_spam">Not spam</string>
+    <string name="spambox_action_delete">Delete</string>
+</resources>

@@ -25,6 +25,7 @@
     <string name="conversation_list_empty_text">没有会话</string>
     <string name="conversation_list_error_badge">消息未发送</string>
     <string name="conversation_list_action_settings">设置</string>
+    <string name="conversation_list_action_spambox">垃圾箱</string>
     <string name="conversation_list_action_show_archived">已归档</string>
     <string name="conversation_list_action_block">屏蔽</string>
     <string name="conversation_list_selection_title">已选择 %1$d 条</string>

@@ -136,6 +136,8 @@ dependencies {
     implementation(project(":feature:mediapicker"))
     // U7 (message search): Nav3 搜索目的地 + 复合检索面(SearchRepository 绑定在 :core:data)。
     implementation(project(":feature:search"))
+    // u9 T4:垃圾箱 Nav3 目的地(SpamboxRepository 绑定在 :core:data DataModule)。
+    implementation(project(":feature:spambox"))
     // :app 桥文件(AppNavHost/ConversationAccess)自身的 Compose 面:BOM + ui/runtime。
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.compose.ui)

@@ -60,6 +60,8 @@ fun EntryProviderScope<NavKey>.conversationListEntries(
     onOpenBlocked: () -> Unit,
     /** U7(message_search):顶栏搜索入口(两模式同挂;:app 读到这里 push 搜索目的地)。 */
     onOpenSearch: () -> Unit,
+    /** u9 T4:垃圾箱入口(溢出菜单;:app 读到这里 push 垃圾箱目的地)。 */
+    onOpenSpambox: () -> Unit,
     /** 给单选会话目的地加联系人(S10/T10.5;:app 经 UIIntents.launchAddContactActivity)。 */
     onAddContact: (String) -> Unit,
     onScrolledToNewestChanged: (Boolean) -> Unit = {},
@@ -88,6 +90,7 @@ fun EntryProviderScope<NavKey>.conversationListEntries(
             onOpenArchived = onOpenArchived,
             onOpenSearch = onOpenSearch,
             onOpenBlocked = onOpenBlocked,
+            onOpenSpambox = onOpenSpambox,
             onScrolledToNewestChanged = onScrolledToNewestChanged,
             onToggleSelection = viewModel::toggleSelection,
             onArchiveSelection = viewModel::archiveSelected,
