@@ -1,8 +1,10 @@
 package dev.bipinnatus.messaging.feature.search
 
+import androidx.activity.ComponentActivity
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -23,14 +25,18 @@ import org.robolectric.annotation.Config
  * MessageSearchScreen 的 Robolectric 冒烟(U7;无 Hilt 无 VM——Screen 是无状态 + 全回调
  * 纯函数,数据走 staticPagedFlow 替身 / 回调落记录器。支架复刻 conversationlist 的
  * 静态分页样板)。覆盖:无复合维提示位、结果行渲染 + 点击路由、卡号滤片渲染与翻选回写、
- * 搜索框回写、无结果占位。
+ * 搜索框回写、无结果占位、返回两路(back 箭头点击 / 系统返回经常开 SearchBar 的
+ * PredictiveBackHandler 接管——m3 SearchBar 迁移补完的回归锁)。
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class MessageSearchScreenTest {
 
+    // Android 版 rule:系统返回的回归锁经宿主 Activity 的 OnBackPressedDispatcher 派发,
+    // 需要 `.activity` 句柄(createComposeRule 的 ComposeContentTestRule 不暴露;
+    // ConversationBubbleGestureTest 同款先例)。
     @get:Rule
-    val composeRule = createComposeRule()
+    val composeRule = createAndroidComposeRule<ComponentActivity>()
 
     /** 资源串的取值面(Robolectric 默认 en;断言一律取资源,不重打文案)。 */
     private val context = ApplicationProvider.getApplicationContext<android.content.Context>()
@@ -58,8 +64,9 @@ class MessageSearchScreenTest {
         onQueryChange: (String) -> Unit = {},
         onToggleSubscription: (Int) -> Unit = {},
         onOpenResult: (conversationId: String, messageId: String) -> Unit = { _, _ -> },
+        onBack: () -> Unit = {},
     ) {
-        setContent(state, items, onQueryChange, onToggleSubscription, onOpenResult)
+        setContent(state, items, onQueryChange, onToggleSubscription, onOpenResult, onBack)
         composeRule.waitForIdle()
     }
 
@@ -69,6 +76,7 @@ class MessageSearchScreenTest {
         onQueryChange: (String) -> Unit,
         onToggleSubscription: (Int) -> Unit,
         onOpenResult: (conversationId: String, messageId: String) -> Unit,
+        onBack: () -> Unit,
     ) {
         composeRule.setContent {
             MaterialTheme {
@@ -80,7 +88,7 @@ class MessageSearchScreenTest {
                     onQueryChange = onQueryChange,
                     onToggleSubscription = onToggleSubscription,
                     onOpenResult = onOpenResult,
-                    onBack = {},
+                    onBack = onBack,
                 )
             }
         }
@@ -167,5 +175,32 @@ class MessageSearchScreenTest {
             .assertExists()
             .assertIsDisplayed()
         composeRule.onNodeWithTag("message_search_results").assertDoesNotExist()
+    }
+
+    @Test
+    fun backArrow_firesOnBack() {
+        val backs = mutableListOf<Int>()
+        setMessageContent(onBack = { backs += 1 })
+
+        composeRule.onNodeWithContentDescription(
+            context.getString(R.string.message_search_action_back),
+        ).performClick()
+
+        composeRule.waitForIdle()
+        assertEquals(listOf(1), backs)
+    }
+
+    @Test
+    fun systemBack_firesOnBack_viaSearchBarPredictiveHandler() {
+        val backs = mutableListOf<Int>()
+        setMessageContent(onBack = { backs += 1 })
+
+        // 常开 SearchBar 的 PredictiveBackHandler 注册在最后 = 优先级最高;非预测 back
+        // 走空流路径 → onExpandedChange(false) → onBack(屏级 BackHandler 已退役,
+        // 双注册会在这次派发里互相覆盖,此断言即它们的回归锁)。
+        composeRule.activity.onBackPressedDispatcher.onBackPressed()
+
+        composeRule.waitForIdle()
+        assertEquals(listOf(1), backs)
     }
 }

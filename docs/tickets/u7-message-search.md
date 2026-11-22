@@ -143,3 +143,41 @@ apply 后消费、缺锚恒 null);`ConversationDaoTest` 三例(序读 DESC+断�
   (新消息按 DESC 插流头,锚位 +n);窗口极小(ms 级),不做重算。
 - 定位行仅停靠视觉底部,无目标气泡强调(闪烁/描边)——可另票。
 - 锚不可解析(消息已删)静默不跳,无 toast(与"普通打开"同路径)。
+
+## U7-c 追加(2026-11-22):m3 SearchBar 整屏 search view 迁移补完
+
+搜索框从 `Scaffold.topBar` 的 `Row(IconButton + TextField)` 迁到 m3 `SearchBar`(形态 A,
+**整屏 search view**:`expanded = true` 常开,Scaffold 退役)。
+
+**topBar 态为何不可行(WIP 4 红断言根因,material3 1.4.0 源码坐实)**:`SearchBarLayout`
+在展开态测量 `height = lerp(startHeight, maxHeight, animationProgress)`(SearchBar.kt
+L2234)= 父约束最大高度——挂在 topBar 即吞掉整屏,body(滤片/结果/占位)被挤出屏幕;
+`MessageSearchScreenTest` 4 条 body 断言全红,仅碰字段的 `searchField_forwardsInputToQueryChange`
+幸存。且 `SearchBar` 内置 `PredictiveBackHandler(enabled = expanded)`(L569),配 no-op
+`onExpandedChange` 会吞掉系统返回。
+
+**落地**:
+- **屏根**:根组件 = `SearchBar(inputField, expanded = true, onExpandedChange, content)`;
+  content = 滤片条 + 结果区三分支(原 Scaffold body 原样搬入),底部自补
+  `WindowInsets.navigationBars`(SearchBar 默认 windowInsets 只含 systemBars 的
+  Horizontal + Top;基座 Activity 已 edge-to-edge)。
+- **返回接管链**:系统返回(手势带 m3 predictive-back 缩放 / back 键)→ SearchBar 的
+  `PredictiveBackHandler` → `onExpandedChange(false)` → `onBack()`;屏级 `BackHandler`
+  退役(双注册互相覆盖)。InputField 聚焦只发 `onExpandedChange(true)`(L1683),与常开
+  形态互不干扰。
+- **InputField 面**:`singleLine` 与 `imeAction = Search` 由组件内部 BasicTextField 硬编码
+  (L1691-1695),签名不占;`onSearch = {}`(实时检索每击键已回写,IME search 不重发);
+  leadingIcon = back 箭头、trailingIcon = 清空(现状);`testTag("message_search_field")`
+  与进入即聚焦(focusRequester)保留——测试标签零变化。
+- **候选否决**:`TopSearchBar` 是有状态组件(需 `SearchBarState` +
+  `ExpandedFullScreenSearchBar` 配对),不适合常开搜索屏;WIP 里 import 即错候选,已移除。
+
+**视觉变更**:整屏底色 = m3 search-view 容器色(默认 tokens 经 BugleTheme 的
+lightColorScheme 兜底 = surfaceContainerHigh 面),字段与结果间有 m3 divider;IME 底垫与
+平板形态(>720dp 字段宽上限 / DockedSearchBar)未处理,与旧屏同基线。
+
+**测试**:`MessageSearchScreenTest` 5 既有零改动恢复绿;新增 `backArrow_firesOnBack`(箭头
+点击)与 `systemBack_firesOnBack_viaSearchBarPredictiveHandler`
+(`onBackPressedDispatcher.onBackPressed()` → 空流路径 → onBack)两枚回归锁;rule 换
+`createAndroidComposeRule<ComponentActivity>` 取 `.activity` 句柄
+(ConversationBubbleGestureTest 同款先例)。

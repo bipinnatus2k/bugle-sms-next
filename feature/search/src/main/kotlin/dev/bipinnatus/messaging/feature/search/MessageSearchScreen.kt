@@ -1,29 +1,28 @@
 package dev.bipinnatus.messaging.feature.search
 
 import android.text.format.DateUtils
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SearchBar
+import androidx.compose.material3.SearchBarDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextField
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
@@ -38,7 +37,6 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.paging.LoadState
@@ -56,17 +54,22 @@ import dev.bipinnatus.messaging.core.domain.SelfSubscription
  * [state]/[results] 进,复合维回写与导航经回调出,ViewModel 与 Nav3 都在 entryProvider
  * 装配层,本文件零依赖,纯 Compose 测试友好)。
  *
- * 布局三段:
- *  - 搜索框(自带返回 + 清空入,IME search 动作;进入即聚焦);
- *  - 卡号滤片条(活动订阅各一枚 chip,选中 = 该维 AND 生效;空选集 = 全部卡;活动
- *    订阅为空时整条隐藏 = 单卡机零占位);
- *  - 结果区三分支:无复合维 → 提示位(输入关键词 / 点选卡号);有复合维且分页刷新
- *    在途且无行 → 搜索占位;有复合维且 refresh 落定无行 → 无结果;其余 → 结果列表。
- *    行 = [ChatListRow]:标题槽 = 会话标题(空回退"Unknown contact"),supporting =
- *    展示文本两行截断 + 关键词高亮([highlightedText]——纯展示层,大小写折叠与数据层
- *    LIKE 的 ASCII 折叠同口径),尾列 = 相对时刻(会话列表行同款 DateUtils
- *    .getRelativeTimeSpanString)。leading = 名字首字头像。
+ * 布局 = m3 SearchBar 整屏 search view(2026-11-22 迁移补完,形态 A;Scaffold 退役):
+ *  - 搜索面:[SearchBarDefaults.InputField](自带返回 + 清空入;singleLine 与 IME search
+ *    动作由组件内部硬编码,不占签名)置顶,m3 自带 divider 分隔;进入即聚焦。系统返回
+ *    由 SearchBar 的 PredictiveBackHandler 接管(手势带 m3 predictive-back 缩放)→
+ *    `onExpandedChange(false)` → [onBack];屏级 BackHandler 相应退役,避免双注册。
+ *  - content:卡号滤片条(活动订阅各一枚 chip,选中 = 该维 AND 生效;空选集 = 全部卡;
+ *    活动订阅为空时整条隐藏 = 单卡机零占位)与结果区三分支——无复合维 → 提示位(输入
+ *    关键词 / 点选卡号);有复合维且分页刷新在途且无行 → 搜索占位;有复合维且 refresh
+ *    落定无行 → 无结果;其余 → 结果列表。行 = [ChatListRow]:标题槽 = 会话标题(空回退
+ *    "Unknown contact"),supporting = 展示文本两行截断 + 关键词高亮([highlightedText]
+ *    ——纯展示层,大小写折叠与数据层 LIKE 的 ASCII 折叠同口径),尾列 = 相对时刻(会话
+ *    列表行同款 DateUtils.getRelativeTimeSpanString)。leading = 名字首字头像。
+ *    底部自补 navigationBars inset(SearchBar 默认 windowInsets 只含 systemBars 的
+ *    Horizontal + Top,基座 Activity 已 edge-to-edge)。
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MessageSearchScreen(
     modifier: Modifier = Modifier,
@@ -81,87 +84,88 @@ fun MessageSearchScreen(
     onOpenResult: (conversationId: String, messageId: String) -> Unit,
     onBack: () -> Unit,
 ) {
-    BackHandler { onBack() }
-
-    Scaffold(
-        modifier = modifier.testTag("message_search_root"),
-        topBar = {
-            SearchField(
+    SearchBar(
+        inputField = {
+            SearchInputField(
                 query = state.query,
                 onQueryChange = onQueryChange,
                 onBack = onBack,
             )
         },
-    ) { padding ->
-        Column(
-            modifier = Modifier
-                .padding(padding)
-                .fillMaxSize(),
-        ) {
-            // 卡号滤片条:活动订阅为空(单卡机 / 无已解析 self)时隐藏整条。
-            if (state.subscriptions.isNotEmpty()) {
-                SubscriptionChipsRow(
-                    subscriptions = state.subscriptions,
-                    selectedSubIds = state.selectedSubIds,
-                    onToggle = onToggleSubscription,
-                )
+        expanded = true,
+        // 常开 search view:唯一收起请求 = 系统返回(SearchBar 的 PredictiveBackHandler
+        // 与 back 键都落此处;InputField 聚焦只发 true,与本处理器互不干扰)。
+        onExpandedChange = { if (!it) onBack() },
+        modifier = modifier.testTag("message_search_root"),
+        content = {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .windowInsetsPadding(WindowInsets.navigationBars),
+            ) {
+                // 卡号滤片条:活动订阅为空(单卡机 / 无已解析 self)时隐藏整条。
+                if (state.subscriptions.isNotEmpty()) {
+                    SubscriptionChipsRow(
+                        subscriptions = state.subscriptions,
+                        selectedSubIds = state.selectedSubIds,
+                        onToggle = onToggleSubscription,
+                    )
+                }
+                if (state.facetActive) {
+                    ResultArea(
+                        results = results,
+                        keyword = state.query,
+                        onOpenResult = onOpenResult,
+                    )
+                } else {
+                    HintArea()
+                }
             }
-            if (state.facetActive) {
-                ResultArea(
-                    results = results,
-                    keyword = state.query,
-                    onOpenResult = onOpenResult,
-                )
-            } else {
-                HintArea()
-            }
-        }
-    }
+        },
+    )
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun SearchField(
+private fun SearchInputField(
     query: String,
     onQueryChange: (String) -> Unit,
     onBack: () -> Unit,
 ) {
     // 进入即聚焦(搜索屏的默认动线;Robolectric 无 IME,仅焦点态变化,测试无感)。
     val focusRequester = remember { FocusRequester() }
-    Row(
+    SearchBarDefaults.InputField(
+        query = query,
+        onQueryChange = onQueryChange,
+        // 实时检索:每击键已经 onQueryChange 回写,IME search 动作无需重发。singleLine
+        // 与 imeAction.Search 由 InputField 内部 BasicTextField 硬编码,不占签名。
+        onSearch = { },
+        expanded = true,
+        onExpandedChange = { if (!it) onBack() },
         modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = MessagingSpacing.s, vertical = MessagingSpacing.s),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        IconButton(onClick = onBack) {
-            Icon(
-                Icons.AutoMirrored.Filled.ArrowBack,
-                contentDescription = stringResource(R.string.message_search_action_back),
-            )
-        }
-        TextField(
-            value = query,
-            onValueChange = onQueryChange,
-            singleLine = true,
-            modifier = Modifier
-                .weight(1f)
-                .testTag("message_search_field")
-                .focusRequester(focusRequester),
-            placeholder = { Text(stringResource(R.string.message_search_hint)) },
-            leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
-            trailingIcon = {
-                if (query.isNotEmpty()) {
-                    IconButton(onClick = { onQueryChange("") }) {
-                        Icon(
-                            Icons.Default.Close,
-                            contentDescription = stringResource(R.string.message_search_action_clear),
-                        )
-                    }
+            .testTag("message_search_field")
+            .focusRequester(focusRequester),
+        placeholder = { Text(stringResource(R.string.message_search_hint)) },
+        leadingIcon = {
+            IconButton(onClick = onBack) {
+                Icon(
+                    Icons.AutoMirrored.Filled.ArrowBack,
+                    contentDescription = stringResource(R.string.message_search_action_back),
+                )
+            }
+        },
+        trailingIcon = {
+            if (query.isNotEmpty()) {
+                IconButton(onClick = { onQueryChange("") }) {
+                    Icon(
+                        Icons.Default.Close,
+                        contentDescription = stringResource(R.string.message_search_action_clear),
+                    )
                 }
-            },
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-        )
-    }
+            }
+        },
+    )
+
     LaunchedEffect(focusRequester) {
         focusRequester.requestFocus()
     }
