@@ -5,20 +5,25 @@ import android.content.Context
 import android.os.UserManager
 import android.provider.Telephony.Sms
 import android.text.TextUtils
+import androidx.room.withTransaction
 import dev.bipinnatus.messaging.core.data.BugleDatabase
 import dev.bipinnatus.messaging.core.data.dao.messageTextPart
+import dev.bipinnatus.messaging.core.data.debug.RingLog
 import dev.bipinnatus.messaging.core.data.di.ConversationSelfIdNotifierAccess
 import dev.bipinnatus.messaging.core.data.di.ConversationUiReadAccess
 import dev.bipinnatus.messaging.core.data.di.SyncAccess
+import dev.bipinnatus.messaging.core.data.entity.MessageAnalysisEntity
 import dev.bipinnatus.messaging.core.data.entity.MessageEntity
 import dev.bipinnatus.messaging.core.data.sync.SyncConversationOrchestrator
 import dev.bipinnatus.messaging.core.data.sync.SyncParticipant
+import dev.bipinnatus.messaging.core.domain.MessageAnalysis
 import dev.bipinnatus.messaging.core.domain.MessageState
 import dev.bipinnatus.messaging.core.domain.Protocol
 import dev.bipinnatus.messaging.core.domain.SelfIdAutoSwitch
+import dev.bipinnatus.messaging.core.domain.SmsContentAnalyzer
+import dev.bipinnatus.messaging.core.domain.SpamVerdict
 import dev.bipinnatus.messaging.core.domain.TelephonySmsGateway
 import kotlinx.coroutines.runBlocking
-import androidx.room.withTransaction
 
 /**
  * SMS 接收入库用例(Y4 建链,S6/C4 **事务自持**):旧
@@ -80,6 +85,19 @@ class ReceiveSmsUseCase(
     private val gateway: TelephonySmsGateway,
     private val legacy: LegacySmsReceiveOperations,
     /**
+     * u9 门禁分析器(:core:analysis 规则包,DataModule 经图注入)。失败策略在实现内
+     * 归一 UNKNOWN——本链不感知分析故障(票面 §3.1:分析层永远不能成为丢短信的原因)。
+     */
+    private val analyzer: SmsContentAnalyzer,
+    /**
+     * u9 per-sub 垃圾拦截开关(DataModule 投影 SettingsRepository,同引擎
+     * deliveryReportsSource 先例;默认 true = 票面 §7 裁定 5「默认开」)。**只门禁
+     * 拦截**:分析照跑(验证码提取不受连坐),verdict=SPAM 且开关关 → intercepted=0
+     * 落行(判定保观测),消息行为与旧链一致(票面 §3.2/§3.5 的 intercepted 位细化,
+     * 见 MessageAnalysisEntity KDoc)。
+     */
+    private val spamFilterEnabled: suspend (Int) -> Boolean = { true },
+    /**
      * 编排器工厂(**每次 receive 新建一个**):新实例 = 无跨条缓存(threadToConversationId
      * 等),与旧接收路径"逐次查库、无 ThreadInfoCache"的语义一致(缓存等价物只属于 sync 链)。
      */
@@ -134,7 +152,10 @@ class ReceiveSmsUseCase(
         // check-then-insert 与并发接收/发送串行化。
         val conversationId = runBlocking {
             orchestrator.getOrCreateConversationFromRecipient(
-                threadId, subId, archived = blocked, recipient = address,
+                threadId,
+                subId,
+                archived = blocked,
+                recipient = address,
             )
         }.toString()
         // focus/observable 读点(旧 :98-99 经 DataModel;原样保留在 legacy,经 UI 读缝)。
@@ -142,15 +163,28 @@ class ReceiveSmsUseCase(
         val inFocusedConversation = ui.isFocusedConversation(conversationId)
         val inObservableConversation = ui.isNewMessageObservable(conversationId)
 
+        // ---- u9 门禁分析(通知弹出之前;票面 §0 硬约束 1)------------------------
+        // 分析**照跑**(开关只门禁拦截):verdict=SPAM 且开关开 → intercepted(拦截,
+        // 跳元数据推进/通知/toast/广播);开关关 → 分析行照落、验证码照提取、
+        // intercepted=0(消息行为与旧链一致)。失败/超时 → UNKNOWN(照常)。
+        val text = messageValues.getAsString(Sms.BODY) ?: ""
+        val gate = analyzeForGate(address, text, subId)
+        val isSpam = gate.isSpam
+
         val inserted: Boolean
         var messageId: String? = null
         if (!isSecondaryUser()) {
             // Only the primary user inserts(旧 :100-114;secondary user 只走通知)。
             // 旧接收链(SmsReceiver)恒预填 READ;其他入口(调试注入)缺键时按未读。
-            val read = (messageValues.getAsBoolean(Sms.Inbox.READ) ?: false) ||
-                inFocusedConversation
-            // If you have read it you have seen it
-            val seen = read || inObservableConversation || blocked
+            // u9:拦截行 read=0(用户未读,垃圾箱未读标记面)、seen=1(系统已处置,
+            // 不参与提醒门;票面 §3.2 第 4 条)。
+            val (read, seen) = resolveReadSeen(
+                isSpam = isSpam,
+                baseRead = (messageValues.getAsBoolean(Sms.Inbox.READ) ?: false) ||
+                    inFocusedConversation,
+                inObservable = inObservableConversation,
+                blocked = blocked,
+            )
             messageValues.put(Sms.Inbox.READ, if (read) 1 else 0)
             // incoming messages are marked as seen in the telephony db(telephony SEEN 恒 1,
             // 与 bugle 行的 seen/read 无对齐关系——W1c 惊讶点 3)。
@@ -158,12 +192,13 @@ class ReceiveSmsUseCase(
 
             // Insert into telephony(旧 :117-127 的 ContentResolver.insert → X3 网关;返回
             // null = telephony insert 失败,旧码同样继续落 bugle 行,uri 记 null)。
+            // u9:**拦截行照插**(系统底账不变;sync 复合同 URI 不重复落库,判定随
+            // analysis 行存续,票面 §3.2 第 5 条)。
             val telephonyUri = runBlocking {
                 gateway.insertInbox(messageValues.toIncomingSms(subId, read, threadId))
             }
 
             // bugle 落库事务(旧 :140-161 的语句序列;Room 单事务)。
-            val text = messageValues.getAsString(Sms.BODY) ?: ""
             messageId = runBlocking {
                 database.withTransaction {
                     // 发件人/self 参与者 get-or-create(旧 :143-146;插入前经刷新钩子回填
@@ -200,32 +235,58 @@ class ReceiveSmsUseCase(
                         messageTextPart(rowId, conversationId.toLong(), text),
                     )
 
-                    // 会话元数据刷新(旧 :152-156:smsServiceCenter 条件、keepArchived = blocked、
-                    // shouldAutoSwitchSelfId = true;auto-switch 决策经 domain SelfIdAutoSwitch)。
-                    orchestrator.updateConversationMetadataInTransaction(
-                        conversationId = conversationId.toLong(),
-                        messageId = rowId,
-                        latestTimestamp = received,
-                        keepArchived = blocked,
-                        shouldAutoSwitchSelfId = true,
-                        // Only set service center if message REPLY_PATH_PRESENT = 1(旧 :135-139)。
-                        smsServiceCenter = conversationServiceCenter(messageValues),
+                    // u9:分析行与消息行同事务(原子,票面 §3.2;REPLACE 幂等)。
+                    // intercepted = 门禁是否实际生效(语义锚,见实体 KDoc)。
+                    database.analysisDao().insertAnalysis(
+                        MessageAnalysisEntity(
+                            messageId = rowId,
+                            spamVerdict = gate.analysis.spamVerdict.name,
+                            spamScore = gate.analysis.spamScore,
+                            spamSource = gate.analysis.spamSource.name,
+                            verificationCode = gate.analysis.verificationCode,
+                            latencyUs = gate.latencyUs,
+                            analyzedAt = received,
+                            intercepted = gate.interceptedColumn,
+                        ),
                     )
 
-                    // **无条件** self id 广播(旧 :549-555 的 quirk:忽略切换布尔,未切换也
-                    // 通告当前 self id;接收面特征测试 #2/#3 锁定)。读取刷新后的当前值。
-                    ConversationSelfIdNotifierAccess.notifier(context).broadcastConversationSelfIdChange(
-                        conversationId,
-                        orchestrator.getConversationSelfId(conversationId.toLong())?.toString(),
-                    )
+                    // u9:拦截行跳过整块会话状态触碰(票面 §3.2 第 1 条)——元数据
+                    // 刷新/latest_message_id/snippet/auto-switch 都不动;垃圾首条创建
+                    // 的会话因 sort_timestamp 保持 0 而天然不出现在列表。
+                    if (!isSpam) {
+                        // 会话元数据刷新(旧 :152-156:smsServiceCenter 条件、
+                        // keepArchived = blocked、shouldAutoSwitchSelfId = true;auto-switch
+                        // 决策经 domain SelfIdAutoSwitch)。
+                        orchestrator.updateConversationMetadataInTransaction(
+                            conversationId = conversationId.toLong(),
+                            messageId = rowId,
+                            latestTimestamp = received,
+                            keepArchived = blocked,
+                            shouldAutoSwitchSelfId = true,
+                            // Only set service center if message REPLY_PATH_PRESENT = 1(旧 :135-139)。
+                            smsServiceCenter = conversationServiceCenter(messageValues),
+                        )
 
-                    // 接收 toast(旧 :158-159;无障碍面,判定在 :app 实现)。
-                    val senderRow = orchestrator.getParticipantRow(senderParticipantId)
-                    legacy.toastMessageReceived(
-                        conversationId,
-                        senderRow?.displayName(preferFullName = false),
-                        text,
-                    )
+                        // **无条件** self id 广播(旧 :549-555 的 quirk:忽略切换布尔,
+                        // 未切换也通告当前 self id;接收面特征测试 #2/#3 锁定)。
+                        // u9 条件化(票面 §6.1 惊讶点 2 翻案):拦截行不广播——垃圾
+                        // 不得触碰会话状态。
+                        ConversationSelfIdNotifierAccess.notifier(context)
+                            .broadcastConversationSelfIdChange(
+                                conversationId,
+                                orchestrator.getConversationSelfId(conversationId.toLong())
+                                    ?.toString(),
+                            )
+
+                        // 接收 toast(旧 :158-159;无障碍面,判定在 :app 实现)。
+                        // u9:拦截行跳过(垃圾不播报)。
+                        val senderRow = orchestrator.getParticipantRow(senderParticipantId)
+                        legacy.toastMessageReceived(
+                            conversationId,
+                            senderRow?.displayName(preferFullName = false),
+                            text,
+                        )
+                    }
                     rowId
                 }
             }.toString()
@@ -234,16 +295,78 @@ class ReceiveSmsUseCase(
             inserted = false
         }
 
-        // Show a notification ...(旧 :174-178;主/secondary user 都走,顺序照旧)
-        legacy.notifyReceiveHandled(conversationId)
+        // Show a notification ...(旧 :174-178;主/secondary user 都走,顺序照旧)。
+        // u9 接收门禁:拦截行不通知——垃圾弹出通知后再拦已无意义(票面 §0 硬约束 1;
+        // legacy 无此概念,新增行为,登记见票面 §6.2)。
+        if (!isSpam) {
+            legacy.notifyReceiveHandled(conversationId)
+        }
 
         return ReceiveSmsUseCaseResult(
             subId = subId,
             inserted = inserted,
             conversationId = conversationId,
             messageId = messageId,
+            // u9:实际判定(观测;门禁是否生效 = verdict 与 per-sub 开关的交,
+            // 排除面锚在 message_analysis.intercepted 位)。
+            spamVerdict = gate.analysis.spamVerdict,
         )
     }
+
+    /**
+     * u9 门禁分析(链头,通知弹出之前):分析照跑(开关只门禁拦截,验证码提取不
+     * 受连坐),verdict=SPAM 且 per-sub 开关开 → 拦截位;读数经 RingLog(真机复核
+     * 面,票面 §6.4)。提取成法 = 复杂度预算:receive 主体保留 legacy 语句序列的
+     * 忠实编排,门禁增量独立。
+     */
+    private fun analyzeForGate(address: String, text: String, subId: Int): SpamGate {
+        val startNanos = System.nanoTime()
+        val analysis = runBlocking { analyzer.analyze(address, text, subId) }
+        val filterOn = runBlocking { spamFilterEnabled(subId) }
+        val isSpam = analysis.spamVerdict == SpamVerdict.SPAM && filterOn
+        val latencyUs = (System.nanoTime() - startNanos) / NANOS_PER_MICROSECOND
+        RingLog.log(
+            "ANALYZE",
+            "verdict=${analysis.spamVerdict} intercepted=$isSpam " +
+                "score=${analysis.spamScore} source=${analysis.spamSource} " +
+                "code=${analysis.verificationCode ?: "-"} sub=$subId latencyUs=$latencyUs",
+        )
+        return SpamGate(
+            analysis = analysis,
+            isSpam = isSpam,
+            latencyUs = latencyUs,
+            interceptedColumn = if (isSpam) {
+                MessageAnalysisEntity.INTERCEPTED_YES
+            } else {
+                MessageAnalysisEntity.INTERCEPTED_NO
+            },
+        )
+    }
+
+    /**
+     * u9 read/seen 判定(旧 :107-110 的条件化扩展):拦截行 read=0(用户未读,垃圾箱
+     * 未读标记面)、seen=1(系统已处置,不参与提醒门);未拦截行照旧
+     * (read = READ || focused;seen = read || observable || blocked)。
+     */
+    private fun resolveReadSeen(
+        isSpam: Boolean,
+        baseRead: Boolean,
+        inObservable: Boolean,
+        blocked: Boolean,
+    ): Pair<Boolean, Boolean> = if (isSpam) {
+        false to true
+    } else {
+        baseRead to (baseRead || inObservable || blocked)
+    }
+
+    /** [analyzeForGate] 的产出(分析结果 + 拦截位 + 观测列)。 */
+    private data class SpamGate(
+        val analysis: MessageAnalysis,
+        val isSpam: Boolean,
+        val latencyUs: Long,
+        /** message_analysis.intercepted 列值(门禁语义锚)。 */
+        val interceptedColumn: Int,
+    )
 
     /**
      * ContentValues → 网关入库参数的列映射。键存在性逐列守护(旧 values 组包里
@@ -293,6 +416,9 @@ class ReceiveSmsUseCase(
          * 契约值,按 QueueDao 的状态码先例以字面量承载,不收编进 domain)。
          */
         const val LEGACY_DEFAULT_SELF_SUB_ID = -1
+
+        /** u9:分析耗时换算(纳秒 → 微秒)。 */
+        const val NANOS_PER_MICROSECOND = 1_000L
     }
 }
 
@@ -304,10 +430,13 @@ class ReceiveSmsUseCase(
  *                           不 schedule 排队扳机,ReceiveSmsMessageAction.java:168-173)。
  * @property conversationId  会话 id。
  * @property messageId       新 bugle 消息行 id(未落库为 null)。
+ * @property spamVerdict     u9 分析判定(观测;开关关闭时消息行为不受影响——门禁生效
+ *                           与否 = verdict 与开关的交)。
  */
 data class ReceiveSmsUseCaseResult(
     val subId: Int,
     val inserted: Boolean,
     val conversationId: String,
     val messageId: String?,
+    val spamVerdict: SpamVerdict? = null,
 )

@@ -179,6 +179,8 @@ class DataStoreSettingsRepositoryImpl @Inject constructor(
                 deliveryReports = subStore.getDeliveryReports(
                     res.getBoolean(R.bool.delivery_reports_pref_default),
                 ),
+                // u9:垃圾拦截开关(新键,无 legacy 镜像;默认 true = 票面 §7 裁定 5)。
+                spamFilterEnabled = subStore.getSpamFilter(true),
                 editable = PhoneUtils.getDefault().isDefaultSmsApp(),
             )
         }
@@ -223,6 +225,14 @@ class DataStoreSettingsRepositoryImpl @Inject constructor(
     override suspend fun setDeliveryReports(subId: Int, enabled: Boolean) {
         SubscriptionDataStore.create(context, subId).setDeliveryReports(enabled)
         mirrorSubPrefs(subId, context.getString(R.string.delivery_reports_pref_key), enabled)
+    }
+
+    /**
+     * u9:垃圾拦截开关(新键 buglesub_spam_filter)。**无 legacy 镜像**——垃圾过滤
+     * 是新能力,无在岗 legacy 读点(同族其余键的镜像义务不适用)。
+     */
+    override suspend fun setSpamFilter(subId: Int, enabled: Boolean) {
+        SubscriptionDataStore.create(context, subId).setSpamFilter(enabled)
     }
 
     /** legacy 每卡镜像(S7a/P6;MmsUtils 三个在岗读点,见类 KDoc)。 */

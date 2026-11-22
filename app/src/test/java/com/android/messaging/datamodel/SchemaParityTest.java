@@ -72,7 +72,10 @@ public class SchemaParityTest {
             // S11/T11.1 追加:发送回执台账两表(Room @Entity;非 legacy 表,登记为
             // Room 侧合法增量——特性面 = manifest 回执结算,见 SendReceiptEntity KDoc)。
             "send_receipts",
-            "send_receipt_expectations");
+            // u9 T2 追加:消息分析侧表(接收门禁结果;非 legacy 表,合法增量,见
+            // MessageAnalysisEntity KDoc)。
+            "send_receipt_expectations",
+            "message_analysis");
 
     private static final List<String> EXPECTED_VIEW_NAMES = List.of(
             "conversation_list_view",

@@ -18,18 +18,16 @@ package dev.bipinnatus.messaging.core.data.participant
 import android.Manifest
 import android.content.ContentValues
 import android.content.Context
-import android.provider.ContactsContract
 import android.provider.Telephony
 import android.telephony.SubscriptionManager
-import org.robolectric.RuntimeEnvironment
 import dev.bipinnatus.messaging.core.data.BugleDatabase
-import dev.bipinnatus.messaging.core.data.TelephonySmsGatewayImpl
 import dev.bipinnatus.messaging.core.data.FakeTelephonyProvider
+import dev.bipinnatus.messaging.core.data.TelephonySmsGatewayImpl
 import dev.bipinnatus.messaging.core.data.datastore.MessagingDataStore
 import dev.bipinnatus.messaging.core.data.di.ConversationSelfIdNotifierAccess
 import dev.bipinnatus.messaging.core.data.di.ConversationUiReadAccess
-import dev.bipinnatus.messaging.core.data.receive.LegacySmsReceiveOperations
 import dev.bipinnatus.messaging.core.data.di.SyncAccess
+import dev.bipinnatus.messaging.core.data.receive.LegacySmsReceiveOperations
 import dev.bipinnatus.messaging.core.data.receive.ReceiveSmsUseCase
 import dev.bipinnatus.messaging.core.data.sync.SyncConversationOrchestrator
 import dev.bipinnatus.messaging.core.data.sync.SyncPhoneCodec
@@ -41,6 +39,7 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowSubscriptionManager
@@ -78,12 +77,14 @@ class ParticipantIntegrityReproTest {
             Manifest.permission.READ_PHONE_STATE,
         )
         val shadowSm = Shadows.shadowOf(context.getSystemService(SubscriptionManager::class.java))
-        shadowSm.setActiveSubscriptionInfoList(arrayListOf(
-            ShadowSubscriptionManager.SubscriptionInfoBuilder.newBuilder()
-                .setId(1).setSimSlotIndex(0).setIccId("icc1").setCountryIso("us")
-                .setNumber(sim1Number).setDisplayName("SIM1").setIconTint(111)
-                .buildSubscriptionInfo(),
-        ))
+        shadowSm.setActiveSubscriptionInfoList(
+            arrayListOf(
+                ShadowSubscriptionManager.SubscriptionInfoBuilder.newBuilder()
+                    .setId(1).setSimSlotIndex(0).setIccId("icc1").setCountryIso("us")
+                    .setNumber(sim1Number).setDisplayName("SIM1").setIconTint(111)
+                    .buildSubscriptionInfo(),
+            ),
+        )
 
         db = BugleDatabase.create(context, "pir")
         dataStore = MessagingDataStore.create(context)
@@ -112,7 +113,8 @@ class ParticipantIntegrityReproTest {
         val threads = FakeTelephonyProvider.create("mms-sms")
         threads.db().execSQL("INSERT INTO threads (_id, recipient_ids) VALUES (100, '1')")
         threads.db().execSQL(
-            "INSERT INTO canonical_addresses (_id, address) VALUES (1, '$peerNumber')")
+            "INSERT INTO canonical_addresses (_id, address) VALUES (1, '$peerNumber')",
+        )
         val gateway = TelephonySmsGatewayImpl(context)
         val refreshServiceLocal = ParticipantRefreshService(
             context = context,
@@ -132,6 +134,8 @@ class ParticipantIntegrityReproTest {
             database = db,
             gateway = gateway,
             legacy = FakeLegacyOps(),
+            // u9:门禁面与本测试无关(参与者完整性),UNKNOWN = 照常接收的忠实语义。
+            analyzer = UnknownAnalyzer,
             orchestratorFactory = { gw ->
                 SyncConversationOrchestrator(
                     database = db,
@@ -178,8 +182,11 @@ class ParticipantIntegrityReproTest {
         val afterReceive = dumpParticipants()
         val peerAfterReceive = afterReceive.single { it.subId == -2 }
         assertEquals(peerNormalized, peerAfterReceive.normalized)
-        assertEquals("send column keeps the raw form (legacy toContentValues semantics)",
-            peerNumber, peerAfterReceive.send)
+        assertEquals(
+            "send column keeps the raw form (legacy toContentValues semantics)",
+            peerNumber,
+            peerAfterReceive.send,
+        )
         val selfAfterReceive = afterReceive.single { it.subId == -1 }
         assertTrue(
             "self must not carry the peer number after receive: $selfAfterReceive",
@@ -193,13 +200,15 @@ class ParticipantIntegrityReproTest {
         val peerAfterRefresh = afterRefresh.single { it.subId == -2 }
         assertEquals(
             "peer row must keep its own number after FULL refresh",
-            peerNormalized, peerAfterRefresh.normalized,
+            peerNormalized,
+            peerAfterRefresh.normalized,
         )
         assertEquals(peerNumber, peerAfterRefresh.send)
         val selfAfterRefresh = afterRefresh.single { it.subId == -1 }
         assertEquals(
             "self row should now carry the SIM1 number (normalization fix)",
-            sim1Number, selfAfterRefresh.normalized,
+            sim1Number,
+            selfAfterRefresh.normalized,
         )
     }
 
@@ -239,7 +248,9 @@ class ParticipantIntegrityReproTest {
 
     private class RecordingSync : dev.bipinnatus.messaging.core.domain.SyncService {
         val inserted = mutableListOf<Long>()
-        override fun onNewMessageInserted(timestamp: Long) { inserted.add(timestamp) }
+        override fun onNewMessageInserted(timestamp: Long) {
+            inserted.add(timestamp)
+        }
         override suspend fun sync(full: Boolean, startTimestamp: Long) =
             dev.bipinnatus.messaging.core.domain.SyncResult(started = false)
         override suspend fun shouldSync(full: Boolean, startTimestamp: Long) = false
@@ -263,8 +274,21 @@ class ParticipantIntegrityReproTest {
         override fun broadcastConversationSelfIdChange(conversationId: String, selfId: String?) = Unit
     }
 
+    /** u9:恒 UNKNOWN 的分析器替身(参与者完整性测试与门禁无关;UNKNOWN = 照常)。 */
+    private object UnknownAnalyzer : dev.bipinnatus.messaging.core.domain.SmsContentAnalyzer {
+        override suspend fun analyze(
+            sender: String,
+            body: String,
+            subId: Int,
+        ) = dev.bipinnatus.messaging.core.domain.MessageAnalysis.unknown()
+    }
+
     private class FakeLegacyOps : dev.bipinnatus.messaging.core.data.receive.LegacySmsReceiveOperations {
         override fun notifyReceiveHandled(conversationId: String) = Unit
-        override fun toastMessageReceived(conversationId: String, senderDisplayName: String?, messageText: String) = Unit
+        override fun toastMessageReceived(
+            conversationId: String,
+            senderDisplayName: String?,
+            messageText: String,
+        ) = Unit
     }
 }

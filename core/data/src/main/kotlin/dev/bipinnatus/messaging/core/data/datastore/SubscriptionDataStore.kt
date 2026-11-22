@@ -60,7 +60,6 @@ class SubscriptionDataStore private constructor(
         dataStore.edit { prefs -> prefs[KEY_MMS_RETRY_COUNT] = value }
     }
 
-
     // ---------------------------------------------------------------------------
     // 用户可见每卡设置(S7a/P6:真相源自 legacy "buglesub_<subId>" SharedPreferences 迁入;
     // 键名 = 旧键值原样,res/values/constants.xml:32-40,均自带 buglesub_ 前缀)
@@ -96,6 +95,17 @@ class SubscriptionDataStore private constructor(
 
     suspend fun setDeliveryReports(value: Boolean) {
         dataStore.edit { prefs -> prefs[KEY_DELIVERY_REPORTS] = value }
+    }
+
+    /**
+     * 垃圾拦截开关(u9;新键 buglesub_spam_filter,legacy 无对应——垃圾过滤是新
+     * 能力,无 legacy 读点,故无镜像写)。默认 true(票面 §7 裁定 5「默认开」)。
+     */
+    suspend fun getSpamFilter(default: Boolean): Boolean =
+        dataStore.data.first()[KEY_SPAM_FILTER] ?: default
+
+    suspend fun setSpamFilter(value: Boolean) {
+        dataStore.edit { prefs -> prefs[KEY_SPAM_FILTER] = value }
     }
 
     /**
@@ -148,6 +158,14 @@ class SubscriptionDataStore private constructor(
         /** 送达报告键(S7a/P6;"buglesub_delivery_reports",constants.xml:32)。 */
         val KEY_DELIVERY_REPORTS: Preferences.Key<Boolean> =
             booleanPreferencesKey("buglesub_delivery_reports")
+
+        /**
+         * 垃圾拦截开关键(u9)= "buglesub_spam_filter"。新键(legacy 无对应,无镜像);
+         * 键名沿 buglesub_ 前缀族(与本库既有键同族、无 constants.xml 来源,不触
+         * legacy 键值)。
+         */
+        val KEY_SPAM_FILTER: Preferences.Key<Boolean> =
+            booleanPreferencesKey("buglesub_spam_filter")
 
         /** 本卡号码键(S7a/P6;"buglesub_mms_phone_number",constants.xml:40)。 */
         val KEY_PHONE_NUMBER: Preferences.Key<String> =

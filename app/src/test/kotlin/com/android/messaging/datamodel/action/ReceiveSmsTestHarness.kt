@@ -59,6 +59,8 @@ object ReceiveSmsTestHarness {
             }
         }
         val uiBridge = LegacyConversationUiBridgeImpl()
+        val sequencedNotifier = newSequencedNotifier(rule, uiBridge)
+        installedNotifier = sequencedNotifier
         val refresher = ParticipantRefresher(
             context = context,
             codec = SyncPhoneCodec(
@@ -69,29 +71,17 @@ object ReceiveSmsTestHarness {
             ),
             subscriptionInfoForSub = subscriptionInfoForSub,
         )
-        // S13② 重锚 + S13③ 注入位换型:通知腿直呼 MessagingNotifier——legacy 转发壳
-        // (BugleNotifications.setModernNotifier 注入位)随壳消亡,注入位改为 harness 每
-        // install 新建 SequencedModernNotifier(MessagingNotifierImpl,MessagingNotifierImplTest
-        // :52 同款构造:app context + 当前测试 rule 的 Room 库 NotificationDao +
-        // ConversationUiReads = 本 harness 的 uiBridge,焦点态读 ConversationFocusState)
-        // 并传入被测缝(LegacySmsReceiveOperationsImpl 的构造注入)。包装 = 顺序化执行器
-        // 承载(见 clear 的排空注)。**每 install 必须新建**——rule 的 Room 库每测试关闭重建,
-        // 复用上一测试的 notifier 会把通知腿绑到已闭库(dao 读被 guarded 吞掉 = 静默无通知,
-        // 2026-10-30 mustFix 复审实测语义)。
-        val sequencedNotifier = SequencedModernNotifier(
-            MessagingNotifierImpl(
-                context,
-                rule.getRoomDatabase().notificationDao(),
-                uiBridge,
-            ),
-            notifierExecutor.asCoroutineDispatcher(),
-        )
-        installedNotifier = sequencedNotifier
         ReceiveSmsAccess.testOverride = ReceiveSmsUseCase(
             context = context,
             database = rule.getRoomDatabase(),
             gateway = gateway,
             legacy = LegacySmsReceiveOperationsImpl(sequencedNotifier),
+            // u9:门禁分析器 = 生产同一装配面(AnalysisModule @Provides——真规则包,
+            // 特征测试喂真垃圾/验证码正文驱动判定,不用替身);per-sub 开关 = 默认开
+            // (特征语义 = 「开关开时的接收行为」)。
+            analyzer = dev.bipinnatus.messaging.core.analysis.AnalysisModule
+                .smsContentAnalyzer(),
+            spamFilterEnabled = { true },
             orchestratorFactory = { gw ->
                 SyncConversationOrchestrator(
                     database = rule.getRoomDatabase(),
@@ -111,7 +101,31 @@ object ReceiveSmsTestHarness {
     }
 
     /**
-     * S13③:通知注入位 = 本对象(harness 每 install 新建/持有 notifier,clear() 排空后
+     * 通知腿构造(u9 提取成法:install 的 LongMethod 预算)。S13② 重锚 + S13③ 注入位
+     * 换型:通知腿直呼 MessagingNotifier——legacy 转发壳(BugleNotifications
+     * .setModernNotifier 注入位)随壳消亡,注入位改为 harness 每 install 新建
+     * SequencedModernNotifier(MessagingNotifierImpl,MessagingNotifierImplTest:52 同款
+     * 构造:app context + 当前测试 rule 的 Room 库 NotificationDao + ConversationUiReads
+     * = 本 harness 的 uiBridge,焦点态读 ConversationFocusState)并传入被测缝
+     * (LegacySmsReceiveOperationsImpl 的构造注入)。包装 = 顺序化执行器承载(见 clear
+     * 的排空注)。**每 install 必须新建**——rule 的 Room 库每测试关闭重建,复用上一测试
+     * 的 notifier 会把通知腿绑到已闭库(dao 读被 guarded 吞掉 = 静默无通知,
+     * 2026-10-30 mustFix 复审实测语义)。
+     */
+    private fun newSequencedNotifier(
+        rule: CharacterizationTestRule,
+        uiBridge: LegacyConversationUiBridgeImpl,
+    ): SequencedModernNotifier = SequencedModernNotifier(
+        MessagingNotifierImpl(
+            rule.getApplicationContext(),
+            rule.getRoomDatabase().notificationDao(),
+            uiBridge,
+        ),
+        notifierExecutor.asCoroutineDispatcher(),
+    )
+
+    /**
+     * S13②:通知注入位 = 本对象(harness 每 install 新建/持有 notifier,clear() 排空后
      * 置 null);var 而非 lazy 单例——rule 的 Room 库每测试关闭重建,跨测试复用会静默失效
      * (旧 BugleNotifications.setModernNotifier 注入位同款 per-test 新建/复位形态)。
      */

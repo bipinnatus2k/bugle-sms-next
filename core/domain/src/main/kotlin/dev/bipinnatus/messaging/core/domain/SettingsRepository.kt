@@ -42,6 +42,13 @@ data class SubscriptionSettings(
     val autoRetrieveMmsWhenRoaming: Boolean,
     /** 短信送达报告(旧 delivery_reports_pref)。 */
     val deliveryReports: Boolean,
+    /**
+     * 垃圾拦截开关(u9;新键 buglesub_spam_filter,legacy 无对应,默认 true = 票面
+     * §7 裁定 5 按「默认开」落地)。**只门禁拦截**:验证码提取不受其门(独立能力,
+     * 通知增强无害)。receive 链消费经 DataModule 的 runBlocking 投影(同引擎
+     * deliveryReportsSource 先例)。
+     */
+    val spamFilterEnabled: Boolean = true,
     /** 是否可编辑(非默认短信应用时整体禁用,旧 PerSubscriptionSettingsFragment 尾段)。 */
     val editable: Boolean,
 )
@@ -99,6 +106,12 @@ interface SettingsRepository {
     suspend fun setAutoRetrieveMmsWhenRoaming(subId: Int, enabled: Boolean)
 
     suspend fun setDeliveryReports(subId: Int, enabled: Boolean)
+
+    /**
+     * 垃圾拦截开关(u9;per-sub:每卡拦截规则/意愿可能不同,或用户不想对某卡设置
+     * 拦截)。写 DataStore 新键,无 legacy 镜像(垃圾过滤是新能力,无 legacy 读点)。
+     */
+    suspend fun setSpamFilter(subId: Int, enabled: Boolean)
 
     suspend fun getMmsTransportMode(): MmsTransportPreference
 

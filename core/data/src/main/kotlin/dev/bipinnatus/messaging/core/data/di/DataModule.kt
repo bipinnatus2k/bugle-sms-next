@@ -2,9 +2,9 @@ package dev.bipinnatus.messaging.core.data.di
 
 import android.content.Context
 import android.os.Build
+import android.os.UserManager
 import android.telephony.PhoneNumberUtils
 import android.telephony.SmsManager
-import android.os.UserManager
 import android.telephony.SubscriptionManager
 import android.util.Log
 import dagger.Module
@@ -13,37 +13,39 @@ import dagger.hilt.InstallIn
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import dev.bipinnatus.messaging.core.data.BugleDatabase
+import dev.bipinnatus.messaging.core.data.RoomConversationRepository
 import dev.bipinnatus.messaging.core.data.RoomMessageRepository
 import dev.bipinnatus.messaging.core.data.RoomSearchRepository
 import dev.bipinnatus.messaging.core.data.RoomSyncService
 import dev.bipinnatus.messaging.core.data.TelephonySmsGatewayImpl
 import dev.bipinnatus.messaging.core.data.datastore.MessagingDataStore
 import dev.bipinnatus.messaging.core.data.datastore.SubscriptionDataStore
+import dev.bipinnatus.messaging.core.data.mms.LegacyMmsOperations
+import dev.bipinnatus.messaging.core.data.mms.MmsEngineChannels
+import dev.bipinnatus.messaging.core.data.mms.MmsPlaceholderWriter
+import dev.bipinnatus.messaging.core.data.mms.MmsReceiveFinalizer
+import dev.bipinnatus.messaging.core.data.mms.MmsTelephonyGateway
+import dev.bipinnatus.messaging.core.data.mms.MmsTelephonyGatewayImpl
+import dev.bipinnatus.messaging.core.data.mms.ReceiveMmsUseCase
 import dev.bipinnatus.messaging.core.data.participant.ParticipantRefreshService
 import dev.bipinnatus.messaging.core.data.participant.ParticipantRefresher
-import dev.bipinnatus.messaging.core.data.sync.SyncConversationOrchestrator
-import dev.bipinnatus.messaging.core.data.sync.SyncPhoneCodec
 import dev.bipinnatus.messaging.core.data.queue.DeliveryReportProcessor
 import dev.bipinnatus.messaging.core.data.queue.FgsWindowImpl
 import dev.bipinnatus.messaging.core.data.queue.MmsRetryCounter
 import dev.bipinnatus.messaging.core.data.queue.PlatformSmsTransport
 import dev.bipinnatus.messaging.core.data.queue.QueueNotifierImpl
 import dev.bipinnatus.messaging.core.data.queue.SendFailureNotifier
+import dev.bipinnatus.messaging.core.data.queue.SendQueueEngine
 import dev.bipinnatus.messaging.core.data.queue.SendReceiptProcessor
 import dev.bipinnatus.messaging.core.data.queue.SendSettler
-import dev.bipinnatus.messaging.core.data.queue.SendQueueEngine
 import dev.bipinnatus.messaging.core.data.queue.SubscriptionRetryCounter
 import dev.bipinnatus.messaging.core.data.queue.WindowSessions
 import dev.bipinnatus.messaging.core.data.queue.WorkManagerQueueTrigger
 import dev.bipinnatus.messaging.core.data.receive.LegacySmsReceiveOperations
 import dev.bipinnatus.messaging.core.data.receive.ReceiveSmsUseCase
-import dev.bipinnatus.messaging.core.data.mms.LegacyMmsOperations
-import dev.bipinnatus.messaging.core.data.mms.MmsEngineChannels
-import dev.bipinnatus.messaging.core.data.mms.MmsReceiveFinalizer
-import dev.bipinnatus.messaging.core.data.mms.MmsTelephonyGateway
-import dev.bipinnatus.messaging.core.data.mms.MmsPlaceholderWriter
-import dev.bipinnatus.messaging.core.data.mms.MmsTelephonyGatewayImpl
-import dev.bipinnatus.messaging.core.data.mms.ReceiveMmsUseCase
+import dev.bipinnatus.messaging.core.data.sync.SyncConversationOrchestrator
+import dev.bipinnatus.messaging.core.data.sync.SyncPhoneCodec
+import dev.bipinnatus.messaging.core.domain.ConversationRepository
 import dev.bipinnatus.messaging.core.domain.MmsTransport
 import dev.bipinnatus.messaging.core.domain.QueueEngine
 import dev.bipinnatus.messaging.core.domain.QueueEngineConfig
@@ -53,17 +55,15 @@ import dev.bipinnatus.messaging.core.domain.SubscriptionCatalog
 import dev.bipinnatus.messaging.core.domain.SyncService
 import dev.bipinnatus.messaging.core.domain.SystemEngineClock
 import dev.bipinnatus.messaging.core.domain.TelephonySmsGateway
-import dev.bipinnatus.messaging.core.domain.ConversationRepository
 import dev.bipinnatus.messaging.core.mmsprotocol.config.MmsConfigStore
 import dev.bipinnatus.messaging.core.mmsprotocol.pdu.PduFacade
 import dev.bipinnatus.messaging.core.mmsprotocol.pdu.PduPersisterBridge
-import dev.bipinnatus.messaging.core.data.RoomConversationRepository
-import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import javax.inject.Singleton
 
 /**
  * Y1(phase-3 Hilt 接线票):`:core:data` 的 Hilt 绑定,装入应用级单例图。
@@ -106,8 +106,13 @@ object DataModule {
         BugleDatabase.create(
             context,
             // S11/T11.1:回执台账两表(v2→v3);v3→v4 = 会话 icon 存量 tile URI 回填
-            // 真照片(见 MIGRATION_3_4 KDoc)。测试自空库建表无需迁移。
-            migrations = listOf(BugleDatabase.MIGRATION_2_3, BugleDatabase.MIGRATION_3_4),
+            // 真照片(见 MIGRATION_3_4 KDoc);v4→v5 = u9 消息分析侧表(纯 CREATE
+            // TABLE,无回填)。测试自空库建表无需迁移。
+            migrations = listOf(
+                BugleDatabase.MIGRATION_2_3,
+                BugleDatabase.MIGRATION_3_4,
+                BugleDatabase.MIGRATION_4_5,
+            ),
         )
 
     @Provides
@@ -132,6 +137,7 @@ object DataModule {
      *  - **DELIVERED 回执落点**(PlatformSmsTransport 的 sink → [DeliveryReportProcessor],
      *    双回写 telephony + bugle,ADR-0002 后果节"送达报告消费属引擎职责")。
      */
+
     /**
      * S11/T11.1:回执结算器(manifest 接收器路径的注入面;与引擎内实例同参同实现,
      * 状态守卫在 DB 条件更新上,双实例 = 双入口共用同一守卫)。生产限额 =
@@ -182,8 +188,11 @@ object DataModule {
     ): SendQueueEngine {
         val appContext = context.applicationContext
         val sendTimeoutMs =
-            if (Build.VERSION.SDK_INT >= 34) SHORT_SERVICE_SEND_TIMEOUT_MS
-            else QueueEngineLimits.SEND_HARD_TIMEOUT_MS
+            if (Build.VERSION.SDK_INT >= 34) {
+                SHORT_SERVICE_SEND_TIMEOUT_MS
+            } else {
+                QueueEngineLimits.SEND_HARD_TIMEOUT_MS
+            }
         val deliveryProcessor = DeliveryReportProcessor(
             database = database,
             gateway = gateway,
@@ -373,6 +382,10 @@ object DataModule {
      * S6/C4 起落库事务自持(编排器 + Room):编排器工厂注入刷新钩子(SubscriptionInfo/
      * CP2,S6/C4 闭合 C2 登记差异 1 的接收侧);[LegacySmsReceiveOperations] 的绑定在 :app
      * 侧(通知/toast 残余面)。
+     *
+     * u9:门禁分析器(:core:analysis 的图绑定,经 SingletonComponent 聚合取用)与
+     * per-sub 开关投影([SettingsRepository.getSubscriptionSettings].spamFilterEnabled,
+     * 同 [sendQueueEngine] 的 deliveryReportsSource 先例)在此接线。
      */
     @Provides
     @Singleton
@@ -381,11 +394,17 @@ object DataModule {
         database: BugleDatabase,
         gateway: TelephonySmsGateway,
         legacy: LegacySmsReceiveOperations,
+        analyzer: dev.bipinnatus.messaging.core.domain.SmsContentAnalyzer,
+        settings: dev.bipinnatus.messaging.core.domain.SettingsRepository,
     ): ReceiveSmsUseCase = ReceiveSmsUseCase(
         context = context,
         database = database,
         gateway = gateway,
         legacy = legacy,
+        analyzer = analyzer,
+        spamFilterEnabled = { subId ->
+            settings.getSubscriptionSettings(subId).spamFilterEnabled
+        },
         orchestratorFactory = receiveOrchestratorFactory(context, database),
     )
 
@@ -602,7 +621,6 @@ object DataModule {
         },
     )
 
-
     /** telephony mms 表镜像网关(Z2;无状态可共享,引擎通道与接收用例共用)。 */
     @Provides
     @Singleton
@@ -667,17 +685,15 @@ object DataModule {
      * PhoneUtils.getActiveSubscriptionInfoList 同源(PhoneUtils.java:662-668)。权限缺失或
      * 订阅未就绪 → 空集(引擎按"订阅无效"处理:不调度、行留队)。
      */
-    private fun activeSubscriptionIds(context: Context): Set<Int> {
-        return try {
-            val manager = context.getSystemService(SubscriptionManager::class.java)
-            manager?.activeSubscriptionInfoList
-                ?.mapNotNull { info -> info?.subscriptionId?.takeIf { it >= 0 } }
-                ?.toSet()
-                ?: emptySet()
-        } catch (e: SecurityException) {
-            Log.w("DataModule", "activeSubscriptionIds denied; engine treats all subs invalid", e)
-            emptySet()
-        }
+    private fun activeSubscriptionIds(context: Context): Set<Int> = try {
+        val manager = context.getSystemService(SubscriptionManager::class.java)
+        manager?.activeSubscriptionInfoList
+            ?.mapNotNull { info -> info?.subscriptionId?.takeIf { it >= 0 } }
+            ?.toSet()
+            ?: emptySet()
+    } catch (e: SecurityException) {
+        Log.w("DataModule", "activeSubscriptionIds denied; engine treats all subs invalid", e)
+        emptySet()
     }
 
     /**
@@ -689,4 +705,3 @@ object DataModule {
     /** API 34+ 的发送硬超时:shortService 3 分钟预算内的 clamp 档(见类 KDoc)。 */
     private const val SHORT_SERVICE_SEND_TIMEOUT_MS: Long = 165_000L
 }
-

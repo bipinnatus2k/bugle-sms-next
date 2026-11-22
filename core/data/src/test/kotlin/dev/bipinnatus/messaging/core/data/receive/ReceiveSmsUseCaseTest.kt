@@ -9,12 +9,15 @@ import dev.bipinnatus.messaging.core.data.di.ConversationUiReadAccess
 import dev.bipinnatus.messaging.core.data.di.SyncAccess
 import dev.bipinnatus.messaging.core.data.participant.ParticipantRefresher
 import dev.bipinnatus.messaging.core.data.sync.SyncConversationOrchestrator
-import dev.bipinnatus.messaging.core.data.sync.SyncPhoneCodec
 import dev.bipinnatus.messaging.core.data.sync.SyncParticipant
+import dev.bipinnatus.messaging.core.data.sync.SyncPhoneCodec
+import dev.bipinnatus.messaging.core.domain.MessageAnalysis
 import dev.bipinnatus.messaging.core.domain.MessageState
+import dev.bipinnatus.messaging.core.domain.SmsContentAnalyzer
+import dev.bipinnatus.messaging.core.domain.SpamSource
+import dev.bipinnatus.messaging.core.domain.SpamVerdict
 import dev.bipinnatus.messaging.core.domain.SyncService
 import dev.bipinnatus.messaging.core.domain.TelephonySmsGateway
-import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -42,7 +45,11 @@ class ReceiveSmsUseCaseTest {
     private lateinit var legacy: FakeLegacyOperations
     private lateinit var gateway: FakeGateway
     private lateinit var syncService: RecordingSyncService
+    private lateinit var analyzer: FakeAnalyzer
     private lateinit var useCase: ReceiveSmsUseCase
+
+    /** per-sub 门禁开关(用例内翻动;默认开 = 票面 §7 裁定 5)。 */
+    private var spamFilterOn = true
 
     @Before
     fun setUp() {
@@ -51,6 +58,7 @@ class ReceiveSmsUseCaseTest {
         legacy = FakeLegacyOperations()
         gateway = FakeGateway()
         syncService = RecordingSyncService()
+        analyzer = FakeAnalyzer()
         SyncAccess.testOverride = syncService
         ConversationUiReadAccess.testOverride = FakeUiReads(legacy)
         ConversationSelfIdNotifierAccess.testOverride = FakeSelfIdNotifier(legacy)
@@ -59,6 +67,8 @@ class ReceiveSmsUseCaseTest {
             database = db,
             gateway = gateway,
             legacy = legacy,
+            analyzer = analyzer,
+            spamFilterEnabled = { spamFilterOn },
             orchestratorFactory = { gw ->
                 val codec = SyncPhoneCodec(
                     simCountryForSub = { null },
@@ -169,7 +179,8 @@ class ReceiveSmsUseCaseTest {
             assertTrue(c.getInt(1) == 1)
         }
 
-        setUp(); legacy.inObservable = true
+        setUp()
+        legacy.inObservable = true
         useCase.receive(deliverStyleValues(2))
         // observable → read=false、seen=true
         assertFalse(gateway.recorded.single().read)
@@ -178,12 +189,15 @@ class ReceiveSmsUseCaseTest {
             assertEquals(1, c.getInt(1))
         }
 
-        setUp(); seedBlockedSender()
+        setUp()
+        seedBlockedSender()
         useCase.receive(deliverStyleValues(2))
         // blocked → seen=true(bugle 行),telephony READ 仍 0
         assertFalse(gateway.recorded.single().read)
-        queryRow("SELECT seen, archive_status FROM messages m JOIN conversations c" +
-            " ON m.conversation_id = c._id").use { c ->
+        queryRow(
+            "SELECT seen, archive_status FROM messages m JOIN conversations c" +
+                " ON m.conversation_id = c._id",
+        ).use { c ->
             assertEquals(1, c.getInt(0))
             assertEquals(1, c.getInt(1)) // blocked 以 archived 语义传会话(keepArchived 同源)
         }
@@ -259,6 +273,90 @@ class ReceiveSmsUseCaseTest {
         assertEquals(1, countRows("SELECT COUNT(*) FROM messages"))
         assertEquals(listOf("1"), legacy.notified)
         assertTrue(legacy.notifiedAfterInsert)
+    }
+
+    // ---- u9 门禁(票面 §3.2;垃圾箱读源/通知排除的写侧半边)---------------------
+
+    @Test
+    fun spamVerdictInterceptsMetadataNotifyAndToast() {
+        analyzer.nextResult = MessageAnalysis(SpamVerdict.SPAM, 1f, SpamSource.RULES, null)
+
+        val result = useCase.receive(deliverStyleValues(2))
+
+        assertEquals(SpamVerdict.SPAM, result.spamVerdict)
+        // 接收门禁:通知不调、toast 不跳(票面 §0 硬约束 1 / §3.2 第 2/3 条)。
+        assertTrue(legacy.notified.isEmpty())
+        assertTrue(legacy.toasted.isEmpty())
+        // 消息+分析行照落(拦截不丢消息);intercepted=1(门禁语义锚)。
+        assertEquals(1, countRows("SELECT COUNT(*) FROM messages"))
+        assertEquals(1, countRows("SELECT COUNT(*) FROM message_analysis"))
+        val analysisRow = queryRow(
+            "SELECT spam_verdict, intercepted, verification_code FROM message_analysis",
+        )
+        assertEquals("SPAM", analysisRow.getString(0))
+        assertEquals(1, analysisRow.getInt(1))
+        // 元数据不推进:会话 sort_timestamp 保持 0(垃圾首条会话天然不可见,
+        // 票面 §3.2 第 1 条)。
+        assertEquals(0L, queryRow("SELECT sort_timestamp FROM conversations").getLong(0))
+        // telephony 照插(系统底账不变,票面 §3.2 第 5 条)。
+        assertEquals(1, gateway.recorded.size)
+        // 行面 read=0/seen=1(垃圾箱未读标记面,票面 §3.2 第 4 条)。
+        assertEquals(0, queryRow("SELECT read FROM messages").getInt(0))
+        assertEquals(1, queryRow("SELECT seen FROM messages").getInt(0))
+    }
+
+    @Test
+    fun spamFilterOffRecordsVerdictButDoesNotIntercept() {
+        spamFilterOn = false
+        analyzer.nextResult = MessageAnalysis(SpamVerdict.SPAM, 1f, SpamSource.RULES, null)
+
+        useCase.receive(deliverStyleValues(2))
+
+        // 开关关 = 零拦截痕迹(票面 §3.2):通知照走、元数据照推进。
+        assertEquals(listOf("1"), legacy.notified)
+        assertTrue(queryRow("SELECT sort_timestamp FROM conversations").getLong(0) > 0L)
+        // 分析行照落(判定保观测;开关只门禁拦截,验证码提取不受连坐)——
+        // verdict=SPAM 但 intercepted=0(排除谓词锚,不进垃圾箱/不排除)。
+        assertEquals("SPAM", queryRow("SELECT spam_verdict FROM message_analysis").getString(0))
+        assertEquals(0, queryRow("SELECT intercepted FROM message_analysis").getInt(0))
+    }
+
+    @Test
+    fun cleanAnalysisWithCodeRecordsRowAndNotifies() {
+        analyzer.nextResult = MessageAnalysis(SpamVerdict.CLEAN, 0f, SpamSource.NONE, "135790")
+
+        useCase.receive(deliverStyleValues(2))
+
+        assertEquals(listOf("1"), legacy.notified)
+        assertEquals(
+            "135790",
+            queryRow("SELECT verification_code FROM message_analysis").getString(0),
+        )
+        assertEquals(0, queryRow("SELECT intercepted FROM message_analysis").getInt(0))
+    }
+
+    @Test
+    fun unknownVerdictBehavesLikeClean() {
+        analyzer.nextResult = MessageAnalysis.unknown()
+
+        useCase.receive(deliverStyleValues(2))
+
+        // UNKNOWN = 分析不可用 → 照常落库/照常通知(失败策略,票面 §3.1)。
+        assertEquals(listOf("1"), legacy.notified)
+        assertEquals(1, countRows("SELECT COUNT(*) FROM message_analysis"))
+        assertEquals("UNKNOWN", queryRow("SELECT spam_verdict FROM message_analysis").getString(0))
+    }
+
+    @Test
+    fun secondaryUserSpamAlsoSkipsNotification() {
+        legacy.secondaryUser = true
+        analyzer.nextResult = MessageAnalysis(SpamVerdict.SPAM, 1f, SpamSource.RULES, null)
+
+        useCase.receive(deliverStyleValues(2))
+
+        // 门禁对主/secondary 分支统一(secondary 无落库,通知腿同被拦)。
+        assertTrue(legacy.notified.isEmpty())
+        assertEquals(0, countRows("SELECT COUNT(*) FROM message_analysis"))
     }
 
     private class FakeUiReads(val legacy: FakeLegacyOperations) : ConversationUiReadAccess.ConversationUiReads {
@@ -370,6 +468,9 @@ class ReceiveSmsUseCaseTest {
         val notified = mutableListOf<String>()
         var notifiedAfterInsert = false
 
+        /** u9:toast 记录面(拦截行跳过播报的断言锚)。 */
+        val toasted = mutableListOf<String>()
+
         override fun notifyReceiveHandled(conversationId: String) {
             notifiedAfterInsert = notified.isEmpty()
             notified.add(conversationId)
@@ -379,6 +480,22 @@ class ReceiveSmsUseCaseTest {
             conversationId: String,
             senderDisplayName: String?,
             messageText: String,
-        ) = Unit
+        ) {
+            toasted.add(conversationId)
+        }
+    }
+
+    /**
+     * u9:可编程分析器替身(默认 CLEAN 零码;用例经 nextResult 预设判定)。
+     * analyzed 记录喂入正文(「分析照跑」的零痕迹断言锚)。
+     */
+    private class FakeAnalyzer : SmsContentAnalyzer {
+        var nextResult: MessageAnalysis? = null
+        val analyzed = mutableListOf<String>()
+
+        override suspend fun analyze(sender: String, body: String, subId: Int): MessageAnalysis {
+            analyzed.add(body)
+            return nextResult ?: MessageAnalysis(SpamVerdict.CLEAN, 0f, SpamSource.NONE, null)
+        }
     }
 }

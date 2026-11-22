@@ -16,7 +16,9 @@
 package com.android.messaging.datamodel.action;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
@@ -128,10 +130,15 @@ public class ReceiveSmsMessageActionCharacterizationTest {
      * deliverSmsMessages (SmsReceiver.java:127-132).
      */
     private static ContentValues deliverSmsMessagesStyleValues(final int subId) {
+        return deliverSmsMessagesStyleValues(subId, BODY);
+    }
+
+    /** u9:正文可变形态(SPAM 特征用例喂真垃圾正文驱动规则包判定)。 */
+    private static ContentValues deliverSmsMessagesStyleValues(final int subId, final String body) {
         final ContentValues messageValues = new ContentValues();
         // MmsUtils.parseReceivedSmsMessage (MmsUtils.java:991-1004)
         messageValues.put(Sms.ADDRESS, SENDER);
-        messageValues.put(Sms.BODY, BODY);
+        messageValues.put(Sms.BODY, body);
         messageValues.put(Sms.DATE_SENT, DATE); // hasSmsDateSentColumn() == true in tests
         messageValues.put(Sms.PROTOCOL, 0);
         messageValues.put(Sms.REPLY_PATH_PRESENT, 0);
@@ -346,6 +353,84 @@ public class ReceiveSmsMessageActionCharacterizationTest {
         final NotificationManager notificationManager = (NotificationManager)
                 rule.getApplicationContext().getSystemService(Context.NOTIFICATION_SERVICE);
         awaitNotificationContaining(notificationManager, BODY);
+    }
+
+    /**
+     * u9 receive-gate characterization: a spam body (rules package verdict SPAM, per-sub
+     * switch on — harness default) still lands the telephony inbox row + bugle message +
+     * analysis rows, but the conversation state stays untouched (sort_timestamp keeps its
+     * create-time zero, snippet stays null — the spam-created conversation is invisible in
+     * the list) and NO notification is posted: the gate fires before notifyReceiveHandled
+     * (ticket u9 §0 hard constraint 1; legacy has no such branch — new behavior, registered
+     * in ticket §6.2).
+     */
+    @Test
+    public void receiveActionSpamBodyInterceptsConversationStateAndNotification()
+            throws Exception {
+        setupTwoSimDevice();
+        registerThreadIdCursor(THREAD_ID);
+        final String spamBody = "【双11】全场五折促销,回T退订";
+        rule.runOffMainThread(() -> {
+            dev.bipinnatus.messaging.core.data.di.ReceiveSmsAccess.receiveSms(
+                    rule.getApplicationContext(), deliverSmsMessagesStyleValues(SUB_ID_2, spamBody));
+            return null;
+        });
+
+        // --- telephony inbox insert: STILL lands (system ledger unchanged, u9 §3.2 (5)) ---
+        final ShadowContentResolver shadowResolver =
+                Shadows.shadowOf(rule.getApplicationContext().getContentResolver());
+        assertEquals("the telephony inbox insert still lands for intercepted spam",
+                1, shadowResolver.getInsertStatements().size());
+        assertEquals(spamBody,
+                shadowResolver.getInsertStatements().get(0).getContentValues()
+                        .getAsString(Sms.BODY));
+
+        // --- bugle message + analysis rows land; intercepted = 1 (gate anchor column) ---
+        rule.runOffMainThread(() -> {
+            try (Cursor cursor = rule.getRoomDatabase().getOpenHelper().getWritableDatabase()
+                    .query("SELECT m.message_status, m.read, m.seen, a.spam_verdict, "
+                                    + "a.intercepted FROM messages m "
+                                    + "JOIN message_analysis a ON a.message_id = m._id",
+                            new Object[0])) {
+                assertEquals(1, cursor.getCount());
+                assertTrue(cursor.moveToFirst());
+                assertEquals(100 /* BUGLE_STATUS_INCOMING_COMPLETE */,
+                        cursor.getInt(cursor.getColumnIndexOrThrow("message_status")));
+                // u9 §3.2 (4): intercepted row read=0 (unread in spambox) / seen=1 (handled).
+                assertEquals(0, cursor.getInt(cursor.getColumnIndexOrThrow("read")));
+                assertEquals(1, cursor.getInt(cursor.getColumnIndexOrThrow("seen")));
+                assertEquals("SPAM", cursor.getString(
+                        cursor.getColumnIndexOrThrow("spam_verdict")));
+                assertEquals(1, cursor.getInt(cursor.getColumnIndexOrThrow("intercepted")));
+            }
+        });
+
+        // --- conversation state untouched (u9 §3.2 (1)) --------------------------
+        rule.runOffMainThread(() -> {
+            try (Cursor cursor = rule.getRoomDatabase().getOpenHelper().getWritableDatabase()
+                    .query("SELECT sort_timestamp, snippet_text FROM conversations",
+                            new Object[0])) {
+                assertEquals(1, cursor.getCount());
+                assertTrue(cursor.moveToFirst());
+                assertEquals("spam-created conversation stays invisible (sort_timestamp 0)",
+                        0L, cursor.getLong(cursor.getColumnIndexOrThrow("sort_timestamp")));
+                assertNull(cursor.getString(cursor.getColumnIndexOrThrow("snippet_text")));
+            }
+        });
+
+        // --- notification: NOT posted --------------------------------------------
+        // The notification leg is fire-and-forget (a coroutine hop, see the happy-path note
+        // above); the happy path observes it within a 50ms-poll window. Drain a fixed
+        // window here, then assert no notification carries the spam body — the gate fired
+        // BEFORE notifyReceiveHandled, so nothing was ever dispatched.
+        Thread.sleep(1000);
+        final NotificationManager notificationManager = (NotificationManager)
+                rule.getApplicationContext().getSystemService(Context.NOTIFICATION_SERVICE);
+        for (final android.service.notification.StatusBarNotification posted
+                : Shadows.shadowOf(notificationManager).getActiveNotifications()) {
+            assertFalse("spam must not be notified, got " + posted.getNotification(),
+                    notificationTextContains(posted.getNotification(), spamBody));
+        }
     }
 
     /**

@@ -55,13 +55,14 @@ import dev.bipinnatus.messaging.core.data.view.DraftPartsView
         ConversationParticipantEntity::class,
         dev.bipinnatus.messaging.core.data.entity.SendReceiptEntity::class,
         dev.bipinnatus.messaging.core.data.entity.SendReceiptExpectationEntity::class,
+        dev.bipinnatus.messaging.core.data.entity.MessageAnalysisEntity::class,
     ],
     views = [
         ConversationListView::class,
         ConversationImagePartsView::class,
         DraftPartsView::class,
     ],
-    version = 4,
+    version = 5,
     exportSchema = true,
 )
 abstract class BugleDatabase : RoomDatabase() {
@@ -98,6 +99,9 @@ abstract class BugleDatabase : RoomDatabase() {
 
     /** U7:复合搜索 DAO(关键词 × 卡号;纯查面,只引用既有表,不触实体/schema 无版本升级)。 */
     abstract fun searchDao(): dev.bipinnatus.messaging.core.data.dao.SearchDao
+
+    /** u9:消息分析侧表(接收门禁写入 + 垃圾隔离读面)。 */
+    abstract fun analysisDao(): dev.bipinnatus.messaging.core.data.dao.AnalysisDao
 
     companion object {
         /** 与 legacy `DatabaseHelper.DATABASE_NAME` 同名(X2 接管同一文件)。 */
@@ -154,6 +158,27 @@ abstract class BugleDatabase : RoomDatabase() {
                         "JOIN participants p3 ON p3._id = cp3.participant_id " +
                         "WHERE cp3.conversation_id = conversations._id " +
                         "AND p3.profile_photo_uri IS NOT NULL AND p3.profile_photo_uri != '')",
+                )
+            }
+        }
+
+        /**
+         * u9 T2 schema:消息分析侧表(见 [MessageAnalysisEntity] KDoc)。纯 CREATE
+         * TABLE,无数据回填;生产装配(DataModule)传入 [create] 的 migrations,测试
+         * 自空库建表自然获得 v5。FK 子句须与 Room 生成的 DDL 逐字一致(含
+         * ON UPDATE NO ACTION),否则 Room schema 校验在运行期 mismatch。
+         */
+        val MIGRATION_4_5 = object : androidx.room.migration.Migration(4, 5) {
+            override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `message_analysis` (" +
+                        "`message_id` INTEGER NOT NULL, `spam_verdict` TEXT NOT NULL, " +
+                        "`spam_score` REAL NOT NULL, `spam_source` TEXT NOT NULL, " +
+                        "`verification_code` TEXT, `tags` TEXT, `latency_us` INTEGER NOT NULL, " +
+                        "`analyzed_at` INTEGER NOT NULL, `intercepted` INTEGER NOT NULL, " +
+                        "PRIMARY KEY(`message_id`), " +
+                        "FOREIGN KEY(`message_id`) REFERENCES `messages`(`_id`) " +
+                        "ON UPDATE NO ACTION ON DELETE CASCADE)",
                 )
             }
         }

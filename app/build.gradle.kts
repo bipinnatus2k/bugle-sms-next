@@ -114,6 +114,12 @@ dependencies {
     // DatabaseHelper/DatabaseWrapper pair consumes. X1 had this as test-only.
     implementation(project(":core:data"))
 
+    // ---- u9: SMS 内容分析(接收门禁规则包)----
+    // SmsContentAnalyzer 的图绑定在 :core:analysis 自带的 AnalysisModule;:app 作为
+    // 聚合层带上它,Dagger 全图(:core:data DataModule 的 receiveSmsUseCase 注入)才能
+    // 解析到绑定——:core:data 只依赖契约类型(:core:domain),不依赖实现模块。
+    implementation(project(":core:analysis"))
+
     // ---- U1 (phase-5): flipped conversation list + Nav3 scaffold ----
     // The activity shells stay here (ADR-0004); their content/navigation comes from
     // feature modules. navigation3 runtime+ui (typed NavKey / NavDisplay /

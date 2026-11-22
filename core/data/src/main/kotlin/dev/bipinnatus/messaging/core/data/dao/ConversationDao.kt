@@ -75,6 +75,10 @@ interface ConversationDao {
      * 会话消息行 + 文本部件聚合列(partsTexts,旧 parts_texts 的 quote('|') 编码;
      * 无文本部件时为 null)。Room 的 @Embedded 承载 messages 全列,映射在
      * MessageStreamMapper。
+     *
+     * **u9 垃圾排除**:[MESSAGE_ANALYSIS_EXCLUSION_JOIN] + [SPAM_EXCLUSION_PREDICATE]
+     * ——与 [pagingMessageRows]/[readMessageStreamOrderRows] 三处同谓词(U7-b 锚
+     * 定位换算与分页必须同一条全序,漏一处即锚错位,票面 §3.4)。
      */
     @Query(
         "SELECT messages.*, texts.parts_texts AS partsTexts " +
@@ -85,8 +89,10 @@ interface ConversationDao {
             "  WHERE content_type IN ('text/plain', 'text/html', 'application/vnd.wap.xhtml+xml') " +
             "  GROUP BY message_id " +
             ") AS texts ON texts.message_id = messages._id " +
+            MESSAGE_ANALYSIS_EXCLUSION_JOIN + " " +
             "WHERE messages.conversation_id = :conversationId " +
-            "AND messages.message_status <> 3 " +
+            "AND messages.message_status <> 3" +
+            SPAM_EXCLUSION_PREDICATE + " " +
             "ORDER BY messages.received_timestamp DESC",
     )
     fun observeMessageRows(conversationId: Long): Flow<List<MessageRowWithTextParts>>
@@ -108,10 +114,12 @@ interface ConversationDao {
      */
     @Transaction
     @Query(
-        "SELECT * FROM messages " +
-            "WHERE conversation_id = :conversationId " +
-            "AND message_status <> 3 " +
-            "ORDER BY received_timestamp DESC, _id DESC",
+        "SELECT messages.* FROM messages " +
+            MESSAGE_ANALYSIS_EXCLUSION_JOIN + " " +
+            "WHERE messages.conversation_id = :conversationId " +
+            "AND messages.message_status <> 3" +
+            SPAM_EXCLUSION_PREDICATE + " " +
+            "ORDER BY messages.received_timestamp DESC, messages._id DESC",
     )
     fun pagingMessageRows(conversationId: Long): PagingSource<Int, MessageRowWithParts>
 
@@ -123,11 +131,13 @@ interface ConversationDao {
      * 一次性 suspend 读(不走失效流;快照竞态语义在领域面 KDoc 登记)。
      */
     @Query(
-        "SELECT _id AS messageId, received_timestamp AS receivedTimestamp " +
+        "SELECT messages._id AS messageId, messages.received_timestamp AS receivedTimestamp " +
             "FROM messages " +
-            "WHERE conversation_id = :conversationId " +
-            "AND message_status <> 3 " +
-            "ORDER BY received_timestamp DESC, _id DESC",
+            MESSAGE_ANALYSIS_EXCLUSION_JOIN + " " +
+            "WHERE messages.conversation_id = :conversationId " +
+            "AND messages.message_status <> 3" +
+            SPAM_EXCLUSION_PREDICATE + " " +
+            "ORDER BY messages.received_timestamp DESC, messages._id DESC",
     )
     suspend fun readMessageStreamOrderRows(conversationId: Long): List<MessageStreamOrderRow>
 
@@ -142,11 +152,11 @@ interface ConversationDao {
      */
     @Query(
         "SELECT parts.message_id AS messageId, parts.uri AS contentUri, " +
-        "parts.content_type AS contentType FROM parts " +
-        "INNER JOIN messages ON messages._id = parts.message_id " +
-        "WHERE parts.conversation_id = :conversationId " +
-        "AND parts.uri IS NOT NULL AND parts.content_type IS NOT NULL " +
-        "AND messages.message_status <> 3"
+            "parts.content_type AS contentType FROM parts " +
+            "INNER JOIN messages ON messages._id = parts.message_id " +
+            "WHERE parts.conversation_id = :conversationId " +
+            "AND parts.uri IS NOT NULL AND parts.content_type IS NOT NULL " +
+            "AND messages.message_status <> 3",
     )
     fun observeAttachmentPartRows(conversationId: Long): Flow<List<AttachmentPartRow>>
 
@@ -157,9 +167,9 @@ interface ConversationDao {
      */
     @Query(
         "SELECT participants.normalized_destination AS normalizedDestination " +
-        "FROM conversation_participants " +
-        "INNER JOIN participants ON participants._id = conversation_participants.participant_id " +
-        "WHERE conversation_participants.conversation_id = :conversationId"
+            "FROM conversation_participants " +
+            "INNER JOIN participants ON participants._id = conversation_participants.participant_id " +
+            "WHERE conversation_participants.conversation_id = :conversationId",
     )
     fun observeParticipantDestinations(conversationId: String): Flow<List<String>>
 
@@ -168,12 +178,12 @@ interface ConversationDao {
      */
     @Query(
         "SELECT participants.full_name AS fullName, " +
-        "participants.display_destination AS displayDestination, " +
-        "participants.normalized_destination AS normalizedDestination " +
-        "FROM conversation_participants " +
-        "INNER JOIN participants ON participants._id = conversation_participants.participant_id " +
-        "WHERE conversation_participants.conversation_id = :conversationId " +
-        "AND participants.sub_id < 0"
+            "participants.display_destination AS displayDestination, " +
+            "participants.normalized_destination AS normalizedDestination " +
+            "FROM conversation_participants " +
+            "INNER JOIN participants ON participants._id = conversation_participants.participant_id " +
+            "WHERE conversation_participants.conversation_id = :conversationId " +
+            "AND participants.sub_id < 0",
     )
     fun observeTitleParticipants(conversationId: String): Flow<List<TitleParticipantRow>>
 
@@ -186,7 +196,7 @@ interface ConversationDao {
      */
     @Query(
         "SELECT DISTINCT sub_id AS subId, subscription_name AS subscriptionName " +
-        "FROM participants WHERE sub_id >= 0 ORDER BY sub_id ASC"
+            "FROM participants WHERE sub_id >= 0 ORDER BY sub_id ASC",
     )
     fun observeSelfParticipantRows(): Flow<List<SelfParticipantRow>>
 
@@ -201,9 +211,9 @@ interface ConversationDao {
      */
     @Query(
         "SELECT participants.* FROM conversation_participants " +
-        "INNER JOIN participants ON participants._id = conversation_participants.participant_id " +
-        "WHERE conversation_participants.conversation_id = :conversationId " +
-        "AND participants.sub_id < 0"
+            "INNER JOIN participants ON participants._id = conversation_participants.participant_id " +
+            "WHERE conversation_participants.conversation_id = :conversationId " +
+            "AND participants.sub_id < 0",
     )
     fun observeConversationParticipantRows(conversationId: String): Flow<List<ParticipantEntity>>
 
@@ -216,9 +226,9 @@ interface ConversationDao {
      */
     @Query(
         "SELECT participants.* FROM conversation_participants " +
-        "INNER JOIN participants ON participants._id = conversation_participants.participant_id " +
-        "WHERE conversation_participants.conversation_id = :conversationId " +
-        "AND participants.sub_id >= 0"
+            "INNER JOIN participants ON participants._id = conversation_participants.participant_id " +
+            "WHERE conversation_participants.conversation_id = :conversationId " +
+            "AND participants.sub_id >= 0",
     )
     fun observeConversationSelfParticipantRows(conversationId: String): Flow<List<ParticipantEntity>>
 

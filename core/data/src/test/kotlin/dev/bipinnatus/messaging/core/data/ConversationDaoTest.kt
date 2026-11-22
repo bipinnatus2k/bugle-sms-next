@@ -1,14 +1,11 @@
 package dev.bipinnatus.messaging.core.data
 
 import android.content.Context
-
 import androidx.paging.PagingSource
 import androidx.paging.testing.asSnapshot
 import androidx.room.withTransaction
-import app.cash.turbine.test
 import dev.bipinnatus.messaging.core.data.sync.SyncConversationOrchestrator
 import dev.bipinnatus.messaging.core.domain.ArchiveMode
-import dev.bipinnatus.messaging.core.domain.ConversationDeletion
 import dev.bipinnatus.messaging.core.domain.ConversationRepository
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -326,7 +323,7 @@ class ConversationDaoTest {
         insertConversation(70, 2000L, 0)
         insertMessage(71, 70, 1, 500L)
         insertMessage(72, 70, 1, 400L)
-        insertMessage(73, 70, 3, 300L)  // 草稿:剔除
+        insertMessage(73, 70, 3, 300L) // 草稿:剔除
         insertMessage(74, 70, 1, 200L)
         insertMessage(75, 70, 1, 100L)
 
@@ -359,7 +356,7 @@ class ConversationDaoTest {
         insertMessage(81, 80, 1, 500L)
         insertMessage(82, 80, 1, 400L)
         insertTextPart(800, 81, 80, "look")
-        insertTextPart(801, 81, 80, "two")  // 多文本部件 → 按行拼接
+        insertTextPart(801, 81, 80, "two") // 多文本部件 → 按行拼接
         insertAttachmentPart(802, 81, 80, "image/jpeg", "content://mms/part/802")
         // 纯附件消息(无文本部件)
         insertAttachmentPart(803, 82, 80, "video/mp4", "content://mms/part/803")
@@ -371,7 +368,8 @@ class ConversationDaoTest {
         assertEquals(
             listOf(
                 dev.bipinnatus.messaging.core.domain.MessageAttachment(
-                    "content://mms/part/802", "image/jpeg",
+                    "content://mms/part/802",
+                    "image/jpeg",
                 ),
             ),
             snapshot[0].attachments,
@@ -380,7 +378,8 @@ class ConversationDaoTest {
         assertEquals(
             listOf(
                 dev.bipinnatus.messaging.core.domain.MessageAttachment(
-                    "content://mms/part/803", "video/mp4",
+                    "content://mms/part/803",
+                    "video/mp4",
                 ),
             ),
             snapshot[1].attachments,
@@ -394,8 +393,8 @@ class ConversationDaoTest {
     @Test
     fun messageStream_aggregatesNonTextParts_asAttachments_andExcludesDrafts() = runBlocking {
         insertConversation(60, 1000L, 0)
-        insertMessage(61, 60, 1, 100L)  // 普通消息
-        insertMessage(62, 60, 3, 200L)  // 草稿(status=3):附件不进流
+        insertMessage(61, 60, 1, 100L) // 普通消息
+        insertMessage(62, 60, 3, 200L) // 草稿(status=3):附件不进流
         insertTextPart(600, 61, 60, "look")
         insertAttachmentPart(601, 61, 60, "image/jpeg", "content://mms/part/601")
         insertAttachmentPart(602, 62, 60, "image/png", "content://mms/part/602")
@@ -406,7 +405,8 @@ class ConversationDaoTest {
         assertEquals(
             listOf(
                 dev.bipinnatus.messaging.core.domain.MessageAttachment(
-                    "content://mms/part/601", "image/jpeg",
+                    "content://mms/part/601",
+                    "image/jpeg",
                 ),
             ),
             message.attachments,
@@ -438,12 +438,20 @@ class ConversationDaoTest {
         insertMessage(71, 70, 100, now - 100_000L, read = 0)
         insertMessage(72, 70, 100, now - 200_000L, read = 1)
         insertMessage(73, 70, 101, now - 300_000L, read = 0)
-        insertMessage(74, 70, 100, now - dev.bipinnatus.messaging.core.data.dao.NOTIFICATION_MAX_AGE_MS - 60_000L, read = 0)
+        insertMessage(
+            74,
+            70,
+            100,
+            now - dev.bipinnatus.messaging.core.data.dao.NOTIFICATION_MAX_AGE_MS - 60_000L,
+            read = 0,
+        )
         insertMessage(81, 80, 8, now - 400_000L)
         db.openHelper.writableDatabase.execSQL(
-            "UPDATE messages SET seen = 1 WHERE _id IN (71, 72)")
+            "UPDATE messages SET seen = 1 WHERE _id IN (71, 72)",
+        )
         db.openHelper.writableDatabase.execSQL(
-            "UPDATE messages SET seen = 0 WHERE _id IN (73)")
+            "UPDATE messages SET seen = 0 WHERE _id IN (73)",
+        )
         insertTextPart(700, 71, 70, "hello")
         val dao = db.notificationDao()
         val unread = dao.unreadMessages(
@@ -461,7 +469,71 @@ class ConversationDaoTest {
         val failed = dao.failedMessages()
         assertEquals(listOf(81L), failed.map { it.messageId })
         assertEquals(true, failed.single().isSendFailure)
-        assertEquals(mapOf(70L to null, 80L to null).keys, dao.conversationNames(listOf(70L, 80L)).map { it.id }.toSet())
+        assertEquals(
+            mapOf(70L to null, 80L to null).keys,
+            dao.conversationNames(listOf(70L, 80L)).map { it.id }.toSet(),
+        )
+    }
+
+    /**
+     * u9 门禁读面(票面 §3.4):**intercepted=1** 的行被消息流三读(观察/分页/序
+     * 事实)+ unreadMessages 四处排除——三处同谓词是 U7-b 锚定位换算的全序契约,
+     * 漏一处即锚错位;intercepted=0(SPAM 判定但未拦:开关关/翻案回流)与无分析行
+     * 不排除。verification_code 随通知行集带出(「复制验证码」动作数据源)。
+     */
+    @Test
+    fun spamInterception_excludedAcrossAllStreamAndNotificationFaces() = runBlocking {
+        insertConversation(90, 1000L, 0)
+        insertMessage(91, 90, 100, 500L, read = 0) // 正常 + 验证码
+        insertMessage(92, 90, 100, 400L, read = 0) // 拦截垃圾(intercepted=1)
+        insertMessage(93, 90, 100, 300L, read = 0) // SPAM 判定未拦截(intercepted=0)
+        insertMessage(94, 90, 100, 200L, read = 0) // 未分析(无行)
+        insertTextPart(910, 91, 90, "验证码135790")
+        insertTextPart(920, 92, 90, "促销回T退订")
+        insertTextPart(930, 93, 90, "贷款免息")
+        insertTextPart(940, 94, 90, "普通消息")
+        insertAnalysis(91, "CLEAN", "'135790'", intercepted = 0)
+        insertAnalysis(92, "SPAM", "NULL", intercepted = 1)
+        insertAnalysis(93, "SPAM", "NULL", intercepted = 0)
+
+        val dao = db.conversationDao()
+        assertEquals(
+            "观察流:拦截行 92 剔除,未拦截/未分析照常(新→旧 DESC)",
+            listOf(91L, 93L, 94L),
+            dao.observeMessageRows(90).first().map { it.message.id },
+        )
+        assertEquals(
+            "序事实读(U7-b 锚面):同一谓词",
+            listOf(91L, 93L, 94L),
+            dao.readMessageStreamOrderRows(90).map { it.messageId },
+        )
+        val page = dao.pagingMessageRows(90).load(
+            PagingSource.LoadParams.Refresh(
+                key = null,
+                loadSize = 10,
+                placeholdersEnabled = false,
+            ),
+        ) as PagingSource.LoadResult.Page
+        assertEquals(listOf(91L, 93L, 94L), page.data.map { it.message.id })
+
+        val unread = db.notificationDao().unreadMessages(cutoffMillis = 0L)
+        assertEquals(
+            "通知行集:拦截行不进(持久排除,全量重建路径同此)",
+            listOf(91L, 93L, 94L),
+            unread.map { it.messageId },
+        )
+        assertEquals("135790", unread.first { it.messageId == 91L }.verificationCode)
+        assertNull(unread.first { it.messageId == 93L }.verificationCode)
+        assertNull(unread.first { it.messageId == 94L }.verificationCode)
+    }
+
+    /** u9:分析行 SQL helper(直插列值;判定/intercepted 语义由用例组合)。 */
+    private fun insertAnalysis(messageId: Long, verdict: String, code: String, intercepted: Int) {
+        execSql(
+            "INSERT INTO message_analysis (message_id, spam_verdict, spam_score, spam_source, " +
+                "verification_code, latency_us, analyzed_at, intercepted) " +
+                "VALUES ($messageId, '$verdict', 0.5, 'RULES', $code, 0, 0, $intercepted)",
+        )
     }
 
     @Test
