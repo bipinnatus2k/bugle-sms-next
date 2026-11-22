@@ -62,4 +62,27 @@ class SpamRulesEngineTest {
         assertFalse(evaluation.isSpam)
         assertEquals(0, evaluation.points)
     }
+
+    @Test
+    fun hitsListCarriesPhraseAndWeight() {
+        // u9 补充交付:命中明细(词条×权重,词表序)——D1 分析预览/补词回路的依据。
+        val evaluation = engine.evaluate("代开发票,税点低")
+        assertEquals(listOf("代开×2", "税点×1", "发票×1"), evaluation.hits)
+    }
+
+    @Test
+    fun blindExpandedDictionaryCatchesLoanSharkingSpam() {
+        // 盲扩词条(真机反馈:常见垃圾形态缺必命中词)——放款黑话强词(秒批/黑户)叠加拦截。
+        val evaluation = engine.evaluate("【急速放贷】黑户秒批,当天放款,详情回1")
+        assertTrue(evaluation.isSpam)
+        assertTrue(evaluation.hits.any { it.startsWith("秒批") || it.startsWith("黑户") })
+    }
+
+    @Test
+    fun blindExpandedDictionaryCatchesGamblingSpam() {
+        // 博彩变体强词单发即拦。
+        val evaluation = engine.evaluate("【澳门威尼斯人】百家乐在线,幸运飞艇开奖")
+        assertTrue(evaluation.isSpam)
+        assertTrue(evaluation.hits.contains("百家乐×2"))
+    }
 }

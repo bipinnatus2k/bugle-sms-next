@@ -220,5 +220,6 @@ typealias MediaPickerPanelSlot = @Composable (
 - `docs/tickets/static-analysis-detekt-ktlint.md` — detekt 2.0.0-alpha.6 + ktlint wrapper + Compose rules: toolchain-forced version picks, config rulings (code style, disabled signature rules, `hiltViewModel` whitelist), baseline policy & per-module inventory
 - `docs/tickets/u4-mediapicker.md` — MediaPickerPanel implementation details & deliberate deviations
 - `docs/tickets/u7-message-search.md` — compound message search (keyword × SIM): interface shape, SQL semantics, LIKE-vs-FTS ruling
+- `docs/tickets/u9-sms-analysis-pipeline.md` — SMS receive analysis pipeline (OTP extraction / per-message spam interception + spambox / async tagging): :core:analysis rules module, message_analysis side table (intercepted-bit semantics), notification copy-code action, per-sub switch; T5 tags / T6 ML deferred
 - `docs/tickets/screenshot-testing.md` — screenshot testing, three engines side by side (Roborazzi / official test-suites / Paparazzi): version picks, per-engine capability rulings (interaction states are Roborazzi-only), golden determinism locks, task workflows
 - `docs/adr/` — Architecture Decision Records (strangler-fig, dual-store, execution engine, multi-activity Compose, clean-room port)

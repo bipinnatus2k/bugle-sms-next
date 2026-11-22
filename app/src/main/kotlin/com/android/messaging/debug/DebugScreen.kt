@@ -53,6 +53,8 @@ fun DebugScreen(
     envInfo: suspend () -> String,
     syncStatus: suspend () -> String,
     activeNotifications: () -> String,
+    /** u9 补充交付:分析预览(body → verdict/hits/验证码文本;直调规则引擎,不落库)。 */
+    analyzePreview: suspend (body: String) -> String = { "" },
     runUpdateErrors: suspend () -> Unit = {},
     onBack: () -> Unit,
 ) {
@@ -71,6 +73,7 @@ fun DebugScreen(
     var mode by remember { mutableStateOf("") }
     var lastResult by remember { mutableStateOf("") }
     var ringDump by remember { mutableStateOf("") }
+    var previewResult by remember { mutableStateOf("") }
 
     // 注入表单
     var sender by remember { mutableStateOf("+8613800138000") }
@@ -78,6 +81,9 @@ fun DebugScreen(
     var subIdText by remember { mutableStateOf("-1") }
     var forceMsgId by remember { mutableStateOf("") }
     var forceStatus by remember { mutableStateOf(MessageState.OUTGOING_FAILED) }
+
+    // u9 分析预览文本(与注入表单解耦:预览不该改注入状态;默认带必命中垃圾示例)。
+    var previewText by remember { mutableStateOf("【双11】全场五折促销,回T退订") }
 
     fun refresh() {
         scope.launch {
@@ -115,6 +121,28 @@ fun DebugScreen(
             modifier = Modifier.fillMaxSize().padding(horizontal = 8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
+            // ---- u9:分析预览(直调规则引擎,不落库不通知) ----
+            item {
+                DebugCard(title = "u9 分析预览(直调规则引擎;判定/命中词条/验证码,不落库)") {
+                    OutlinedTextField(
+                        value = previewText,
+                        onValueChange = { previewText = it },
+                        label = { Text("待分析正文") },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Button(onClick = {
+                        scope.launch {
+                            previewResult = withContext(Dispatchers.IO) {
+                                analyzePreview(previewText)
+                            }
+                        }
+                    }) { Text("分析") }
+                    if (previewResult.isNotEmpty()) {
+                        Mono(previewResult)
+                    }
+                }
+            }
+
             // ---- 注入:接收短信(全链) ----
             item {
                 DebugCard(title = "注入接收短信(走完整接收链:telephony+bugle+通知)") {
@@ -139,8 +167,11 @@ fun DebugScreen(
                                     sender, body, subIdText.toIntOrNull() ?: -1,
                                 )
                             }
+                            // u9:spamVerdict 回显(分析判定观测;intercepted 生效与否 =
+                            // verdict × per-sub 开关的交——垃圾不弹通知即拦截生效)。
                             lastResult = "conv=${result.conversationId} " +
-                                "msg=${result.messageId} inserted=${result.inserted}"
+                                "msg=${result.messageId} inserted=${result.inserted} " +
+                                "spam=${result.spamVerdict}"
                             refresh()
                         }
                     }) { Text("注入") }

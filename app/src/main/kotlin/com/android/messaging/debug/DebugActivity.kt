@@ -24,9 +24,11 @@ import androidx.compose.ui.platform.ViewCompositionStrategy
 import com.android.messaging.datamodel.MessagingNotifierImpl
 import com.android.messaging.ui.BugleActionBarActivity
 import dagger.hilt.EntryPoint
-import dagger.hilt.android.EntryPointAccessors
 import dagger.hilt.InstallIn
+import dagger.hilt.android.EntryPointAccessors
 import dagger.hilt.components.SingletonComponent
+import dev.bipinnatus.messaging.core.analysis.SpamRulesEngine
+import dev.bipinnatus.messaging.core.analysis.VerificationCodeExtractor
 import dev.bipinnatus.messaging.core.data.dao.DebugDao
 import dev.bipinnatus.messaging.core.data.dao.NotificationDao
 import dev.bipinnatus.messaging.core.data.receive.ReceiveSmsUseCase
@@ -43,6 +45,15 @@ import dev.bipinnatus.messaging.core.mmsprotocol.selector.TransportModeStore
  * 完全同链(telephony 落库 + bugle 事务 + auto-switch + 通知),零旁路。
  */
 class DebugActivity : BugleActionBarActivity() {
+
+    /**
+     * u9 分析预览引擎(:core:analysis public 面;无状态,与 AnalysisModule 装配同源)。
+     * **T6 落地提醒**:模型适配器换 AnalysisModule 装配时,预览面继续读规则引擎即
+     * 与生产判定分叉——届时预览应改走新装配(或双引擎并陈),已登记 u9 票面。
+     */
+    private val spamRules = SpamRulesEngine()
+
+    private val codeExtractor = VerificationCodeExtractor()
 
     override fun onCreate(savedInstanceState: android.os.Bundle?) {
         super.onCreate(savedInstanceState)
@@ -70,6 +81,24 @@ class DebugActivity : BugleActionBarActivity() {
                     },
                     transportMode = {
                         entryPoint.transportModeStore().mode().name
+                    },
+                    // u9 补充交付:分析预览(调试器特权——直探 :core:analysis 两个引擎,
+                    // 拿 SpamEvaluation.hits 与验证码;域契约 MessageAnalysis 不带 hits,
+                    // 此处不走 SmsContentAnalyzer 契约)。引擎无状态,onCreate 构造。
+                    analyzePreview = { body ->
+                        val evaluation = spamRules.evaluate(body)
+                        val code = codeExtractor.extract(body)
+                        buildString {
+                            appendLine(
+                                "verdict=${if (evaluation.isSpam) "SPAM" else "CLEAN"} " +
+                                    "points=${evaluation.points} " +
+                                    "score=${evaluation.normalizedScore}",
+                            )
+                            appendLine("code=${code ?: "-"}")
+                            appendLine(
+                                "hits=${evaluation.hits.joinToString(" / ").ifEmpty { "(无)" }}",
+                            )
+                        }
                     },
                     envInfo = {
                         val mmsConfig = entryPoint.mmsConfigStore()

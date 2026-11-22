@@ -17,12 +17,15 @@ package dev.bipinnatus.messaging.core.analysis
 
 /**
  * 垃圾规则计分结果(u9 T1)。points = 命中规则权重和;isSpam = 计分过阈值;
- * normalizedScore = 0..1 观测值(门禁只读 isSpam,score 供 RingLog/垃圾箱排序)。
+ * normalizedScore = 0..1 观测值(门禁只读 isSpam,score 供 RingLog/垃圾箱排序);
+ * hits = 命中词条明细(词条×权重)——**调试/观测面**(D1 分析预览与补词回路的
+ * 依据),不进域契约 MessageAnalysis、不参与门禁分支。
  */
 data class SpamEvaluation(
     val points: Int,
     val isSpam: Boolean,
     val normalizedScore: Float,
+    val hits: List<String> = emptyList(),
 )
 
 /**
@@ -44,16 +47,26 @@ data class SpamEvaluation(
 class SpamRulesEngine {
 
     /**
-     * 对 [body] 计分。纯函数:无 IO、无异常出口、大小写敏感(中文词表无大小写面)。
+     * 对 [body] 计分。纯函数:无 IO、无异常出口、大小写敏感(中文词表无大小写面);
+     * hits 收集命中词条(词条×权重,序 = 词表序)。
      */
     fun evaluate(body: String): SpamEvaluation {
         var points = 0
+        val hits = mutableListOf<String>()
         for ((phrase, weight) in RULES) {
-            if (phrase in body) points += weight
+            if (phrase in body) {
+                points += weight
+                hits.add("$phrase×$weight")
+            }
         }
         val isSpam = points >= SPAM_THRESHOLD_POINTS
         val normalized = (points.toFloat() / SPAM_THRESHOLD_POINTS).coerceAtMost(FULL_SCORE)
-        return SpamEvaluation(points = points, isSpam = isSpam, normalizedScore = normalized)
+        return SpamEvaluation(
+            points = points,
+            isSpam = isSpam,
+            normalizedScore = normalized,
+            hits = hits,
+        )
     }
 
     private companion object {
@@ -62,7 +75,11 @@ class SpamRulesEngine {
 
         private const val FULL_SCORE = 1f
 
-        /** 规则表(短语 → 权重);详见类 KDoc 的强弱分档。 */
+        /**
+         * 规则表(短语 → 权重);详见类 KDoc 的强弱分档。u9 补充交付盲扩一版
+         * (2026-11-22,真机反馈「缺必命中词」):赌博变体/放款黑话/营销紧迫语/
+         * 发票细分——新增词避开既有测试句字面(SpamRulesEngineTest 裁判面)。
+         */
         private val RULES: List<Pair<String, Int>> = listOf(
             // 营销退订尾(群发模板强信号;变体按常见形态列举)
             "回T退订" to 2,
@@ -74,22 +91,39 @@ class SpamRulesEngine {
             "代开" to 2,
             "税点" to 1,
             "发票" to 1,
+            "普票" to 1,
+            "专票" to 1,
             // 贷款/套现
             "套现" to 2,
             "下款" to 2,
+            "秒批" to 2,
+            "黑户" to 2,
+            "当天放款" to 2,
             "贷款" to 1,
             "免息" to 1,
             "放款" to 1,
             "额度" to 1,
+            "低息" to 1,
+            "无抵押" to 1,
+            "备用金" to 1,
+            "花呗" to 1,
             // 中奖/博彩
             "中奖" to 2,
             "六合彩" to 2,
             "时时彩" to 2,
             "博彩" to 2,
+            "百家乐" to 2,
+            "幸运飞艇" to 2,
+            "北京赛车" to 2,
+            "PK拾" to 2,
+            "威尼斯人" to 2,
             "兑奖" to 1,
             "幸运" to 1,
+            "澳门" to 1,
             // 刷单/兼职
             "刷单" to 2,
+            "打字员" to 2,
+            "点赞任务" to 2,
             "兼职" to 1,
             "返现" to 1,
             "高薪" to 1,
@@ -100,9 +134,15 @@ class SpamRulesEngine {
             "清仓" to 1,
             "促销" to 1,
             "折扣" to 1,
+            "限时" to 1,
+            "手慢无" to 1,
+            "最后一天" to 1,
+            "积分清零" to 1,
             // 出国/学历
             "移民" to 1,
             "包过" to 1,
+            "免考" to 1,
+            "保拿" to 1,
         )
     }
 }
