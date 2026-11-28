@@ -32,6 +32,8 @@ import dev.bipinnatus.messaging.core.domain.OutgoingMessage
 import dev.bipinnatus.messaging.core.domain.Participant
 import dev.bipinnatus.messaging.core.domain.Protocol
 import dev.bipinnatus.messaging.core.domain.SelfSubscription
+import dev.bipinnatus.messaging.core.domain.SpamMessage
+import dev.bipinnatus.messaging.core.domain.SpamboxRepository
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
@@ -62,7 +64,7 @@ class ConversationBubbleGestureTest {
     private val noMediaPicker: MediaPickerPanelSlot = { _, _, _, _, _, _ -> }
 
     /** 会话 + 消息两面的内存替身(仓库既有惯例:每个测试文件自带 private 同款)。 */
-    private class FakeRepos : ConversationRepository, MessageRepository {
+    private class FakeRepos : ConversationRepository, MessageRepository, SpamboxRepository {
         val messagesFlow = MutableStateFlow<List<Message>>(emptyList())
         val titleFlow = MutableStateFlow<String?>(null)
         val selfSubIds = MutableStateFlow<List<SelfSubscription>>(emptyList())
@@ -138,6 +140,12 @@ class ConversationBubbleGestureTest {
         }
         override suspend fun resendMessage(messageId: String) = Unit
         override suspend fun redownloadMms(messageId: String) = Unit
+
+        // 补接口新成员(u10 SpamboxRepository)。
+        override fun observeSpamMessages(): Flow<List<SpamMessage>> = flowOf(emptyList())
+        override suspend fun markNotSpam(messageId: String, allowSender: Boolean) = Unit
+        override suspend fun markAsSpam(messageId: String, blockSender: Boolean) = Unit
+        override suspend fun deleteSpamMessage(messageId: String) = Unit
     }
 
     /**
@@ -163,6 +171,7 @@ class ConversationBubbleGestureTest {
                 val viewModel = ConversationViewModel(
                     conversationRepository = repos,
                     messageRepository = repos,
+                    spamboxRepository = repos,
                     conversationId = "conv-gesture",
                 )
                 ConversationScreen(

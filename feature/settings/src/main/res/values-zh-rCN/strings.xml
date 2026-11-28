@@ -30,6 +30,25 @@
     <string name="spam_filter_category">垃圾拦截</string>
     <string name="spam_filter_row">拦截垃圾短信</string>
     <string name="spam_filter_summary">在通知弹出前拦截疑似垃圾短信;验证码提取不受此开关影响</string>
+    <string name="intercept_rules_row">拦截规则</string>
+    <string name="intercept_code_rules_section">自定义验证码规则</string>
+    <string name="intercept_spam_rules_section">自定义垃圾规则</string>
+    <string name="intercept_sender_rules_section">发件人白/黑名单</string>
+    <string name="intercept_sender_rules_empty">暂无发件人规则——由垃圾箱「不是垃圾」勾选或「标为垃圾」产生</string>
+    <string name="intercept_any_sender">任意发件人</string>
+    <string name="intercept_rule_kind_keyword">关键词</string>
+    <string name="intercept_rule_kind_regex">正则</string>
+    <string name="intercept_rule_weight_strong">强(单发即拦)</string>
+    <string name="intercept_rule_weight_weak">弱(双发才拦)</string>
+    <string name="intercept_sender_allow">放行(永不拦截)</string>
+    <string name="intercept_sender_deny">拉黑(必拦)</string>
+    <string name="intercept_code_keyword_label">关键词门</string>
+    <string name="intercept_code_regex_label">验证码正则</string>
+    <string name="intercept_code_sender_label">发件人包含(可选)</string>
+    <string name="intercept_spam_pattern_label">关键词或正则</string>
+    <string name="intercept_add">添加</string>
+    <string name="intercept_delete">删除</string>
+    <string name="intercept_rules_activity_title">拦截规则</string>
     <string name="delivery_reports_row">短信送达情况报告</string>
     <string name="delivery_reports_summary">了解您发的每条短信的送达情况</string>
 

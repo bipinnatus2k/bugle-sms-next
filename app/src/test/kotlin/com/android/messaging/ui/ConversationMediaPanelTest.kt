@@ -16,6 +16,8 @@ import dev.bipinnatus.messaging.core.domain.ConversationDeletion
 import dev.bipinnatus.messaging.core.domain.ConversationListItem
 import dev.bipinnatus.messaging.core.domain.ConversationOptions
 import dev.bipinnatus.messaging.core.domain.Draft
+import dev.bipinnatus.messaging.core.domain.SpamMessage
+import dev.bipinnatus.messaging.core.domain.SpamboxRepository
 import dev.bipinnatus.messaging.core.domain.Message
 import dev.bipinnatus.messaging.core.domain.MessageRepository
 import dev.bipinnatus.messaging.core.domain.OutgoingMessage
@@ -73,7 +75,10 @@ class ConversationMediaPanelTest {
         .outerRule(registerComposeHostActivity)
         .around(composeTestRule)
 
-    private class FakeRepos : ConversationRepository, MessageRepository {
+    private class FakeRepos :
+        ConversationRepository,
+        MessageRepository,
+        SpamboxRepository {
         val messagesFlow = MutableStateFlow<List<Message>>(emptyList())
         // S10/T10.1 补接口新成员(分页读面;非分页测试 fake 发空 PagingData)。
     override fun observeConversationListItemsPaged(
@@ -152,6 +157,13 @@ class ConversationMediaPanelTest {
         override suspend fun deleteMessage(messageId: String) = Unit
         override suspend fun resendMessage(messageId: String) = Unit
         override suspend fun redownloadMms(messageId: String) = Unit
+
+        // 补接口新成员(u10 SpamboxRepository)。
+        override fun observeSpamMessages(): Flow<List<dev.bipinnatus.messaging.core.domain.SpamMessage>> =
+            flowOf(emptyList())
+        override suspend fun markNotSpam(messageId: String, allowSender: Boolean) = Unit
+        override suspend fun markAsSpam(messageId: String, blockSender: Boolean) = Unit
+        override suspend fun deleteSpamMessage(messageId: String) = Unit
     }
 
     /**
@@ -180,6 +192,7 @@ class ConversationMediaPanelTest {
         val viewModel = ConversationViewModel(
             conversationRepository = repos,
             messageRepository = repos,
+            spamboxRepository = repos,
             conversationId = "conv-mp",
         )
         composeTestRule.setContent {

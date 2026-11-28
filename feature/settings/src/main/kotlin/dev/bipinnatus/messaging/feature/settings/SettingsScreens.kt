@@ -47,13 +47,15 @@ import dev.bipinnatus.messaging.core.domain.MmsTransportPreference
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun SettingsScaffold(
+internal fun SettingsScaffold(
     title: String,
     onBack: () -> Unit,
+    modifier: Modifier = Modifier,
     overflowContent: (@Composable () -> Unit)? = null,
     content: @Composable (Modifier) -> Unit,
 ) {
     Scaffold(
+        modifier = modifier,
         topBar = {
             TopAppBar(
                 title = { Text(title) },
@@ -137,7 +139,7 @@ private fun SwitchRow(
 
 /** 分节标题(旧 PreferenceCategory)。 */
 @Composable
-private fun SectionHeader(title: String) {
+internal fun SectionHeader(title: String) {
     Text(
         text = title,
         style = MaterialTheme.typography.titleSmall,
@@ -220,6 +222,8 @@ fun GeneralSettingsScreen(
     onOpenAdvanced: () -> Unit,
     onOpenLicense: () -> Unit,
     onBack: () -> Unit,
+    /** u10:拦截规则屏入口(自定义验证码/垃圾规则 + 发件人白黑)。 */
+    onOpenInterceptRules: () -> Unit = {},
     showDebugTools: Boolean = false,
     onOpenDebugTools: () -> Unit = {},
 ) {
@@ -315,6 +319,13 @@ fun GeneralSettingsScreen(
                         onClick = onOpenAdvanced,
                     )
                 }
+            }
+            // u10:拦截规则入口(全局;自定义验证码/垃圾规则 + 发件人白黑)。
+            item {
+                SettingsRow(
+                    title = stringResource(R.string.intercept_rules_row),
+                    onClick = onOpenInterceptRules,
+                )
             }
         }
     }

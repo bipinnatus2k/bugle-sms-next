@@ -18,6 +18,9 @@ import dev.bipinnatus.messaging.core.domain.Draft
 import dev.bipinnatus.messaging.core.domain.Message
 import dev.bipinnatus.messaging.core.domain.MessageRepository
 import dev.bipinnatus.messaging.core.domain.OutgoingMessage
+import dev.bipinnatus.messaging.core.domain.SelfSubscription
+import dev.bipinnatus.messaging.core.domain.SpamMessage
+import dev.bipinnatus.messaging.core.domain.SpamboxRepository
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
 import org.junit.Assert.assertEquals
@@ -39,7 +42,7 @@ class ConversationScreenSmokeTest {
     // (⑤草案 §9 R4 起为 6 参:onConfirm 移除;expansion 下行 + onExpansionChange 上行照旧)。
     private val noMediaPicker: MediaPickerPanelSlot = { _, _, _, _, _, _ -> }
 
-    private class FakeRepos : ConversationRepository, MessageRepository {
+    private class FakeRepos : ConversationRepository, MessageRepository, SpamboxRepository {
         override fun observeConversations(archiveMode: ArchiveMode): Flow<List<Conversation>> =
             flowOf(emptyList())
 
@@ -153,6 +156,17 @@ class ConversationScreenSmokeTest {
         override suspend fun redownloadMms(messageId: String) {
             redownloadedMms += messageId
         }
+
+        // 补接口新成员(u10 SpamboxRepository;记录面供标垃圾断言)。
+        val markedSpam = mutableListOf<Pair<String, Boolean>>()
+        override fun observeSpamMessages(): Flow<List<SpamMessage>> = flowOf(emptyList())
+        override suspend fun markNotSpam(messageId: String, allowSender: Boolean) = Unit
+        override suspend fun markAsSpam(messageId: String, blockSender: Boolean) {
+            markedSpam += messageId to blockSender
+        }
+        override suspend fun deleteSpamMessage(messageId: String) {
+            deletedMessages += messageId
+        }
     }
 
     @Test
@@ -161,6 +175,7 @@ class ConversationScreenSmokeTest {
             val viewModel = ConversationViewModel(
                 conversationRepository = FakeRepos(),
                 messageRepository = FakeRepos(),
+                spamboxRepository = FakeRepos(),
                 conversationId = "conv-smoke",
             )
             ConversationScreen(
@@ -186,6 +201,7 @@ class ConversationScreenSmokeTest {
             val viewModel = ConversationViewModel(
                 conversationRepository = repos,
                 messageRepository = repos,
+                spamboxRepository = repos,
                 conversationId = "conv-smoke",
             )
             ConversationScreen(
@@ -227,6 +243,7 @@ class ConversationScreenSmokeTest {
             val viewModel = ConversationViewModel(
                 conversationRepository = repos,
                 messageRepository = repos,
+                spamboxRepository = repos,
                 conversationId = "conv-smoke",
             )
             ConversationScreen(
@@ -361,6 +378,7 @@ class ConversationScreenSmokeTest {
                 val viewModel = ConversationViewModel(
                     conversationRepository = repos,
                     messageRepository = repos,
+                    spamboxRepository = repos,
                     conversationId = "conv-smoke",
                 )
                 ConversationScreen(

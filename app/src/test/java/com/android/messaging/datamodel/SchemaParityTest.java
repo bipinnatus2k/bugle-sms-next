@@ -75,7 +75,12 @@ public class SchemaParityTest {
             // u9 T2 追加:消息分析侧表(接收门禁结果;非 legacy 表,合法增量,见
             // MessageAnalysisEntity KDoc)。
             "send_receipt_expectations",
-            "message_analysis");
+            "message_analysis",
+            // u10 追加:自定义拦截规则三表(验证码规则/垃圾规则/发件人白黑;非 legacy
+            // 表,合法增量,见 InterceptRuleEntities KDoc)。
+            "intercept_code_rules",
+            "intercept_spam_rules",
+            "intercept_sender_rules");
 
     private static final List<String> EXPECTED_VIEW_NAMES = List.of(
             "conversation_list_view",

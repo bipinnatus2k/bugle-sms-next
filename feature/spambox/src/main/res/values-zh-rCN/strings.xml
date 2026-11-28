@@ -6,4 +6,8 @@
     <string name="spambox_unknown_sender">未知发件人</string>
     <string name="spambox_action_not_spam">不是垃圾</string>
     <string name="spambox_action_delete">删除</string>
+    <string name="spambox_not_spam_confirm">将该消息恢复到其会话?</string>
+    <string name="spambox_not_spam_allow_sender">同时放行该发件人(永不拦截)</string>
+    <string name="spambox_confirm">确认</string>
+    <string name="spambox_cancel">取消</string>
 </resources>

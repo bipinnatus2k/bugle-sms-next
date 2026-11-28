@@ -97,6 +97,9 @@ class ApplicationSettingsActivity : BugleActionBarActivity() {
                     onOpenLicense = {
                         startActivity(Intent(this, LicenseActivity::class.java))
                     },
+                    onOpenInterceptRules = {
+                        UIIntents.get().launchInterceptRulesActivity(this)
+                    },
                     showDebugTools = DEBUG,
                     onOpenDebugTools = {
                         startActivity(

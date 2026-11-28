@@ -6,4 +6,8 @@
     <string name="spambox_unknown_sender">Unknown sender</string>
     <string name="spambox_action_not_spam">Not spam</string>
     <string name="spambox_action_delete">Delete</string>
+    <string name="spambox_not_spam_confirm">Restore this message to its conversation?</string>
+    <string name="spambox_not_spam_allow_sender">Also allow this sender (never intercept)</string>
+    <string name="spambox_confirm">Confirm</string>
+    <string name="spambox_cancel">Cancel</string>
 </resources>

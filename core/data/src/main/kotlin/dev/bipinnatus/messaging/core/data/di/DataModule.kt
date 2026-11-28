@@ -448,6 +448,7 @@ object DataModule {
         database: BugleDatabase,
         gateway: TelephonySmsGateway,
         messageRepository: dev.bipinnatus.messaging.core.domain.MessageRepository,
+        notifier: dev.bipinnatus.messaging.core.domain.MessagingNotifier,
     ): dev.bipinnatus.messaging.core.domain.SpamboxRepository =
         dev.bipinnatus.messaging.core.data.RoomSpamboxRepository(
             database = database,
@@ -455,6 +456,7 @@ object DataModule {
             messageRepository = messageRepository,
             orchestrator = receiveOrchestratorFactory(context, database)(gateway),
             interceptRuleDao = database.interceptRuleDao(),
+            notifier = notifier,
         )
 
     /**

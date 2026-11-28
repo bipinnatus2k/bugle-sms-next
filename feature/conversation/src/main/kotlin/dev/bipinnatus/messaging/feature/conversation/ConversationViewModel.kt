@@ -20,6 +20,7 @@ import dev.bipinnatus.messaging.core.domain.OutgoingAttachment
 import dev.bipinnatus.messaging.core.domain.OutgoingMessage
 import dev.bipinnatus.messaging.core.domain.Participant
 import dev.bipinnatus.messaging.core.domain.SelfSubscription
+import dev.bipinnatus.messaging.core.domain.SpamboxRepository
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -38,6 +39,8 @@ import kotlinx.coroutines.launch
 class ConversationViewModel @AssistedInject constructor(
     private val conversationRepository: ConversationRepository,
     private val messageRepository: MessageRepository,
+    /** u10:标为垃圾动作的落点(域接口,:core:data DataModule 绑定)。 */
+    private val spamboxRepository: SpamboxRepository,
     /** 双 String assisted 参数须带标识符区分(Dagger 校验;factory 同名对应)。 */
     @Assisted("conversationId")
     val conversationId: String,
@@ -305,6 +308,14 @@ class ConversationViewModel @AssistedInject constructor(
     /** 删除一条消息(屏幕侧负责确认框;旧 ConversationFragment.java:1112-1128 分工)。 */
     fun deleteMessage(messageId: String) {
         viewModelScope.launch { messageRepository.deleteMessage(messageId) }
+    }
+
+    /**
+     * u10:标为垃圾(手动拦截,per-message + 可选发件人黑;仓库事务 + 通知刷新)。
+     * 标后消息从会话流/通知消失(移入垃圾箱)。
+     */
+    fun markAsSpam(messageId: String, blockSender: Boolean) {
+        viewModelScope.launch { spamboxRepository.markAsSpam(messageId, blockSender) }
     }
 
     /** 批量删除选中消息(多选动作条;逐条入队,同会话列表多选删除的循环形态)。 */

@@ -4,6 +4,7 @@ import android.content.Context
 import dev.bipinnatus.messaging.core.data.dao.AnalysisDao
 import dev.bipinnatus.messaging.core.data.sync.SyncConversationOrchestrator
 import dev.bipinnatus.messaging.core.domain.MessageRepository
+import dev.bipinnatus.messaging.core.domain.MessagingNotifier
 import dev.bipinnatus.messaging.core.domain.SpamboxRepository
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
@@ -70,6 +71,7 @@ class RoomSpamboxRepositoryTest {
                 override suspend fun redownloadMms(messageId: String) =
                     throw UnsupportedOperationException()
             },
+            notifier = RecordingNotifier(),
             orchestrator = SyncConversationOrchestrator(
                 database = db,
                 gateway = NoopGateway(),
@@ -259,6 +261,18 @@ class RoomSpamboxRepositoryTest {
                     c.getString(0)
                 },
         )
+    }
+
+    /** u10:通知面替身(silent 重建尾腿的记录面)。 */
+    private class RecordingNotifier : MessagingNotifier {
+        val rebuilds = mutableListOf<Pair<Boolean, String?>>()
+        override suspend fun updateMessages(silent: Boolean, conversationId: String?) {
+            rebuilds += silent to conversationId
+        }
+        override suspend fun updateErrors(silent: Boolean) = Unit
+        override suspend fun refreshAfterMarkRead(conversationId: String) = Unit
+        override suspend fun refreshAfterMarkAllSeen() = Unit
+        override suspend fun deleteConversationChannel(conversationId: String) = Unit
     }
 
     /** 直删腿的网关替身(spambox 测试不触 telephony 面;接口面逐成员 Noop)。 */

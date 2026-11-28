@@ -40,6 +40,7 @@ import com.android.messaging.datamodel.MediaScratchFileProvider
 import com.android.messaging.receiver.NotificationReceiver
 import com.android.messaging.sms.MmsSmsUtils
 import com.android.messaging.ui.appsettings.ApplicationSettingsActivity
+import com.android.messaging.ui.appsettings.InterceptRulesActivity
 import com.android.messaging.ui.appsettings.PerSubscriptionSettingsActivity
 import com.android.messaging.ui.appsettings.SettingsActivity
 import com.android.messaging.ui.conversation.ConversationActivity
@@ -288,6 +289,10 @@ class UIIntentsImpl @javax.inject.Inject constructor() : UIIntents() {
         val intent = Intent(context, ApplicationSettingsActivity::class.java)
         intent.putExtra(UI_INTENT_EXTRA_TOP_LEVEL_SETTINGS, topLevel)
         context.startActivity(intent)
+    }
+
+    override fun launchInterceptRulesActivity(context: Context) {
+        context.startActivity(Intent(context, InterceptRulesActivity::class.java))
     }
 
     override fun launchPerSubscriptionSettingsActivity(context: Context, subId: Int,

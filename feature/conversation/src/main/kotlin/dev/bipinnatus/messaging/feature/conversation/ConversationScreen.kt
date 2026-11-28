@@ -37,8 +37,10 @@ import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Report
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -432,6 +434,9 @@ fun ConversationScreen(
                                         onForwardMessage = { onForwardMessages(listOf(it)) },
                                         onViewDetails = { detailsMessage = it },
                                         onDeleteRequest = { deleteCandidates = setOf(it.id) },
+                                        onMarkAsSpamRequest = { messageId, blockSender ->
+                                            viewModel.markAsSpam(messageId, blockSender)
+                                        },
                                     )
                                 }
 
@@ -974,6 +979,11 @@ private fun clusterOf(older: Message?, current: Message, newer: Message?): ChatB
  * 聚簇抑制判断仍在本调用点(`cluster.showsMeta`,D7);meta 在手势层内(整行命中照旧)。
  */
 @OptIn(ExperimentalFoundationApi::class)
+@Suppress("CyclomaticComplexMethod", "LongMethod")
+// 浮层动作集 = u8 用户裁定的五条 + u10 第六条,每条一个可见性/分支条件;
+// ③ §8.2 约束(stringResource 不出组合体)使动作集不能拆出函数——复杂度与
+// 长度是动作集规模与行局部状态(details/delete/spam 三确认面)的忠实映射,
+// suppress + 理由登记,不扭曲结构。
 @Composable
 private fun MessageBubbleRow(
     message: Message,
@@ -989,6 +999,8 @@ private fun MessageBubbleRow(
     onForwardMessage: (Message) -> Unit = {},
     onViewDetails: (Message) -> Unit = {},
     onDeleteRequest: (Message) -> Unit = {},
+    /** u10:「标为垃圾」确认后回调(messageId + 勾选拉黑);Screen 层接 viewModel。 */
+    onMarkAsSpamRequest: (messageId: String, blockSender: Boolean) -> Unit = { _, _ -> },
 ) {
     var overlayOpen by remember { mutableStateOf(false) } // D5:行局部
     // 行容器的窗口坐标矩形(布局回调持续刷新)与长按瞬间的**快照**(值,③草案 §4.2)。
@@ -1066,6 +1078,19 @@ private fun MessageBubbleRow(
         // 2026-11-19 截图复核:此前两项都不带图标,菜单成了裸文本行,与参照结构不符。
         icon = Icons.Filled.CheckCircle,
     )
+    // u10:浮层第六条「标为垃圾」(仅入向;出向消息无垃圾语义)——onClick 置屏级
+    // 目标状态,确认框(勾选「同时拉黑发件人」,默认不勾)在组合体尾部承载。
+    var spamTarget by remember { mutableStateOf<Message?>(null) }
+    var blockSpamSender by remember { mutableStateOf(false) }
+    val markSpamAction = if (!message.state.isOutgoing) {
+        ChatBubbleAction(
+            label = stringResource(R.string.message_action_mark_spam),
+            onClick = { spamTarget = message },
+            icon = Icons.Filled.Report,
+        )
+    } else {
+        null
+    }
     val actions = listOfNotNull(
         selectAction,
         if (message.canCopyToClipboard()) {
@@ -1091,6 +1116,7 @@ private fun MessageBubbleRow(
             onClick = { onViewDetails(message) },
             icon = Icons.Filled.Info,
         ),
+        markSpamAction,
         ChatBubbleAction(
             label = stringResource(R.string.message_action_delete_message),
             onClick = { onDeleteRequest(message) },
@@ -1136,6 +1162,43 @@ private fun MessageBubbleRow(
             )
         },
     )
+    // u10:「标为垃圾」确认框(行浮层 onClick 置 spamTarget;勾选「同时拉黑该发件人」
+    // 默认不勾——防误伤,烤问裁定)。确认后经 viewModel.markAsSpam 落手动拦截
+    // (verdict=SPAM+intercepted=1 → 消息从会话流/通知消失,移入垃圾箱)。
+    spamTarget?.let { target ->
+        AlertDialog(
+            onDismissRequest = { spamTarget = null },
+            title = { Text(stringResource(R.string.message_action_mark_spam)) },
+            text = {
+                Column {
+                    Text(stringResource(R.string.mark_spam_confirm))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(
+                            checked = blockSpamSender,
+                            onCheckedChange = { blockSpamSender = it },
+                        )
+                        Text(stringResource(R.string.mark_spam_block_sender))
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        spamTarget = null
+                        onMarkAsSpamRequest(target.id, blockSpamSender)
+                        blockSpamSender = false
+                    },
+                ) {
+                    Text(stringResource(R.string.mark_spam_confirm_action))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { spamTarget = null }) {
+                    Text(stringResource(R.string.mark_spam_cancel))
+                }
+            },
+        )
+    }
 }
 
 /**

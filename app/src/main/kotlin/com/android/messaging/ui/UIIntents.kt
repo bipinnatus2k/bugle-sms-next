@@ -184,6 +184,9 @@ abstract class UIIntents {
      */
     abstract fun launchApplicationSettingsActivity(context: Context, topLevel: Boolean)
 
+    /** u10:拦截规则屏入口(自定义验证码/垃圾规则 + 发件人白黑)。 */
+    abstract fun launchInterceptRulesActivity(context: Context)
+
     /**
      * Launch an activity to show per-subscription settings
      */

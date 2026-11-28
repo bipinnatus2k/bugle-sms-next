@@ -23,6 +23,7 @@ import dev.bipinnatus.messaging.core.data.entity.MessageAnalysisEntity
 import dev.bipinnatus.messaging.core.data.mapping.concatenatedPartsToText
 import dev.bipinnatus.messaging.core.data.sync.SyncConversationOrchestrator
 import dev.bipinnatus.messaging.core.domain.MessageRepository
+import dev.bipinnatus.messaging.core.domain.MessagingNotifier
 import dev.bipinnatus.messaging.core.domain.SpamMessage
 import dev.bipinnatus.messaging.core.domain.SpamSource
 import dev.bipinnatus.messaging.core.domain.SpamVerdict
@@ -60,6 +61,8 @@ class RoomSpamboxRepository(
     private val orchestrator: SyncConversationOrchestrator,
     /** u10:发件人白/黑名单落点(翻案勾选白 / 标垃圾勾选黑)。 */
     private val interceptRuleDao: InterceptRuleDao,
+    /** u10:翻案/标垃圾后的通知面刷新(silent 重建——行集变化,shade 同步)。 */
+    private val notifier: MessagingNotifier,
 ) : SpamboxRepository {
 
     override fun observeSpamMessages(): Flow<List<SpamMessage>> =
@@ -99,6 +102,9 @@ class RoomSpamboxRepository(
                     )
                 }
             }
+            // 翻案后消息回未读行集 → 通知面 silent 重建(shade 同步;同 redownloadMms
+            // 尾腿先例)。
+            notifier.updateMessages(silent = true)
         }
 
     override suspend fun deleteSpamMessage(messageId: String) {
@@ -135,5 +141,7 @@ class RoomSpamboxRepository(
                     )
                 }
             }
+            // 标垃圾后消息出通知行集 → silent 重建(shade 同步)。
+            notifier.updateMessages(silent = true)
         }
 }

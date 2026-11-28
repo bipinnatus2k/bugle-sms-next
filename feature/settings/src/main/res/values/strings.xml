@@ -35,6 +35,26 @@
     <string name="spam_filter_category">Spam filtering</string>
     <string name="spam_filter_row">Block spam messages</string>
     <string name="spam_filter_summary">Intercept suspected spam before notification; verification codes are always extracted</string>
+    <!-- u10: intercept rules screen -->
+    <string name="intercept_rules_row">Intercept rules</string>
+    <string name="intercept_code_rules_section">Custom verification-code rules</string>
+    <string name="intercept_spam_rules_section">Custom spam rules</string>
+    <string name="intercept_sender_rules_section">Sender allow/deny list</string>
+    <string name="intercept_sender_rules_empty">No sender rules yet — created from the spambox "Not spam" checkbox or "Mark as spam"</string>
+    <string name="intercept_any_sender">Any sender</string>
+    <string name="intercept_rule_kind_keyword">Keyword</string>
+    <string name="intercept_rule_kind_regex">Regex</string>
+    <string name="intercept_rule_weight_strong">Strong (blocks alone)</string>
+    <string name="intercept_rule_weight_weak">Weak (blocks in pairs)</string>
+    <string name="intercept_sender_allow">Allowed (never intercepted)</string>
+    <string name="intercept_sender_deny">Blocked (always intercepted)</string>
+    <string name="intercept_code_keyword_label">Keyword gate</string>
+    <string name="intercept_code_regex_label">Code regex</string>
+    <string name="intercept_code_sender_label">Sender contains (optional)</string>
+    <string name="intercept_spam_pattern_label">Keyword or regex</string>
+    <string name="intercept_add">Add</string>
+    <string name="intercept_delete">Delete</string>
+    <string name="intercept_rules_activity_title">Intercept rules</string>
     <string name="delivery_reports_row">SMS delivery reports</string>
     <string name="delivery_reports_summary">Request a delivery report for each SMS you send</string>
 

@@ -12,6 +12,9 @@ import dev.bipinnatus.messaging.core.domain.Draft
 import dev.bipinnatus.messaging.core.domain.Message
 import dev.bipinnatus.messaging.core.domain.MessageRepository
 import dev.bipinnatus.messaging.core.domain.OutgoingMessage
+import dev.bipinnatus.messaging.core.domain.SelfSubscription
+import dev.bipinnatus.messaging.core.domain.SpamMessage
+import dev.bipinnatus.messaging.core.domain.SpamboxRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -136,7 +139,7 @@ class ConversationViewModelTest {
         ) = Unit
     }
 
-    private class FakeMessageRepository : MessageRepository {
+    private class FakeMessageRepository : MessageRepository, SpamboxRepository {
         val sent = mutableListOf<OutgoingMessage>()
         val savedDrafts = mutableListOf<Pair<String, String>>()
         val deletedMessages = mutableListOf<String>()
@@ -167,6 +170,15 @@ class ConversationViewModelTest {
         override suspend fun redownloadMms(messageId: String) {
             redownloadedMms += messageId
         }
+
+        // u10 SpamboxRepository(记录面;本测试不触达标垃圾)。
+        val markedSpam = mutableListOf<Pair<String, Boolean>>()
+        override fun observeSpamMessages(): Flow<List<SpamMessage>> = flowOf(emptyList())
+        override suspend fun markNotSpam(messageId: String, allowSender: Boolean) = Unit
+        override suspend fun markAsSpam(messageId: String, blockSender: Boolean) {
+            markedSpam += messageId to blockSender
+        }
+        override suspend fun deleteSpamMessage(messageId: String) = Unit
     }
 
     private val convRepo = FakeConversationRepository()
@@ -192,7 +204,15 @@ class ConversationViewModelTest {
         focusMessageId: String? = null,
         initialSeed: ConversationDraftSeed? = null,
     ) =
-        ConversationViewModel(convRepo, msgRepo, conversationId, focusMessageId, gate, initialSeed)
+        ConversationViewModel(
+            conversationRepository = convRepo,
+            messageRepository = msgRepo,
+            spamboxRepository = msgRepo,
+            conversationId = conversationId,
+            focusMessageId = focusMessageId,
+            defaultSmsAppGate = gate,
+            initialSeed = initialSeed,
+        )
 
     @Test
     fun send_sendsBodyToConversation_andClearsDraftText() = runTest(dispatcher) {

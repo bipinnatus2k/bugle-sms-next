@@ -78,9 +78,13 @@ object ReceiveSmsTestHarness {
             legacy = LegacySmsReceiveOperationsImpl(sequencedNotifier),
             // u9:门禁分析器 = 生产同一装配面(AnalysisModule @Provides——真规则包,
             // 特征测试喂真垃圾/验证码正文驱动判定,不用替身);per-sub 开关 = 默认开
-            // (特征语义 = 「开关开时的接收行为」)。
-            analyzer = dev.bipinnatus.messaging.core.analysis.AnalysisModule
-                .smsContentAnalyzer(),
+            // (特征语义 = 「开关开时的接收行为」)。u10:规则源 = 同一缓存实例
+            // (分析器内部消费 + 门禁 sender 白黑共用,快照一致)。
+            analyzer = dev.bipinnatus.messaging.core.analysis.AnalysisModule.smsContentAnalyzer(
+                dev.bipinnatus.messaging.core.data.InterceptRulesCache(
+                    rule.getRoomDatabase().interceptRuleDao(),
+                ),
+            ),
             // u10:发件人规则 = 生产同一装配面(真缓存,空表启动——特征测试喂 NEUTRAL)。
             interceptRules = dev.bipinnatus.messaging.core.data.InterceptRulesCache(
                 rule.getRoomDatabase().interceptRuleDao(),

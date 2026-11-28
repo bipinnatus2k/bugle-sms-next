@@ -205,6 +205,15 @@
             </intent-filter>
         </activity>
 
+        <!-- u10: intercept rules (custom code/spam rules + sender allow/deny) -->
+        <activity
+            android:name=".ui.appsettings.InterceptRulesActivity"
+            android:configChanges="orientation|screenSize|keyboardHidden"
+            android:exported="false"
+            android:label="@string/intercept_rules_activity_title"
+            android:parentActivityName="com.android.messaging.ui.appsettings.ApplicationSettingsActivity"
+            android:theme="@style/BugleTheme.SettingsActivity" />
+
         <!-- Handles sharing intent -->
         <activity
             android:name=".ui.conversationlist.ShareIntentActivity"

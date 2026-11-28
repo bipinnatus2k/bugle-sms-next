@@ -47,7 +47,7 @@ class SpamboxScreenTest {
         composeRule.setContent {
             SpamboxScreen(
                 state = emptyList(),
-                onMarkNotSpam = {},
+                onMarkNotSpam = { _, _ -> },
                 onDelete = {},
                 onBack = {},
             )
@@ -61,7 +61,7 @@ class SpamboxScreenTest {
 
     @Test
     fun rowsRender_andActionsRoute() {
-        val notSpamClicks = mutableListOf<String>()
+        val notSpamClicks = mutableListOf<Pair<String, Boolean>>()
         val deleteClicks = mutableListOf<String>()
         composeRule.setContent {
             SpamboxScreen(
@@ -69,7 +69,7 @@ class SpamboxScreenTest {
                     row("51", "15557654321", "促销回T退订"),
                     row("52", null, null),
                 ),
-                onMarkNotSpam = notSpamClicks::add,
+                onMarkNotSpam = { id, allowSender -> notSpamClicks.add(id to allowSender) },
                 onDelete = deleteClicks::add,
                 onBack = {},
             )
@@ -81,9 +81,11 @@ class SpamboxScreenTest {
         composeRule.onNodeWithText(context.getString(R.string.spambox_unknown_sender))
             .assertIsDisplayed()
 
+        // u10:「不是垃圾」先开确认框,确认(默认不勾白)才路由。
         composeRule.onAllNodesWithTag(SPAMBOX_NOT_SPAM_TAG)[0].performClick()
+        composeRule.onNodeWithTag(SPAMBOX_CONFIRM_TAG).performClick()
         composeRule.onAllNodesWithTag(SPAMBOX_DELETE_TAG)[1].performClick()
-        assertEquals(listOf("51"), notSpamClicks)
+        assertEquals(listOf("51" to false), notSpamClicks)
         assertEquals(listOf("52"), deleteClicks)
     }
 
@@ -93,7 +95,7 @@ class SpamboxScreenTest {
         composeRule.setContent {
             SpamboxScreen(
                 state = emptyList(),
-                onMarkNotSpam = {},
+                onMarkNotSpam = { _, _ -> },
                 onDelete = {},
                 onBack = { back++ },
             )

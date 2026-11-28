@@ -50,6 +50,12 @@
     <string name="message_action_resend">Send</string>
     <string name="message_action_download">Download</string>
     <string name="message_action_delete_message">Delete</string>
+    <!-- u10: mark-as-spam overlay action + confirm dialog -->
+    <string name="message_action_mark_spam">Mark as spam</string>
+    <string name="mark_spam_confirm">Move this message to the spam box? It will disappear from the conversation.</string>
+    <string name="mark_spam_block_sender">Also block this sender (always intercept)</string>
+    <string name="mark_spam_confirm_action">Mark</string>
+    <string name="mark_spam_cancel">Cancel</string>
     <!-- ③ §8.3:长按操作浮层(D10 两条动作,「多选」是首项)与气泡内的状态行/附件标签
          (D16 资源串化——原字面是硬编码中文,这里改英文是修 bug)。en 串不含撇号
          (⑦ §8.3 同一条),省一次 XML 转义。 -->

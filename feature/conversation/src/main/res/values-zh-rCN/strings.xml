@@ -30,6 +30,11 @@
     <string name="message_action_resend">发送</string>
     <string name="message_action_download">下载</string>
     <string name="message_action_delete_message">删除</string>
+    <string name="message_action_mark_spam">标为垃圾</string>
+    <string name="mark_spam_confirm">将该消息移入垃圾箱?它将从会话中消失。</string>
+    <string name="mark_spam_block_sender">同时拉黑该发件人(必拦)</string>
+    <string name="mark_spam_confirm_action">标记</string>
+    <string name="mark_spam_cancel">取消</string>
     <!-- ③ §8.3:长按操作浮层(D10 两条动作,「多选」是首项)与气泡内的状态行/附件标签
          (D16 资源串化;本票之前是硬编码在 Kotlin 里的中文字面量,中文值保持原字面)。 -->
     <string name="message_action_select">多选</string>

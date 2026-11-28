@@ -28,7 +28,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -38,6 +40,11 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -59,7 +66,8 @@ import java.util.Locale
  * 浏览面,非聊天时序面,不做日历日聚合)。
  *
  * @param state    拦截消息行集(新→旧)。
- * @param onMarkNotSpam 「不是垃圾」翻案(messageId)。
+ * @param onMarkNotSpam 「不是垃圾」翻案(messageId;allowSender = 确认框勾选「同时
+ *                      放行该发件人」→ 发件人白名单,u10)。
  * @param onDelete 删除(messageId)。
  * @param onBack   返回(出栈由 :app 宿主接线完成)。
  */
@@ -67,7 +75,7 @@ import java.util.Locale
 @Composable
 fun SpamboxScreen(
     state: List<SpamMessage>,
-    onMarkNotSpam: (String) -> Unit,
+    onMarkNotSpam: (messageId: String, allowSender: Boolean) -> Unit,
     onDelete: (String) -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
@@ -132,9 +140,11 @@ fun SpamboxScreen(
 @Composable
 private fun SpamRow(
     message: SpamMessage,
-    onMarkNotSpam: (String) -> Unit,
+    onMarkNotSpam: (messageId: String, allowSender: Boolean) -> Unit,
     onDelete: (String) -> Unit,
 ) {
+    // u10:翻案确认框行局部状态(勾选「同时放行该发件人」,默认不勾)。
+    var confirmNotSpam by remember { mutableStateOf(false) }
     Card(
         modifier = Modifier
             .fillMaxWidth()
@@ -166,7 +176,7 @@ private fun SpamRow(
                 horizontalArrangement = Arrangement.End,
             ) {
                 TextButton(
-                    onClick = { onMarkNotSpam(message.messageId) },
+                    onClick = { confirmNotSpam = true },
                     modifier = Modifier.testTag(SPAMBOX_NOT_SPAM_TAG),
                 ) {
                     Text(stringResource(R.string.spambox_action_not_spam))
@@ -180,6 +190,53 @@ private fun SpamRow(
             }
         }
     }
+    if (confirmNotSpam) {
+        NotSpamConfirmDialog(
+            onConfirm = { allowSender ->
+                confirmNotSpam = false
+                onMarkNotSpam(message.messageId, allowSender)
+            },
+            onDismiss = { confirmNotSpam = false },
+        )
+    }
+}
+
+/** u10:「不是垃圾」确认框(勾选「同时放行该发件人」→ 发件人白名单;默认不勾)。 */
+@Composable
+private fun NotSpamConfirmDialog(
+    onConfirm: (allowSender: Boolean) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var allowSender by remember { mutableStateOf(false) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.spambox_action_not_spam)) },
+        text = {
+            Column {
+                Text(stringResource(R.string.spambox_not_spam_confirm))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(
+                        checked = allowSender,
+                        onCheckedChange = { allowSender = it },
+                    )
+                    Text(stringResource(R.string.spambox_not_spam_allow_sender))
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = { onConfirm(allowSender) },
+                modifier = Modifier.testTag(SPAMBOX_CONFIRM_TAG),
+            ) {
+                Text(stringResource(R.string.spambox_confirm))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.spambox_cancel))
+            }
+        },
+    )
 }
 
 /** 接收时间简式(MM-dd HH:mm;垃圾箱低频浏览面,不做日历聚合)。 */
@@ -193,6 +250,7 @@ internal const val SPAMBOX_ROW_TAG = "spambox_row"
 internal const val SPAMBOX_NOT_SPAM_TAG = "spambox_row_not_spam"
 internal const val SPAMBOX_DELETE_TAG = "spambox_row_delete"
 internal const val BACK_CONTENT_DESCRIPTION = "spambox_back"
+internal const val SPAMBOX_CONFIRM_TAG = "spambox_confirm"
 
 private val SPAMBOX_ROW_PADDING = 12.dp
 private val SPAMBOX_ROW_SPACING = 4.dp
