@@ -1,0 +1,910 @@
+{
+  "formatVersion": 1,
+  "database": {
+    "version": 6,
+    "identityHash": "150e1c53df8f7322e1a98af835d4b26e",
+    "entities": [
+      {
+        "tableName": "conversations",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`_id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `sms_thread_id` INTEGER DEFAULT 0, `name` TEXT, `latest_message_id` INTEGER, `snippet_text` TEXT, `subject_text` TEXT, `preview_uri` TEXT, `preview_content_type` TEXT, `show_draft` INTEGER DEFAULT 0, `draft_snippet_text` TEXT, `draft_subject_text` TEXT, `draft_preview_uri` TEXT, `draft_preview_content_type` TEXT, `archive_status` INTEGER DEFAULT 0, `sort_timestamp` INTEGER DEFAULT 0, `last_read_timestamp` INTEGER DEFAULT 0, `icon` TEXT, `participant_contact_id` INTEGER DEFAULT -1, `participant_lookup_key` TEXT, `participant_normalized_destination` TEXT, `current_self_id` TEXT, `participant_count` INTEGER DEFAULT 0, `include_email_addr` INTEGER DEFAULT 0, `sms_service_center` TEXT, `IS_ENTERPRISE` INTEGER DEFAULT 0)",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "_id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "smsThreadId",
+            "columnName": "sms_thread_id",
+            "affinity": "INTEGER",
+            "defaultValue": "0"
+          },
+          {
+            "fieldPath": "name",
+            "columnName": "name",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "latestMessageId",
+            "columnName": "latest_message_id",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "snippetText",
+            "columnName": "snippet_text",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "subjectText",
+            "columnName": "subject_text",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "previewUri",
+            "columnName": "preview_uri",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "previewContentType",
+            "columnName": "preview_content_type",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "showDraft",
+            "columnName": "show_draft",
+            "affinity": "INTEGER",
+            "defaultValue": "0"
+          },
+          {
+            "fieldPath": "draftSnippetText",
+            "columnName": "draft_snippet_text",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "draftSubjectText",
+            "columnName": "draft_subject_text",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "draftPreviewUri",
+            "columnName": "draft_preview_uri",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "draftPreviewContentType",
+            "columnName": "draft_preview_content_type",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "archiveStatus",
+            "columnName": "archive_status",
+            "affinity": "INTEGER",
+            "defaultValue": "0"
+          },
+          {
+            "fieldPath": "sortTimestamp",
+            "columnName": "sort_timestamp",
+            "affinity": "INTEGER",
+            "defaultValue": "0"
+          },
+          {
+            "fieldPath": "lastReadTimestamp",
+            "columnName": "last_read_timestamp",
+            "affinity": "INTEGER",
+            "defaultValue": "0"
+          },
+          {
+            "fieldPath": "icon",
+            "columnName": "icon",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "participantContactId",
+            "columnName": "participant_contact_id",
+            "affinity": "INTEGER",
+            "defaultValue": "-1"
+          },
+          {
+            "fieldPath": "participantLookupKey",
+            "columnName": "participant_lookup_key",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "participantNormalizedDestination",
+            "columnName": "participant_normalized_destination",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "currentSelfId",
+            "columnName": "current_self_id",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "participantCount",
+            "columnName": "participant_count",
+            "affinity": "INTEGER",
+            "defaultValue": "0"
+          },
+          {
+            "fieldPath": "includeEmailAddress",
+            "columnName": "include_email_addr",
+            "affinity": "INTEGER",
+            "defaultValue": "0"
+          },
+          {
+            "fieldPath": "smsServiceCenter",
+            "columnName": "sms_service_center",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "isEnterprise",
+            "columnName": "IS_ENTERPRISE",
+            "affinity": "INTEGER",
+            "defaultValue": "0"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": true,
+          "columnNames": [
+            "_id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_conversations_sms_thread_id",
+            "unique": false,
+            "columnNames": [
+              "sms_thread_id"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_conversations_sms_thread_id` ON `${TABLE_NAME}` (`sms_thread_id`)"
+          },
+          {
+            "name": "index_conversations_archive_status",
+            "unique": false,
+            "columnNames": [
+              "archive_status"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_conversations_archive_status` ON `${TABLE_NAME}` (`archive_status`)"
+          },
+          {
+            "name": "index_conversations_sort_timestamp",
+            "unique": false,
+            "columnNames": [
+              "sort_timestamp"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_conversations_sort_timestamp` ON `${TABLE_NAME}` (`sort_timestamp`)"
+          }
+        ]
+      },
+      {
+        "tableName": "messages",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`_id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `conversation_id` INTEGER, `sender_id` INTEGER, `sent_timestamp` INTEGER DEFAULT 0, `received_timestamp` INTEGER DEFAULT 0, `message_protocol` INTEGER DEFAULT 0, `message_status` INTEGER DEFAULT 0, `seen` INTEGER DEFAULT 0, `read` INTEGER DEFAULT 0, `sms_message_uri` TEXT, `sms_priority` INTEGER DEFAULT 0, `sms_message_size` INTEGER DEFAULT 0, `mms_subject` TEXT, `mms_transaction_id` TEXT, `mms_content_location` TEXT, `mms_expiry` INTEGER DEFAULT 0, `raw_status` INTEGER DEFAULT 0, `self_id` INTEGER, `retry_start_timestamp` INTEGER DEFAULT 0, FOREIGN KEY(`conversation_id`) REFERENCES `conversations`(`_id`) ON UPDATE NO ACTION ON DELETE CASCADE , FOREIGN KEY(`sender_id`) REFERENCES `participants`(`_id`) ON UPDATE NO ACTION ON DELETE SET NULL , FOREIGN KEY(`self_id`) REFERENCES `participants`(`_id`) ON UPDATE NO ACTION ON DELETE SET NULL )",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "_id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "conversationId",
+            "columnName": "conversation_id",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "senderParticipantId",
+            "columnName": "sender_id",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "sentTimestamp",
+            "columnName": "sent_timestamp",
+            "affinity": "INTEGER",
+            "defaultValue": "0"
+          },
+          {
+            "fieldPath": "receivedTimestamp",
+            "columnName": "received_timestamp",
+            "affinity": "INTEGER",
+            "defaultValue": "0"
+          },
+          {
+            "fieldPath": "protocol",
+            "columnName": "message_protocol",
+            "affinity": "INTEGER",
+            "defaultValue": "0"
+          },
+          {
+            "fieldPath": "status",
+            "columnName": "message_status",
+            "affinity": "INTEGER",
+            "defaultValue": "0"
+          },
+          {
+            "fieldPath": "seen",
+            "columnName": "seen",
+            "affinity": "INTEGER",
+            "defaultValue": "0"
+          },
+          {
+            "fieldPath": "read",
+            "columnName": "read",
+            "affinity": "INTEGER",
+            "defaultValue": "0"
+          },
+          {
+            "fieldPath": "smsMessageUri",
+            "columnName": "sms_message_uri",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "smsPriority",
+            "columnName": "sms_priority",
+            "affinity": "INTEGER",
+            "defaultValue": "0"
+          },
+          {
+            "fieldPath": "smsMessageSize",
+            "columnName": "sms_message_size",
+            "affinity": "INTEGER",
+            "defaultValue": "0"
+          },
+          {
+            "fieldPath": "mmsSubject",
+            "columnName": "mms_subject",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "mmsTransactionId",
+            "columnName": "mms_transaction_id",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "mmsContentLocation",
+            "columnName": "mms_content_location",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "mmsExpiry",
+            "columnName": "mms_expiry",
+            "affinity": "INTEGER",
+            "defaultValue": "0"
+          },
+          {
+            "fieldPath": "rawTelephonyStatus",
+            "columnName": "raw_status",
+            "affinity": "INTEGER",
+            "defaultValue": "0"
+          },
+          {
+            "fieldPath": "selfParticipantId",
+            "columnName": "self_id",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "retryStartTimestamp",
+            "columnName": "retry_start_timestamp",
+            "affinity": "INTEGER",
+            "defaultValue": "0"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": true,
+          "columnNames": [
+            "_id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_messages_sort",
+            "unique": false,
+            "columnNames": [
+              "conversation_id",
+              "message_status",
+              "received_timestamp"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_messages_sort` ON `${TABLE_NAME}` (`conversation_id`, `message_status`, `received_timestamp`)"
+          },
+          {
+            "name": "index_messages_status_seen",
+            "unique": false,
+            "columnNames": [
+              "message_status",
+              "seen"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_messages_status_seen` ON `${TABLE_NAME}` (`message_status`, `seen`)"
+          }
+        ],
+        "foreignKeys": [
+          {
+            "table": "conversations",
+            "onDelete": "CASCADE",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "conversation_id"
+            ],
+            "referencedColumns": [
+              "_id"
+            ]
+          },
+          {
+            "table": "participants",
+            "onDelete": "SET NULL",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "sender_id"
+            ],
+            "referencedColumns": [
+              "_id"
+            ]
+          },
+          {
+            "table": "participants",
+            "onDelete": "SET NULL",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "self_id"
+            ],
+            "referencedColumns": [
+              "_id"
+            ]
+          }
+        ]
+      },
+      {
+        "tableName": "parts",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`_id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `message_id` INTEGER, `text` TEXT, `uri` TEXT, `content_type` TEXT, `width` INTEGER DEFAULT -1, `height` INTEGER DEFAULT -1, `timestamp` INTEGER, `conversation_id` INTEGER NOT NULL, FOREIGN KEY(`message_id`) REFERENCES `messages`(`_id`) ON UPDATE NO ACTION ON DELETE CASCADE , FOREIGN KEY(`conversation_id`) REFERENCES `conversations`(`_id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "_id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "messageId",
+            "columnName": "message_id",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "text",
+            "columnName": "text",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "uri",
+            "columnName": "uri",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "contentType",
+            "columnName": "content_type",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "width",
+            "columnName": "width",
+            "affinity": "INTEGER",
+            "defaultValue": "-1"
+          },
+          {
+            "fieldPath": "height",
+            "columnName": "height",
+            "affinity": "INTEGER",
+            "defaultValue": "-1"
+          },
+          {
+            "fieldPath": "timestamp",
+            "columnName": "timestamp",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "conversationId",
+            "columnName": "conversation_id",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": true,
+          "columnNames": [
+            "_id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_parts_message_id",
+            "unique": false,
+            "columnNames": [
+              "message_id"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_parts_message_id` ON `${TABLE_NAME}` (`message_id`)"
+          }
+        ],
+        "foreignKeys": [
+          {
+            "table": "messages",
+            "onDelete": "CASCADE",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "message_id"
+            ],
+            "referencedColumns": [
+              "_id"
+            ]
+          },
+          {
+            "table": "conversations",
+            "onDelete": "CASCADE",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "conversation_id"
+            ],
+            "referencedColumns": [
+              "_id"
+            ]
+          }
+        ]
+      },
+      {
+        "tableName": "participants",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`_id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `sub_id` INTEGER DEFAULT -2, `sim_slot_id` INTEGER DEFAULT -1, `normalized_destination` TEXT, `send_destination` TEXT, `display_destination` TEXT, `full_name` TEXT, `first_name` TEXT, `profile_photo_uri` TEXT, `contact_id` INTEGER DEFAULT -1, `lookup_key` TEXT, `blocked` INTEGER DEFAULT 0, `subscription_name` TEXT, `subscription_color` INTEGER DEFAULT 0, `contact_destination` TEXT)",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "_id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "subId",
+            "columnName": "sub_id",
+            "affinity": "INTEGER",
+            "defaultValue": "-2"
+          },
+          {
+            "fieldPath": "simSlotId",
+            "columnName": "sim_slot_id",
+            "affinity": "INTEGER",
+            "defaultValue": "-1"
+          },
+          {
+            "fieldPath": "normalizedDestination",
+            "columnName": "normalized_destination",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "sendDestination",
+            "columnName": "send_destination",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "displayDestination",
+            "columnName": "display_destination",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "fullName",
+            "columnName": "full_name",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "firstName",
+            "columnName": "first_name",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "profilePhotoUri",
+            "columnName": "profile_photo_uri",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "contactId",
+            "columnName": "contact_id",
+            "affinity": "INTEGER",
+            "defaultValue": "-1"
+          },
+          {
+            "fieldPath": "lookupKey",
+            "columnName": "lookup_key",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "blocked",
+            "columnName": "blocked",
+            "affinity": "INTEGER",
+            "defaultValue": "0"
+          },
+          {
+            "fieldPath": "subscriptionName",
+            "columnName": "subscription_name",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "subscriptionColor",
+            "columnName": "subscription_color",
+            "affinity": "INTEGER",
+            "defaultValue": "0"
+          },
+          {
+            "fieldPath": "contactDestination",
+            "columnName": "contact_destination",
+            "affinity": "TEXT"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": true,
+          "columnNames": [
+            "_id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_participants_normalized_destination_sub_id",
+            "unique": true,
+            "columnNames": [
+              "normalized_destination",
+              "sub_id"
+            ],
+            "orders": [],
+            "createSql": "CREATE UNIQUE INDEX IF NOT EXISTS `index_participants_normalized_destination_sub_id` ON `${TABLE_NAME}` (`normalized_destination`, `sub_id`)"
+          }
+        ]
+      },
+      {
+        "tableName": "conversation_participants",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`_id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `conversation_id` INTEGER, `participant_id` INTEGER, FOREIGN KEY(`conversation_id`) REFERENCES `conversations`(`_id`) ON UPDATE NO ACTION ON DELETE CASCADE , FOREIGN KEY(`participant_id`) REFERENCES `participants`(`_id`) ON UPDATE NO ACTION ON DELETE NO ACTION )",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "_id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "conversationId",
+            "columnName": "conversation_id",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "participantId",
+            "columnName": "participant_id",
+            "affinity": "INTEGER"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": true,
+          "columnNames": [
+            "_id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_conversation_participants_conversation_id_participant_id",
+            "unique": true,
+            "columnNames": [
+              "conversation_id",
+              "participant_id"
+            ],
+            "orders": [],
+            "createSql": "CREATE UNIQUE INDEX IF NOT EXISTS `index_conversation_participants_conversation_id_participant_id` ON `${TABLE_NAME}` (`conversation_id`, `participant_id`)"
+          },
+          {
+            "name": "index_conversation_participants_conversation_id",
+            "unique": false,
+            "columnNames": [
+              "conversation_id"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_conversation_participants_conversation_id` ON `${TABLE_NAME}` (`conversation_id`)"
+          }
+        ],
+        "foreignKeys": [
+          {
+            "table": "conversations",
+            "onDelete": "CASCADE",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "conversation_id"
+            ],
+            "referencedColumns": [
+              "_id"
+            ]
+          },
+          {
+            "table": "participants",
+            "onDelete": "NO ACTION",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "participant_id"
+            ],
+            "referencedColumns": [
+              "_id"
+            ]
+          }
+        ]
+      },
+      {
+        "tableName": "send_receipts",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`message_uri` TEXT NOT NULL, `part_id` INTEGER NOT NULL, `result_code` INTEGER NOT NULL, `received_at` INTEGER NOT NULL, PRIMARY KEY(`message_uri`, `part_id`))",
+        "fields": [
+          {
+            "fieldPath": "messageUri",
+            "columnName": "message_uri",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "partId",
+            "columnName": "part_id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "resultCode",
+            "columnName": "result_code",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "receivedAt",
+            "columnName": "received_at",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "message_uri",
+            "part_id"
+          ]
+        }
+      },
+      {
+        "tableName": "send_receipt_expectations",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`message_uri` TEXT NOT NULL, `parts_total` INTEGER NOT NULL, `armed_at` INTEGER NOT NULL, PRIMARY KEY(`message_uri`))",
+        "fields": [
+          {
+            "fieldPath": "messageUri",
+            "columnName": "message_uri",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "partsTotal",
+            "columnName": "parts_total",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "armedAt",
+            "columnName": "armed_at",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "message_uri"
+          ]
+        }
+      },
+      {
+        "tableName": "message_analysis",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`message_id` INTEGER NOT NULL, `spam_verdict` TEXT NOT NULL, `spam_score` REAL NOT NULL, `spam_source` TEXT NOT NULL, `verification_code` TEXT, `tags` TEXT, `latency_us` INTEGER NOT NULL, `analyzed_at` INTEGER NOT NULL, `intercepted` INTEGER NOT NULL, PRIMARY KEY(`message_id`), FOREIGN KEY(`message_id`) REFERENCES `messages`(`_id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+        "fields": [
+          {
+            "fieldPath": "messageId",
+            "columnName": "message_id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "spamVerdict",
+            "columnName": "spam_verdict",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "spamScore",
+            "columnName": "spam_score",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "spamSource",
+            "columnName": "spam_source",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "verificationCode",
+            "columnName": "verification_code",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "tags",
+            "columnName": "tags",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "latencyUs",
+            "columnName": "latency_us",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "analyzedAt",
+            "columnName": "analyzed_at",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "intercepted",
+            "columnName": "intercepted",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "message_id"
+          ]
+        },
+        "foreignKeys": [
+          {
+            "table": "messages",
+            "onDelete": "CASCADE",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "message_id"
+            ],
+            "referencedColumns": [
+              "_id"
+            ]
+          }
+        ]
+      },
+      {
+        "tableName": "intercept_code_rules",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`_id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `keyword` TEXT NOT NULL, `candidate_regex` TEXT NOT NULL, `sender_pattern` TEXT)",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "_id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "keyword",
+            "columnName": "keyword",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "candidateRegex",
+            "columnName": "candidate_regex",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "senderPattern",
+            "columnName": "sender_pattern",
+            "affinity": "TEXT"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": true,
+          "columnNames": [
+            "_id"
+          ]
+        }
+      },
+      {
+        "tableName": "intercept_spam_rules",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`_id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `pattern` TEXT NOT NULL, `is_regex` INTEGER NOT NULL, `weight` INTEGER NOT NULL)",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "_id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "pattern",
+            "columnName": "pattern",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "isRegex",
+            "columnName": "is_regex",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "weight",
+            "columnName": "weight",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": true,
+          "columnNames": [
+            "_id"
+          ]
+        }
+      },
+      {
+        "tableName": "intercept_sender_rules",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`_id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `destination` TEXT NOT NULL, `allow` INTEGER NOT NULL)",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "_id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "destination",
+            "columnName": "destination",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "allow",
+            "columnName": "allow",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": true,
+          "columnNames": [
+            "_id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_intercept_sender_rules_destination",
+            "unique": true,
+            "columnNames": [
+              "destination"
+            ],
+            "orders": [],
+            "createSql": "CREATE UNIQUE INDEX IF NOT EXISTS `index_intercept_sender_rules_destination` ON `${TABLE_NAME}` (`destination`)"
+          }
+        ]
+      }
+    ],
+    "views": [
+      {
+        "viewName": "conversation_list_view",
+        "createSql": "CREATE VIEW `${VIEW_NAME}` AS SELECT conversations._id as _id, conversations.name as name, conversations.current_self_id as current_self_id, conversations.archive_status as archive_status, messages.read as read, conversations.icon as icon, conversations.participant_contact_id as participant_contact_id, conversations.participant_lookup_key as participant_lookup_key, conversations.participant_normalized_destination as participant_normalized_destination, conversations.sort_timestamp as sort_timestamp, conversations.show_draft as show_draft, conversations.draft_snippet_text as draft_snippet_text, conversations.draft_preview_uri as draft_preview_uri, conversations.draft_subject_text as draft_subject_text, conversations.draft_preview_content_type as draft_preview_content_type, conversations.preview_uri as preview_uri, conversations.preview_content_type as preview_content_type, conversations.participant_count as participant_count, conversations.include_email_addr as include_email_addr, messages.message_status as message_status, messages.raw_status as raw_status, messages._id as message_id, participants.first_name as snippet_sender_first_name, participants.display_destination as snippet_sender_display_destination, conversations.IS_ENTERPRISE as IS_ENTERPRISE, conversations.snippet_text as snippet_text, conversations.subject_text as subject_text  FROM conversations LEFT JOIN messages ON (conversations.latest_message_id=messages._id)  LEFT JOIN participants ON (messages.sender_id=participants._id) ORDER BY conversations.sort_timestamp DESC"
+      },
+      {
+        "viewName": "conversation_image_parts_view",
+        "createSql": "CREATE VIEW `${VIEW_NAME}` AS SELECT messages.conversation_id as conversation_id, parts.uri as uri, participants.full_name as _display_name, parts.uri as contentUri,  NULL as thumbnailUri, parts.content_type as contentType, participants.display_destination as display_destination, messages.received_timestamp as received_timestamp, messages.message_status as message_status  FROM messages LEFT JOIN parts ON (messages._id=parts.message_id)  LEFT JOIN participants ON (messages.sender_id=participants._id) WHERE parts.content_type like 'image/%' ORDER BY messages.received_timestamp ASC, parts._id ASC"
+      },
+      {
+        "viewName": "draft_parts_view",
+        "createSql": "CREATE VIEW `${VIEW_NAME}` AS SELECT parts._id as _id, parts.message_id as message_id, parts.text as text, parts.uri as uri, parts.content_type as content_type, parts.width as width, parts.height as height, messages.conversation_id as conversation_id  FROM messages LEFT JOIN parts ON (messages._id=parts.message_id) WHERE messages.message_status = 3"
+      }
+    ],
+    "setupQueries": [
+      "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '150e1c53df8f7322e1a98af835d4b26e')"
+    ]
+  }
+}

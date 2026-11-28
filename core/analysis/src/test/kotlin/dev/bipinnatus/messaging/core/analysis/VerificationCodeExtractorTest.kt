@@ -96,4 +96,60 @@ class VerificationCodeExtractorTest {
         // "密码" 是码类词,但缺验证类词前缀 → 关键词门不中(上游组合式语义)。
         assertNull(extractor.extract("您的密码已修改,请注意保管"))
     }
+
+    // ---- u10:自定义规则先试(规则优先于内置管线;正则编译失败跳过)-------------
+
+    private fun codeRule(
+        keyword: String,
+        regex: String,
+        sender: String? = null,
+    ) = dev.bipinnatus.messaging.core.domain.CustomCodeRule(
+        id = 1,
+        keyword = keyword,
+        candidateRegex = regex,
+        senderPattern = sender,
+    )
+
+    @Test
+    fun customRuleTriedFirst_withoutSenderLimitation() {
+        val custom = VerificationCodeExtractor(
+            customRules = { listOf(codeRule(keyword = "动态口令", regex = "\\d{6}")) },
+        )
+        // 内置关键词门不中(「动态口令」不在内置词表),自定义规则直接提取。
+        assertEquals("654321", custom.extract("您的动态口令为654321"))
+    }
+
+    @Test
+    fun customRuleSenderLimitation_matchesAndMismatches() {
+        val custom = VerificationCodeExtractor(
+            customRules = {
+                listOf(codeRule(keyword = "验证码", regex = "\\d{4}", sender = "10086"))
+            },
+        )
+        // 发件人限定命中:自定义正则生效。
+        assertEquals("1234", custom.extract("验证码1234", sender = "10086"))
+        // 发件人不匹配:自定义规则跳过,内置管线接管(有内置命中)。
+        assertEquals("9999", custom.extract("验证码9999", sender = "10010"))
+    }
+
+    @Test
+    fun customRuleRegexCompileFailure_skipsGracefully() {
+        val custom = VerificationCodeExtractor(
+            customRules = { listOf(codeRule(keyword = "验证码", regex = "[非法正则")) },
+        )
+        // 无效正则按「规则无效」跳过,内置管线照常工作。
+        assertEquals(
+            "5678",
+            custom.extract("您的验证码5678"),
+        )
+    }
+
+    @Test
+    fun customRuleMisses_fallsBackToBuiltin() {
+        val custom = VerificationCodeExtractor(
+            customRules = { listOf(codeRule(keyword = "不出现的关键词", regex = "\\d{4}")) },
+        )
+        // 关键词门不中 → 内置管线接管(正常提取,含 G- 前缀形态)。
+        assertEquals("G-8812", custom.extract("您的动态码为G-8812,十分钟内有效"))
+    }
 }

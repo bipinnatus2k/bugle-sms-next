@@ -85,18 +85,22 @@ class InterceptRulesCache(
         }
     }
 
-    /** 局部更新:仅覆写给定面,其余面沿用当前快照(三流各自失效互不重置)。 */
+    /** 局部更新:仅覆写给定面,其余面沿用当前快照(三流各自失效互不重置)。
+     *  synchronized = 读改写原子化(rev.1):@Volatile 只保可见性,三 collector 并发
+     *  publish 时后者会整快照覆盖前者——锁住 RMW 消除丢失更新(code-review rev.1)。 */
     private fun publish(
         codeRules: List<CustomCodeRule>? = null,
         spamRules: List<CustomSpamRule>? = null,
         senderRules: Map<String, Boolean>? = null,
     ) {
-        val current = snapshot
-        snapshot = InterceptRulesSnapshot(
-            codeRules = codeRules ?: current.codeRules,
-            spamRules = spamRules ?: current.spamRules,
-            senderRules = senderRules ?: current.senderRules,
-        )
+        synchronized(this) {
+            val current = snapshot
+            snapshot = InterceptRulesSnapshot(
+                codeRules = codeRules ?: current.codeRules,
+                spamRules = spamRules ?: current.spamRules,
+                senderRules = senderRules ?: current.senderRules,
+            )
+        }
     }
 
     override fun codeRules(): List<CustomCodeRule> = snapshot.codeRules

@@ -47,8 +47,8 @@ class SpamboxViewModel @Inject constructor(
             )
 
     /** 「不是垃圾」翻案(门禁面撤销 + 会话状态补推;仓库事务承载)。 */
-    fun markNotSpam(messageId: String) {
-        viewModelScope.launch { spamboxRepository.markNotSpam(messageId) }
+    fun markNotSpam(messageId: String, allowSender: Boolean) {
+        viewModelScope.launch { spamboxRepository.markNotSpam(messageId, allowSender) }
     }
 
     /** 删除一条垃圾消息(仓库复用 MessageRepository 的完整删除语义)。 */

@@ -660,6 +660,8 @@
 
     <!-- The title for general settings activity  -->
     <string name="general_settings_activity_title">General settings</string>
+    <!-- u10: intercept rules screen title (:app face; feature/settings holds the content strings) -->
+    <string name="intercept_rules_activity_title">Intercept rules</string>
 
     <!-- The title for advanced settings activity  -->
     <string name="advanced_settings_activity_title">Advanced settings</string>
