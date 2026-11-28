@@ -112,6 +112,7 @@ object DataModule {
                 BugleDatabase.MIGRATION_2_3,
                 BugleDatabase.MIGRATION_3_4,
                 BugleDatabase.MIGRATION_4_5,
+                BugleDatabase.MIGRATION_5_6,
             ),
         )
 
@@ -395,12 +396,14 @@ object DataModule {
         gateway: TelephonySmsGateway,
         legacy: LegacySmsReceiveOperations,
         analyzer: dev.bipinnatus.messaging.core.domain.SmsContentAnalyzer,
+        interceptRules: dev.bipinnatus.messaging.core.domain.InterceptRulesSource,
     ): ReceiveSmsUseCase = ReceiveSmsUseCase(
         context = context,
         database = database,
         gateway = gateway,
         legacy = legacy,
         analyzer = analyzer,
+        interceptRules = interceptRules,
         // u9 审查窄化(rev.1):直读 DataStore 键(经 SubscriptionDataStore,进程内
         // 首读后缓存),不走 SettingsRepository.getSubscriptionSettings 全量装配——
         // 后者每读携带 MmsConfig(carrier 配置读)+ PhoneUtils 副面,接收线程不该
@@ -412,6 +415,25 @@ object DataModule {
         },
         orchestratorFactory = receiveOrchestratorFactory(context, database),
     )
+
+    /**
+     * u10:拦截规则缓存(门禁/分析器的 O(1) 同步读快照;装配即启动三流收集)。
+     * [InterceptRulesSource][dev.bipinnatus.messaging.core.domain.InterceptRulesSource]
+     * 与写面仓库同键同库,缓存刷新经 Room 失效链自动完成。
+     */
+    @Provides
+    @Singleton
+    fun interceptRulesCache(
+        database: BugleDatabase,
+    ): dev.bipinnatus.messaging.core.domain.InterceptRulesSource =
+        dev.bipinnatus.messaging.core.data.InterceptRulesCache(database.interceptRuleDao())
+
+    @Provides
+    @Singleton
+    fun interceptRuleRepository(
+        database: BugleDatabase,
+    ): dev.bipinnatus.messaging.core.domain.InterceptRuleRepository =
+        dev.bipinnatus.messaging.core.data.InterceptRuleRepositoryImpl(database.interceptRuleDao())
 
     /**
      * u9 T4:垃圾箱仓库(读源/翻案/删除)。orchestrator 经 receiveOrchestratorFactory
@@ -432,6 +454,7 @@ object DataModule {
             analysisDao = database.analysisDao(),
             messageRepository = messageRepository,
             orchestrator = receiveOrchestratorFactory(context, database)(gateway),
+            interceptRuleDao = database.interceptRuleDao(),
         )
 
     /**

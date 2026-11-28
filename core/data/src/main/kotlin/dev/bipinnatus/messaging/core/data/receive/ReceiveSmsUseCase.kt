@@ -16,10 +16,12 @@ import dev.bipinnatus.messaging.core.data.entity.MessageAnalysisEntity
 import dev.bipinnatus.messaging.core.data.entity.MessageEntity
 import dev.bipinnatus.messaging.core.data.sync.SyncConversationOrchestrator
 import dev.bipinnatus.messaging.core.data.sync.SyncParticipant
+import dev.bipinnatus.messaging.core.domain.InterceptRulesSource
 import dev.bipinnatus.messaging.core.domain.MessageAnalysis
 import dev.bipinnatus.messaging.core.domain.MessageState
 import dev.bipinnatus.messaging.core.domain.Protocol
 import dev.bipinnatus.messaging.core.domain.SelfIdAutoSwitch
+import dev.bipinnatus.messaging.core.domain.SenderVerdict
 import dev.bipinnatus.messaging.core.domain.SmsContentAnalyzer
 import dev.bipinnatus.messaging.core.domain.SpamVerdict
 import dev.bipinnatus.messaging.core.domain.TelephonySmsGateway
@@ -89,6 +91,12 @@ class ReceiveSmsUseCase(
      * 归一 UNKNOWN——本链不感知分析故障(票面 §3.1:分析层永远不能成为丢短信的原因)。
      */
     private val analyzer: SmsContentAnalyzer,
+    /**
+     * u10:发件人规则快照读(白/黑名单,缓存 O(1);白=ALLOW 恒不拦、黑=DENY 恒拦、
+     * NEUTRAL=引擎 verdict 照旧;白优先于黑)。**黑名单高于 per-sub 开关**——用户
+     * 手动拉黑是显式意志,开关关时仍拦(票面 §1.4)。
+     */
+    private val interceptRules: InterceptRulesSource,
     /**
      * u9 per-sub 垃圾拦截开关(DataModule 投影 SettingsRepository,同引擎
      * deliveryReportsSource 先例;默认 true = 票面 §7 裁定 5「默认开」)。**只门禁
@@ -323,11 +331,19 @@ class ReceiveSmsUseCase(
         val startNanos = System.nanoTime()
         val analysis = runBlocking { analyzer.analyze(address, text, subId) }
         val filterOn = runBlocking { spamFilterEnabled(subId) }
-        val isSpam = analysis.spamVerdict == SpamVerdict.SPAM && filterOn
+        // u10:发件人白/黑名单裁决(白优先于黑;黑高于 per-sub 开关——用户手动拉黑
+        // 是显式意志)。快照读 O(1),零查库。
+        val senderVerdict = interceptRules.senderVerdict(address)
+        val engineSpam = analysis.spamVerdict == SpamVerdict.SPAM && filterOn
+        val isSpam = when (senderVerdict) {
+            SenderVerdict.ALLOW -> false
+            SenderVerdict.DENY -> true
+            SenderVerdict.NEUTRAL -> engineSpam
+        }
         val latencyUs = (System.nanoTime() - startNanos) / NANOS_PER_MICROSECOND
         RingLog.log(
             "ANALYZE",
-            "verdict=${analysis.spamVerdict} intercepted=$isSpam " +
+            "verdict=${analysis.spamVerdict} sender=$senderVerdict intercepted=$isSpam " +
                 "score=${analysis.spamScore} source=${analysis.spamSource} " +
                 "code=${analysis.verificationCode ?: "-"} sub=$subId latencyUs=$latencyUs",
         )

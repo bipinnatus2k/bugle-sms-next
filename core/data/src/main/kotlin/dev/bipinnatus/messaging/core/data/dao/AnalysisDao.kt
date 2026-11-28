@@ -80,15 +80,29 @@ interface AnalysisDao {
     fun observeSpamRows(): Flow<List<SpamRow>>
 
     /**
-     * 翻案输入行(会话/时间戳——补推会话元数据的入参);仅 intercepted=1 的行
-     * 可翻案(未拦截行/无行 = null → 上层 no-op)。
+     * 翻案输入行(会话/时间戳/发件人——补推会话元数据与白名单勾选的入参);仅
+     * intercepted=1 的行可翻案(未拦截行/无行 = null → 上层 no-op)。
      */
     @Query(
-        "SELECT m.conversation_id AS conversationId, m.received_timestamp AS receivedTimestamp " +
+        "SELECT m.conversation_id AS conversationId, m.received_timestamp AS receivedTimestamp, " +
+            "p.display_destination AS senderDestination " +
             "FROM message_analysis ma JOIN messages m ON m._id = ma.message_id " +
+            "LEFT JOIN participants p ON p._id = m.sender_id " +
             "WHERE ma.message_id = :messageId AND ma.intercepted = 1",
     )
     suspend fun interceptedRow(messageId: Long): InterceptedRow?
+
+    /**
+     * 消息行(u10 标垃圾:任意消息的会话/时间戳/发件人——**不筛 intercepted**,
+     * 正常消息标垃圾也要能定位)。无行 = null → 上层 no-op。
+     */
+    @Query(
+        "SELECT m.conversation_id AS conversationId, m.received_timestamp AS receivedTimestamp, " +
+            "p.display_destination AS senderDestination " +
+            "FROM messages m LEFT JOIN participants p ON p._id = m.sender_id " +
+            "WHERE m._id = :messageId",
+    )
+    suspend fun messageRow(messageId: Long): InterceptedRow?
 }
 
 /** 垃圾箱行([AnalysisDao.observeSpamRows] 的载体;snippet 为聚合编码形态)。 */
@@ -100,10 +114,14 @@ data class SpamRow(
     val receivedTimestamp: Long,
 )
 
-/** [AnalysisDao.interceptedRow] 的载体(翻案补推入参)。 */
+/**
+ * [AnalysisDao.interceptedRow]/[AnalysisDao.messageRow] 的载体(翻案补推 + 白/黑
+ * 勾选入参;senderDestination 来自 participants.display_destination,可能 null)。
+ */
 data class InterceptedRow(
     val conversationId: Long,
-    val receivedTimestamp: Long,
+    val receivedTimestamp: Long?,
+    val senderDestination: String?,
 )
 
 /**

@@ -1,0 +1,67 @@
+package dev.bipinnatus.messaging.core.data.entity
+
+import androidx.room.ColumnInfo
+import androidx.room.Entity
+import androidx.room.PrimaryKey
+
+/**
+ * `intercept_code_rules` 表(u10):自定义验证码规则(关键词门 + 候选正则成对,
+ * 可选发件人限定)。语义见 [dev.bipinnatus.messaging.core.domain.CustomCodeRule]。
+ */
+@Entity(tableName = "intercept_code_rules")
+data class InterceptCodeRuleEntity(
+    @PrimaryKey(autoGenerate = true)
+    @ColumnInfo(name = "_id")
+    val id: Long = 0,
+    @ColumnInfo(name = "keyword")
+    val keyword: String,
+    @ColumnInfo(name = "candidate_regex")
+    val candidateRegex: String,
+    /** null = 任意发件人。 */
+    @ColumnInfo(name = "sender_pattern")
+    val senderPattern: String? = null,
+)
+
+/**
+ * `intercept_spam_rules` 表(u10):自定义垃圾规则(关键词或正则 + 强/弱档)。
+ * 语义见 [dev.bipinnatus.messaging.core.domain.CustomSpamRule]。
+ */
+@Entity(tableName = "intercept_spam_rules")
+data class InterceptSpamRuleEntity(
+    @PrimaryKey(autoGenerate = true)
+    @ColumnInfo(name = "_id")
+    val id: Long = 0,
+    @ColumnInfo(name = "pattern")
+    val pattern: String,
+    @ColumnInfo(name = "is_regex")
+    val isRegex: Boolean,
+    /** 1 = 弱(双发才拦)/ 2 = 强(单发即拦)。 */
+    @ColumnInfo(name = "weight")
+    val weight: Int,
+)
+
+/**
+ * `intercept_sender_rules` 表(u10):发件人白/黑名单(键 = 接收链原始地址串,
+ * UNIQUE 索引精确保覆写语义——setSenderRule 对同串 REPLACE)。语义见
+ * [dev.bipinnatus.messaging.core.domain.SenderRule]。
+ */
+@Entity(
+    tableName = "intercept_sender_rules",
+    indices = [
+        androidx.room.Index(
+            name = "index_intercept_sender_rules_destination",
+            value = ["destination"],
+            unique = true,
+        ),
+    ],
+)
+data class InterceptSenderRuleEntity(
+    @PrimaryKey(autoGenerate = true)
+    @ColumnInfo(name = "_id")
+    val id: Long = 0,
+    @ColumnInfo(name = "destination")
+    val destination: String,
+    /** true = 白(不再拦)/ false = 黑(必拦)。 */
+    @ColumnInfo(name = "allow")
+    val allow: Boolean,
+)

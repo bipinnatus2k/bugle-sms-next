@@ -15,7 +15,7 @@ import org.junit.Test
 class SmsContentAnalyzerImplTest {
 
     private fun analyzer(
-        code: (String) -> String? = { null },
+        code: (sender: String, body: String) -> String? = { _, _ -> null },
         spam: SpamEvaluation = SpamEvaluation(0, false, 0f),
         timeoutMillis: Long = DEFAULT_TEST_TIMEOUT_MILLIS,
     ): SmsContentAnalyzerImpl = SmsContentAnalyzerImpl(code, { spam }, timeoutMillis)
@@ -42,7 +42,7 @@ class SmsContentAnalyzerImplTest {
     fun verificationCodeGuardsAgainstSpamVerdict() = runTest {
         // 码守卫:规则判 SPAM 但验证码在身 → CLEAN,码与计分保留(观测)。
         val result = analyzer(
-            code = { "4321" },
+            code = { _, _ -> "4321" },
             spam = SpamEvaluation(2, true, 1f),
         ).analyze("10690", "验证码4321,回T退订", 4)
         assertEquals(SpamVerdict.CLEAN, result.spamVerdict)
@@ -61,7 +61,7 @@ class SmsContentAnalyzerImplTest {
     @Test
     fun analysisExceptionYieldsUnknown() = runTest {
         val result = analyzer(
-            code = { throw IllegalStateException("rules engine exploded") },
+            code = { _, _ -> throw IllegalStateException("rules engine exploded") },
         ).analyze("10086", "验证码9988", 4)
         assertEquals(MessageAnalysis.unknown(), result)
     }

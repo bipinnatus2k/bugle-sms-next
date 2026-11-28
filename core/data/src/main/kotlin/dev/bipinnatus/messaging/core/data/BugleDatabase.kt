@@ -56,13 +56,16 @@ import dev.bipinnatus.messaging.core.data.view.DraftPartsView
         dev.bipinnatus.messaging.core.data.entity.SendReceiptEntity::class,
         dev.bipinnatus.messaging.core.data.entity.SendReceiptExpectationEntity::class,
         dev.bipinnatus.messaging.core.data.entity.MessageAnalysisEntity::class,
+        dev.bipinnatus.messaging.core.data.entity.InterceptCodeRuleEntity::class,
+        dev.bipinnatus.messaging.core.data.entity.InterceptSpamRuleEntity::class,
+        dev.bipinnatus.messaging.core.data.entity.InterceptSenderRuleEntity::class,
     ],
     views = [
         ConversationListView::class,
         ConversationImagePartsView::class,
         DraftPartsView::class,
     ],
-    version = 5,
+    version = 6,
     exportSchema = true,
 )
 abstract class BugleDatabase : RoomDatabase() {
@@ -102,6 +105,9 @@ abstract class BugleDatabase : RoomDatabase() {
 
     /** u9:消息分析侧表(接收门禁写入 + 垃圾隔离读面)。 */
     abstract fun analysisDao(): dev.bipinnatus.messaging.core.data.dao.AnalysisDao
+
+    /** u10:自定义拦截规则三表(验证码规则/垃圾规则/发件人白黑)。 */
+    abstract fun interceptRuleDao(): dev.bipinnatus.messaging.core.data.dao.InterceptRuleDao
 
     companion object {
         /** 与 legacy `DatabaseHelper.DATABASE_NAME` 同名(X2 接管同一文件)。 */
@@ -179,6 +185,38 @@ abstract class BugleDatabase : RoomDatabase() {
                         "PRIMARY KEY(`message_id`), " +
                         "FOREIGN KEY(`message_id`) REFERENCES `messages`(`_id`) " +
                         "ON UPDATE NO ACTION ON DELETE CASCADE)",
+                )
+            }
+        }
+
+        /**
+         * u10 schema:自定义拦截规则三表(验证码规则/垃圾规则/发件人白黑;纯 CREATE
+         * TABLE,无回填)。Room 生成的 FK/UNIQUE 子句此处无(三表均无外键;sender
+         * 表 destination 列 UNIQUE 由 @ColumnInfo 的 UNIQUE 索引承载——见实体注释)。
+         */
+        val MIGRATION_5_6 = object : androidx.room.migration.Migration(5, 6) {
+            override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `intercept_code_rules` (" +
+                        "`_id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                        "`keyword` TEXT NOT NULL, `candidate_regex` TEXT NOT NULL, " +
+                        "`sender_pattern` TEXT)",
+                )
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `intercept_spam_rules` (" +
+                        "`_id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                        "`pattern` TEXT NOT NULL, `is_regex` INTEGER NOT NULL, " +
+                        "`weight` INTEGER NOT NULL)",
+                )
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `intercept_sender_rules` (" +
+                        "`_id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                        "`destination` TEXT NOT NULL, `allow` INTEGER NOT NULL)",
+                )
+                db.execSQL(
+                    "CREATE UNIQUE INDEX IF NOT EXISTS " +
+                        "`index_intercept_sender_rules_destination` " +
+                        "ON `intercept_sender_rules` (`destination`)",
                 )
             }
         }

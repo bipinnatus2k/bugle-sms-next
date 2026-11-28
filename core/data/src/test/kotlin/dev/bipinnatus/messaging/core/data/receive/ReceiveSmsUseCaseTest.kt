@@ -11,6 +11,7 @@ import dev.bipinnatus.messaging.core.data.participant.ParticipantRefresher
 import dev.bipinnatus.messaging.core.data.sync.SyncConversationOrchestrator
 import dev.bipinnatus.messaging.core.data.sync.SyncParticipant
 import dev.bipinnatus.messaging.core.data.sync.SyncPhoneCodec
+import dev.bipinnatus.messaging.core.domain.InterceptRulesSource
 import dev.bipinnatus.messaging.core.domain.MessageAnalysis
 import dev.bipinnatus.messaging.core.domain.MessageState
 import dev.bipinnatus.messaging.core.domain.SmsContentAnalyzer
@@ -46,6 +47,7 @@ class ReceiveSmsUseCaseTest {
     private lateinit var gateway: FakeGateway
     private lateinit var syncService: RecordingSyncService
     private lateinit var analyzer: FakeAnalyzer
+    private lateinit var interceptRules: FakeInterceptRules
     private lateinit var useCase: ReceiveSmsUseCase
 
     /** per-sub 门禁开关(用例内翻动;默认开 = 票面 §7 裁定 5)。 */
@@ -59,6 +61,7 @@ class ReceiveSmsUseCaseTest {
         gateway = FakeGateway()
         syncService = RecordingSyncService()
         analyzer = FakeAnalyzer()
+        interceptRules = FakeInterceptRules()
         SyncAccess.testOverride = syncService
         ConversationUiReadAccess.testOverride = FakeUiReads(legacy)
         ConversationSelfIdNotifierAccess.testOverride = FakeSelfIdNotifier(legacy)
@@ -68,6 +71,7 @@ class ReceiveSmsUseCaseTest {
             gateway = gateway,
             legacy = legacy,
             analyzer = analyzer,
+            interceptRules = interceptRules,
             spamFilterEnabled = { spamFilterOn },
             orchestratorFactory = { gw ->
                 val codec = SyncPhoneCodec(
@@ -359,6 +363,46 @@ class ReceiveSmsUseCaseTest {
         assertEquals(0, countRows("SELECT COUNT(*) FROM message_analysis"))
     }
 
+    // ---- u10 发件人白/黑名单门禁(白压 SPAM / 黑压 CLEAN / 白优先于黑)----------
+
+    @Test
+    fun senderAllowlistForcesCleanEvenWhenVerdictIsSpam() {
+        interceptRules.allowed.add("15557654321")
+        analyzer.nextResult = MessageAnalysis(SpamVerdict.SPAM, 1f, SpamSource.RULES, null)
+
+        val result = useCase.receive(deliverStyleValues(2))
+
+        // 白名单压过 SPAM verdict:不拦截(通知照走、元数据照推进、intercepted=0)。
+        assertEquals(SpamVerdict.SPAM, result.spamVerdict)
+        assertEquals(listOf("1"), legacy.notified)
+        assertTrue(queryRow("SELECT sort_timestamp FROM conversations").getLong(0) > 0L)
+        assertEquals(0, queryRow("SELECT intercepted FROM message_analysis").getInt(0))
+    }
+
+    @Test
+    fun senderDenylistForcesInterceptEvenWhenVerdictIsClean() {
+        interceptRules.denied.add("15557654321")
+
+        val result = useCase.receive(deliverStyleValues(2))
+
+        // 黑名单压过 CLEAN verdict(且高于 per-sub 开关):通知不调、intercepted=1。
+        assertTrue(legacy.notified.isEmpty())
+        assertEquals(1, queryRow("SELECT intercepted FROM message_analysis").getInt(0))
+    }
+
+    @Test
+    fun senderAllowlistWinsOverDenylist() {
+        interceptRules.allowed.add("15557654321")
+        interceptRules.denied.add("15557654321")
+        analyzer.nextResult = MessageAnalysis(SpamVerdict.SPAM, 1f, SpamSource.RULES, null)
+
+        useCase.receive(deliverStyleValues(2))
+
+        // 白优先于黑(用户最近意志;缓存实现同守护)。
+        assertEquals(listOf("1"), legacy.notified)
+        assertEquals(0, queryRow("SELECT intercepted FROM message_analysis").getInt(0))
+    }
+
     private class FakeUiReads(val legacy: FakeLegacyOperations) : ConversationUiReadAccess.ConversationUiReads {
         override fun isFocusedConversation(conversationId: String): Boolean = legacy.inFocused
         override fun isNewMessageObservable(conversationId: String): Boolean = legacy.inObservable
@@ -496,6 +540,28 @@ class ReceiveSmsUseCaseTest {
         override suspend fun analyze(sender: String, body: String, subId: Int): MessageAnalysis {
             analyzed.add(body)
             return nextResult ?: MessageAnalysis(SpamVerdict.CLEAN, 0f, SpamSource.NONE, null)
+        }
+    }
+
+    /**
+     * u10:发件人规则替身(空表 = NEUTRAL;用例经 allowed/denied 集预置白/黑)。
+     */
+    private class FakeInterceptRules : InterceptRulesSource {
+        val allowed = mutableSetOf<String>()
+        val denied = mutableSetOf<String>()
+
+        override fun codeRules(): List<dev.bipinnatus.messaging.core.domain.CustomCodeRule> =
+            emptyList()
+
+        override fun spamRules(): List<dev.bipinnatus.messaging.core.domain.CustomSpamRule> =
+            emptyList()
+
+        override fun senderVerdict(
+            destination: String,
+        ): dev.bipinnatus.messaging.core.domain.SenderVerdict = when {
+            destination in allowed -> dev.bipinnatus.messaging.core.domain.SenderVerdict.ALLOW
+            destination in denied -> dev.bipinnatus.messaging.core.domain.SenderVerdict.DENY
+            else -> dev.bipinnatus.messaging.core.domain.SenderVerdict.NEUTRAL
         }
     }
 }

@@ -136,6 +136,7 @@ class ParticipantIntegrityReproTest {
             legacy = FakeLegacyOps(),
             // u9:门禁面与本测试无关(参与者完整性),UNKNOWN = 照常接收的忠实语义。
             analyzer = UnknownAnalyzer,
+            interceptRules = UnknownRules,
             orchestratorFactory = { gw ->
                 SyncConversationOrchestrator(
                     database = db,
@@ -275,6 +276,12 @@ class ParticipantIntegrityReproTest {
     }
 
     /** u9:恒 UNKNOWN 的分析器替身(参与者完整性测试与门禁无关;UNKNOWN = 照常)。 */
+    private object UnknownRules : dev.bipinnatus.messaging.core.domain.InterceptRulesSource {
+        override fun codeRules() = emptyList<dev.bipinnatus.messaging.core.domain.CustomCodeRule>()
+        override fun spamRules() = emptyList<dev.bipinnatus.messaging.core.domain.CustomSpamRule>()
+        override fun senderVerdict(destination: String) =
+            dev.bipinnatus.messaging.core.domain.SenderVerdict.NEUTRAL
+    }
     private object UnknownAnalyzer : dev.bipinnatus.messaging.core.domain.SmsContentAnalyzer {
         override suspend fun analyze(
             sender: String,

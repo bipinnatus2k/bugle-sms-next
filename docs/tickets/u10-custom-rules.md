@@ -1,0 +1,118 @@
+# u10 — 自定义拦截规则:验证码规则库 + 垃圾自定义规则 + 发件人白/黑名单
+
+**状态:实现中(2026-11-29 开工)。** 前置:u9 T1-T4 + 补充交付(936d5f15)。
+**来源 = 2026-11-22 真机反馈轮烤问共识**(全文裁定见 u9 票面 §9 补充交付段):
+用户追加四块缺失能力(验证码自定义规则/垃圾自定义正则/ML 反馈/误报修正),烤问
+拆票裁定 = u10 承载**自定义规则 + 发件人白/黑**(用户数据面),u11 承载 ML 反馈 +
+误报数据回流(触发 = 用户明说);调试工具(D1 分析预览)已随 u9 补充交付落地。
+
+## 0. 用户裁定(烤问原文归纳)
+
+1. **验证码规则**:SmsCodeHelper 先例形——**关键词 + 候选正则**成对,自定义规则库
+   先试、内置通用管线 fallback;**规则可带可选发件人串**(空 = 任意发件人)。
+2. **垃圾规则**:**关键词或正则 + 强/弱档**(强=单发即拦、弱=双发才拦),与内置词表
+   **同一条计分管线合并计分**;负规则(豁免词)后置,真机需要再补。
+3. **发件人白/黑名单**:白 = 垃圾箱翻案确认框**手动勾选**「该发件人今后不再拦」;
+   黑 = 会话浮层「标为垃圾」确认框**手动勾选**(默认不勾——防误伤,用户裁定原文
+   「发件人黑为用户需要手动勾选的选项」);判定:白 > 黑(白命中压过一切判定);
+   白命中 → intercepted=0 强制;黑命中 → intercepted=1 强制(无论引擎 verdict)。
+4. **交互**:全局「拦截规则」屏(非 per-sub——个人习惯不是卡特征)+ 列表编辑
+   (增/删;不做行内编辑);存储 Room 新表。
+5. **标为垃圾入口**:会话屏消息浮层(u8 五动作)加第六条「标为垃圾」(**仅入向**;
+   出向消息无垃圾语义),确认框带勾选;发现场景在会话里(刚收到就看到)。
+
+## 1. 设计
+
+### 1.1 数据面(v5→v6 migration,三张新表)
+
+```
+intercept_code_rules   (_id PK, keyword TEXT, candidate_regex TEXT, sender_pattern TEXT NULL)
+intercept_spam_rules   (_id PK, pattern TEXT, is_regex INTEGER, weight INTEGER)
+intercept_sender_rules (_id PK, normalized_destination TEXT UNIQUE, allow INTEGER)
+```
+
+- 发件人规则键 = **接收链原始地址串**(精确匹配;格式变体会失效的局限票面登记,
+  归一化匹配后置增强)。
+- `is_regex` 区分关键词/正则形态;`weight` ∈ {1,2}(强弱档,与内置同语义)。
+- 删除消息时 sender_rules 不级联(独立维度)。
+
+### 1.2 域契约(:core:domain,读写分家)
+
+```
+CustomCodeRule(id, keyword, candidateRegex, senderPattern?)
+CustomSpamRule(id, pattern, isRegex, weight)
+SenderVerdict { ALLOW, DENY }
+
+InterceptRulesSource(读面,同步缓存):
+  codeRules(): List<CustomCodeRule>
+  spamRules(): List<CustomSpamRule>
+  senderVerdict(destination: String): SenderVerdict   // 无记录 = NEUTRAL(默认值语义)
+
+InterceptRuleRepository(写面 + 活流):
+  observeCodeRules() / observeSpamRules() / observeSenderRules()
+  addCodeRule / removeCodeRule / addSpamRule / removeSpamRule
+  setSenderRule(destination, allow) / removeSenderRule(destination)
+```
+
+缓存(:core:data `InterceptRulesCache` @Singleton):三流收集 → @Volatile 快照;
+实现 `InterceptRulesSource`;写路径同步刷缓存(用户刚加的规则下条短信即生效)。
+
+### 1.3 分析器接线(:core:analysis;默认空 = 现行为不变)
+
+- `VerificationCodeExtractor(+customRules: () -> List<CustomCodeRule> = { emptyList() })`:
+  自定义规则**先试**(发件人匹配 + 关键词命中 → 用 candidateRegex 提取,首个命中即
+  返回),不中再走内置关键词门管线(SmsCodeHelper 语义)。
+- `SpamRulesEngine(+customSpamRules: () -> List<CustomSpamRule> = { emptyList() })`:
+  自定义与内置**合并计分**(自定义词条 hits 记 `自定义:<pattern>×w`,与内置词条同
+  阈值裁决)。
+- `AnalysisModule` 装配注入 `InterceptRulesSource`(:core:domain 接口,:core:data
+  DataModule 绑定缓存实现;Hilt SingletonComponent 聚合)。
+
+### 1.4 门禁 sender 白黑(:core:data ReceiveSmsUseCase)
+
+- 构造注入 `InterceptRulesSource`;`analyzeForGate` 后判定:
+  `ALLOW → isSpam 强制 false`;`DENY → isSpam 强制 true`(**白优先于黑**);
+  NEUTRAL → 引擎 verdict 照旧。per-sub 开关只门禁**引擎判定**,白/黑是用户意志
+  直接覆盖(开关关时黑名单仍拦——用户手动拉黑是显式意志,高于开关)。
+- 接收链 RingLog 补 senderVerdict 段。
+
+### 1.5 动作面
+
+- **垃圾箱翻案确认框**(SpamboxScreen):「不是垃圾」→ AlertDialog + 勾选「同时
+  放行该发件人(白名单)」→ `markNotSpam(messageId, allowSender)`(仓库事务内
+  setSenderRule(allow) when 勾选;senderDestination 取自行数据)。
+- **会话浮层第六动作「标为垃圾」**(ConversationScreen,仅入向):确认框 + 勾选
+  「同时拉黑该发件人」(默认不勾)→ `markAsSpam(messageId, blockSender)`:
+  事务内 insertAnalysis(SPAM, intercepted=1)(该消息可能无 analysis 行——REPLACE
+  幂等)+ 可选 sender DENY;标垃圾后消息经排除谓词从会话流消失(= 移入垃圾箱语义)。
+- **「拦截规则」屏**(:feature:settings 新 InterceptRulesScreen + VM;:app 新
+  InterceptRulesActivity 壳,PerSubscriptionSettingsActivity 同款直挂形态;设置
+  hub 加入口行):三 section(验证码规则/垃圾规则/发件人白黑),添加表单 + 删除,
+  发件人白黑可删(不可在此新增——白黑由翻案/标记动作产生)。
+
+## 2. 改动面
+
+- `core/domain`:契约五件(两模型/Source/Repository/SenderVerdict)。
+- `core/data`:三表实体 + v6 migration + DAO + 缓存 + 仓库实现;ReceiveSmsUseCase
+  门禁 sender 判定;SpamboxRepository markAsSpam/markNotSpam(allowSender)。
+- `core/analysis`:两引擎 +customRules 参数与合并逻辑;AnalysisModule 装配。
+- `feature/settings`:拦截规则屏 + VM + strings;设置 hub 入口。
+- `app`:InterceptRulesActivity 壳 + UIIntents 入口;DebugEntryPoint 类似装配。
+- `feature/spambox`:翻案确认框(勾选)。
+- `feature/conversation`:浮层第六动作 + 确认框;VM 接 SpamboxRepository。
+
+## 3. 测试
+
+- 引擎:自定义验证码规则先试(发件人限定/不限)、自定义垃圾规则合并计分(强弱/
+  正则形态)、负例(不命中不改判定)。
+- 门禁:sender ALLOW 压 SPAM / DENY 压 CLEAN / NEUTRAL 照旧(ReceiveSmsUseCaseTest
+  扩 fake source);白优先于黑。
+- 仓库:CRUD + 缓存刷新 + markAsSpam(无 analysis 行消息 → 行落 intercepted=1)。
+- 屏:拦截规则屏冒烟(添加/删除/列表)、垃圾箱确认框勾选路由。
+
+## 4. 登记
+
+- 发件人匹配 = 原始串精确匹配,格式变体(+86 前缀差异)会失效——后置增强(归一化
+  匹配需接 SyncPhoneCodec,票面留观察)。
+- 负规则(豁免词)后置(真机需要再补)。
+- u11(ML 反馈/误报回流)不在本票。

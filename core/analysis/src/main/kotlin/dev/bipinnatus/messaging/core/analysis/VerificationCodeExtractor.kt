@@ -21,6 +21,7 @@
  */
 package dev.bipinnatus.messaging.core.analysis
 
+import dev.bipinnatus.messaging.core.domain.CustomCodeRule
 import java.util.Calendar
 import kotlin.math.abs
 
@@ -39,17 +40,58 @@ import kotlin.math.abs
  *    冒号/开括号/空格)+1;含码类词(码/代码/密码/口令/code)+2;含字母 +1;纯数字
  *    且非「当前年份 ±1」+1(年份排除)。
  *
+ * **u10 自定义规则先试**([customRules]):发件人匹配 + 关键词命中 → 用该规则的
+ * candidateRegex 首个 find() 直接返回(不进内置管线)——SmsCodeHelper 的自定义
+ * 规则库语义;全不中再走内置。正则编译异常按「规则无效」跳过(继续内置管线,
+ * 不让用户手滑的正则炸掉提取)。
+ *
  * @param currentYear 当前年份取值(打分的年份排除用;注入位 = 测试锚定)。
+ * @param customRules 自定义规则快照读(u10;默认空 = 现行为不变;实现 = 缓存读)。
  */
 class VerificationCodeExtractor(
     private val currentYear: () -> Int = { Calendar.getInstance().get(Calendar.YEAR) },
+    private val customRules: () -> List<CustomCodeRule> = { emptyList() },
 ) {
 
     /**
-     * 提取 [body] 中的验证码;未命中(无关键词门/无候选)返回 null。
+     * 提取 [body] 中的验证码;未命中(自定义规则全不中 + 内置门/候选不中)返回 null。
      * 纯函数:无 IO、无异常出口(正则引擎异常按门禁失败策略由调用方兜底)。
      */
-    fun extract(body: String): String? {
+    fun extract(body: String): String? =
+        // u10:自定义规则先试——本入口 = 无发件人信息形态,只消费**无限定**规则
+        // (带 senderPattern 的规则在无发件人语境无法验证,不参与)。
+        extractByRules(customRules().filter { it.senderPattern == null }, body, null)
+            ?: extractBuiltin(body)
+
+    /**
+     * u10:带发件人限定的提取(接收链形态——senderPattern 非空的自定义规则须与
+     * [sender] 匹配(contains)才参与;空 pattern 规则对任意发件人生效)。自定义
+     * 全不中再走内置管线。
+     */
+    fun extract(body: String, sender: String): String? =
+        extractByRules(customRules(), body, sender) ?: extractBuiltin(body)
+
+    /** 自定义规则逐条先试(发件人限定 + 关键词门 + 候选正则;首个命中即返回)。 */
+    private fun extractByRules(
+        rules: List<CustomCodeRule>,
+        body: String,
+        sender: String?,
+    ): String? {
+        for (rule in rules) {
+            val pattern = rule.senderPattern
+            val senderOk = pattern == null || (sender != null && sender.contains(pattern))
+            val match = if (senderOk && rule.keyword in body) {
+                runCatching { Regex(rule.candidateRegex).find(body) }.getOrNull()
+            } else {
+                null
+            }
+            if (match != null) return match.value
+        }
+        return null
+    }
+
+    /** 内置管线(关键词门 → 候选收集 → 取优打分;上游移植语义)。 */
+    private fun extractBuiltin(body: String): String? {
         if (!KEYWORD.containsMatchIn(body)) return null
         val candidates = CANDIDATE.findAll(body).map { it.value }.toList()
         return candidates.maxByOrNull { priorityOf(body, it) }

@@ -81,6 +81,10 @@ object ReceiveSmsTestHarness {
             // (特征语义 = 「开关开时的接收行为」)。
             analyzer = dev.bipinnatus.messaging.core.analysis.AnalysisModule
                 .smsContentAnalyzer(),
+            // u10:发件人规则 = 生产同一装配面(真缓存,空表启动——特征测试喂 NEUTRAL)。
+            interceptRules = dev.bipinnatus.messaging.core.data.InterceptRulesCache(
+                rule.getRoomDatabase().interceptRuleDao(),
+            ),
             spamFilterEnabled = { true },
             orchestratorFactory = { gw ->
                 SyncConversationOrchestrator(

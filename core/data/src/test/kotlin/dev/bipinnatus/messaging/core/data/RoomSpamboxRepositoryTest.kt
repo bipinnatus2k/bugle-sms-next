@@ -39,6 +39,7 @@ class RoomSpamboxRepositoryTest {
         repository = RoomSpamboxRepository(
             database = db,
             analysisDao = analysisDao,
+            interceptRuleDao = db.interceptRuleDao(),
             // 删除腿跑真实 RoomMessageRepository 语义太重(telephony/通知面);测试
             // 断言 = 行消失与 analysis 级联,委托面用等价直删(数据库 DELETE +
             // CASCADE)锁定"行消失"语义,完整删除链归 :app/引擎测试面。
@@ -193,6 +194,71 @@ class RoomSpamboxRepositoryTest {
                 },
         )
         assertTrue(repository.observeSpamMessages().first().isEmpty())
+    }
+
+    // ---- u10:标为垃圾(手动拦截)+ 发件人白/黑落点 -----------------------------
+
+    @Test
+    fun markAsSpam_landsInterceptedAnalysisRow_andAppearsInSpambox() = runTest {
+        seed()
+
+        // 52 = 无 analysis 行的正常消息(u10 前提:正常消息也可被手动标垃圾)。
+        repository.markAsSpam("52", blockSender = false)
+
+        val row = db.openHelper.writableDatabase
+            .query("SELECT spam_verdict, intercepted FROM message_analysis WHERE message_id = 52")
+            .use { c ->
+                c.moveToFirst()
+                Pair(c.getString(0), c.getInt(1))
+            }
+        assertEquals("SPAM", row.first)
+        assertEquals(1, row.second)
+        // 垃圾箱流即时反映(Room 失效)。
+        assertEquals(listOf("51", "52"), repository.observeSpamMessages().first().map { it.messageId })
+    }
+
+    @Test
+    fun markAsSpam_withBlockSender_landsDenyRule() = runTest {
+        seed()
+
+        repository.markAsSpam("52", blockSender = true)
+
+        // 52 的发件人未设(种子无 sender_id)→ 无 senderDestination,黑名单静默跳过。
+        assertEquals(
+            0,
+            db.openHelper.writableDatabase
+                .query("SELECT COUNT(*) FROM intercept_sender_rules").use { c ->
+                    c.moveToFirst()
+                    c.getInt(0)
+                },
+        )
+
+        // 有发件人的行:勾选拉黑 → DENY 记录落库。
+        repository.markAsSpam("51", blockSender = true)
+        assertEquals(
+            "1555",
+            db.openHelper.writableDatabase
+                .query("SELECT destination FROM intercept_sender_rules WHERE allow = 0").use { c ->
+                    c.moveToFirst()
+                    c.getString(0)
+                },
+        )
+    }
+
+    @Test
+    fun markNotSpam_withAllowSender_landsAllowRule() = runTest {
+        seed()
+
+        repository.markNotSpam("51", allowSender = true)
+
+        assertEquals(
+            "1555",
+            db.openHelper.writableDatabase
+                .query("SELECT destination FROM intercept_sender_rules WHERE allow = 1").use { c ->
+                    c.moveToFirst()
+                    c.getString(0)
+                },
+        )
     }
 
     /** 直删腿的网关替身(spambox 测试不触 telephony 面;接口面逐成员 Noop)。 */

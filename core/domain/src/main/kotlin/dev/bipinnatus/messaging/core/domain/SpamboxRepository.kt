@@ -34,7 +34,7 @@ data class SpamMessage(
 )
 
 /**
- * 垃圾箱域契约(u9 T4):隔离消息的读面 + 翻案 + 删除。
+ * 垃圾箱域契约(u9 T4):隔离消息的读面 + 翻案 + 删除 + 手动标垃圾(u10)。
  *
  * 实现纪律:
  *  - **读面锚 intercepted 位**(verdict 纯观测——开关关/未拦截的判定行不进垃圾箱,
@@ -42,7 +42,10 @@ data class SpamMessage(
  *  - **翻案** = verdict 修订 CLEAN + intercepted 清零 + 会话元数据按该消息补推
  *    (消息回到会话流/列表面——回到「latest」取决于时间序,非无条件);
  *  - **删除** = 复用 [MessageRepository.deleteMessage] 的完整删除语义
- *    (本地事务删 + 空会话级联 + telephony 删),垃圾行不另立删除路径。
+ *    (本地事务删 + 空会话级联 + telephony 删),垃圾行不另立删除路径;
+ *  - **发件人白/黑**(u10 烤问裁定):均为用户**手动勾选**(白 = 翻案确认框
+ *    「同时放行该发件人」;黑 = 标垃圾确认框「同时拉黑该发件人」,默认不勾防误伤);
+ *    白命中门禁恒不拦,黑命中恒拦(白 > 黑),见 [InterceptRulesSource.senderVerdict]。
  */
 interface SpamboxRepository {
 
@@ -51,9 +54,18 @@ interface SpamboxRepository {
 
     /**
      * 「不是垃圾」翻案:门禁面撤销 + 会话状态补推。无行/未拦截行 = no-op。
+     * [allowSender] = true 时同步设置该消息发件人的白名单(翻案确认框勾选)。
      */
-    suspend fun markNotSpam(messageId: String)
+    suspend fun markNotSpam(messageId: String, allowSender: Boolean = false)
 
     /** 删除一条垃圾消息(复用 [MessageRepository.deleteMessage] 语义)。 */
     suspend fun deleteSpamMessage(messageId: String)
+
+    /**
+     * 「标为垃圾」(u10;会话浮层动作,手动拦截):per-message 隔离
+     * (analysis 行 verdict=SPAM + intercepted=1——无 analysis 行的消息落新行,
+     * 有则覆写)+ 可选发件人黑名单([blockSender] 勾选)。标垃圾后消息经排除谓词
+     * 从会话流/通知消失(= 移入垃圾箱语义);messageId 无对应消息行 = no-op。
+     */
+    suspend fun markAsSpam(messageId: String, blockSender: Boolean)
 }

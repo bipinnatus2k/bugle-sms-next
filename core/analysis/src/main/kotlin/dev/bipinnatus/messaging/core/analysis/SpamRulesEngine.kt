@@ -15,6 +15,8 @@
  */
 package dev.bipinnatus.messaging.core.analysis
 
+import dev.bipinnatus.messaging.core.domain.CustomSpamRule
+
 /**
  * 垃圾规则计分结果(u9 T1)。points = 命中规则权重和;isSpam = 计分过阈值;
  * normalizedScore = 0..1 观测值(门禁只读 isSpam,score 供 RingLog/垃圾箱排序);
@@ -41,14 +43,20 @@ data class SpamEvaluation(
  *  - **词表是起点不是终点**:误报/漏报调优走真机 RingLog 读数(票面 §6.4),
  *    规则阈值恒 2(改阈值 = 改常量,词表增删不动结构)。
  *
+ * **u10 自定义规则合并计分**([customSpamRules]):自定义(关键词或正则,强/弱档)
+ * 与内置同一条计分管线、同阈值裁决;hits 记 `自定义:pattern×w` 与内置词条并列。
+ * 正则编译异常按「规则无效」跳过(用户手滑的正则不炸计分)。
+ *
  * 刻意不做(票面 §3.1 范围裁定):发送方地址特征(银行/运营商通知同为 106/95 短号,
  *  地址维度误伤不可控);URL 特征(正规短信普遍带链)。模型特征位留给 T6。
  */
-class SpamRulesEngine {
+class SpamRulesEngine(
+    private val customSpamRules: () -> List<CustomSpamRule> = { emptyList() },
+) {
 
     /**
      * 对 [body] 计分。纯函数:无 IO、无异常出口、大小写敏感(中文词表无大小写面);
-     * hits 收集命中词条(词条×权重,序 = 词表序)。
+     * hits 收集命中词条(词条×权重,序 = 内置词表序 + 自定义规则序)。
      */
     fun evaluate(body: String): SpamEvaluation {
         var points = 0
@@ -57,6 +65,17 @@ class SpamRulesEngine {
             if (phrase in body) {
                 points += weight
                 hits.add("$phrase×$weight")
+            }
+        }
+        for (rule in customSpamRules()) {
+            val matched = if (rule.isRegex) {
+                runCatching { Regex(rule.pattern).containsMatchIn(body) }.getOrDefault(false)
+            } else {
+                rule.pattern in body
+            }
+            if (matched) {
+                points += rule.weight
+                hits.add("自定义:${rule.pattern}×${rule.weight}")
             }
         }
         val isSpam = points >= SPAM_THRESHOLD_POINTS
