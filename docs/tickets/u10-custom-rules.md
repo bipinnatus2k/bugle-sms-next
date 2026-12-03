@@ -1,6 +1,7 @@
 # u10 — 自定义拦截规则:验证码规则库 + 垃圾自定义规则 + 发件人白/黑名单
 
-**状态:实现中(2026-11-29 开工)。** 前置:u9 T1-T4 + 补充交付(936d5f15)。
+**状态:实现完成(2026-11-29 开工;2026-12-04 发件人归一化收尾,见 §5)。**
+前置:u9 T1-T4 + 补充交付(936d5f15)。
 **来源 = 2026-11-22 真机反馈轮烤问共识**(全文裁定见 u9 票面 §9 补充交付段):
 用户追加四块缺失能力(验证码自定义规则/垃圾自定义正则/ML 反馈/误报修正),烤问
 拆票裁定 = u10 承载**自定义规则 + 发件人白/黑**(用户数据面),u11 承载 ML 反馈 +
@@ -28,11 +29,11 @@
 ```
 intercept_code_rules   (_id PK, keyword TEXT, candidate_regex TEXT, sender_pattern TEXT NULL)
 intercept_spam_rules   (_id PK, pattern TEXT, is_regex INTEGER, weight INTEGER)
-intercept_sender_rules (_id PK, normalized_destination TEXT UNIQUE, allow INTEGER)
+intercept_sender_rules (_id PK, destination TEXT UNIQUE, allow INTEGER)
 ```
 
-- 发件人规则键 = **接收链原始地址串**(精确匹配;格式变体会失效的局限票面登记,
-  归一化匹配后置增强)。
+- 发件人规则键 = **归一化地址**(E164 或解析不了的原串;写路径与读路径同法归一
+  ——格式变体 +86 前缀/空白/横线/Unicode 数字等价,§5 收尾)。
 - `is_regex` 区分关键词/正则形态;`weight` ∈ {1,2}(强弱档,与内置同语义)。
 - 删除消息时 sender_rules 不级联(独立维度)。
 
@@ -112,7 +113,33 @@ InterceptRuleRepository(写面 + 活流):
 
 ## 4. 登记
 
-- 发件人匹配 = 原始串精确匹配,格式变体(+86 前缀差异)会失效——后置增强(归一化
-  匹配需接 SyncPhoneCodec,票面留观察)。
-- 负规则(豁免词)后置(真机需要再补)。
+- 负规则(豁免词)后置(真机需要再补;数据面/计分形态届时另裁)。
 - u11(ML 反馈/误报回流)不在本票。
+
+## 5. 后置收尾:发件人归一化匹配(2026-12-04)
+
+**动因**:§4 原登记「原始串精确匹配,格式变体(+86 前缀差异)会失效」——真机
+场景同发件人不同形态即白/黑失效,属判定正确性缺口,先行落地;负规则仍按真机
+需求后置。
+
+**实现**:
+- `SyncPhoneCodec` 伴生新增 `canonicalForMatching`(系统 locale 国别 parse →
+  E164;解析失败/短号/字母发件人/email 原串返回);`validE164` 上收伴生共用。
+- `:core:data` `intercept/InterceptSenderNormalizer.kt`:`normalizeSenderDestination`
+  (Unicode 数字 → ASCII 后归一;纯函数) + `interceptSenderRuleMap`(归一化键
+  合并,**白优先显式落实**——收尾前落库的原始串行与新归一化行可跨形态重复,
+  UNIQUE 索引覆盖不了)。
+- 写路径三处归一:`RoomSpamboxRepository` 白/黑落点 ×2、`InterceptRuleRepositoryImpl
+  .setSenderRule`;`removeSenderRule` 双形态删除(原始串 + 归一化,规则屏展示值
+  可删)。
+- 读路径:`InterceptRulesCache.senderVerdict` 入参归一 + 快照键归一(旧行不改写
+  仍可命中);门禁/分析器零改。
+
+**测试**:`InterceptSenderNormalizerTest`(变体等价/不可解析透传/白优先)、
+`InterceptRulesCacheTest`(读面变体命中 + 跨形态白优先)、
+`InterceptRuleRepositoryImplTest`(写归一 + 双形态删)、`RoomSpamboxRepositoryTest`
+(+2:白/黑落点归一化端到端)。四类合计 22 测(新增 12)全绿。
+
+**残留**:系统 locale 非常规号码(短号)不归一——同形态两侧仍精确匹配,属既定
+边界;发件人规则库跨形态重复行的 UI 归并(同发现人两行展示)不做,匹配面已
+白优先。

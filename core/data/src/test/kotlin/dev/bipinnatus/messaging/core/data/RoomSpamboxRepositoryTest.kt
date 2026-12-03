@@ -18,6 +18,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
+import java.util.Locale
 
 /**
  * [RoomSpamboxRepository] 语义测试(u9 T4):读源锚 intercepted 位、翻案
@@ -265,6 +266,55 @@ class RoomSpamboxRepositoryTest {
                     c.getString(0)
                 },
         )
+    }
+
+    // ---- u10 后置收尾:发件人规则键归一化(格式变体失效修正)------------------
+
+    @Test
+    fun markNotSpam_withAllowSender_normalizesRuleKey() = runTest {
+        seed()
+        exec("UPDATE participants SET display_destination = '13800138000' WHERE _id = 5")
+        val previous = Locale.getDefault()
+        Locale.setDefault(Locale.CHINA)
+        try {
+            repository.markNotSpam("51", allowSender = true)
+
+            assertEquals(
+                "+8613800138000",
+                db.openHelper.writableDatabase
+                    .query("SELECT destination FROM intercept_sender_rules WHERE allow = 1")
+                    .use { c ->
+                        c.moveToFirst()
+                        c.getString(0)
+                    },
+            )
+        } finally {
+            Locale.setDefault(previous)
+        }
+    }
+
+    @Test
+    fun markAsSpam_withBlockSender_normalizesRuleKey() = runTest {
+        seed()
+        exec("UPDATE participants SET display_destination = '13800138000' WHERE _id = 5")
+        exec("UPDATE messages SET sender_id = 5 WHERE _id = 52")
+        val previous = Locale.getDefault()
+        Locale.setDefault(Locale.CHINA)
+        try {
+            repository.markAsSpam("52", blockSender = true)
+
+            assertEquals(
+                "+8613800138000",
+                db.openHelper.writableDatabase
+                    .query("SELECT destination FROM intercept_sender_rules WHERE allow = 0")
+                    .use { c ->
+                        c.moveToFirst()
+                        c.getString(0)
+                    },
+            )
+        } finally {
+            Locale.setDefault(previous)
+        }
     }
 
     // ---- u11:误报/漏报修正回流(反馈流水 + 在线训练)---------------------------

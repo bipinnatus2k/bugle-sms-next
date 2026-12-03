@@ -22,6 +22,7 @@ import dev.bipinnatus.messaging.core.data.debug.RingLog
 import dev.bipinnatus.messaging.core.data.entity.AnalysisFeedbackEntity
 import dev.bipinnatus.messaging.core.data.entity.InterceptSenderRuleEntity
 import dev.bipinnatus.messaging.core.data.entity.MessageAnalysisEntity
+import dev.bipinnatus.messaging.core.data.intercept.normalizeSenderDestination
 import dev.bipinnatus.messaging.core.data.mapping.concatenatedPartsToText
 import dev.bipinnatus.messaging.core.data.sync.SyncConversationOrchestrator
 import dev.bipinnatus.messaging.core.domain.MessageRepository
@@ -100,11 +101,12 @@ class RoomSpamboxRepository(
                     shouldAutoSwitchSelfId = true,
                 )
                 // u10:翻案确认框勾选「同时放行该发件人」→ 白名单(senderDestination
-                // 为 null 的行无法定位发件人,勾选静默跳过)。
+                // 为 null 的行无法定位发件人,勾选静默跳过)。键归一化(u10 收尾):
+                // 与门禁读路径同法,格式变体不失效。
                 if (allowSender && row.senderDestination != null) {
                     interceptRuleDao.insertSenderRule(
                         InterceptSenderRuleEntity(
-                            destination = row.senderDestination,
+                            destination = normalizeSenderDestination(row.senderDestination),
                             allow = true,
                         ),
                     )
@@ -168,11 +170,12 @@ class RoomSpamboxRepository(
                         intercepted = MessageAnalysisEntity.INTERCEPTED_YES,
                     ),
                 )
-                // u10:确认框勾选「同时拉黑该发件人」→ 黑名单(默认不勾,防误伤)。
+                // u10:确认框勾选「同时拉黑该发件人」→ 黑名单(默认不勾,防误伤);
+                // 键归一化(u10 收尾),与门禁读路径同法。
                 if (blockSender && row.senderDestination != null) {
                     interceptRuleDao.insertSenderRule(
                         InterceptSenderRuleEntity(
-                            destination = row.senderDestination,
+                            destination = normalizeSenderDestination(row.senderDestination),
                             allow = false,
                         ),
                     )

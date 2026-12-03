@@ -58,8 +58,9 @@ data class CustomSpamRule(
 enum class SenderVerdict { ALLOW, DENY, NEUTRAL }
 
 /**
- * 发件人规则行(白/黑名单;键 = 接收链原始地址串,精确匹配——格式变体局限见
- * u10 票面 §4)。
+ * 发件人规则行(白/黑名单;键 = **归一化地址**——E164 或解析不了的原串,u10 收尾
+ * 落地的匹配语义:格式变体(+86 前缀/空白/横线/Unicode 数字)两侧同法归一,不再
+ * 失效;归一化实现留在 :core:data,域契约只承诺匹配语义)。
  */
 data class SenderRule(
     val id: Long,
@@ -77,7 +78,8 @@ interface InterceptRulesSource {
 
     fun spamRules(): List<CustomSpamRule>
 
-    /** 发件人裁决(无记录 = [SenderVerdict.NEUTRAL];白优先于黑)。 */
+    /** 发件人裁决(无记录 = [SenderVerdict.NEUTRAL];白优先于黑;入参按归一化
+     * 语义匹配——同发件人的格式变体视为同一发件人)。 */
     fun senderVerdict(destination: String): SenderVerdict
 }
 

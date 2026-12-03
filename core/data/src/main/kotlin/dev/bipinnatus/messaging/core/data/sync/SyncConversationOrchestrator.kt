@@ -2091,21 +2091,6 @@ class SyncPhoneCodec(
         return canonical
     }
 
-    /** 旧 getValidE164Number(:462-474):parse + isValidNumber → E164;否则 null。 */
-    private fun validE164(phoneText: String, country: String?): String? {
-        val util = PhoneNumberUtil.getInstance()
-        return try {
-            val number = util.parse(phoneText, country)
-            if (util.isValidNumber(number)) {
-                util.format(number, PhoneNumberFormat.E164)
-            } else {
-                null
-            }
-        } catch (_: NumberParseException) {
-            null
-        }
-    }
-
     /**
      * 旧 formatForDisplay(PhoneUtils.java:549-569):数字位数 < 6 原样;系统国别码与
      * 号码国别码一致 → NATIONAL,否则 INTERNATIONAL;解析失败原样。
@@ -2157,6 +2142,35 @@ class SyncPhoneCodec(
                 if (digit != -1) sb.append(digit) else sb.append(c)
             }
             return sb.toString()
+        }
+
+        /**
+         * 旧 getValidE164Number(:462-474):parse + isValidNumber → E164;否则 null。
+         * (u10 收尾:实例方法与本伴生 [canonicalForMatching] 共用。)
+         */
+        private fun validE164(phoneText: String, country: String?): String? {
+            val util = PhoneNumberUtil.getInstance()
+            return try {
+                val number = util.parse(phoneText, country)
+                if (util.isValidNumber(number)) {
+                    util.format(number, PhoneNumberFormat.E164)
+                } else {
+                    null
+                }
+            } catch (_: NumberParseException) {
+                null
+            }
+        }
+
+        /**
+         * 规则键/匹配归一化(u10 收尾;票面 §4「归一化匹配需接 SyncPhoneCodec」的
+         * 落实):系统 locale 国别 parse → E164;解析失败或非常规号码(短号/字母
+         * 发件人/email)原串返回。写路径与读路径同用——两侧同法即 +86 前缀、空白/
+         * 横线、Unicode 数字等格式变体等价。
+         */
+        fun canonicalForMatching(phoneText: String): String {
+            val country = Locale.getDefault().country.ifEmpty { null }?.uppercase()
+            return validE164(phoneText, country) ?: phoneText
         }
 
         /**

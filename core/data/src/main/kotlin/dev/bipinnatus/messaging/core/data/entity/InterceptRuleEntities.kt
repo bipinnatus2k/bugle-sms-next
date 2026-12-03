@@ -41,8 +41,9 @@ data class InterceptSpamRuleEntity(
 )
 
 /**
- * `intercept_sender_rules` 表(u10):发件人白/黑名单(键 = 接收链原始地址串,
- * UNIQUE 索引精确保覆写语义——setSenderRule 对同串 REPLACE)。语义见
+ * `intercept_sender_rules` 表(u10):发件人白/黑名单(键 = **归一化地址**——
+ * u10 收尾起写路径统一归一,UNIQUE 索引对同发件人的格式变体保持覆写语义;
+ * 收尾前落库的原始串仍可读/可删,匹配表合并处白优先)。语义见
  * [dev.bipinnatus.messaging.core.domain.SenderRule]。
  */
 @Entity(
