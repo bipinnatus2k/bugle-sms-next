@@ -80,7 +80,10 @@ public class SchemaParityTest {
             // 表,合法增量,见 InterceptRuleEntities KDoc)。
             "intercept_code_rules",
             "intercept_spam_rules",
-            "intercept_sender_rules");
+            "intercept_sender_rules",
+            // u11 追加:分析反馈流水表(误报/漏报修正回流;非 legacy 表,合法增量,
+            // 见 AnalysisFeedbackEntity KDoc)。
+            "analysis_feedback");
 
     private static final List<String> EXPECTED_VIEW_NAMES = List.of(
             "conversation_list_view",

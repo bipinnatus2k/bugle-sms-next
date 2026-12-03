@@ -113,6 +113,7 @@ object DataModule {
                 BugleDatabase.MIGRATION_3_4,
                 BugleDatabase.MIGRATION_4_5,
                 BugleDatabase.MIGRATION_5_6,
+                BugleDatabase.MIGRATION_6_7,
             ),
         )
 
@@ -428,6 +429,14 @@ object DataModule {
     ): dev.bipinnatus.messaging.core.domain.InterceptRulesSource =
         dev.bipinnatus.messaging.core.data.InterceptRulesCache(database.interceptRuleDao())
 
+    /** u11:自适应模型字节持久化(filesDir;失败语义见域契约 KDoc)。 */
+    @Provides
+    @Singleton
+    fun adaptiveModelStore(
+        @ApplicationContext context: Context,
+    ): dev.bipinnatus.messaging.core.domain.AdaptiveModelStore =
+        dev.bipinnatus.messaging.core.data.AdaptiveModelStoreImpl(context)
+
     @Provides
     @Singleton
     fun interceptRuleRepository(
@@ -449,6 +458,7 @@ object DataModule {
         gateway: TelephonySmsGateway,
         messageRepository: dev.bipinnatus.messaging.core.domain.MessageRepository,
         notifier: dev.bipinnatus.messaging.core.domain.MessagingNotifier,
+        feedbackTrainer: dev.bipinnatus.messaging.core.domain.SpamFeedbackTrainer,
     ): dev.bipinnatus.messaging.core.domain.SpamboxRepository =
         dev.bipinnatus.messaging.core.data.RoomSpamboxRepository(
             database = database,
@@ -457,6 +467,7 @@ object DataModule {
             orchestrator = receiveOrchestratorFactory(context, database)(gateway),
             interceptRuleDao = database.interceptRuleDao(),
             notifier = notifier,
+            feedbackTrainer = feedbackTrainer,
         )
 
     /**

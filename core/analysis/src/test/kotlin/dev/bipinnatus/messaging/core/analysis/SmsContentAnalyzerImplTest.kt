@@ -17,8 +17,9 @@ class SmsContentAnalyzerImplTest {
     private fun analyzer(
         code: (sender: String, body: String) -> String? = { _, _ -> null },
         spam: SpamEvaluation = SpamEvaluation(0, false, 0f),
+        modelScore: (String) -> Float? = { null },
         timeoutMillis: Long = DEFAULT_TEST_TIMEOUT_MILLIS,
-    ): SmsContentAnalyzerImpl = SmsContentAnalyzerImpl(code, { spam }, timeoutMillis)
+    ): SmsContentAnalyzerImpl = SmsContentAnalyzerImpl(code, { spam }, modelScore, timeoutMillis)
 
     @Test
     fun spamVerdictPassesThroughWithRulesSource() = runTest {
@@ -63,6 +64,52 @@ class SmsContentAnalyzerImplTest {
         val result = analyzer(
             code = { _, _ -> throw IllegalStateException("rules engine exploded") },
         ).analyze("10086", "验证码9988", 4)
+        assertEquals(MessageAnalysis.unknown(), result)
+    }
+
+    // ---- u11:模型晋升缝(规则 CLEAN 时模分 ≥ 阈值晋升 SPAM,source=MODEL)------
+
+    @Test
+    fun modelScorePromotesCleanToSpam() = runTest {
+        val result = analyzer(
+            spam = SpamEvaluation(0, false, 0f),
+            modelScore = { 0.95f },
+        ).analyze("10086", "规则漏网的垃圾正文", 4)
+        assertEquals(SpamVerdict.SPAM, result.spamVerdict)
+        assertEquals(SpamSource.MODEL, result.spamSource)
+        assertEquals(0.95f, result.spamScore, 0.001f)
+    }
+
+    @Test
+    fun modelScoreBelowThreshold_doesNotPromote() = runTest {
+        val result = analyzer(
+            modelScore = { 0.5f },
+        ).analyze("10086", "普通消息", 4)
+        assertEquals(SpamVerdict.CLEAN, result.spamVerdict)
+    }
+
+    @Test
+    fun modelScoreNull_doesNotPromote() = runTest {
+        val result = analyzer(modelScore = { null }).analyze("10086", "普通消息", 4)
+        assertEquals(SpamVerdict.CLEAN, result.spamVerdict)
+    }
+
+    @Test
+    fun rulesSpam_takesPrecedenceOverModel_sourceStaysRules() = runTest {
+        // 规则 SPAM 时模型不改变 source(RULES 是显式判定,模型分并进 score)。
+        val result = analyzer(
+            spam = SpamEvaluation(2, true, 1f),
+            modelScore = { 0.5f },
+        ).analyze("10086", "回T退订", 4)
+        assertEquals(SpamVerdict.SPAM, result.spamVerdict)
+        assertEquals(SpamSource.RULES, result.spamSource)
+        assertEquals(1f, result.spamScore, 0.001f)
+    }
+
+    @Test
+    fun unknownVerdict_notPromotedByModel() = runTest {
+        // UNKNOWN = 分析失败(超时/异常),失败安全语义不允许模型晋升。
+        val result = analyzer(timeoutMillis = 0).analyze("10086", "任何正文", 4)
         assertEquals(MessageAnalysis.unknown(), result)
     }
 

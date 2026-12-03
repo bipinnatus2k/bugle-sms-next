@@ -20,6 +20,7 @@ import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import dev.bipinnatus.messaging.core.data.entity.AnalysisFeedbackEntity
 import dev.bipinnatus.messaging.core.data.entity.MessageAnalysisEntity
 import kotlinx.coroutines.flow.Flow
 
@@ -103,6 +104,21 @@ interface AnalysisDao {
             "WHERE m._id = :messageId",
     )
     suspend fun messageRow(messageId: Long): InterceptedRow?
+
+    /**
+     * 单消息文本聚合(u11 训练取数:同 observeSpamRows 的 quote('|') 编码形态,
+     * 仓库层 concatenatedPartsToText 解码;无文本部件 = null → 上层跳过训练)。
+     */
+    @Query(
+        "SELECT group_concat(quote(ifnull(text, '')), '|') AS textParts " +
+            "FROM parts WHERE message_id = :messageId AND content_type IN " +
+            "('text/plain', 'text/html', 'application/vnd.wap.xhtml+xml')",
+    )
+    suspend fun messageBodyParts(messageId: Long): String?
+
+    /** u11:反馈事件落表(与翻案/标垃圾同事务;审计 + T6 语料)。 */
+    @Insert
+    suspend fun insertFeedback(entity: AnalysisFeedbackEntity)
 }
 
 /** 垃圾箱行([AnalysisDao.observeSpamRows] 的载体;snippet 为聚合编码形态)。 */

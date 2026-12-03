@@ -18,12 +18,15 @@ package dev.bipinnatus.messaging.core.data
 import androidx.room.withTransaction
 import dev.bipinnatus.messaging.core.data.dao.AnalysisDao
 import dev.bipinnatus.messaging.core.data.dao.InterceptRuleDao
+import dev.bipinnatus.messaging.core.data.debug.RingLog
+import dev.bipinnatus.messaging.core.data.entity.AnalysisFeedbackEntity
 import dev.bipinnatus.messaging.core.data.entity.InterceptSenderRuleEntity
 import dev.bipinnatus.messaging.core.data.entity.MessageAnalysisEntity
 import dev.bipinnatus.messaging.core.data.mapping.concatenatedPartsToText
 import dev.bipinnatus.messaging.core.data.sync.SyncConversationOrchestrator
 import dev.bipinnatus.messaging.core.domain.MessageRepository
 import dev.bipinnatus.messaging.core.domain.MessagingNotifier
+import dev.bipinnatus.messaging.core.domain.SpamFeedbackTrainer
 import dev.bipinnatus.messaging.core.domain.SpamMessage
 import dev.bipinnatus.messaging.core.domain.SpamSource
 import dev.bipinnatus.messaging.core.domain.SpamVerdict
@@ -63,6 +66,8 @@ class RoomSpamboxRepository(
     private val interceptRuleDao: InterceptRuleDao,
     /** u10:翻案/标垃圾后的通知面刷新(silent 重建——行集变化,shade 同步)。 */
     private val notifier: MessagingNotifier,
+    /** u11:误报/漏报修正回流训练缝(在线自适应模型)。 */
+    private val feedbackTrainer: SpamFeedbackTrainer,
 ) : SpamboxRepository {
 
     override fun observeSpamMessages(): Flow<List<SpamMessage>> =
@@ -82,6 +87,9 @@ class RoomSpamboxRepository(
         withContext(Dispatchers.IO) {
             val id = messageId.toLongOrNull() ?: return@withContext
             val row = analysisDao.interceptedRow(id) ?: return@withContext
+            val previousVerdict = analysisDao.spamVerdictOf(id)
+            val body = analysisDao.messageBodyParts(id)
+                ?.let { concatenatedPartsToText(it) }
             database.withTransaction {
                 analysisDao.markNotSpam(id)
                 orchestrator.updateConversationMetadataInTransaction(
@@ -101,6 +109,30 @@ class RoomSpamboxRepository(
                         ),
                     )
                 }
+                // u11:翻案(误报修正)落反馈流水——仅此前 verdict=SPAM(修正
+                // 「文本判垃圾」)时才产生误报样本;训练在事务外(域契约,见
+                // SpamFeedbackTrainer KDoc——事务成功才训练,回滚不产生幽灵样本)。
+                if (previousVerdict == "SPAM") {
+                    analysisDao.insertFeedback(
+                        AnalysisFeedbackEntity(
+                            messageId = id,
+                            event = AnalysisFeedbackEntity.EVENT_FLIP_TO_CLEAN,
+                            previousVerdict = previousVerdict,
+                            createdAt = System.currentTimeMillis(),
+                        ),
+                    )
+                }
+            }
+            // u11:回流训练(事务外)+ RingLog MODEL 行(票面 §3:训练事件带
+            // trainedCount/标签;异常兜底 = 训练永不影响翻案结果)。
+            if (previousVerdict == "SPAM" && body != null) {
+                runCatching { feedbackTrainer.train(body, isSpam = false) }
+                    .onSuccess { trained ->
+                        RingLog.log(
+                            "MODEL",
+                            "train event=FLIP_TO_CLEAN label=clean trainedCount=$trained",
+                        )
+                    }
             }
             // 翻案后消息回未读行集 → 通知面 silent 重建(shade 同步;同 redownloadMms
             // 尾腿先例)。
@@ -115,6 +147,11 @@ class RoomSpamboxRepository(
         withContext(Dispatchers.IO) {
             val id = messageId.toLongOrNull() ?: return@withContext
             val row = analysisDao.messageRow(id) ?: return@withContext
+            val previousVerdict = analysisDao.spamVerdictOf(id)
+            // u11 幂等守卫:已 intercepted(重复标)不重复训练/流水(票面 §1.2)。
+            val alreadyIntercepted = analysisDao.interceptedRow(id) != null
+            val body = analysisDao.messageBodyParts(id)
+                ?.let { concatenatedPartsToText(it) }
             database.withTransaction {
                 // 手动拦截语义:verdict=SPAM + intercepted=1(REPLACE 幂等;无
                 // analysis 行的消息落新行)。latency=0/analyzedAt=接收时间(非分析
@@ -140,6 +177,28 @@ class RoomSpamboxRepository(
                         ),
                     )
                 }
+                // u11:标垃圾(漏报修正)落反馈流水;已 intercepted 的重复标记跳过
+                // (票面 §1.2 幂等守卫)。训练在事务外(域契约,同 markNotSpam)。
+                if (!alreadyIntercepted) {
+                    analysisDao.insertFeedback(
+                        AnalysisFeedbackEntity(
+                            messageId = id,
+                            event = AnalysisFeedbackEntity.EVENT_MARK_SPAM,
+                            previousVerdict = previousVerdict,
+                            createdAt = System.currentTimeMillis(),
+                        ),
+                    )
+                }
+            }
+            // u11:回流训练(事务外)+ RingLog MODEL 行(票面 §3)。
+            if (!alreadyIntercepted && body != null) {
+                runCatching { feedbackTrainer.train(body, isSpam = true) }
+                    .onSuccess { trained ->
+                        RingLog.log(
+                            "MODEL",
+                            "train event=MARK_SPAM label=spam trainedCount=$trained",
+                        )
+                    }
             }
             // 标垃圾后消息出通知行集 → silent 重建(shade 同步)。
             notifier.updateMessages(silent = true)

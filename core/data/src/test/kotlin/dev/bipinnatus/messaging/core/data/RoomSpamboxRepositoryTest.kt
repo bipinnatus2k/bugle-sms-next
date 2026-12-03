@@ -31,12 +31,15 @@ class RoomSpamboxRepositoryTest {
     private lateinit var db: BugleDatabase
     private lateinit var analysisDao: AnalysisDao
     private lateinit var repository: SpamboxRepository
+    private lateinit var trainer: RecordingTrainer
 
     @Before
     fun setUp() {
         val context = RuntimeEnvironment.getApplication() as Context
         db = BugleDatabase.create(context, "u9-spambox-test-${System.nanoTime()}")
         analysisDao = db.analysisDao()
+        val trainer = RecordingTrainer()
+        this.trainer = trainer
         repository = RoomSpamboxRepository(
             database = db,
             analysisDao = analysisDao,
@@ -72,6 +75,7 @@ class RoomSpamboxRepositoryTest {
                     throw UnsupportedOperationException()
             },
             notifier = RecordingNotifier(),
+            feedbackTrainer = trainer,
             orchestrator = SyncConversationOrchestrator(
                 database = db,
                 gateway = NoopGateway(),
@@ -261,6 +265,76 @@ class RoomSpamboxRepositoryTest {
                     c.getString(0)
                 },
         )
+    }
+
+    // ---- u11:误报/漏报修正回流(反馈流水 + 在线训练)---------------------------
+
+    @Test
+    fun markNotSpam_onSpamVerdict_recordsFeedbackAndTrainsClean() = runTest {
+        seed()
+
+        repository.markNotSpam("51", allowSender = false)
+
+        // 反馈流水:FLIP_TO_CLEAN,previous=SPAM(审计 + T6 语料)。
+        val feedback = db.openHelper.writableDatabase
+            .query("SELECT event, previous_verdict FROM analysis_feedback").use { c ->
+                c.moveToFirst()
+                Pair(c.getString(0), c.getString(1))
+            }
+        assertEquals("FLIP_TO_CLEAN", feedback.first)
+        assertEquals("SPAM", feedback.second)
+        // 训练缝:翻案样本 (正文, isSpam=false) 到达训练器。
+        assertEquals(listOf("促销回T退订" to false), trainer.trained)
+    }
+
+    @Test
+    fun markAsSpam_onUncertainVerdict_recordsFeedbackAndTrainsSpam() = runTest {
+        seed()
+
+        // 52 = 开关关形态(SPAM 判定未拦截):用户手动标 = 漏报修正,是有效反馈
+        // 事件(previous=SPAM 照记);正文命中训练缝(isSpam=true)。
+        exec(
+            "INSERT INTO parts (_id, message_id, conversation_id, text, content_type) " +
+                "VALUES (520, 52, 50, '贷款免息', 'text/plain')",
+        )
+        repository.markAsSpam("52", blockSender = false)
+
+        val feedback = db.openHelper.writableDatabase
+            .query("SELECT event, previous_verdict FROM analysis_feedback WHERE message_id = 52")
+            .use { c ->
+                c.moveToFirst()
+                Pair(c.getString(0), c.getString(1))
+            }
+        assertEquals("MARK_SPAM", feedback.first)
+        assertEquals("SPAM", feedback.second)
+        assertEquals(1, trainer.trained.count { it.first == "贷款免息" && it.second })
+    }
+
+    @Test
+    fun alreadySpamRemark_doesNotDoubleTrain() = runTest {
+        seed()
+
+        // 51 已是 SPAM+intercepted=1:重复标 = 幂等,不重复训练/流水。
+        repository.markAsSpam("51", blockSender = false)
+
+        assertEquals(0, trainer.trained.size)
+        assertEquals(
+            0,
+            db.openHelper.writableDatabase
+                .query("SELECT COUNT(*) FROM analysis_feedback WHERE message_id = 51").use { c ->
+                    c.moveToFirst()
+                    c.getInt(0)
+                },
+        )
+    }
+
+    /** u11:训练缝替身(记录到达训练器的样本;计数返回值照实递增)。 */
+    private class RecordingTrainer : dev.bipinnatus.messaging.core.domain.SpamFeedbackTrainer {
+        val trained = mutableListOf<Pair<String, Boolean>>()
+        override fun train(body: String, isSpam: Boolean): Int {
+            trained += body to isSpam
+            return trained.size
+        }
     }
 
     /** u10:通知面替身(silent 重建尾腿的记录面)。 */

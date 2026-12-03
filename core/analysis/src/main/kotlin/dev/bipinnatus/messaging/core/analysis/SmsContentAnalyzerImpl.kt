@@ -45,10 +45,15 @@ import javax.inject.Singleton
  *    自带预算,T6 落地时复核。
  *
  * [sender]/[subId] 在 T1 规则包不消费(契约签名预留的模型特征位,票面 §3.1)。
+ *
+ * u11:**模型晋升缝**([modelScore])——在线自适应模型(u9 预留的 spamSource=MODEL
+ * 接口位自此有消费者)对规则 CLEAN 的消息晋升为 SPAM;UNKNOWN 不被晋升(失败安全),
+ * 模分进入 spamScore(max 归并)。
  */
 class SmsContentAnalyzerImpl(
     private val extractCode: (sender: String, body: String) -> String?,
     private val evaluateSpam: (String) -> SpamEvaluation,
+    private val modelScore: (String) -> Float?,
     private val timeoutMillis: Long,
 ) : SmsContentAnalyzer {
 
@@ -66,15 +71,25 @@ class SmsContentAnalyzerImpl(
     private fun analyzeBody(sender: String, body: String): MessageAnalysis {
         val code = extractCode(sender, body)
         val evaluation = evaluateSpam(body)
+        // u11:模型分(null = 未达训练门槛)仅对规则 CLEAN 晋升——UNKNOWN/SPAM
+        // 不动(失败安全;模型只捕规则漏网的,不推翻规则判定)。
+        val modelScore = modelScore(body)
+        val modelSpam = code == null && !evaluation.isSpam &&
+            modelScore != null && modelScore >= MODEL_SPAM_THRESHOLD
         val verdict = when {
             code != null -> SpamVerdict.CLEAN
             evaluation.isSpam -> SpamVerdict.SPAM
+            modelSpam -> SpamVerdict.SPAM
             else -> SpamVerdict.CLEAN
         }
-        val source = if (evaluation.points > 0) SpamSource.RULES else SpamSource.NONE
+        val source = when {
+            modelSpam -> SpamSource.MODEL
+            evaluation.points > 0 -> SpamSource.RULES
+            else -> SpamSource.NONE
+        }
         return MessageAnalysis(
             spamVerdict = verdict,
-            spamScore = evaluation.normalizedScore,
+            spamScore = maxOf(evaluation.normalizedScore, modelScore ?: 0f),
             spamSource = source,
             verificationCode = code,
         )
@@ -83,6 +98,12 @@ class SmsContentAnalyzerImpl(
 
 /** 超时门预算(毫秒;票面 §3.1 的 100ms 硬顶——诚实边界见 [SmsContentAnalyzerImpl])。 */
 private const val ANALYSIS_TIMEOUT_MILLIS = 100L
+
+/**
+ * 模型晋升阈值(u11;高精度起步——模型只捕规则漏网的,误杀代价高于漏放,
+ * 翻案回路会持续把它压回去)。
+ */
+private const val MODEL_SPAM_THRESHOLD = 0.9f
 
 /**
  * 分析器 Hilt 装配(u9 T1):规则引擎是无状态纯函数体,直接以方法引用入缝;
@@ -94,6 +115,10 @@ private const val ANALYSIS_TIMEOUT_MILLIS = 100L
  * DataModule;默认空规则 = 现行为不变)——自定义验证码规则先试 + 自定义垃圾规则
  * 合并计分;提取走带发件人限定形态([VerificationCodeExtractor.extract] 两参版,
  * 接收链 sender 在 use case 侧传入契约面的 body/sender 分离见 §1.4)。
+ *
+ * u11:[AdaptiveSpamModel] 单例(store 注入,经域 [AdaptiveModelStore] bytes 持久化)
+ * 同时承载模型分缝([SmsContentAnalyzerImpl] 的 modelScore)与训练缝
+ * ([SpamFeedbackTrainer] 绑定——:core:data 的仓库消费),同一实例 = 训练即时反映。
  */
 @Module
 @InstallIn(SingletonComponent::class)
@@ -101,8 +126,20 @@ object AnalysisModule {
 
     @Provides
     @Singleton
+    fun adaptiveSpamModel(
+        store: dev.bipinnatus.messaging.core.domain.AdaptiveModelStore,
+    ): AdaptiveSpamModel = AdaptiveSpamModel(store)
+
+    @Provides
+    @Singleton
+    fun spamFeedbackTrainer(model: AdaptiveSpamModel): dev.bipinnatus.messaging.core.domain.SpamFeedbackTrainer =
+        model
+
+    @Provides
+    @Singleton
     fun smsContentAnalyzer(
         rulesSource: dev.bipinnatus.messaging.core.domain.InterceptRulesSource,
+        model: AdaptiveSpamModel,
     ): SmsContentAnalyzer = SmsContentAnalyzerImpl(
         // u10:接收链 sender 直传两参 extract——带发件人限定的自定义验证码规则在
         // 接收链真实生效(senderPattern contains 匹配;无限定规则对任意发件人生效)。
@@ -113,6 +150,7 @@ object AnalysisModule {
         evaluateSpam = { body ->
             SpamRulesEngine(customSpamRules = rulesSource::spamRules).evaluate(body)
         },
+        modelScore = model::score,
         timeoutMillis = ANALYSIS_TIMEOUT_MILLIS,
     )
 }

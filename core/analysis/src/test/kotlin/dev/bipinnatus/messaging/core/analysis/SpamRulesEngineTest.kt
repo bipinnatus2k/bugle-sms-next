@@ -96,7 +96,10 @@ class SpamRulesEngineTest {
         // 自定义弱规则单发不拦,叠加内置弱词即达阈值(同管线同阈值)。
         val evaluation = customEngine(
             dev.bipinnatus.messaging.core.domain.CustomSpamRule(
-                id = 1, pattern = "放大镜", isRegex = false, weight = 1,
+                id = 1,
+                pattern = "放大镜",
+                isRegex = false,
+                weight = 1,
             ),
         ).evaluate("放大镜热卖,优惠券立减")
         assertTrue(evaluation.isSpam)
@@ -107,7 +110,10 @@ class SpamRulesEngineTest {
     fun customRegexStrongRule_blocksAlone() {
         val evaluation = customEngine(
             dev.bipinnatus.messaging.core.domain.CustomSpamRule(
-                id = 1, pattern = "加微信\\w{4,}", isRegex = true, weight = 2,
+                id = 1,
+                pattern = "加微信\\w{4,}",
+                isRegex = true,
+                weight = 2,
             ),
         ).evaluate("老朋友,加微信abcd1234详聊")
         assertTrue(evaluation.isSpam)
@@ -118,7 +124,10 @@ class SpamRulesEngineTest {
     fun customInvalidRegex_skippedGracefully() {
         val evaluation = customEngine(
             dev.bipinnatus.messaging.core.domain.CustomSpamRule(
-                id = 1, pattern = "[坏正则", isRegex = true, weight = 2,
+                id = 1,
+                pattern = "[坏正则",
+                isRegex = true,
+                weight = 2,
             ),
         ).evaluate("正常消息内容")
         assertFalse(evaluation.isSpam)
@@ -129,7 +138,10 @@ class SpamRulesEngineTest {
     fun customRulesMisses_builtinScoringUnaffected() {
         val evaluation = customEngine(
             dev.bipinnatus.messaging.core.domain.CustomSpamRule(
-                id = 1, pattern = "不出现", isRegex = false, weight = 2,
+                id = 1,
+                pattern = "不出现",
+                isRegex = false,
+                weight = 2,
             ),
         ).evaluate("妈,今晚我回家吃饭,不用等我")
         assertFalse(evaluation.isSpam)

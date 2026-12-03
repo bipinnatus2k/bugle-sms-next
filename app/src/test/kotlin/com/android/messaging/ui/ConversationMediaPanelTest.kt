@@ -1,6 +1,5 @@
 package com.android.messaging.ui
 
-import androidx.paging.PagingData
 import android.content.ComponentName
 import android.content.Context
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -8,6 +7,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.paging.PagingData
 import androidx.test.core.app.ApplicationProvider
 import com.android.messaging.CharacterizationTestApplication
 import dev.bipinnatus.messaging.core.domain.ArchiveMode
@@ -15,15 +15,15 @@ import dev.bipinnatus.messaging.core.domain.Conversation
 import dev.bipinnatus.messaging.core.domain.ConversationDeletion
 import dev.bipinnatus.messaging.core.domain.ConversationListItem
 import dev.bipinnatus.messaging.core.domain.ConversationOptions
+import dev.bipinnatus.messaging.core.domain.ConversationRepository
 import dev.bipinnatus.messaging.core.domain.Draft
-import dev.bipinnatus.messaging.core.domain.SpamMessage
-import dev.bipinnatus.messaging.core.domain.SpamboxRepository
 import dev.bipinnatus.messaging.core.domain.Message
 import dev.bipinnatus.messaging.core.domain.MessageRepository
 import dev.bipinnatus.messaging.core.domain.OutgoingMessage
 import dev.bipinnatus.messaging.core.domain.Participant
 import dev.bipinnatus.messaging.core.domain.SelfSubscription
-import dev.bipinnatus.messaging.core.domain.ConversationRepository
+import dev.bipinnatus.messaging.core.domain.SpamMessage
+import dev.bipinnatus.messaging.core.domain.SpamboxRepository
 import dev.bipinnatus.messaging.feature.conversation.ComposerPanelExpansion
 import dev.bipinnatus.messaging.feature.conversation.ConversationScreen
 import dev.bipinnatus.messaging.feature.conversation.ConversationViewModel

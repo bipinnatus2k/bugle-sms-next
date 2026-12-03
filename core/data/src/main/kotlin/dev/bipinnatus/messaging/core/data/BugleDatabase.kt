@@ -59,13 +59,14 @@ import dev.bipinnatus.messaging.core.data.view.DraftPartsView
         dev.bipinnatus.messaging.core.data.entity.InterceptCodeRuleEntity::class,
         dev.bipinnatus.messaging.core.data.entity.InterceptSpamRuleEntity::class,
         dev.bipinnatus.messaging.core.data.entity.InterceptSenderRuleEntity::class,
+        dev.bipinnatus.messaging.core.data.entity.AnalysisFeedbackEntity::class,
     ],
     views = [
         ConversationListView::class,
         ConversationImagePartsView::class,
         DraftPartsView::class,
     ],
-    version = 6,
+    version = 7,
     exportSchema = true,
 )
 abstract class BugleDatabase : RoomDatabase() {
@@ -217,6 +218,21 @@ abstract class BugleDatabase : RoomDatabase() {
                     "CREATE UNIQUE INDEX IF NOT EXISTS " +
                         "`index_intercept_sender_rules_destination` " +
                         "ON `intercept_sender_rules` (`destination`)",
+                )
+            }
+        }
+
+        /**
+         * u11 schema:反馈事件表(误报/漏报修正流水,审计 + T6 语料;纯 CREATE
+         * TABLE,无回填)。
+         */
+        val MIGRATION_6_7 = object : androidx.room.migration.Migration(6, 7) {
+            override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `analysis_feedback` (" +
+                        "`_id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                        "`message_id` INTEGER NOT NULL, `event` TEXT NOT NULL, " +
+                        "`previous_verdict` TEXT, `created_at` INTEGER NOT NULL)",
                 )
             }
         }

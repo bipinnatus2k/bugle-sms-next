@@ -71,24 +71,19 @@ object ReceiveSmsTestHarness {
             ),
             subscriptionInfoForSub = subscriptionInfoForSub,
         )
+        // u9-u11:门禁分析器 = 生产同一装配面(装配细节见 [productionAnalyzer]),
+        // 规则源 = 同一缓存实例(分析器内部消费 + 门禁 sender 白黑共用,快照一致)。
+        val rulesCache = dev.bipinnatus.messaging.core.data.InterceptRulesCache(
+            rule.getRoomDatabase().interceptRuleDao(),
+        )
         ReceiveSmsAccess.testOverride = ReceiveSmsUseCase(
             context = context,
             database = rule.getRoomDatabase(),
             gateway = gateway,
             legacy = LegacySmsReceiveOperationsImpl(sequencedNotifier),
-            // u9:门禁分析器 = 生产同一装配面(AnalysisModule @Provides——真规则包,
-            // 特征测试喂真垃圾/验证码正文驱动判定,不用替身);per-sub 开关 = 默认开
-            // (特征语义 = 「开关开时的接收行为」)。u10:规则源 = 同一缓存实例
-            // (分析器内部消费 + 门禁 sender 白黑共用,快照一致)。
-            analyzer = dev.bipinnatus.messaging.core.analysis.AnalysisModule.smsContentAnalyzer(
-                dev.bipinnatus.messaging.core.data.InterceptRulesCache(
-                    rule.getRoomDatabase().interceptRuleDao(),
-                ),
-            ),
+            analyzer = productionAnalyzer(rulesCache),
             // u10:发件人规则 = 生产同一装配面(真缓存,空表启动——特征测试喂 NEUTRAL)。
-            interceptRules = dev.bipinnatus.messaging.core.data.InterceptRulesCache(
-                rule.getRoomDatabase().interceptRuleDao(),
-            ),
+            interceptRules = rulesCache,
             spamFilterEnabled = { true },
             orchestratorFactory = { gw ->
                 SyncConversationOrchestrator(
@@ -107,6 +102,25 @@ object ReceiveSmsTestHarness {
         com.android.messaging.ui.UIIntents.testOverride =
             com.android.messaging.ui.UIIntentsImpl()
     }
+
+    /**
+     * u9-u11 门禁分析器 = 生产同一装配面(AnalysisModule @Provides 同构:真规则包,
+     * 特征测试喂真垃圾/验证码正文驱动判定,不用替身;per-sub 开关在 use case 侧)。
+     * u11:自适应模型 = 真模型 + 内存空 store——未达训练门槛 score 恒 null,特征
+     * 测试零行为差(训练/晋升面由 :core:analysis 与 :core:data 单测覆盖)。
+     */
+    private fun productionAnalyzer(
+        rulesCache: dev.bipinnatus.messaging.core.data.InterceptRulesCache,
+    ): dev.bipinnatus.messaging.core.domain.SmsContentAnalyzer =
+        dev.bipinnatus.messaging.core.analysis.AnalysisModule.smsContentAnalyzer(
+            rulesCache,
+            dev.bipinnatus.messaging.core.analysis.AdaptiveSpamModel(
+                object : dev.bipinnatus.messaging.core.domain.AdaptiveModelStore {
+                    override fun load(): ByteArray? = null
+                    override fun save(bytes: ByteArray) = Unit
+                },
+            ),
+        )
 
     /**
      * 通知腿构造(u9 提取成法:install 的 LongMethod 预算)。S13② 重锚 + S13③ 注入位
