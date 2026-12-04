@@ -356,4 +356,77 @@ class RoomSyncEngineTest {
         val again = service.sync(full = false, startTimestamp = 20_000L)
         assertTrue(again.started)
     }
+
+    /** SI-06:计数查询失败视为已同步(旧 :690-694 的容错),不得无限分批。 */
+    @Test
+    fun countQueryFailure_treatedAsSynchronized() = runTest {
+        val failingGateway = object : FakeTelephonyGateway() {
+            override suspend fun countSmsInWindow(fromMillis: Long, toMillis: Long): Int =
+                error("count query failed")
+
+            override suspend fun countMmsInWindow(fromMillis: Long, toMillis: Long): Int =
+                error("count query failed")
+        }
+        failingGateway.sms += TelephonySmsRecord(
+            uri = "uri-count",
+            threadId = 1,
+            address = "555-0100",
+            body = "in",
+            dateMillis = 100L,
+            dateSentMillis = null,
+            type = 1,
+            status = -1,
+            subId = 1,
+            read = false,
+            seen = false,
+        )
+        val failingService = RoomSyncService(failingGateway, db, dataStore, clock)
+
+        val result = failingService.sync(full = true, startTimestamp = 10_000L)
+
+        assertTrue(result.started)
+        assertEquals("扫描结果照常落库", 1, result.smsAdded)
+        assertEquals("计数失败 → 视为已同步,单批收尾", 1, result.batches)
+        assertEquals(1, localRows().size)
+        assertEquals(10_000L, dataStore.getLastSyncTimestamp())
+    }
+
+    /** SI-07:同刻本地重复行只删一份,远端已存在不新增。 */
+    @Test
+    fun duplicateLocalRows_sameTimestamp_deletedOnce() = runTest {
+        insertLocalRow("uri-dup", receivedTimestamp = 100L)
+        insertLocalRow("uri-dup", receivedTimestamp = 100L)
+        gateway.sms += TelephonySmsRecord(
+            uri = "uri-dup",
+            threadId = 1,
+            address = "555-0100",
+            body = "in",
+            dateMillis = 100L,
+            dateSentMillis = null,
+            type = 1,
+            status = -1,
+            subId = 1,
+            read = false,
+            seen = false,
+        )
+
+        val result = service.sync(full = true, startTimestamp = 10_000L)
+
+        assertEquals("重复本地行删 1", 1, result.smsDeleted)
+        assertEquals("远端已存在 → 不新增", 0, result.smsAdded)
+        assertEquals(1, localRows().count { it.smsMessageUri == "uri-dup" })
+    }
+
+    /** SO-12:129 条本地独有行按 128/组分块删除,一次扫描全清。 */
+    @Test
+    fun deleteChunksAt128() = runTest {
+        repeat(129) { index ->
+            insertLocalRow("uri-local-$index", receivedTimestamp = 1_000L + index)
+        }
+
+        val result = service.sync(full = true, startTimestamp = 10_000L)
+
+        assertEquals("129 条全部删除", 129, result.smsDeleted)
+        assertEquals(0, localRows().size)
+    }
 }

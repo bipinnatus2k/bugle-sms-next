@@ -2,6 +2,7 @@ package dev.bipinnatus.messaging.core.data
 
 import android.content.Context
 import dev.bipinnatus.messaging.core.data.datastore.MessagingDataStore
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -171,5 +172,14 @@ class RoomSyncServiceStateTest {
         assertEquals(-1L, dataStore.getLastSyncTimestamp())
         assertEquals(-1L, dataStore.getLastFullSyncTimestamp())
         assertFalse(service.hasFirstSyncCompleted())
+    }
+
+    /** SI-05:首同步 pending 流随 LAST_SYNC 水位翻真/翻假。 */
+    @Test
+    fun observeInitialSyncPending_trueThenFalse() = runBlocking {
+        assertTrue(service.observeInitialSyncPending().first())
+
+        dataStore.setLastSyncTimestamp(12_345L)
+        assertFalse(service.observeInitialSyncPending().first())
     }
 }
