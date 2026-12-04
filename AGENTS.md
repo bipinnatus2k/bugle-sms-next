@@ -87,6 +87,14 @@ table that the catalog does not actually impose.
 # Stop Gradle daemons (required before clean test on Windows due to file locks)
 ./gradlew --stop
 
+# ---- Coverage gate (ticket quality-gates; CI-only, PR must target `dev`) ----
+# Five gated modules (:core:domain/data/mms-protocol/analysis + :app non-UI packages).
+# Floors live in <module>/coverage-thresholds.properties (instruction/branch percent);
+# the gate is intentionally NOT wired into `check`/`test` (user ruling 2026-12-04).
+./gradlew jacocoUnitTestVerification
+# Per-module report only: jacocoUnitTestReport (HTML/XML under build/reports/jacoco/)
+# CI: .github/workflows/build.yml; screenshot tracks excluded there via -PciSkipScreenshotTracks.
+
 # ---- Screenshot testing (ticket screenshot-testing; verify is NEVER wired into `check` — user ruling) ----
 # Three engines run side by side on the pilot modules (:core:chatui, :feature:conversationlist);
 # golden images are NOT interchangeable across engines, each track keeps its own directory.

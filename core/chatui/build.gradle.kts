@@ -37,6 +37,18 @@ android {
     }
 }
 
+// CI 的单元测试 job 传 -PciSkipScreenshotTracks:golden 在 Windows 录制,
+// Linux runner 不验证 Paparazzi/Roborazzi 轨(跨 OS 漂移 + 用户裁定的
+// "verify 不进 check" —— 见 docs/tickets/quality-gates.md)。
+tasks.withType<Test>().configureEach {
+    if (providers.gradleProperty("ciSkipScreenshotTracks").isPresent) {
+        filter {
+            excludeTestsMatching("*PaparazziTest")
+            excludeTestsMatching("*RoborazziTest")
+        }
+    }
+}
+
 dependencies {
     // Design tokens + theme (spec 01): every dp in this module resolves through
     // :core:designsystem's Messaging* token objects.

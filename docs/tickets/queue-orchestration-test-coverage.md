@@ -1,7 +1,12 @@
-# QueueEngine 与 Orchestration 引擎测试覆盖方案（草案）
+# QueueEngine 与 Orchestration 引擎测试覆盖方案（正典 backlog）
 
-- 状态：**Phase 0–1 已实施（2026-11-03）；`:core:data` + `:app` 单测绿；待 code-review / 提交**
-- 日期：2026-11-03
+- 状态：**Phase 0–1 已提交（`90b88273`，2026-11-03）；Phase 2–5 待开工——本票是测试内容的
+  唯一正典清单。**
+- 门禁：覆盖率 + CI(PR → `dev`)见 [`docs/tickets/quality-gates.md`](quality-gates.md)
+  （2026-12-04 落地；`jacocoUnitTestVerification` CI-only）。
+- 复核提醒（2026-12-04）：本票写于 u10/u11 之前，§1.1 的"现有"列、行号引用与 Phase 2 的
+  缺口判断需在开工前**重跑现有队列/编排测试子集并回写**；只把复核后仍成立的条目当红测依据。
+- 日期：2026-11-03（原文）；2026-12-04 状态刷新。
 - 范围：`:core:data` 的队列引擎（`SendQueueEngine` / `QueueDao` / `SendSettler` /
   `SendReceiptProcessor` / 扳机与自愈）与同步编排引擎（`RoomSyncService` +
   `SyncConversationOrchestrator`；下文统称 Orchestration）。

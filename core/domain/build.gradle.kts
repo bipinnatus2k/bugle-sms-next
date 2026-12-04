@@ -11,6 +11,8 @@ plugins {
     alias(libs.plugins.kotlin.jvm)
     // 静态分析(detekt + ktlint wrapper + Compose 规则):非 Android 模块按 id 应用薄壳。
     id("messaging.detekt")
+    // 覆盖率度量与门禁(CI-only;纯 JVM 路径,见 build-logic/messaging.coverage)。
+    id("messaging.coverage")
 }
 
 java {

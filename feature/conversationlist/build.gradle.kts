@@ -35,6 +35,16 @@ android {
     }
 }
 
+// CI 的单元测试 job 传 -PciSkipScreenshotTracks:golden 在 Windows 录制,
+// Linux runner 不验证 Roborazzi 轨(跨 OS 漂移 + 用户裁定的 "verify 不进 check")。
+tasks.withType<Test>().configureEach {
+    if (providers.gradleProperty("ciSkipScreenshotTracks").isPresent) {
+        filter {
+            excludeTestsMatching("*RoborazziTest")
+        }
+    }
+}
+
 dependencies {
     // Domain contract only (ConversationRepository / ConversationListItem /
     // ArchiveMode / LegacyConversationOperations). :core:data is bound in the

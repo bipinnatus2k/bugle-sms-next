@@ -6,6 +6,8 @@
 plugins {
     id("messaging.android.library")
     id("messaging.hilt")
+    // 覆盖率度量与门禁(CI-only;见 build-logic/messaging.coverage)。
+    id("messaging.coverage")
 }
 
 android {

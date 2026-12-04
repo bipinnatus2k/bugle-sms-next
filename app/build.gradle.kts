@@ -11,6 +11,8 @@ plugins {
     // adds the hilt-android / hilt-android-compiler dependency pair.
     id("messaging.hilt")
     id("kotlin-parcelize")
+    // 覆盖率度量与门禁(CI-only;:app 只测非 UI 包,见 build-logic/messaging.coverage)。
+    id("messaging.coverage")
 }
 
 android {

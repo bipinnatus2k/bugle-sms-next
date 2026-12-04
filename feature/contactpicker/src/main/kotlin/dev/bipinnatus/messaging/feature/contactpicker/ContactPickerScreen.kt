@@ -42,11 +42,11 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.paging.compose.LazyPagingItems
+import androidx.paging.compose.collectAsLazyPagingItems
+import androidx.paging.compose.itemKey
 import com.dokar.chiptextfield.Chip
 import com.dokar.chiptextfield.m3.ChipTextField
 import com.dokar.chiptextfield.rememberChipTextFieldState
-import androidx.paging.compose.collectAsLazyPagingItems
-import androidx.paging.compose.itemKey
 import dev.bipinnatus.messaging.core.chatui.ChatAvatar
 import dev.bipinnatus.messaging.core.designsystem.MessagingAvatarSize
 import dev.bipinnatus.messaging.core.designsystem.MessagingContactPicker
@@ -95,7 +95,8 @@ fun ContactPickerScreen(
 
                 ContactPickerEvent.CreateFailed ->
                     Toast.makeText(
-                        context, resource.getString(R.string.create_failed),
+                        context,
+                        resource.getString(R.string.create_failed),
                         Toast.LENGTH_SHORT,
                     ).show()
 

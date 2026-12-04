@@ -38,19 +38,22 @@ android {
 
     // Robolectric unit-test defaults (X3 precedent, single-sourced by T2.4):
     // merged resources for R.* resolution, heap headroom while instrumenting
-    // android-all, and JVM args keeping Robolectric's temp dir / user.home /
-    // android-all cache off the (historically full) C: drive. Modules without
-    // Robolectric tests simply never realize these.
+    // android-all, and (Windows only) JVM args keeping Robolectric's temp dir /
+    // user.home / android-all cache off the (historically full) C: drive.
+    // The Windows paths MUST NOT leak into Linux CI: a non-existent
+    // robolectric.dependency.dir makes the run fail before the first assertion.
     testOptions {
         unitTests {
             isIncludeAndroidResources = true
             all { test ->
                 test.maxHeapSize = "2g"
-                test.jvmArgs(
-                    "-Djava.io.tmpdir=D:/Android/gradle-home/tmp",
-                    "-Duser.home=D:/Android/gradle-home/test-user-home",
-                    "-Drobolectric.dependency.dir=D:/Android/gradle-home/robolectric-deps",
-                )
+                if (System.getProperty("os.name").lowercase().contains("win")) {
+                    test.jvmArgs(
+                        "-Djava.io.tmpdir=D:/Android/gradle-home/tmp",
+                        "-Duser.home=D:/Android/gradle-home/test-user-home",
+                        "-Drobolectric.dependency.dir=D:/Android/gradle-home/robolectric-deps",
+                    )
+                }
             }
         }
     }
