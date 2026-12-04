@@ -176,4 +176,55 @@ class MmsSendLaneStateTest {
         assertEquals("走 MMS 车道", listOf(seeded.messageId), fixture.mms!!.sentRows.toList())
         assertTrue("SMS 传输未调用", fixture.smsTransport.requests.isEmpty())
     }
+
+    /** QM-09:结算回写使用协议段返回的有效 telephony uri（不是入队时的旧 uri）。 */
+    @Test
+    fun effectiveTelephonyUri_usedForSettle() = runTest(timeout = 10.seconds) {
+        val seeded = fixture.seedMmsSend(status = 4)
+        fixture.mms!!.nextSendOutcome = {
+            MmsSendResult(SendOutcome.SENT, "content://mms/effective", 0x80)
+        }
+        val engine = fixture.newEngine(this)
+
+        engine.enqueue(seeded.messageId)
+
+        fixture.awaitStatus(seeded.messageId, 1)
+        assertEquals(
+            "结算写回有效 uri",
+            "content://mms/effective",
+            fixture.mms!!.sendingStatusWrites.last().first,
+        )
+    }
+
+    /** QM-10:MMS 成功只清 MMS 账本，SMS 账本不受影响（V 评审分账）。 */
+    @Test
+    fun success_resetsOnlyMmsLedger() = runTest(timeout = 10.seconds) {
+        val seeded = fixture.seedMmsSend(status = 4)
+        fixture.mmsLedger.preload(QueueEngineFixture.SUB_ID, 2)
+        fixture.smsLedger.preload(QueueEngineFixture.SUB_ID, 2)
+        val engine = fixture.newEngine(this)
+
+        engine.enqueue(seeded.messageId)
+
+        fixture.awaitStatus(seeded.messageId, 1)
+        assertEquals(0, fixture.mmsLedger.get(QueueEngineFixture.SUB_ID))
+        assertEquals("SMS 账本不动", 2, fixture.smsLedger.get(QueueEngineFixture.SUB_ID))
+    }
+
+    /** QM-11:同订阅 SMS/MMS 混排按 received 顺序派发（MMS 在前，串行接力）。 */
+    @Test
+    fun smsAndMmsInterleaved_dispatchInReceivedOrder() = runTest(timeout = 10.seconds) {
+        val mmsRow = fixture.seedMmsSend(status = 4, received = 1_000L)
+        val smsRow = fixture.seedSms(status = 4, received = 2_000L)
+        val order = java.util.Collections.synchronizedList(mutableListOf<String>())
+        fixture.mms!!.beforeSend = { order.add("mms") }
+        fixture.smsTransport.beforeSend = { order.add("sms") }
+        val engine = fixture.newEngine(this)
+
+        engine.enqueue(mmsRow.messageId)
+
+        fixture.awaitStatus(mmsRow.messageId, 1)
+        fixture.awaitStatus(smsRow.messageId, 1)
+        assertEquals(listOf("mms", "sms"), order.toList())
+    }
 }

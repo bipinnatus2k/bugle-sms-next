@@ -141,4 +141,19 @@ class QueueStartupHealTest {
         assertTrue("无修复不拉队列", fixture.trigger.nowPokes.isEmpty())
         assertTrue("无退避扳机", fixture.trigger.delayedPokes.isEmpty())
     }
+
+    /**
+     * QT-07/08(D4 契约):recoverableSubIds 只含发送可续发集(4/7)——FAILED(8) 与下载态
+     * (102-105)不在扫描面；多行同 sub DISTINCT 一次。引擎级差异不可观察（poke 一个无
+     * 候选行的 sub 是 no-op），故直接锁 DAO 投影。
+     */
+    @Test
+    fun recoverableSubIds_onlySendRetrySet_distinctPerSub() = runTest {
+        fixture.seedSms(subId = 1, status = 4, received = 1_000L)
+        fixture.seedSms(subId = 1, status = 7, received = 2_000L)
+        fixture.seedSms(subId = 2, status = 8)
+        fixture.seedDownload(subId = 3, status = 104)
+
+        assertEquals(listOf(1), fixture.db.queueDao().recoverableSubIds())
+    }
 }

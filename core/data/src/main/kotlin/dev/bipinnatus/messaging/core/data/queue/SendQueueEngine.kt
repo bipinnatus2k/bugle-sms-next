@@ -327,6 +327,7 @@ class SendQueueEngine(
         // sim_slot_id 不参与判定。无效订阅 → 不调度(行留队,不裁决)。
         val ready = subId in subscriptions.activeSubIds()
 
+        var dispatchedSms = false
         while (true) {
             val row = dao.peekOldestPending(selfId) ?: break
             // 协议守卫(Y3 引入;**Z2 解封**):队首是 MMS 行(PROTOCOL_MMS=1 /
@@ -360,12 +361,17 @@ class SendQueueEngine(
             // getNextRetry + 闹钟延迟重试,ProcessPendingMessagesAction.java:124-125,
             // 不在选取循环里忙等);true → 循环继续,下一条立即接力。
             if (!dispatch(row, subId)) break
+            dispatchedSms = true
         }
 
         // 队列排空(或被挡)→ 通知与计数收尾。
         refreshNotification()
-        if (ready && dao.peekOldestPending(selfId) == null && dao.countSending(selfId) == 0) {
-            retryCounter.reset(subId) // 旧 setRetry(0),ProcessPendingMessagesAction.java:132
+        val smsLaneDrained = dao.countPendingSms(selfId) == 0 && dao.countSending(selfId) == 0
+        if (ready && dispatchedSms && smsLaneDrained) {
+            // 旧 setRetry(0)(ProcessPendingMessagesAction.java:132)的**分账**对应物:
+            // 只有本轮确实派发过 SMS、且 SMS 待发/在途为空才清零。MMS-only 排水
+            // (protocol 1/2)不得清 SMS 退避档位(QM-10:settleMmsSent 只清 MMS 账本)。
+            retryCounter.reset(subId)
         }
     }
 

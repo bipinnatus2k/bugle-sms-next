@@ -132,6 +132,21 @@ interface QueueDao {
     )
     suspend fun peekOldestPending(selfId: Long): QueueMessageRow?
 
+    /**
+     * 发送车道是否仍有**待发 SMS** 行(4/7,protocol=0 或 legacy NULL)——drain 收尾
+     * `retryCounter.reset` 的门(S16/QM-10)。
+     *
+     * MMS 行(protocol 1/2)不计:分账后 MMS 车道的活动不得清掉 SMS 退避档位
+     * (V 评审"任一车道成功 reset 会清对方档位"的另一半;`peekOldestPending` 不分协议,
+     * 直接拿它当 reset 门会让 MMS-only 排水把 SMS 账本清零)。
+     */
+    @Query(
+        "SELECT COUNT(*) FROM messages " +
+            "WHERE message_status IN (4, 7) AND self_id = :selfId " +
+            "AND (message_protocol IS NULL OR message_protocol = 0)",
+    )
+    suspend fun countPendingSms(selfId: Long): Int
+
     /** telephony 行地址 → 队列行(S11/T11.1 回执结算的行定位;多行同 uri 取最新——重发沿用同 uri)。 */
     @Query(
         "SELECT _id AS id, conversation_id AS conversationId, sms_message_uri AS smsMessageUri, " +

@@ -40,14 +40,21 @@
   (`notificationProtocol_routesToMmsLane`)、QS-11 (`poke_doesNotEnqueueWorkManager`)、
   QS-12 (`enqueueDownload_pokesMmsTriggerOnly`)、QS-13
   (`sendRequest_carriesRecipientTextServiceCenterAndReport`)、SI-04
-  (`firstIncremental_noWatermark_behavesAsFull`)。
+  (`firstIncremental_noWatermark_behavesAsFull`)、QM-09
+  (`effectiveTelephonyUri_usedForSettle`)、QM-10 (`success_resetsOnlyMmsLedger`)、
+  QM-11 (`smsAndMmsInterleaved_dispatchInReceivedOrder`)、QT-07/08
+  (`recoverableSubIds_onlySendRetrySet_distinctPerSub`,DAO 投影锁 D4)。
+- **缺陷修正（2026-12-04，QM-10 红暴露）**：`drain` 收尾 `retryCounter.reset` 原以
+  `peekOldestPending == null` 为门——该查询不分协议，MMS-only 排水会把 SMS 退避账本清零
+  （跨车道互踩的另一半）。现改为 `dispatchedSms && countPendingSms(protocol=0)==0`，
+  新增 `QueueDao.countPendingSms`；SMS 成功/终态/重发既有测试全绿。
 - **QS-10 / QD-07 / QD-08 未落地（夹具限制）**：闸门式"在途"观测（重复 poke 合并、同订阅串行、
   异订阅并行）在 `runTest` 虚拟时钟下会被 `withTimeout(sendTimeoutMs)` 抢先判超时——引擎线程内
   可读到已提交的 105，测试线程轮询却只看到 104/未完成，测试红但非产品缺陷。需给夹具加
   "真实时钟/可控发送闸门"（或等价的可控调度器），留作 Phase 2 后续；在补上之前不以放宽断言
   的方式绕过。
-- **仍缺（按票面 ID）**：QS-09、QS-10（见上）、QS-15（多收件人紧急号需核）；QM-09..13；
-  QD-07..09/11..13；QT-07..12；SI-02、SI-05..08b；SO-04..12；OR-04..09、OR-12..32；
+- **仍缺（按票面 ID）**：QS-09、QS-10（见上）、QS-15（多收件人紧急号需核）；QM-12..13；
+  QD-07..09/11..13；QT-09..12；SI-02、SI-05..08b；SO-04..12；OR-04..09、OR-12..32；
   E2E-01..06（Phase 4）；Phase 5 全部。
 - §1.1 的「现有」列与行号引用以本节为准；原表保留作设计依据。
 
