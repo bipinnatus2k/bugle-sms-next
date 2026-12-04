@@ -15,6 +15,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
+import kotlin.time.Duration.Companion.seconds
 
 /**
  * S16 Phase 1:SMS 发送车道的重发态、窗口基准与排水接力。
@@ -246,5 +247,61 @@ class SendQueueLaneStateTest {
             fixture.smsLedger.get(1) == 0
         }
         assertEquals(0, fixture.smsLedger.get(1))
+    }
+
+    /** QS-11:`poke` 只唤醒进程内排水，不排 WorkManager 扳机（区别于 enqueue）。 */
+    @Test
+    fun poke_doesNotEnqueueWorkManager() = runTest(timeout = 10.seconds) {
+        val seeded = fixture.seedSms(status = 4)
+        val engine = fixture.newEngine(this)
+
+        engine.poke(QueueEngineFixture.SUB_ID)
+
+        fixture.awaitStatus(seeded.messageId, 1)
+        assertTrue("poke 不排发送 WM", fixture.trigger.nowPokes.isEmpty())
+        assertTrue("poke 不排发送退避", fixture.trigger.delayedPokes.isEmpty())
+        assertTrue("poke 不排下载 WM", fixture.trigger.mmsNowPokes.isEmpty())
+        assertTrue("poke 不排下载退避", fixture.trigger.mmsDelayedPokes.isEmpty())
+    }
+
+    /** QS-12:`enqueueDownload` 只拉下载车道的 WM 扳机，不碰发送车道。 */
+    @Test
+    fun enqueueDownload_pokesMmsTriggerOnly() = runTest(timeout = 10.seconds) {
+        val seeded = fixture.seedDownload(status = 104)
+        val engine = fixture.newEngine(this, mms = null)
+
+        engine.enqueueDownload(seeded.messageId)
+
+        fixture.awaitUntil("mms trigger poked", 2_000L) {
+            fixture.trigger.mmsNowPokes.isNotEmpty()
+        }
+        assertEquals(listOf(QueueEngineFixture.SUB_ID), fixture.trigger.mmsNowPokes.toList())
+        assertTrue("不排发送 WM", fixture.trigger.nowPokes.isEmpty())
+        assertTrue("不排发送退避", fixture.trigger.delayedPokes.isEmpty())
+        assertTrue("不排下载退避", fixture.trigger.mmsDelayedPokes.isEmpty())
+        assertEquals("通道缺位 → 行留队", 104, fixture.statusOf(seeded.messageId))
+    }
+
+    /** QS-13:发送请求携带收件人/正文/短信中心/订阅/送达报告偏好。 */
+    @Test
+    fun sendRequest_carriesRecipientTextServiceCenterAndReport() = runTest(timeout = 10.seconds) {
+        val seeded = fixture.seedSms(
+            status = 4,
+            recipient = "555-0100",
+            text = "hello-qs13",
+            serviceCenter = "+15550001",
+        )
+        val engine = fixture.newEngine(this, deliveryReports = { it == QueueEngineFixture.SUB_ID })
+
+        engine.enqueue(seeded.messageId)
+
+        fixture.awaitStatus(seeded.messageId, 1)
+        val request = fixture.smsTransport.requests.single()
+        assertEquals(seeded.messageId, request.messageId)
+        assertEquals("555-0100", request.recipient)
+        assertEquals("hello-qs13", request.text)
+        assertEquals(QueueEngineFixture.SUB_ID, request.subId)
+        assertEquals("+15550001", request.serviceCenter)
+        assertTrue("per-sub 送达报告偏好随请求", request.deliveryReportRequired)
     }
 }

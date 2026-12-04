@@ -37,10 +37,15 @@
   (`pendingDownloadSubIdsIncludes103And105_butPeekSkipsThem`)、QT-06
   (`healNoStaleRows_isNoOp_butSweeps`)、QM-07
   (`missingChannels_leavesMmsRowQueued_andBlocksSmsBehind`)、QM-08
-  (`notificationProtocol_routesToMmsLane`)。
-- **仍缺（按票面 ID）**：QS-09..13、QS-15（多收件人紧急号需核）；QM-09..13；QD-07..09/11..13；
-  QT-07..12；SI-02、SI-04..08b；SO-04..12；OR-04..09、OR-12..32；E2E-01..06（Phase 4）；
-  Phase 5 全部。
+  (`notificationProtocol_routesToMmsLane`)、QS-11 (`poke_doesNotEnqueueWorkManager`)、
+  QS-12 (`enqueueDownload_pokesMmsTriggerOnly`)、QS-13
+  (`sendRequest_carriesRecipientTextServiceCenterAndReport`)。
+- **QS-10 未落地（夹具限制）**：闸门式"在途重复 poke 合并"在 `runTest` 虚拟时钟下会被
+  `withTimeout(sendTimeoutMs)` 抢先判超时，poke 触发第二次发送——测试红但非产品缺陷。
+  需给夹具加"真实时钟/可控发送闸门"，留作 Phase 2 后续。
+- **仍缺（按票面 ID）**：QS-09、QS-10（见上）、QS-15（多收件人紧急号需核）；QM-09..13；
+  QD-07..09/11..13；QT-07..12；SI-02、SI-04..08b；SO-04..12；OR-04..09、OR-12..32；
+  E2E-01..06（Phase 4）；Phase 5 全部。
 - §1.1 的「现有」列与行号引用以本节为准；原表保留作设计依据。
 
 ---
