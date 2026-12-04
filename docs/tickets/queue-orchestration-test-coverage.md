@@ -40,9 +40,11 @@
   (`notificationProtocol_routesToMmsLane`)、QS-11 (`poke_doesNotEnqueueWorkManager`)、
   QS-12 (`enqueueDownload_pokesMmsTriggerOnly`)、QS-13
   (`sendRequest_carriesRecipientTextServiceCenterAndReport`)。
-- **QS-10 未落地（夹具限制）**：闸门式"在途重复 poke 合并"在 `runTest` 虚拟时钟下会被
-  `withTimeout(sendTimeoutMs)` 抢先判超时，poke 触发第二次发送——测试红但非产品缺陷。
-  需给夹具加"真实时钟/可控发送闸门"，留作 Phase 2 后续。
+- **QS-10 / QD-07 / QD-08 未落地（夹具限制）**：闸门式"在途"观测（重复 poke 合并、同订阅串行、
+  异订阅并行）在 `runTest` 虚拟时钟下会被 `withTimeout(sendTimeoutMs)` 抢先判超时——引擎线程内
+  可读到已提交的 105，测试线程轮询却只看到 104/未完成，测试红但非产品缺陷。需给夹具加
+  "真实时钟/可控发送闸门"（或等价的可控调度器），留作 Phase 2 后续；在补上之前不以放宽断言
+  的方式绕过。
 - **仍缺（按票面 ID）**：QS-09、QS-10（见上）、QS-15（多收件人紧急号需核）；QM-09..13；
   QD-07..09/11..13；QT-07..12；SI-02、SI-04..08b；SO-04..12；OR-04..09、OR-12..32；
   E2E-01..06（Phase 4）；Phase 5 全部。
