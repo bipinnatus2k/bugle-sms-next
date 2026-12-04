@@ -126,4 +126,19 @@ class QueueStartupHealTest {
         assertEquals(106, fixture.statusOf(manual.messageId))
         assertEquals(106, fixture.statusOf(auto.messageId))
     }
+
+    /** QT-06:无残骸时 heal 是 no-op，但死台账清扫仍必须执行。 */
+    @Test
+    fun healNoStaleRows_isNoOp_butSweeps() = runTest {
+        val queued = fixture.seedSms(status = 4)
+        var sweeps = 0
+        val engine = fixture.newEngine(this, sweepDeadReceipts = { sweeps++ })
+
+        engine.healOnStartup()
+
+        assertEquals("无残骸不改行", 4, fixture.statusOf(queued.messageId))
+        assertEquals("死台账清扫仍执行", 1, sweeps)
+        assertTrue("无修复不拉队列", fixture.trigger.nowPokes.isEmpty())
+        assertTrue("无退避扳机", fixture.trigger.delayedPokes.isEmpty())
+    }
 }

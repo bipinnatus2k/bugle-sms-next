@@ -13,6 +13,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
+import kotlin.time.Duration.Companion.seconds
 
 /**
  * S16 Phase 1:MMS 发送车道的终态五分支（永久失败/超窗/预算/紧急号/telephony 丢失）。
@@ -144,5 +145,35 @@ class MmsSendLaneStateTest {
         assertEquals("协议段入口看到 RESENDING(6)", 6, statusAtSend)
         assertEquals("重发窗口基准不动", 1_000L, fixture.retryStartOf(seeded.messageId))
         assertEquals("telephony 两次 box=SENT(2)", listOf(2, 2), fixture.mms!!.sendingStatusWrites.map { it.second })
+    }
+
+    /** QM-07:MMS 通道缺位 → 队头 MMS 留队不裁决,本轮排水截断,后方 SMS 不动。 */
+    @Test
+    fun missingChannels_leavesMmsRowQueued_andBlocksSmsBehind() = runTest(timeout = 10.seconds) {
+        val mmsRow = fixture.seedMmsSend(status = 4, received = 1_000L)
+        val smsRow = fixture.seedSms(status = 4, received = 2_000L)
+        val engine = fixture.newEngine(this, mms = null)
+
+        engine.enqueue(mmsRow.messageId)
+
+        fixture.awaitUntil("send drain hit the protocol guard", 2_000L) {
+            fixture.notifier.events.isNotEmpty()
+        }
+        assertEquals("MMS 队头留队", 4, fixture.statusOf(mmsRow.messageId))
+        assertEquals("后方 SMS 未被越过队头派发", 4, fixture.statusOf(smsRow.messageId))
+        assertTrue("SMS 传输未调用", fixture.smsTransport.requests.isEmpty())
+    }
+
+    /** QM-08:协议 2(M-Notification.ind 派生)同样路由到 MMS 发送车道。 */
+    @Test
+    fun notificationProtocol_routesToMmsLane() = runTest(timeout = 10.seconds) {
+        val seeded = fixture.seedMmsSend(status = 4, protocol = 2)
+        val engine = fixture.newEngine(this)
+
+        engine.enqueue(seeded.messageId)
+
+        fixture.awaitStatus(seeded.messageId, 1)
+        assertEquals("走 MMS 车道", listOf(seeded.messageId), fixture.mms!!.sentRows.toList())
+        assertTrue("SMS 传输未调用", fixture.smsTransport.requests.isEmpty())
     }
 }

@@ -4,6 +4,7 @@ import android.content.Context
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -49,5 +50,31 @@ class MmsDownloadLaneStateTest {
         }
         assertEquals("行必须保持待下载态", 104, fixture.statusOf(seeded.messageId))
         assertEquals("队列深度 1 → 常驻通知显示", listOf("show:1"), fixture.notifier.events.toList())
+    }
+
+    /**
+     * QD-10:启动扫描面含下载在途两态(103/105),但 peek 只取 102/104——通道被拉起、
+     * 立即收尾、不派发，行原样留给 heal。
+     */
+    @Test
+    fun pendingDownloadSubIdsIncludes103And105_butPeekSkipsThem() = runTest(timeout = 10.seconds) {
+        val manual = fixture.seedDownload(status = 103)
+        val auto = fixture.seedDownload(status = 105)
+        val engine = fixture.newEngine(this)
+
+        engine.pokePending()
+
+        // 通知刷新是"下载通道确实跑过"的可观察信号(扫描面命中该 subId)。
+        fixture.awaitUntil("download lane drained", 2_000L) {
+            fixture.notifier.events.isNotEmpty()
+        }
+        assertEquals("在途手动下载不裁决", 103, fixture.statusOf(manual.messageId))
+        assertEquals("在途自动下载不裁决", 105, fixture.statusOf(auto.messageId))
+        assertEquals("peek 不命中 103/105", emptyList<Long>(), fixture.mms!!.downloadedRows.toList())
+        // 发送/下载两车道各刷新一次（扫描面均命中该 subId）——每次深度都含在途两态。
+        assertTrue(
+            "深度含下载在途两态: ${fixture.notifier.events}",
+            fixture.notifier.events.toList().all { it == "show:2" },
+        )
     }
 }

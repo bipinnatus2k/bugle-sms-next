@@ -33,8 +33,13 @@
   QD-02..06 的形态（`MmsLaneEngineTest` 的 no-retry/manual/out-of-window/backoff/ledger 用例）；
   QT-01..05（`QueueStartupHealTest`）；SI-03b、SI-03（`RoomSyncFailureTest`）；
   SO-01..03（`RoomSyncMappingTest`）；OR-01/02/03 与 OR-10/11（部分）。
-- **仍缺（按票面 ID）**：QS-09..13、QS-15（多收件人紧急号需核）；QM-07..13；QD-07..13；
-  QT-06..12；SI-02、SI-04..08b；SO-04..12；OR-04..09、OR-12..32；E2E-01..06（Phase 4）；
+- **2026-12-04 追加（本次开工，已绿）**：QD-10
+  (`pendingDownloadSubIdsIncludes103And105_butPeekSkipsThem`)、QT-06
+  (`healNoStaleRows_isNoOp_butSweeps`)、QM-07
+  (`missingChannels_leavesMmsRowQueued_andBlocksSmsBehind`)、QM-08
+  (`notificationProtocol_routesToMmsLane`)。
+- **仍缺（按票面 ID）**：QS-09..13、QS-15（多收件人紧急号需核）；QM-09..13；QD-07..09/11..13；
+  QT-07..12；SI-02、SI-04..08b；SO-04..12；OR-04..09、OR-12..32；E2E-01..06（Phase 4）；
   Phase 5 全部。
 - §1.1 的「现有」列与行号引用以本节为准；原表保留作设计依据。
 
