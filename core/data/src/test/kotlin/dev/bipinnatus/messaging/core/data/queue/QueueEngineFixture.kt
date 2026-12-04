@@ -243,6 +243,31 @@ internal class QueueEngineFixture(context: Context) {
         return Seeded(conversationId, messageId, uri)
     }
 
+    /**
+     * QS-15:同一会话挂多个发送目标的待发 SMS(seedSms 只链一个 target)。首目标沿用
+     * [seedSms] 的 sender 语义,其余目标只进 conversation_participants 供紧急号判定。
+     */
+    fun seedSmsWithRecipients(
+        recipients: List<String>,
+        subId: Int = SUB_ID,
+        received: Long = 1_000L,
+        retryStart: Long? = null,
+        status: Int = 4,
+        text: String = "hello",
+    ): Seeded {
+        require(recipients.isNotEmpty()) { "recipients must not be empty" }
+        val seeded = seedSms(
+            subId = subId,
+            received = received,
+            retryStart = retryStart,
+            status = status,
+            recipient = recipients.first(),
+            text = text,
+        )
+        recipients.drop(1).forEach { link(seeded.conversationId, newTarget(it, subId)) }
+        return seeded
+    }
+
     fun seedMmsSend(
         subId: Int = SUB_ID,
         received: Long = 1_000L,

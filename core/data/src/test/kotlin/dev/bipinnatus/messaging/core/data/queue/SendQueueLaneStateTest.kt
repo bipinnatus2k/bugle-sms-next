@@ -304,4 +304,49 @@ class SendQueueLaneStateTest {
         assertEquals("+15550001", request.serviceCenter)
         assertTrue("per-sub 送达报告偏好随请求", request.deliveryReportRequired)
     }
+
+    /**
+     * QS-09:enqueue 未知 messageId 是 no-op——不落行、不调 transport、不排扳机、不抛异常。
+     * 空队列 drain 需要 self 行才会走到 refreshNotification，notifier 的 clear 即屏障。
+     */
+    @Test
+    fun enqueueUnknownMessage_isNoOp() = runTest(timeout = 10.seconds) {
+        fixture.selfIdFor(QueueEngineFixture.SUB_ID)
+        val engine = fixture.newEngine(this)
+
+        engine.enqueue(999999L)
+        engine.poke(QueueEngineFixture.SUB_ID) // 空队列 → refreshNotification → clear（屏障）
+
+        fixture.awaitUntil("empty drain refreshed notification", 2_000L) {
+            fixture.notifier.events.contains("clear")
+        }
+        assertEquals("未知消息不落行", 0, fixture.rowCount())
+        assertTrue("无 transport 调用", fixture.smsTransport.requests.isEmpty())
+        assertTrue("无发送扳机", fixture.trigger.nowPokes.isEmpty())
+        assertTrue("无退避扳机", fixture.trigger.delayedPokes.isEmpty())
+    }
+
+    /** QS-15:多收件人会话中任一为紧急号 → 任意失败结局都转 9,不排退避（旧 :254-268）。 */
+    @Test
+    fun emergencyRecipient_anyOfMultiple_failsAs9() = runTest(timeout = 10.seconds) {
+        val seeded = fixture.seedSmsWithRecipients(
+            recipients = listOf("555-0100", "911"),
+            status = 4,
+        )
+        fixture.smsTransport.outcomeFor = { SendOutcome.FAILED_RETRY }
+        val engine = fixture.newEngine(this, emergency = { it == "911" })
+
+        engine.enqueue(seeded.messageId)
+
+        fixture.awaitStatus(seeded.messageId, 9) // OUTGOING_FAILED_EMERGENCY_NUMBER
+        assertEquals("紧急号失败 clearSeen", 9 to 0, fixture.statusAndSeen(seeded.messageId))
+        assertEquals(
+            "telephony 收到紧急号终态(9)",
+            9,
+            fixture.gateway.updateCalls.last().second.legacyValue,
+        )
+        assertTrue("紧急号任意失败不排退避", fixture.trigger.delayedPokes.isEmpty())
+        assertTrue(fixture.trigger.mmsDelayedPokes.isEmpty())
+        assertEquals("传输只尝试一次", 1, fixture.smsTransport.requests.size)
+    }
 }
