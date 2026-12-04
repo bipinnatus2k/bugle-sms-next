@@ -26,7 +26,7 @@ internal class MutableClock(var nowMillis: Long) : Clock() {
  * [beforeQuery] 为每次 querySmsInWindow 前的挂起钩子(模拟"扫描期间外部插入/时钟推进"
  * 的真实竞态:旧栈里 ReceiveSmsMessageAction 与同步扫描并发),以及单飞测试的闸门。
  */
-internal class FakeTelephonyGateway : TelephonySmsGateway {
+internal open class FakeTelephonyGateway : TelephonySmsGateway {
 
     val sms = mutableListOf<TelephonySmsGateway.TelephonySmsRecord>()
 
