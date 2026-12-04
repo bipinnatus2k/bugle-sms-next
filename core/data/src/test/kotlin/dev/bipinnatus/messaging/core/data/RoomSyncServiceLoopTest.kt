@@ -240,6 +240,26 @@ class RoomSyncServiceLoopTest {
         assertEquals("增量不动全量水位(Action.java:449-452 guard)", T_FULL, dataStore.getLastFullSyncTimestamp())
     }
 
+    /**
+     * SI-04:首次同步但调用方传 `full=false`——无水印时 lowerBound=-1,必须按全量窗口扫,
+     * 且完成时双水位一起推进(Action.java:449-452 的 `currentLowerBound < 0` 分支)。
+     */
+    @Test
+    fun firstIncremental_noWatermark_behavesAsFull() = runBlocking {
+        seedRemoteSms(id = 1L, dateMillis = 900_000L, type = 1)
+        seedRemoteSms(id = 2L, dateMillis = 950_000L, type = 2)
+        assertFalse("新库无首同步", service.hasFirstSyncCompleted())
+
+        val result = service.sync(full = false, startTimestamp = T_FULL)
+
+        assertTrue(result.started)
+        assertEquals("全量窗口导入两条", 2, result.smsAdded)
+        assertEquals(2, countRows("messages"))
+        assertEquals(T_FULL, dataStore.getLastSyncTimestamp())
+        assertEquals("无水印增量视同全量 → 双水位推进", T_FULL, dataStore.getLastFullSyncTimestamp())
+        assertTrue(service.hasFirstSyncCompleted())
+    }
+
     // ------------------------------------------------------------------
     // C1 场景 4:已同步窗口重扫 = 幂等(不重复插入,水位照常推进)
     // ------------------------------------------------------------------
