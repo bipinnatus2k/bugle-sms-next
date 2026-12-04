@@ -14,6 +14,30 @@
   `QueueEngineLimitsTest` 已覆盖）；不测 `MmsEngineChannels` 的 PDU 协议细节
   （`MmsEngineChannelsTest` 已覆盖）；不测 legacy `src/` 待删代码；不追求行覆盖率数字。
 
+## 复核记录（2026-12-04，`dev` @ `e68dfead`）
+
+对账方式：`git grep` 测试名 + 清点 `@Test` 数量 + 全量 `:core:data:testDebugUnitTest` 绿；
+**未逐条读断言**，因此下列"已覆盖"是名称→行为的判断，开工该 Phase 时仍按票规"一条红测试 →
+修复 → 绿"逐条确认。实际文件计数：`SendQueueEngineTest` 20、`SendQueueLaneStateTest` 11、
+`MmsLaneEngineTest` 13、`MmsSendLaneStateTest` 6、`MmsDownloadLaneStateTest` 1、
+`QueueStartupHealTest` 5、`QueuePokeWorkerTest` 4、`RadioRecoveryWorkerTest` 2、
+`SendReceiptProcessorTest` 6、`DeliveryReportProcessorTest` 10、`QueueTriggerContractTest` 3、
+`QueueNotifierImplTest` 2、`RoomSyncEngineTest` 12、`RoomSyncServiceLoopTest` 9、
+`RoomSyncServiceStateTest` 6、`RoomSyncFailureTest` 2、`RoomSyncMappingTest` 3、
+`SyncConversationOrchestratorSendTest` 1、`SyncConversationConcurrencyTest` 1、
+`RoomMessageSendTest` 6、`RoomMessageLifecycleTest` 6、`RoomMessageRepositoryTest` 1。
+
+- **已完成（超出 Phase 0–1）**：QS-01/02/02b/03/04/05/06/07/08/14/16（`SendQueueLaneStateTest`，
+  部分名字与票面建议不同）；QS-17/18 由 `SendQueueEngineTest` 的 per-sub 账本与 depth 用例覆盖；
+  QM-01..06（`MmsSendLaneStateTest`）；QD-01（`MmsDownloadLaneStateTest`）与
+  QD-02..06 的形态（`MmsLaneEngineTest` 的 no-retry/manual/out-of-window/backoff/ledger 用例）；
+  QT-01..05（`QueueStartupHealTest`）；SI-03b、SI-03（`RoomSyncFailureTest`）；
+  SO-01..03（`RoomSyncMappingTest`）；OR-01/02/03 与 OR-10/11（部分）。
+- **仍缺（按票面 ID）**：QS-09..13、QS-15（多收件人紧急号需核）；QM-07..13；QD-07..13；
+  QT-06..12；SI-02、SI-04..08b；SO-04..12；OR-04..09、OR-12..32；E2E-01..06（Phase 4）；
+  Phase 5 全部。
+- §1.1 的「现有」列与行号引用以本节为准；原表保留作设计依据。
+
 ---
 
 ## 0. 结论（TL;DR）
