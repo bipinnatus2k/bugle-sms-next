@@ -338,6 +338,32 @@ internal class QueueEngineFixture(context: Context) {
     }
 
     /**
+     * QD-09:无 self 行的下载残骸——行自身 `self_id = NULL`（`peekOldestPendingDownload`
+     * 的 `m.self_id = :selfId` 过滤会跳过它）。复用 [seedDownload] 建行并保留 SUB_ID 的
+     * self 参与者：否则 `drainDownloads` 在 `findSelfParticipantIdBySubId` 为空时直接
+     * return（连 refreshNotification 都不跑），测试没有可等待信号。
+     */
+    fun seedDownloadWithoutSelf(
+        subId: Int = SUB_ID,
+        received: Long = 1_000L,
+        status: Int = 104,
+        notificationUri: String = "content://mms/notif/7",
+        transactionId: String = "T2",
+    ): Seeded {
+        val seeded = seedDownload(
+            subId = subId,
+            received = received,
+            status = status,
+            notificationUri = notificationUri,
+            transactionId = transactionId,
+        )
+        db.openHelper.writableDatabase.execSQL(
+            "UPDATE messages SET self_id = NULL WHERE _id = ${seeded.messageId}",
+        )
+        return seeded
+    }
+
+    /**
      * 无 self 行的在途残骸（self_id NULL）：`staleSendingRows` 的 LEFT JOIN 给出 subId=null，
      * heal 必须保守转 FAILED。
      */

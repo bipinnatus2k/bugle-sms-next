@@ -81,6 +81,30 @@ class MmsDownloadLaneStateTest {
     }
 
     /**
+     * QD-09:无 self 行的下载残骸（行 `self_id = NULL`）不派发。
+     *
+     * 可观察性：`drainDownloads` 在订阅无 self 参与者时会直接 return（不到
+     * refreshNotification，便没有可等待信号）；本用例保留 [QueueEngineFixture.seedDownload]
+     * 建出的 SUB_ID self 参与者，只把残骸行自身 `self_id` 置空——车道因此跑到收尾，
+     * 以通知刷新为屏障；`peekOldestPendingDownload` 的 `m.self_id = :selfId` 过滤保证
+     * 该行不被选中，行保持 104、下载通道零派发。
+     */
+    @Test
+    fun missingSelf_noDispatch() = runTest(timeout = 10.seconds) {
+        val orphan = fixture.seedDownloadWithoutSelf(status = 104)
+        val engine = fixture.newEngine(this)
+
+        engine.pokeDownload(QueueEngineFixture.SUB_ID)
+
+        fixture.awaitUntil("download lane finished without dispatch", 2_000L) {
+            fixture.notifier.events.isNotEmpty()
+        }
+        assertEquals("无 self 残骸计入队列深度", listOf("show:1"), fixture.notifier.events.toList())
+        assertTrue("下载通道未派发任何行", fixture.mms!!.downloadedRows.isEmpty())
+        assertEquals("残骸行保持 104", 104, fixture.statusOf(orphan.messageId))
+    }
+
+    /**
      * QD-12:下载结局的 raw_status 同时落在回退态(104)与终态(106)上
      * （markDownloadRetryAwaiting / markDownloadTerminal 的 rawStatus 参数；
      * 旧 ProcessDownloadedMmsAction 的 RAW_TELEPHONY_STATUS 回写）。
