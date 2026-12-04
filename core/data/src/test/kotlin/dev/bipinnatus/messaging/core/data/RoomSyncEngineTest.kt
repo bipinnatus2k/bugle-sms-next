@@ -469,6 +469,7 @@ class RoomSyncEngineTest {
             localRows().map { it.smsMessageUri }.toSet(),
         )
         assertEquals("匹配行只保留一份", 1, localRows().count { it.smsMessageUri == "uri-match" })
+        assertEquals("落库行多重集 = 2（set 会折叠重复落库）", 2, localRows().size)
     }
 
     /**
@@ -487,11 +488,25 @@ class RoomSyncEngineTest {
         assertEquals("SMS 新增 1", 1, result.smsAdded)
         assertEquals("MMS 新增 1", 1, result.mmsAdded)
         assertEquals("uri 不同 → 无删除", 0, result.smsDeleted)
-        val rows = localRows().associateBy { it.smsMessageUri }
-        assertEquals(setOf("content://sms/1", "content://mms/1"), rows.keys)
+        // 计数来自 scan.adds（RoomSyncService.kt:309-310），不是落库行数；store 侧重复
+        // 插入同一 uri 会被 key set/set 折叠——按落库行多重集断言（size + 逐 uri count）。
+        val rows = localRows()
+        assertEquals("落库行多重集 = 2", 2, rows.size)
+        assertEquals(
+            "SMS 落库恰好一行",
+            1,
+            rows.count { it.smsMessageUri == "content://sms/1" },
+        )
+        assertEquals(
+            "MMS 落库恰好一行",
+            1,
+            rows.count { it.smsMessageUri == "content://mms/1" },
+        )
+        val smsRow = rows.single { it.smsMessageUri == "content://sms/1" }
+        val mmsRow = rows.single { it.smsMessageUri == "content://mms/1" }
         assertTrue(
             "同刻归并 SMS 先落库（行 id 更小）",
-            rows.getValue("content://sms/1").id < rows.getValue("content://mms/1").id,
+            smsRow.id < mmsRow.id,
         )
     }
 
