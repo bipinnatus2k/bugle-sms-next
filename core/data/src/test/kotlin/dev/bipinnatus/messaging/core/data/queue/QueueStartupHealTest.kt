@@ -13,10 +13,11 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
+import kotlin.time.Duration.Companion.seconds
 
 /**
- * S16 Phase 1:启动自愈的完整裁决面（残骸 5/6、无 self、预算边界、非默认短信应用、
- * 下载残骸 gate）。状态值用 legacy 字面量。
+ * S16 Phase 1/2:启动自愈的完整裁决面（残骸 5/6、无 self、预算边界、非默认短信应用、
+ * 下载残骸 gate）与启动组合（heal + pokePending 双车道收敛）。状态值用 legacy 字面量。
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
@@ -155,5 +156,91 @@ class QueueStartupHealTest {
         fixture.seedDownload(subId = 3, status = 104)
 
         assertEquals(listOf(1), fixture.db.queueDao().recoverableSubIds())
+    }
+
+    /**
+     * QT-09:pokePending 的启动统一 drain 覆盖两条车道——同订阅的待发 SMS(4)与待重试
+     * 下载(102)各被拉起一次：SMS 发送完成(1)、下载成功经 legacy finalize 落 100。
+     */
+    @Test
+    fun pokePending_drainsBothLanes() = runTest(timeout = 10.seconds) {
+        val sms = fixture.seedSms(status = 4, received = 1_000L)
+        val download = fixture.seedDownload(status = 102, received = 2_000L)
+        val engine = fixture.newEngine(this)
+
+        engine.pokePending()
+
+        fixture.awaitStatus(sms.messageId, 1) // OUTGOING_COMPLETE
+        fixture.awaitStatus(download.messageId, 100) // INCOMING_COMPLETE（legacy finalize）
+        assertEquals("SMS 车道派发一次", 1, fixture.smsTransport.requests.size)
+        assertEquals(
+            "下载车道派发一次",
+            listOf(download.messageId),
+            fixture.mms!!.downloadedRows.toList(),
+        )
+    }
+
+    /**
+     * QT-10:启动组合——heal 先裁决发送残骸(5→7)与下载残骸(103→106)，pokePending 再
+     * 拉起两车道；队列最终全收敛（5/7→1、4→1、104→100），常驻通知最终清空。
+     */
+    @Test
+    fun startupComposite_healsAndDrainsAllResidue() = runTest(timeout = 10.seconds) {
+        val staleSending = fixture.seedSms(status = 5, received = 1_000L) // SENDING 残骸
+        val queued = fixture.seedSms(status = 4, received = 2_000L) // YET_TO_SEND
+        val staleDownload = fixture.seedDownload(status = 103, received = 3_000L) // 下载在途残骸
+        val pendingDownload = fixture.seedDownload(status = 104, received = 4_000L) // 待重试下载
+        val engine = fixture.newEngine(this)
+
+        engine.healOnStartup() // 5 → 7（预算内）；103 → 106
+        engine.pokePending() // 发送/下载两车道各补一发进程内扳机
+
+        fixture.awaitStatus(staleSending.messageId, 1) // 7 → 6(RESENDING) → 1
+        fixture.awaitStatus(queued.messageId, 1) // 4 → 5 → 1
+        fixture.awaitStatus(staleDownload.messageId, 106) // heal → DOWNLOAD_FAILED
+        fixture.awaitStatus(pendingDownload.messageId, 100) // 104 → 100
+        fixture.awaitUntil("queue notification cleared after both lanes drain", 2_000L) {
+            fixture.notifier.events.lastOrNull() == "clear"
+        }
+        assertTrue("两车道都产生过队列活跃信号", fixture.notifier.events.any { it.startsWith("show:") })
+    }
+
+    /**
+     * QT-11:非默认短信应用 + 空库——heal 只做死台账清扫，无行可清算、无扳机、无异常。
+     */
+    @Test
+    fun nonDefaultSmsApp_noRows_noOp() = runTest {
+        var sweeps = 0
+        val engine = fixture.newEngine(
+            this,
+            defaultSmsAppGate = DefaultSmsAppGate { false },
+            sweepDeadReceipts = { sweeps++ },
+        )
+
+        engine.healOnStartup()
+
+        assertEquals("空库无行可清算", 0, fixture.rowCount())
+        assertEquals("死台账清扫仍执行", 1, sweeps)
+        assertTrue("无残骸不 poke", fixture.trigger.nowPokes.isEmpty())
+        assertTrue("无退避扳机", fixture.trigger.delayedPokes.isEmpty())
+        assertTrue("不拉下载车道", fixture.trigger.mmsNowPokes.isEmpty())
+    }
+
+    /**
+     * QT-12:MMS 发送残骸(5)也走 heal 的 SMS 账本预算（staleSendingRows 扫描面不分协议，
+     * 票面登记的保守预算语义）——预置 1 后修复一条：行 7、账本 +1、poke 一次。
+     */
+    @Test
+    fun healMmsStaleRows_usesSmsLedgerBudget() = runTest {
+        val stale = fixture.seedMmsSend(status = 5)
+        fixture.smsLedger.preload(1, 1)
+        val engine = fixture.newEngine(this)
+
+        engine.healOnStartup()
+
+        assertEquals("MMS 残骸按修复预算转 AWAITING_RETRY", 7, fixture.statusOf(stale.messageId))
+        assertEquals("计次落在 SMS 账本", 2, fixture.smsLedger.get(1))
+        assertEquals("不计入 MMS 车道账本", 0, fixture.mmsLedger.get(1))
+        assertEquals("修复后立即拉起订阅", listOf(1), fixture.trigger.nowPokes.toList())
     }
 }
