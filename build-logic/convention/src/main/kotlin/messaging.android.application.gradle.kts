@@ -1,3 +1,4 @@
+import dev.bipinnatus.messaging.buildlogic.configureRobolectricUnitTestDefaults
 import dev.bipinnatus.messaging.buildlogic.setupDevDetekt
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import org.jetbrains.kotlin.gradle.tasks.KotlinJvmCompile
@@ -36,17 +37,7 @@ android {
     testOptions {
         unitTests {
             isIncludeAndroidResources = true
-            all { test ->
-                test.maxHeapSize = "2g"
-                // Windows-only: see messaging.android.library for the CI rationale.
-                if (System.getProperty("os.name").lowercase().contains("win")) {
-                    test.jvmArgs(
-                        "-Djava.io.tmpdir=D:/Android/gradle-home/tmp",
-                        "-Duser.home=D:/Android/gradle-home/test-user-home",
-                        "-Drobolectric.dependency.dir=D:/Android/gradle-home/robolectric-deps",
-                    )
-                }
-            }
+            all { test -> configureRobolectricUnitTestDefaults(test) }
         }
     }
 }

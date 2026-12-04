@@ -23,19 +23,13 @@ plugins {
     alias(libs.plugins.paparazzi) apply false
 }
 
-// Aggregate coverage gate for the five gated modules. CI invokes this task
-// explicitly; `check` never depends on it (user ruling 2026-12-04) — the gate is
-// CI-only so local Windows runs are not blocked by thresholds.
+// Aggregate coverage gate. The dependency set is assembled by the
+// messaging.coverage convention itself (every gated module registers its own
+// verification task here), so adding a module is a one-line plugin application,
+// never an edit to this file. CI invokes the task explicitly; `check` never
+// depends on it (user ruling 2026-12-04) — the gate is CI-only so local Windows
+// runs are not blocked by thresholds.
 tasks.register("jacocoUnitTestVerification") {
     group = "Verification"
     description = "Run every gated module's JaCoCo verification."
-    dependsOn(
-        listOf(
-            ":core:domain",
-            ":core:data",
-            ":core:mms-protocol",
-            ":core:analysis",
-            ":app",
-        ).map { "$it:jacocoUnitTestVerification" },
-    )
 }

@@ -62,9 +62,9 @@ private val executionDataPattern = if (isAndroid) {
     "jacoco/test.exec"
 }
 
-// :app keeps the AOSP layout (sources at the repo root) and a large legacy/UI
-// surface that must not be gated; only the non-UI packages are measured.
-private val appSourceDirs = files(file("../src"))
+// :app keeps the AOSP layout (sources at the repo root) plus module-local
+// Kotlin sources (datamodel/receiver/util ports live in app/src/main/kotlin).
+private val appSourceDirs = files(file("../src"), file("src/main/java"), file("src/main/kotlin"))
 private val appIncludes = listOf(
     "**/com/android/messaging/datamodel/**",
     "**/com/android/messaging/receiver/**",
@@ -129,30 +129,32 @@ private fun JacocoReportBase.configureCoverageInputs() {
     executionData.setFrom(coverageExecutionData())
 }
 
-private fun minimumCoverage(cliPropertyName: String, fileKey: String): BigDecimal {
-    val cliRaw = project.findProperty(cliPropertyName)?.toString()
-    val cliPercent = cliRaw?.toBigDecimalOrNull()
-    check(cliPercent == null || (cliPercent >= BigDecimal.ZERO && cliPercent <= BigDecimal("100"))) {
-        "Coverage property -P$cliPropertyName must be a percentage in 0..100: $cliRaw"
+private fun percentOrDefault(raw: String?, label: String): BigDecimal {
+    val percent = raw?.toBigDecimalOrNull()
+    check(percent == null || (percent >= BigDecimal.ZERO && percent <= BigDecimal("100"))) {
+        "Coverage $label must be a percentage in 0..100: $raw"
     }
+    return percent ?: BigDecimal.ZERO
+}
 
-    // Per-module floor: measured baseline - 2 percentage points, ratcheted upward
-    // by hand. Kept next to the module so raising it is a reviewable diff and a
-    // single global -P threshold cannot unfairly gate five very different modules.
+private fun minimumCoverage(cliPropertyName: String, fileKey: String): BigDecimal {
+    val cliPercent = percentOrDefault(project.findProperty(cliPropertyName)?.toString(), "-P$cliPropertyName")
+
+    // Per-module floor: measured baseline - 2 percentage points (rounded down to
+    // 0.1), ratcheted upward by hand. Kept next to the module so raising it is a
+    // reviewable diff and a single global -P threshold cannot unfairly gate five
+    // very different modules.
     val thresholdsFile = project.file("coverage-thresholds.properties")
     val filePercent = if (thresholdsFile.isFile) {
-        java.util.Properties().apply { thresholdsFile.inputStream().use { load(it) } }
+        val property = java.util.Properties().apply { thresholdsFile.inputStream().use { load(it) } }
             .getProperty(fileKey)
             ?.trim()
-            ?.toBigDecimalOrNull()
+        percentOrDefault(property, "'$fileKey' in ${thresholdsFile.path}")
     } else {
-        null
-    }
-    check(filePercent == null || (filePercent >= BigDecimal.ZERO && filePercent <= BigDecimal("100"))) {
-        "Coverage threshold '$fileKey' in ${thresholdsFile.path} must be a percentage in 0..100: $filePercent"
+        BigDecimal.ZERO
     }
 
-    val percent = maxOf(cliPercent ?: BigDecimal.ZERO, filePercent ?: BigDecimal.ZERO)
+    val percent = maxOf(cliPercent, filePercent)
     return percent.divide(BigDecimal("100"))
 }
 
@@ -167,7 +169,7 @@ val coverageReport = tasks.register<JacocoReport>(reportTaskName) {
     }
 }
 
-tasks.register<JacocoCoverageVerification>(verificationTaskName) {
+val coverageVerification = tasks.register<JacocoCoverageVerification>(verificationTaskName) {
     group = "Verification"
     description = "Verify unit-test coverage against -PunitTestMinCoverage / -PunitTestMinBranchCoverage."
     dependsOn(coverageReport)
@@ -187,4 +189,10 @@ tasks.register<JacocoCoverageVerification>(verificationTaskName) {
             }
         }
     }
+}
+
+// The root aggregate (registered in the root build script) discovers gated
+// modules through this convention instead of a hardcoded project list.
+rootProject.tasks.named(verificationTaskName) {
+    dependsOn(coverageVerification)
 }
