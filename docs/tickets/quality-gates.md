@@ -31,10 +31,14 @@
 | 模块 | INSTRUCTION | BRANCH | floor(instruction / branch) |
 |---|---:|---:|---:|
 | `:core:domain` | 35.74% | 78.65% | 33.7 / 76.6 |
-| `:core:data` | 69.91% | 58.51% | 67.9 / 56.5 |
-| `:core:analysis` | 94.65% | 90.74% | 92.6 / 88.7 |
-| `:core:mms-protocol` | 65.42% | 51.91% | 63.4 / 49.9 |
-| `:app`(非 UI 包) | 13.46% | 9.52% | 11.4 / 7.5 |
+| `:core:data` | 75.36% | 60.07% | 73.3 / 58.0 |
+| `:core:analysis` | 94.80% | 90.74% | 92.7 / 88.7 |
+| `:core:mms-protocol` | 66.07% | 51.92% | 64.0 / 49.9 |
+| `:app`(非 UI 包) | 16.87% | 9.89% | 14.8 / 7.8 |
+
+> 首次测量(rev.1)因 `fileTree {}` 内 `includes/excludes` 被解析成接收者空属性,把 UI/
+> 生成类也算进来了;rev.2 修正白名单/排除后重测,上表为修正值(`:app` 只含
+> datamodel/receiver/sms/util 包,`*_Factory`/`Hilt_*`/`R`/`BuildConfig` 已排除)。
 
 - floor = 实测 − 2 个百分点后向下取整到 0.1(最多额外 0.1 余量)。覆盖率提升后**手动上调**;
   下调需显式决定并在此登记理由。

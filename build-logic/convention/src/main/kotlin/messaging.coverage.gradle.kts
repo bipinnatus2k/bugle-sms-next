@@ -71,12 +71,14 @@ private val appIncludes = listOf(
     "**/com/android/messaging/sms/**",
     "**/com/android/messaging/util/**",
 )
-
 private val sourceDirs = if (isAppModule) appSourceDirs else files("src/main/java", "src/main/kotlin")
 
-private val includes = if (isAppModule) appIncludes else listOf("**/*.class")
+// NOTE the `measured*` names: a script val called `includes`/`excludes` inside
+// the `fileTree { }` lambda silently resolves to ConfigurableFileTree's own
+// (empty) properties, making the whole whitelist/exclusion set a no-op.
+private val measuredIncludes = if (isAppModule) appIncludes else listOf("**/*.class")
 
-private val excludes = buildList {
+private val measuredExcludes = buildList {
     add("**/R.class")
     add("**/R$*.class")
     add("**/BuildConfig.class")
@@ -87,34 +89,36 @@ private val excludes = buildList {
     add("**/Hilt_*.class")
     add("**/hilt_aggregated_deps/**")
     // Kotlin synthetic lambda classes (0..9, and nested forms) — same set as
-    // GrapheneOS's getGeneratedSyntheticClassPatterns().
+    // GrapheneOS's getGeneratedSyntheticClassPatterns(). `\$` is a literal
+    // dollar; without it `$index` interpolates the Int and the pattern becomes
+    // `**/*0.class` (over-broad and not what was intended).
     for (index in 0..9) {
-        add("**/*$index.class")
-        add("**/*?$index.class")
-        add("**/*??$index.class")
+        add("**/*\$$index.class")
+        add("**/*\$?\$$index.class")
+        add("**/*\$??\$$index.class")
     }
 }
 
 private fun coverageClassDirectories() = if (isAndroid) {
     files(
         fileTree("build/intermediates/built_in_kotlinc/debug/compileDebugKotlin/classes") {
-            include(includes)
-            exclude(excludes)
+            include(measuredIncludes)
+            exclude(measuredExcludes)
         },
         fileTree("build/intermediates/javac/debug/compileDebugJavaWithJavac/classes") {
-            include(includes)
-            exclude(excludes)
+            include(measuredIncludes)
+            exclude(measuredExcludes)
         },
     )
 } else {
     files(
         fileTree("build/classes/kotlin/main") {
-            include(includes)
-            exclude(excludes)
+            include(measuredIncludes)
+            exclude(measuredExcludes)
         },
         fileTree("build/classes/java/main") {
-            include(includes)
-            exclude(excludes)
+            include(measuredIncludes)
+            exclude(measuredExcludes)
         },
     )
 }
