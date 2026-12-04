@@ -109,6 +109,9 @@ internal class QueueEngineFixture(context: Context) {
         subscriptions: Set<Int> = this.subscriptions,
         config: QueueEngineConfig = QueueEngineConfig(),
         mms: MmsEngineChannels? = this.mms,
+        // MMS 车道账本。默认注入夹具的独立账本；显式传 null = 走生产兼容缺省
+        // （SendQueueEngine.mmsLedger 回退共享的 smsLedger，QM-13 的观测面）。
+        mmsLedger: QueueRetryCounter? = this.mmsLedger,
         notifier: QueueNotifier = this.notifier,
         emergency: (String) -> Boolean = { false },
         deliveryReports: (Int) -> Boolean = { false },
@@ -126,6 +129,7 @@ internal class QueueEngineFixture(context: Context) {
         subscriptions = SubscriptionCatalog { subscriptions },
         retryCounter = smsLedger,
         mmsRetryCounter = mmsLedger,
+        // 上行显式传参：null 时 SendQueueEngine 回退共享账本（见构造参数 KDoc）。
         trigger = trigger,
         config = config,
         isEmergencyNumber = emergency,

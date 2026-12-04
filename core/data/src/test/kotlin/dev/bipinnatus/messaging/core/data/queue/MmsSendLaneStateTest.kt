@@ -249,4 +249,38 @@ class MmsSendLaneStateTest {
         assertEquals("终态 raw=0", 0, fixture.rawStatusOf(terminal.messageId))
         assertEquals("重试态 raw=503", 503, fixture.rawStatusOf(retry.messageId))
     }
+
+    /**
+     * QM-13:`mmsRetryCounter = null`（生产兼容缺省构造）时 MMS 发送车道回退共享账本
+     * （`SendQueueEngine.mmsLedger = mmsRetryCounter ?: retryCounter`）——退避档位按
+     * SMS 账本的计数取，扳机走发送车道的 `pokeAfter`（非下载车道的 `pokeMmsAfter`）。
+     */
+    @Test
+    fun mmsRetryCounterNull_fallsBackToSharedLedger() = runTest(timeout = 10.seconds) {
+        val seeded = fixture.seedMmsSend(status = 4)
+        fixture.smsLedger.preload(QueueEngineFixture.SUB_ID, 2)
+        fixture.mms!!.nextSendOutcome = {
+            MmsSendResult(SendOutcome.FAILED_RETRY, "content://mms/sent-fake", 503)
+        }
+        val engine = fixture.newEngine(this, mmsLedger = null)
+
+        engine.enqueue(seeded.messageId)
+
+        fixture.awaitStatus(seeded.messageId, 7) // OUTGOING_AWAITING_RETRY
+        fixture.awaitUntil("send-lane backoff poke", 2_000L) {
+            fixture.trigger.delayedPokes.isNotEmpty()
+        }
+        // 分派先自增共享账本 2→3，结算读 3 → backoff(3) = 5s→10s→20s。
+        assertEquals(
+            "退避档位取自共享账本",
+            listOf(20_000L to QueueEngineFixture.SUB_ID),
+            fixture.trigger.delayedPokes.toList(),
+        )
+        assertTrue("发送车道不走下载扳机", fixture.trigger.mmsDelayedPokes.isEmpty())
+        assertEquals(
+            "共享账本被 MMS 车道自增",
+            3,
+            fixture.smsLedger.get(QueueEngineFixture.SUB_ID),
+        )
+    }
 }

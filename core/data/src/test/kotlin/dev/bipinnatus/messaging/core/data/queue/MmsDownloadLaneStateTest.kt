@@ -1,6 +1,8 @@
 package dev.bipinnatus.messaging.core.data.queue
 
 import android.content.Context
+import dev.bipinnatus.messaging.core.data.mms.MmsDownloadResult
+import dev.bipinnatus.messaging.core.domain.MmsErrorKind
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -76,5 +78,75 @@ class MmsDownloadLaneStateTest {
             "深度含下载在途两态: ${fixture.notifier.events}",
             fixture.notifier.events.toList().all { it == "show:2" },
         )
+    }
+
+    /**
+     * QD-12:下载结局的 raw_status 同时落在回退态(104)与终态(106)上
+     * （markDownloadRetryAwaiting / markDownloadTerminal 的 rawStatus 参数；
+     * 旧 ProcessDownloadedMmsAction 的 RAW_TELEPHONY_STATUS 回写）。
+     *
+     * 同订阅两行：终态行（received 更早）先派发并接力，回退行随后派发；
+     * AUTO_RETRY 返回 false → 本轮排水终止，行回到 104 等待退避扳机。
+     */
+    @Test
+    fun rawStatus_landsOnRetryAndTerminal() = runTest(timeout = 10.seconds) {
+        val terminal = fixture.seedDownload(status = 104, received = 1_000L, transactionId = "T-terminal")
+        val retry = fixture.seedDownload(status = 104, received = 2_000L, transactionId = "T-retry")
+        fixture.mms!!.nextDownloadOutcome = { row ->
+            if (row.id == terminal.messageId) {
+                MmsDownloadResult(MmsErrorKind.MANUAL_RETRY, 502)
+            } else {
+                MmsDownloadResult(MmsErrorKind.AUTO_RETRY, 502)
+            }
+        }
+        val engine = fixture.newEngine(this)
+
+        engine.enqueueDownload(terminal.messageId)
+
+        fixture.awaitStatus(terminal.messageId, 106) // DOWNLOAD_FAILED
+        // 回退行从 104 出发又回到 104——以 raw_status 落列确认它确实被派发并结算过。
+        fixture.awaitUntil("retry row settles with raw status", 2_000L) {
+            fixture.rawStatusOf(retry.messageId) == 502
+        }
+        assertEquals("回退态仍 104", 104, fixture.statusOf(retry.messageId))
+        assertEquals("终态 raw=502", 502, fixture.rawStatusOf(terminal.messageId))
+        assertEquals("回退态 raw=502", 502, fixture.rawStatusOf(retry.messageId))
+    }
+
+    /**
+     * QD-13:同是 MANUAL_RETRY 终态(106),自动下载(104)补 DEFERRED NotifyResp、
+     * 手动下载(102)不补（旧 processBackgroundResponse :344-352 的 autoDownload 门）。
+     * 两段用两个 engine 顺序执行，各起一个订阅隔离：
+     * 手动段先跑（记录保持为空），自动段后跑（记录恰一条）。
+     */
+    @Test
+    fun autoTerminal106_sendsDeferred_manualDoesNot() = runTest(timeout = 10.seconds) {
+        fixture.mms!!.nextDownloadOutcome = { MmsDownloadResult(MmsErrorKind.MANUAL_RETRY, 0) }
+
+        // 手动行(102):MANUAL_RETRY → 106,但无 DEFERRED。
+        val manual = fixture.seedDownload(status = 102, transactionId = "T-manual")
+        val manualEngine = fixture.newEngine(this)
+
+        manualEngine.enqueueDownload(manual.messageId)
+
+        fixture.awaitStatus(manual.messageId, 106)
+        assertTrue("手动下载不补 DEFERRED", fixture.mms!!.deferredCalls.isEmpty())
+
+        // 自动行(104):MANUAL_RETRY → 106 + DEFERRED。
+        val auto = fixture.seedDownload(
+            subId = 2,
+            received = 2_000L,
+            status = 104,
+            transactionId = "T-auto",
+        )
+        val autoEngine = fixture.newEngine(this)
+
+        autoEngine.enqueueDownload(auto.messageId)
+
+        fixture.awaitStatus(auto.messageId, 106)
+        fixture.awaitUntil("auto terminal deferred resp", 2_000L) {
+            fixture.mms!!.deferredCalls.isNotEmpty()
+        }
+        assertEquals(listOf(2 to "T-auto"), fixture.mms!!.deferredCalls.toList())
     }
 }
