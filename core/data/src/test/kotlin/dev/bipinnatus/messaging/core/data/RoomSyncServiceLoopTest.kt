@@ -220,6 +220,35 @@ class RoomSyncServiceLoopTest {
         assertEquals(tAfterBackoff, dataStore.getLastSyncTimestamp())
     }
 
+    /**
+     * SO-10:删除后仍有剩余行时,会话元数据刷新为剩余最新(旧 Batch.updateConversations
+     * 的删除分支);会话本身保留。
+     */
+    @Test
+    fun deleteWithRemainingRows_refreshesConversationMetadata() = runBlocking {
+        seedRemoteSms(id = 1L, dateMillis = 900_000L, type = 1)
+        seedRemoteSms(id = 2L, dateMillis = 950_000L, type = 1)
+        service.sync(full = true, startTimestamp = T_FULL)
+        assertEquals(1, countRows("conversations"))
+
+        val tAfterBackoff = T_FULL + 60L * 60L * 1000L
+        clock.nowMillis = tAfterBackoff
+        smsProvider.db().delete("sms", "_id = 2", null)
+
+        val second = service.sync(full = false, startTimestamp = tAfterBackoff)
+
+        assertTrue(second.promotedToFull)
+        assertEquals(1, second.smsDeleted)
+        val remainingId = queryLong("SELECT _id FROM messages")!!
+        val conversation = queryRow(
+            "SELECT sort_timestamp, latest_message_id, snippet_text FROM conversations",
+        )!!
+        assertEquals("sort 回落到剩余最新", 900_000L, conversation.long("sort_timestamp"))
+        assertEquals("latest 指向剩余行", remainingId, conversation.long("latest_message_id"))
+        assertEquals("snippet 取剩余行正文", "sync 1", conversation.string("snippet_text"))
+        assertEquals("非空会话保留", 1, countRows("conversations"))
+    }
+
     // ------------------------------------------------------------------
     // C1 场景 3:增量窗口只拉新增;全量水位不动
     // ------------------------------------------------------------------

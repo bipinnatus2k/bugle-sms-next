@@ -360,6 +360,13 @@ internal class QueueEngineFixture(context: Context) {
             c.getInt(0)
         }
 
+    fun rawStatusOf(messageId: Long): Int? =
+        db.openHelper.writableDatabase
+            .query("SELECT raw_status FROM messages WHERE _id = $messageId")
+            .use { cursor ->
+                if (!cursor.moveToFirst()) null else cursor.getInt(0)
+            }
+
     suspend fun awaitStatus(messageId: Long, expected: Int, timeoutMillis: Long = 10_000L) {
         val deadline = System.currentTimeMillis() + timeoutMillis
         while (true) {

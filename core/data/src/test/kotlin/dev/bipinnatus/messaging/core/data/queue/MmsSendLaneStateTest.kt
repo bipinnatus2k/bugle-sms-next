@@ -227,4 +227,26 @@ class MmsSendLaneStateTest {
         fixture.awaitStatus(smsRow.messageId, 1)
         assertEquals(listOf("mms", "sms"), order.toList())
     }
+
+    /** QM-12:raw_status 在重试态与终态都落到行上（旧 :244-246 / :375-378）。 */
+    @Test
+    fun rawStatus_landsOnRetryAndTerminal() = runTest(timeout = 10.seconds) {
+        val terminal = fixture.seedMmsSend(status = 4, received = 1_000L)
+        val retry = fixture.seedMmsSend(status = 4, received = 2_000L)
+        fixture.mms!!.nextSendOutcome = { row ->
+            if (row.id == terminal.messageId) {
+                MmsSendResult(SendOutcome.FAILED_PERMANENT, "content://mms/sent-fake", 0)
+            } else {
+                MmsSendResult(SendOutcome.FAILED_RETRY, "content://mms/sent-fake", 503)
+            }
+        }
+        val engine = fixture.newEngine(this)
+
+        engine.enqueue(terminal.messageId)
+
+        fixture.awaitStatus(terminal.messageId, 8)
+        fixture.awaitStatus(retry.messageId, 7)
+        assertEquals("终态 raw=0", 0, fixture.rawStatusOf(terminal.messageId))
+        assertEquals("重试态 raw=503", 503, fixture.rawStatusOf(retry.messageId))
+    }
 }

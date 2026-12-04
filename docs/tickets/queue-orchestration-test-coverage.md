@@ -52,7 +52,9 @@
   (`smsOutgoing_usesSelfAsSender_andSentTimestamp`)、SI-05
   (`observeInitialSyncPending_trueThenFalse`)、SI-06
   (`countQueryFailure_treatedAsSynchronized`)、SI-07
-  (`duplicateLocalRows_sameTimestamp_deletedOnce`)、SO-12 (`deleteChunksAt128`)。
+  (`duplicateLocalRows_sameTimestamp_deletedOnce`)、SO-12 (`deleteChunksAt128`)、
+  QM-12 (`rawStatus_landsOnRetryAndTerminal`)、SO-10
+  (`deleteWithRemainingRows_refreshesConversationMetadata`)。
 - **缺陷修正（2026-12-04，QM-10 红暴露）**：`drain` 收尾 `retryCounter.reset` 原以
   `peekOldestPending == null` 为门——该查询不分协议，MMS-only 排水会把 SMS 退避账本清零
   （跨车道互踩的另一半）。现改为 `dispatchedSms && countPendingSms(protocol=0)==0`，
@@ -62,8 +64,8 @@
   可读到已提交的 105，测试线程轮询却只看到 104/未完成，测试红但非产品缺陷。需给夹具加
   "真实时钟/可控发送闸门"（或等价的可控调度器），留作 Phase 2 后续；在补上之前不以放宽断言
   的方式绕过。
-- **仍缺（按票面 ID）**：QS-09、QS-10（见上）、QS-15（多收件人紧急号需核）；QM-12..13；
-  QD-07..09/11..13；QT-09..12；SI-02、SI-08、SI-08b；SO-10..11；OR-04..09、OR-12..32；
+- **仍缺（按票面 ID）**：QS-09、QS-10（见上）、QS-15（多收件人紧急号需核）；QM-13；
+  QD-07..09/11..13；QT-09..12；SI-02、SI-08、SI-08b；SO-11；OR-04..09、OR-12..32；
   E2E-01..06（Phase 4）；Phase 5 全部。
 - §1.1 的「现有」列与行号引用以本节为准；原表保留作设计依据。
 
