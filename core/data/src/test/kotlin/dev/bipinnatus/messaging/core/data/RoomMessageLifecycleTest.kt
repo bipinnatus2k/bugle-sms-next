@@ -148,6 +148,58 @@ class RoomMessageLifecycleTest {
         assertEquals(1, messageStatus(messageId)) // 状态不动
     }
 
+    /** OR-09:不存在的 id → 删除 no-op(无异常、无 telephony 删)。 */
+    @Test
+    fun deleteMessage_missingRow_noOp() = runTest {
+        ops.deleteMessage(Long.MAX_VALUE)
+
+        assertEquals(emptyList<String>(), deletedUris)
+        assertEquals(0, count("SELECT COUNT(*) FROM messages"))
+    }
+
+    /** OR-10:MMS 重发 retry_start 秒取整,并返回消息 self 的 subId。 */
+    @Test
+    fun resendMms_roundsTimestamp_andReturnsSubId() = runTest {
+        val conversationId = createConversation()
+        val messageId = insertMessage(
+            conversationId,
+            defaultSelfId(),
+            status = 8,
+            protocol = 1,
+            uri = null,
+        )
+
+        val subId = ops.resendMessage(messageId)
+
+        assertEquals(-1, subId) // 默认 self 行的 sub_id
+        assertEquals(4, messageStatus(messageId))
+        val retryStart = db.query(
+            "SELECT retry_start_timestamp FROM messages WHERE _id=?",
+            arrayOf(messageId.toString()),
+        ).use {
+            assertTrue(it.moveToFirst())
+            it.getLong(0)
+        }
+        assertTrue("retry_start = now", retryStart > 0)
+        assertEquals("MMS 秒取整", 0L, retryStart % 1000L)
+    }
+
+    /** OR-11:状态 9(故障/紧急号终态)不可重发(旧 canResendMessage 只认 8)。 */
+    @Test
+    fun resendStatus9_notResendable() = runTest {
+        val conversationId = createConversation()
+        val messageId = insertMessage(
+            conversationId,
+            defaultSelfId(),
+            status = 9,
+            protocol = 0,
+            uri = null,
+        )
+
+        assertNull(ops.resendMessage(messageId))
+        assertEquals(9, messageStatus(messageId))
+    }
+
     @Test
     fun redownloadManualDownloadMessage_flipsToRetrying() = runTest {
         val conversationId = createConversation()

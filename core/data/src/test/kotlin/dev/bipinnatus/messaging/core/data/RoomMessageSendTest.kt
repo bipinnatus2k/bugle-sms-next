@@ -233,6 +233,60 @@ class RoomMessageSendTest {
         assertEquals(0, count("SELECT COUNT(*) FROM messages WHERE message_status=3"))
     }
 
+    /** OR-07:草稿 received_timestamp = now(旧 createDraftSmsMessage :716)。 */
+    @Test
+    fun writeDraft_receivedTimestampIsNow() = runTest {
+        val conversationId = createConversation("+8610001")
+        val before = System.currentTimeMillis()
+
+        val draftId = ops.writeDraft(conversationId, "draft text")
+
+        val after = System.currentTimeMillis()
+        assertTrue(draftId != null)
+        val received = db.query(
+            "SELECT received_timestamp FROM messages WHERE _id=?",
+            arrayOf(draftId.toString()),
+        ).use {
+            assertTrue(it.moveToFirst())
+            it.getLong(0)
+        }
+        assertTrue("received = now", received in (before - 2_000L)..(after + 2_000L))
+    }
+
+    /** OR-07:会话缺失 → null,不落草稿行(旧 writeDraftMessage :412-417)。 */
+    @Test
+    fun writeDraft_missingConversation_returnsNull() = runTest {
+        assertNull(ops.writeDraft(Long.MAX_VALUE, "draft text"))
+        assertEquals(0, count("SELECT COUNT(*) FROM messages WHERE message_status=3"))
+    }
+
+    /**
+     * OR-08:写新草稿时旧草稿的附件部件必须回收(旧 :1420-1438 孤儿附件腿):
+     * 回调收到旧 uri,旧草稿行删除。
+     */
+    @Test
+    fun writeDraft_orphanAttachmentsDestroyed() = runTest {
+        val conversationId = createConversation("+8610001")
+        val legacyDraft = android.content.ContentValues().apply {
+            put("conversation_id", conversationId)
+            put("message_status", 3)
+            put("message_protocol", 0)
+            put("received_timestamp", 1L)
+        }
+        val legacyDraftId = db.insert(
+            "messages",
+            android.database.sqlite.SQLiteDatabase.CONFLICT_NONE,
+            legacyDraft,
+        )
+        insertRawPart(legacyDraftId, conversationId, uri = "content://scratch/orphan-draft")
+
+        val newDraftId = ops.writeDraft(conversationId, "new draft")
+
+        assertTrue(newDraftId != null && newDraftId != legacyDraftId)
+        assertEquals(listOf("content://scratch/orphan-draft"), destroyedOrphans)
+        assertEquals(0, count("SELECT COUNT(*) FROM messages WHERE _id=$legacyDraftId"))
+    }
+
     private fun insertRawPart(messageId: Long, conversationId: Long, uri: String) {
         val values = android.content.ContentValues()
         values.put("message_id", messageId)

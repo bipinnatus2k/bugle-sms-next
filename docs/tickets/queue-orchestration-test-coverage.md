@@ -64,9 +64,15 @@
   可读到已提交的 105，测试线程轮询却只看到 104/未完成，测试红但非产品缺陷。需给夹具加
   "真实时钟/可控发送闸门"（或等价的可控调度器），留作 Phase 2 后续；在补上之前不以放宽断言
   的方式绕过。
-- **仍缺（按票面 ID）**：QS-09、QS-10（见上）、QS-15（多收件人紧急号需核）；QM-13；
-  QD-07..09/11..13；QT-09..12；SI-02、SI-08、SI-08b；SO-11；OR-04..09、OR-12..32；
-  E2E-01..06（Phase 4）；Phase 5 全部。
+- **2026-12-06 P3-0 复核 + P3-1/2 落地**：OR-07（`writeDraft_receivedTimestampIsNow`、
+  `writeDraft_missingConversation_returnsNull`，状态 3/清行/清列/seen/read 由既有
+  `writeDraft_createsDraftRow_andEmptyBodyClearsIt` 覆盖）、OR-08
+  （`writeDraft_orphanAttachmentsDestroyed`）、OR-09（`deleteMessage_missingRow_noOp`）、
+  OR-10（`resendMms_roundsTimestamp_andReturnsSubId`）、OR-11
+  （`resendStatus9_notResendable`）。OR-13..29 复核结论：仅 OR-15/18/19 有邻近覆盖
+  （GetOrCreate/Sanitize），其余无直接测试，按 P3-3..6 批次推进。
+- **仍缺（按票面 ID）**：QS-10（闸门夹具）；QD-07/08/11（闸门夹具）；SI-02（取消注入）；
+  SO-11（失败注入）；OR-13..29；E2E-01..06（Phase 4）；Phase 5 全部。
 - §1.1 的「现有」列与行号引用以本节为准；原表保留作设计依据。
 
 ---
