@@ -532,6 +532,8 @@ class SendQueueEngineTest {
 
         engine.enqueue(seeded.messageId)
         awaitUntil { statusOf(seeded.messageId) == 7 } // 首次失败 → AWAITING_RETRY(终态快照)
+        // 状态落库与退避扳机是两次外部效果,慢 runner 上后者可能晚一帧(CI 实测)。
+        awaitUntil { trigger.delayedPokes.isNotEmpty() }
         assertEquals(1, retryCounter.get(SEED_SUB_ID))
         assertEquals(listOf(5_000L to SEED_SUB_ID), trigger.delayedPokes.toList())
 
@@ -751,6 +753,8 @@ class SendQueueEngineTest {
         engine.enqueue(seeded.messageId)
 
         awaitUntil { statusOf(seeded.messageId) == 1 }
+        // markComplete 与 retryCounter.reset 是两步,后者可能晚一帧(CI 实测)。
+        awaitUntil { retryCounter.get(SEED_SUB_ID) == 0 }
         assertEquals(listOf(SEED_SUB_ID), trigger.nowPokes.toList()) // 恰一次(ADR-0002 决定 2)
         assertTrue(trigger.delayedPokes.isEmpty()) // 成功路径无退避
         // 成功清零重试计数(旧 setRetry(0),ProcessPendingMessagesAction.java:86)
