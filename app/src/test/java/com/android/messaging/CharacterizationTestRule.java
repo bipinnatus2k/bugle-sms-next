@@ -15,6 +15,7 @@
  */
 package com.android.messaging;
 
+import android.app.NotificationManager;
 import android.content.Context;
 
 import com.android.messaging.datamodel.action.SyncAccessTestDouble;
@@ -119,6 +120,12 @@ public class CharacterizationTestRule implements TestRule {
     }
 
     private void tearDown() throws Exception {
+        // S16 flake fix: normal-receive tests post notifications from background work; if the
+        // post lands after this test returns it surfaces inside the NEXT test method (measured:
+        // CLASS_0 "no notification" assertion failed ~1/3 of full runs). Drain the effect while
+        // this test's NotificationManager is still the current one, before closing the DB and
+        // resetting statics.
+        awaitNotificationQuiescence();
         SyncAccessTestDouble.INSTANCE.clear();
         if (mExecutor != null) {
             mExecutor.shutdownNow();
@@ -156,6 +163,35 @@ public class CharacterizationTestRule implements TestRule {
         QueueEngineAccess.INSTANCE.setTestOverride(null);
         ConversationUiReadAccess.INSTANCE.setTestOverride(null);
         ConversationSelfIdNotifierAccess.INSTANCE.setTestOverride(null);
+    }
+
+    /**
+     * Wait until the active-notification count stops changing (or 2s), so asynchronous
+     * notification posts triggered by the current test are observed and settled here instead
+     * of leaking into the next Robolectric sandbox.
+     */
+    private void awaitNotificationQuiescence() throws InterruptedException {
+        final NotificationManager manager = (NotificationManager) mAppContext
+                .getSystemService(Context.NOTIFICATION_SERVICE);
+        if (manager == null) {
+            return;
+        }
+        final long deadline = System.currentTimeMillis() + 2_000L;
+        int lastCount = -1;
+        int stableRounds = 0;
+        while (System.currentTimeMillis() < deadline) {
+            final int currentCount = manager.getActiveNotifications().length;
+            if (currentCount == lastCount) {
+                stableRounds++;
+                if (stableRounds >= 4) {
+                    return;
+                }
+            } else {
+                stableRounds = 0;
+                lastCount = currentCount;
+            }
+            Thread.sleep(25L);
+        }
     }
 
     /** The Robolectric application context for the current test. */

@@ -67,10 +67,12 @@
   `-PunitTestMinCoverage=60 -PunitTestMinBranchCoverage=50` 绿。
 - 全量模拟 CI:`./gradlew testDebugUnitTest jacocoUnitTestVerification
   -PciSkipScreenshotTracks=true` → BUILD SUCCESSFUL(2m44s,Windows,本地缓存)。
-- **已知 flake**:`:app` 首次冷构建全量运行时
+- **已修 flake（2026-12-06）**：`:app` 的
   `ReceiveSmsMessageActionCharacterizationTest#deliverSmsMessagesRoutesClassZeroToActivityWithoutAnyDbWrite`
-  报 `expected:<0> but was:<1>`(`activeNotifications`);随后单类与 5 次全量 rerun 均绿。
-  疑似跨测试通知泄漏/时序。CI 若复现,按 flake 处理(隔离或修泄漏),不得靠放宽断言。
+  曾报 `expected:<0> but was:<1>`（`activeNotifications`）。根因 = 正常接收测试的异步通知在
+  **下一个测试方法期间**才落地（Robolectric 每方法一个新 NotificationManager）；修法 =
+  `CharacterizationTestRule.tearDown` 先 `awaitNotificationQuiescence()` 等通知计数稳定
+  （≤2s），再关库/复位静态。修复后 `:app:testDebugUnitTest --rerun` **5/5 绿**。不放宽断言。
 
 ## 4. 后续
 
