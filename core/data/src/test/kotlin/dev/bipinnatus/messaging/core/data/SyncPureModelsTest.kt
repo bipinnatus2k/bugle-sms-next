@@ -236,21 +236,23 @@ class SyncPureModelsTest {
     }
 
     /**
-     * 值语义（票面 OR-30）只要求 unknown 列裁剪 / fromRow 往返 / displayName 回退，
-     * 不锁定 equals/copy 的实现形态——`SyncParticipant` 是否值相等由模型实现决定，
-     * 把它写成契约会在模型改为 data class 时误报（复核发现，2026-12-06 移除）。
+     * 业务面(旧 ParticipantData.getFromRawPhoneBySimLocale :251-262):同一个原始号码
+     * 两次构造必须得到同一个归一化去重键(normalized destination),get-or-create 才能
+     * 复用同一参与者行;显示名按 full/first/display/"Unknown sender" 回退。
+     * 对象是否值相等不是业务要求——DB 身份键 = normalized/contact,而非 Kotlin `==`。
      */
     @Test
-    fun syncParticipant_valueSemantics_cropRoundTripAndFallback() {
+    fun syncParticipant_sameNumberSameDedupeKey_andDisplayFallback() {
         val first = SyncParticipant.fromRawPhoneBySimLocale("2025550123", 1, usCodec())
         val second = SyncParticipant.fromRawPhoneBySimLocale("2025550123", 1, usCodec())
 
-        assertEquals("同值实例逐字段一致（不依赖 equals）", first.sendDestination, second.sendDestination)
-        assertEquals(first.normalizedDestination, second.normalizedDestination)
-        assertEquals(first.displayDestination, second.displayDestination)
-        assertEquals(first.subId, second.subId)
-        assertEquals(first.slotId, second.slotId)
-        assertEquals(first.contactId, second.contactId)
+        assertEquals("同号 → 同一去重键", first.normalizedDestination, second.normalizedDestination)
+        assertEquals("同号 → 同一联系人键", first.contactId, second.contactId)
+        assertEquals(
+            "无联系人名 → 回退到显示号码",
+            first.displayDestination,
+            first.displayName(preferFullName = true),
+        )
     }
 
     // ---------------------------------------------------------------------

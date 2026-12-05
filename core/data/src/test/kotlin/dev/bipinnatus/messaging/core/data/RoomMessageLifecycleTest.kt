@@ -29,9 +29,16 @@ import org.robolectric.annotation.Config
  *  - 重下载 = 仅 DOWNLOAD_FAILED(106)/YET_TO_MANUAL_DOWNLOAD(101)态,状态回
  *    RETRYING_MANUAL_DOWNLOAD(102);次用户恒拒绝(OR-12)。
  *
- * 票面 OR-12 原文:`101/106/100/107 + 次用户 → 仅 101/106 且非次用户回到 102;返回
- * subId`。票面**没有**"非默认订阅拒绝门":`self` 行 sub != -1 的 101/106 行照常放行
- * 并原样返回该 sub(仓储据此 poke),这正是"返回 subId"的要求,不是偏差。
+ * 用户可见面(旧 ConversationMessageView.java:322-350 + res/values/strings.xml:119-134):
+ * 101 显示 "New MMS message to download"/"Tap to download";106 显示 "Couldn't download";
+ * 选中态为 "Download or delete";107 显示 "Message expired or not available" 且不提供重试;
+ * 次用户不显示下载入口。点击/选择下载 = RedownloadMmsAction(类注释 "manually start an
+ * MMS download after failed or manual mms download"):canRedownloadMessage 只放行
+ * 101/106 且非次用户,状态回 102、retry_start=now,并按消息 self 的订阅排水(这是
+ * "返回 subId"的必要性),同时立即刷新通知以撤掉 heads-up。
+ *
+ * 票面 OR-12 是这些体验的测试投影:`101/106/100/107 + 次用户 → 仅 101/106 且非次用户
+ * 回到 102;返回 subId`。票面没有"非默认订阅拒绝门"——返回该 sub 正是业务要求。
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
@@ -207,9 +214,10 @@ class RoomMessageLifecycleTest {
     }
 
     /**
-     * OR-12 的「返回 subId」面（票面原文要求）:`redownloadMms` 只过滤次用户与状态,
-     * 没有订阅号拒绝门。self 行 sub=2 的 106 行照常 → 102 且返回 2,仓储用返回的
-     * sub 调 queuePoke(2),而不是 -1/系统默认;拒绝分支不新增 poke。
+     * 业务面:`RedownloadMmsAction` 用消息 self 的订阅排水(旧 :91-92
+     * getSelfSubscriptionId),所以 106 行 sub=2 时必须返回 2,仓储才能 poke 到正确的
+     * SIM;返回系统默认会让重试走错卡。拒绝分支(100/非法 id)不新增 poke,但通知仍
+     * 无条件刷新(撤掉下载失败的 heads-up)。
      *
      * 同时锁定仓储的尾腿:`redownloadMms` 无论允许、拒绝(100)还是 messageId 非法,
      * 都无条件 `updateMessages` + `updateErrors`(旧 UPDATE_ALL,清 heads-up),poke
