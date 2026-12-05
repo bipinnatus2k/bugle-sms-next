@@ -1,17 +1,23 @@
-name: Pull request checks
+name: Dev branch checks
 
 # CI lives on the long-lived `dev` integration branch, not on task branches
-# (user ruling 2026-12-04). The workflow file must exist on the PR's base branch
-# for GitHub to run it, so every PR must target `dev`.
+# (user ruling 2026-12-04). Runs on pushes to dev (so the branch itself is
+# verified right after a push) and on PRs targeting dev (so a PR's merge result
+# is gated). A PR's workflow file comes from its base branch, hence dev must
+# carry this file before any PR gate can exist.
 on:
+  push:
+    branches: [dev]
   pull_request:
     branches: [dev]
 
 permissions:
   contents: read
 
+# The PR number is empty on push events; keying the group by ref covers both
+# (push: refs/heads/dev, PR: refs/pull/N/merge) without cross-event cancellation.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
+  group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:

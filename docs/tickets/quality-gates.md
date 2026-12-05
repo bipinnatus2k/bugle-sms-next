@@ -46,8 +46,9 @@
 
 ## 2. CI(GitHub Actions)
 
-- 文件:`.github/workflows/build.yml`;触发:`pull_request` → **`dev`**(唯一集成分支);
-  `contents: read` + 并发取消。
+- 文件:`.github/workflows/build.yml`;触发:**push → `dev`** 与 **PR → `dev`**(push 让分支本身
+  提交后即可验证;PR 用 base 分支的 workflow 文件,故 dev 必须先带此文件)。并发组按
+  `github.ref` 去重(PR number 在 push 事件为空)。`contents: read` + 并发取消。
 - 三个 job(全部 JDK 21 运行 Gradle / 测试;编译目标仍 Java 17,约定单源):
   1. `build-debug-apk`:`./gradlew :app:assembleDebug`
   2. `detekt`:`./gradlew detekt`
