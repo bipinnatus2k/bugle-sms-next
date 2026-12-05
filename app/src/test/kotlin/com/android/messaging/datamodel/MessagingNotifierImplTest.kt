@@ -17,7 +17,9 @@ package com.android.messaging.datamodel
 
 import android.app.NotificationManager
 import android.content.Context
+import android.net.Uri
 import com.android.messaging.CharacterizationTestApplication
+import com.android.messaging.receiver.NotificationReceiver
 import dev.bipinnatus.messaging.core.data.BugleDatabase
 import kotlinx.coroutines.test.runTest
 import org.junit.After
@@ -30,6 +32,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows
 import org.robolectric.annotation.Config
 
 /**
@@ -249,7 +252,12 @@ class MessagingNotifierImplTest {
     // ---- u9 T3:验证码通知动作(latest 行带码 → 动作在场;意图自包含,receiver 测试
     // 另行覆盖剪贴板/取消腿)-----------------------------------------------------
 
-    private fun seedCodeConversation(convId: Long, messageId: Long, code: String?) {
+    private fun seedCodeConversation(convId: Long, messageId: Long, code: String?) =
+        seedConversation(convId, messageId, status = 100, code = code)
+
+    /** 会话 + 单条未读消息种子:status 100 普通未读 / 101 待手动下载;code 非空时补
+     * message_analysis 行(验证码通知动作的数据源)。 */
+    private fun seedConversation(convId: Long, messageId: Long, status: Int, code: String?) {
         val received = System.currentTimeMillis() - 30_000L
         exec(
             "INSERT INTO conversations (_id, sort_timestamp, archive_status, name) " +
@@ -257,7 +265,7 @@ class MessagingNotifierImplTest {
         )
         exec(
             "INSERT INTO messages (_id, conversation_id, message_status, received_timestamp, " +
-                "read, seen) VALUES ($messageId, $convId, 100, $received, 0, 0)",
+                "read, seen) VALUES ($messageId, $convId, $status, $received, 0, 0)",
         )
         exec(
             "INSERT INTO parts (_id, message_id, conversation_id, text, content_type) " +
@@ -303,6 +311,48 @@ class MessagingNotifierImplTest {
         assertTrue(
             "无码行不得挂复制动作(动作集 = ${posted.actions.orEmpty().map { it.title }})",
             posted.actions.orEmpty().none { it.title == copyTitle },
+        )
+    }
+
+    // ---- 101 待手动下载:通知「下载」动作回归(旧 BugleNotifications.addDownloadMmsAction;
+    // 106 失败汇总通知不挂,旧实现亦无)---------------------------------------------------
+
+    @Test
+    fun updateMessages_latestRowNeedsManualDownload_addsDownloadAction() = runTest {
+        seedConversation(convId = 105, messageId = 106, status = 101, code = null)
+
+        notifier.updateMessages(silent = false, conversationId = null)
+
+        val posted = manager.activeNotifications.single { it.id == 105 }.notification
+        val downloadTitle = RuntimeEnvironment.getApplication()
+            .getString(com.android.messaging.R.string.notification_download_mms)
+        val actions = posted.actions.orEmpty()
+        val downloadAction = actions.firstOrNull { it.title == downloadTitle }
+            ?: error("101 最新行必须挂「下载」动作(动作集 = ${actions.map { it.title }})")
+        // 动作意图契约(旧 addDownloadMmsAction):receiver + ACTION_MANUAL_REDOWNLOAD_MMS
+        // + data/extra 消息 id。Robolectric 经 ShadowPendingIntent.savedIntent 观测。
+        val saved = Shadows.shadowOf(downloadAction.actionIntent).savedIntent
+        assertEquals(NotificationReceiver.ACTION_MANUAL_REDOWNLOAD_MMS, saved.action)
+        assertEquals(Uri.parse("bugle-message://106"), saved.data)
+        assertEquals(
+            "106",
+            saved.getStringExtra(NotificationReceiver.EXTRA_REDOWNLOAD_MESSAGE_ID),
+        )
+        assertEquals(NotificationReceiver::class.java.name, saved.component?.className)
+    }
+
+    @Test
+    fun updateMessages_latestRowNormalUnread_hasNoDownloadAction() = runTest {
+        seedConversation(convId = 107, messageId = 108, status = 100, code = null)
+
+        notifier.updateMessages(silent = false, conversationId = null)
+
+        val posted = manager.activeNotifications.single { it.id == 107 }.notification
+        val downloadTitle = RuntimeEnvironment.getApplication()
+            .getString(com.android.messaging.R.string.notification_download_mms)
+        assertTrue(
+            "100(普通未读)不得挂「下载」动作(动作集 = ${posted.actions.orEmpty().map { it.title }})",
+            posted.actions.orEmpty().none { it.title == downloadTitle },
         )
     }
 }

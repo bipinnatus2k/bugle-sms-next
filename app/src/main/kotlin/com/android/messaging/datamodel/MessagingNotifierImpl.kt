@@ -358,6 +358,37 @@ class MessagingNotifierImpl @Inject constructor(
         if (!silent) {
             builder.setDefaults(Notification.DEFAULT_ALL)
         }
+        // 通知「下载」动作回归(旧 BugleNotifications.addDownloadMmsAction):最新未读行
+        // 为 101(待手动下载彩信)时挂 Download;intent 契约逐字保留(receiver 消费分支
+        // 在岗,状态门/次用户门由仓储层负责)。106 失败汇总通知不挂(旧实现亦无)。
+        if (latest.isManualDownloadNeeded) {
+            val redownloadIntent =
+                Intent(context, com.android.messaging.receiver.NotificationReceiver::class.java)
+                    .setAction(
+                        com.android.messaging.receiver.NotificationReceiver
+                            .ACTION_MANUAL_REDOWNLOAD_MMS,
+                    )
+                    // data 保证跨消息 PendingIntent 唯一(requestCode 固定 0,同旧)。
+                    .setData(android.net.Uri.parse("bugle-message://" + latest.messageId))
+                    .putExtra(
+                        com.android.messaging.receiver.NotificationReceiver
+                            .EXTRA_REDOWNLOAD_MESSAGE_ID,
+                        latest.messageId.toString(),
+                    )
+            val downloadPendingIntent = PendingIntent.getBroadcast(
+                context,
+                0, // request code, data uri 已保证唯一(旧注释)
+                redownloadIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            )
+            builder.addAction(
+                NotificationCompat.Action.Builder(
+                    R.drawable.ic_file_download_light,
+                    context.getString(R.string.notification_download_mms),
+                    downloadPendingIntent,
+                ).build(),
+            )
+        }
         // 快捷回复(旧 UIIntents.getPendingIntentForSendingMessageToConversation,
         // RemoteInputEntrypointActivity 零漂移)。Factory 未就绪环境(独立测试)跳过。
         try {
