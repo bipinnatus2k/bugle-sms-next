@@ -29,9 +29,9 @@ import org.robolectric.annotation.Config
  *  - 重下载 = 仅 DOWNLOAD_FAILED(106)/YET_TO_MANUAL_DOWNLOAD(101)态,状态回
  *    RETRYING_MANUAL_DOWNLOAD(102);次用户恒拒绝(OR-12)。
  *
- * 票面 OR-12 写的「101/106/次用户/非默认订阅」里,**非默认订阅不是拒绝门**:当前
- * 实现只过滤次用户与状态,`self` 行 sub != -1 的 106 行照常放行并原样返回该 sub,
- * 仓储据此 poke(偏差登记见 `repositoryRedownloadMms_...` 用例注释)。
+ * 票面 OR-12 原文:`101/106/100/107 + 次用户 → 仅 101/106 且非次用户回到 102;返回
+ * subId`。票面**没有**"非默认订阅拒绝门":`self` 行 sub != -1 的 101/106 行照常放行
+ * 并原样返回该 sub(仓储据此 poke),这正是"返回 subId"的要求,不是偏差。
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
@@ -207,16 +207,16 @@ class RoomMessageLifecycleTest {
     }
 
     /**
-     * OR-12 的「非默认订阅」面(票面偏差登记):当前 `redownloadMms` **没有**订阅号
-     * 拒绝门——只过滤次用户与状态。self 行 sub=2 的 106 行照常 → 102 且返回 2,
-     * 仓储用返回的 sub 调 queuePoke(2),而不是 -1/系统默认。
+     * OR-12 的「返回 subId」面（票面原文要求）:`redownloadMms` 只过滤次用户与状态,
+     * 没有订阅号拒绝门。self 行 sub=2 的 106 行照常 → 102 且返回 2,仓储用返回的
+     * sub 调 queuePoke(2),而不是 -1/系统默认;拒绝分支不新增 poke。
      *
      * 同时锁定仓储的尾腿:`redownloadMms` 无论允许、拒绝(100)还是 messageId 非法,
      * 都无条件 `updateMessages` + `updateErrors`(旧 UPDATE_ALL,清 heads-up),poke
      * 只在编排器返回非 null 时发生。
      */
     @Test
-    fun repositoryRedownloadMms_nonDefaultSubscription_pokesReturnedSubId() = runTest {
+    fun repositoryRedownloadMms_returnsSelfSubId_andPokesIt() = runTest {
         val conversationId = createConversation()
         val selfId2 = ops.getOrCreateParticipant(SyncParticipant.selfParticipant(2))
         val retryable = insertMessage(conversationId, selfId2, status = 106, protocol = 1, uri = null)

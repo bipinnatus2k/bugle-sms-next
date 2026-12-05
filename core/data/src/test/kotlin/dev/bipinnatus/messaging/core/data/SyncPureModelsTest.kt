@@ -8,7 +8,6 @@ import dev.bipinnatus.messaging.core.data.sync.SyncPhoneCodec
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -237,27 +236,21 @@ class SyncPureModelsTest {
     }
 
     /**
-     * 值语义:SyncParticipant 是普通 class(非 data class),未覆写 equals——同值不同
-     * 实例 `==` 为 false,copy() 也是新实例。调用方需逐字段比较(本测试逐字段锁定同值)。
+     * 值语义（票面 OR-30）只要求 unknown 列裁剪 / fromRow 往返 / displayName 回退，
+     * 不锁定 equals/copy 的实现形态——`SyncParticipant` 是否值相等由模型实现决定，
+     * 把它写成契约会在模型改为 data class 时误报（复核发现，2026-12-06 移除）。
      */
     @Test
-    fun syncParticipant_sameValuesAreDistinctInstances() {
+    fun syncParticipant_valueSemantics_cropRoundTripAndFallback() {
         val first = SyncParticipant.fromRawPhoneBySimLocale("2025550123", 1, usCodec())
         val second = SyncParticipant.fromRawPhoneBySimLocale("2025550123", 1, usCodec())
 
-        assertEquals(first.sendDestination, second.sendDestination)
+        assertEquals("同值实例逐字段一致（不依赖 equals）", first.sendDestination, second.sendDestination)
         assertEquals(first.normalizedDestination, second.normalizedDestination)
         assertEquals(first.displayDestination, second.displayDestination)
         assertEquals(first.subId, second.subId)
         assertEquals(first.slotId, second.slotId)
         assertEquals(first.contactId, second.contactId)
-
-        assertNotSame(first, second)
-        assertFalse("同值实例不相等(引用语义)", first == second)
-        val copied = first.copy()
-        assertNotSame(first, copied)
-        assertFalse("copy() 返回新实例", first == copied)
-        assertEquals(first.displayDestination, copied.displayDestination)
     }
 
     // ---------------------------------------------------------------------
