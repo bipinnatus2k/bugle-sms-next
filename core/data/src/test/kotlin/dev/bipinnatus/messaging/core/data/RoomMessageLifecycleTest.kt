@@ -2,10 +2,13 @@ package dev.bipinnatus.messaging.core.data
 
 import android.content.Context
 import dev.bipinnatus.messaging.core.data.sync.SyncConversationOrchestrator
+import dev.bipinnatus.messaging.core.data.sync.SyncParticipant
+import dev.bipinnatus.messaging.core.domain.MessagingNotifier
 import dev.bipinnatus.messaging.core.domain.TelephonySmsGateway
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -24,7 +27,11 @@ import org.robolectric.annotation.Config
  *  - 重发 = 仅 OUTGOING_FAILED(8)态,状态回 YET_TO_SEND(4)+ retry_start=now
  *    (MMS 取整秒);
  *  - 重下载 = 仅 DOWNLOAD_FAILED(106)/YET_TO_MANUAL_DOWNLOAD(101)态,状态回
- *    RETRYING_MANUAL_DOWNLOAD(102)。
+ *    RETRYING_MANUAL_DOWNLOAD(102);次用户恒拒绝(OR-12)。
+ *
+ * 票面 OR-12 写的「101/106/次用户/非默认订阅」里,**非默认订阅不是拒绝门**:当前
+ * 实现只过滤次用户与状态,`self` 行 sub != -1 的 106 行照常放行并原样返回该 sub,
+ * 仓储据此 poke(偏差登记见 `repositoryRedownloadMms_...` 用例注释)。
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
@@ -146,6 +153,100 @@ class RoomMessageLifecycleTest {
         assertEquals(102, messageStatus(messageId)) // RETRYING_MANUAL_DOWNLOAD
     }
 
+    /**
+     * OR-12 状态门:仅 101(YET_TO_MANUAL_DOWNLOAD)/106(DOWNLOAD_FAILED)放行 → 102;
+     * 100(COMPLETE)/107 等其他状态与缺行一律 null 早退、状态不动(旧
+     * canRedownloadMessage :287-298 只认这两态)。
+     */
+    @Test
+    fun redownloadMms_stateGates_onlyManualAndFailedRetry() = runTest {
+        val conversationId = createConversation()
+        val selfId = defaultSelfId()
+        val manual = insertMessage(conversationId, selfId, status = 101, protocol = 1, uri = null)
+        val failed = insertMessage(conversationId, selfId, status = 106, protocol = 1, uri = null)
+        val complete = insertMessage(conversationId, selfId, status = 100, protocol = 1, uri = null)
+        val other = insertMessage(conversationId, selfId, status = 107, protocol = 1, uri = null)
+
+        assertEquals(-1, ops.redownloadMms(manual)) // 默认 self 行 sub_id
+        assertEquals(102, messageStatus(manual))
+        assertEquals(-1, ops.redownloadMms(failed))
+        assertEquals(102, messageStatus(failed))
+
+        assertNull("已完成(100)不可重下载", ops.redownloadMms(complete))
+        assertEquals(100, messageStatus(complete))
+        assertNull("其他状态(107)不可重下载", ops.redownloadMms(other))
+        assertEquals(107, messageStatus(other))
+        assertNull("缺行不可重下载", ops.redownloadMms(Long.MAX_VALUE))
+    }
+
+    /**
+     * OR-12 次用户门:isSecondaryUser=true 时即使 101 也拒绝——状态不动、仓储不 poke;
+     * 但 `MessageRepository.redownloadMms` 的通知刷新是无条件的(见仓储实现与
+     * NotificationReceiver 的 S9/T3.4 注释),拒绝分支仍刷新消息/错误两面。
+     */
+    @Test
+    fun redownloadMms_secondaryUser_rejected() = runTest {
+        val conversationId = createConversation()
+        val messageId = insertMessage(conversationId, defaultSelfId(), status = 101, protocol = 1, uri = null)
+        val secondaryOps = SyncConversationOrchestrator(
+            database = database,
+            gateway = object : TelephonySmsGateway by FakeTelephonyGateway() {},
+            simCountryForSub = { null },
+            isSecondaryUser = { true },
+        )
+        val notifier = RecordingRedownloadNotifier()
+        val pokes = mutableListOf<Int>()
+        val repository = RoomMessageRepository(secondaryOps, notifier) { pokes += it }
+
+        repository.redownloadMms(messageId.toString())
+
+        assertEquals("次用户不触发 poke", emptyList<Int>(), pokes)
+        assertEquals(101, messageStatus(messageId)) // 状态不动
+        assertEquals(1, notifier.messageRebuilds.size) // 无条件刷新,与是否放行无关
+        assertEquals(1, notifier.errorRebuilds.size)
+    }
+
+    /**
+     * OR-12 的「非默认订阅」面(票面偏差登记):当前 `redownloadMms` **没有**订阅号
+     * 拒绝门——只过滤次用户与状态。self 行 sub=2 的 106 行照常 → 102 且返回 2,
+     * 仓储用返回的 sub 调 queuePoke(2),而不是 -1/系统默认。
+     *
+     * 同时锁定仓储的尾腿:`redownloadMms` 无论允许、拒绝(100)还是 messageId 非法,
+     * 都无条件 `updateMessages` + `updateErrors`(旧 UPDATE_ALL,清 heads-up),poke
+     * 只在编排器返回非 null 时发生。
+     */
+    @Test
+    fun repositoryRedownloadMms_nonDefaultSubscription_pokesReturnedSubId() = runTest {
+        val conversationId = createConversation()
+        val selfId2 = ops.getOrCreateParticipant(SyncParticipant.selfParticipant(2))
+        val retryable = insertMessage(conversationId, selfId2, status = 106, protocol = 1, uri = null)
+        val complete = insertMessage(conversationId, selfId2, status = 100, protocol = 1, uri = null)
+        val notifier = RecordingRedownloadNotifier()
+        val pokes = mutableListOf<Int>()
+        val repository = RoomMessageRepository(ops, notifier) { pokes += it }
+
+        repository.redownloadMms(retryable.toString())
+
+        assertEquals("非默认订阅原样返回并 poke", listOf(2), pokes)
+        assertEquals(102, messageStatus(retryable))
+        assertEquals(1, notifier.messageRebuilds.size)
+        assertEquals(1, notifier.errorRebuilds.size)
+        assertTrue(notifier.messageRebuilds.all { it.first.not() }) // silent=false
+
+        repository.redownloadMms(complete.toString())
+
+        assertEquals("拒绝不新增 poke", listOf(2), pokes)
+        assertEquals(100, messageStatus(complete))
+        assertEquals("拒绝也刷新消息通知", 2, notifier.messageRebuilds.size)
+        assertEquals("拒绝也刷新错误通知", 2, notifier.errorRebuilds.size)
+
+        repository.redownloadMms("not-a-number")
+
+        assertEquals("非法 id 不 poke", listOf(2), pokes)
+        assertEquals("非法 id 也刷新消息通知", 3, notifier.messageRebuilds.size)
+        assertEquals("非法 id 也刷新错误通知", 3, notifier.errorRebuilds.size)
+    }
+
     @Test
     fun deleteMessage_removesRow_andKeepsNonEmptyConversation() = runTest {
         val conversationId = createConversation()
@@ -203,4 +304,27 @@ class RoomMessageLifecycleTest {
         ops.deleteMessage(a)
         assertTrue(deletedUris.contains("content://sms/1"))
     }
+}
+
+/** 重下载通知面记录替身:只实现 `MessageRepository.redownloadMms` 会触达的两条,其余意外调用即炸。 */
+private class RecordingRedownloadNotifier : MessagingNotifier {
+
+    val messageRebuilds = mutableListOf<Pair<Boolean, String?>>()
+    val errorRebuilds = mutableListOf<Boolean>()
+
+    override suspend fun updateMessages(silent: Boolean, conversationId: String?) {
+        messageRebuilds += silent to conversationId
+    }
+
+    override suspend fun updateErrors(silent: Boolean) {
+        errorRebuilds += silent
+    }
+
+    override suspend fun refreshAfterMarkRead(conversationId: String) =
+        error("unexpected refreshAfterMarkRead")
+
+    override suspend fun refreshAfterMarkAllSeen() = error("unexpected refreshAfterMarkAllSeen")
+
+    override suspend fun deleteConversationChannel(conversationId: String) =
+        error("unexpected deleteConversationChannel")
 }
