@@ -77,8 +77,13 @@
 - **2026-12-06 P3-4 落地**：OR-17..19 新增 `SyncParticipantGetOrCreateTest`——未解析
   contactId 先跑 initializer（已解析不刷新）、self/other get-or-create 幂等且键正确、
   sanitize 经公开发送链验证（去重 / 群发剔 self / 全员 self 保留）。
+- **2026-12-06 P3-5 落地**：OR-20..24 + OR-29 新增 `SyncConversationMetadataTest`——snippet
+  多 part 行分隔符拼接 / preview 首个可预览附件 / subject 取 mms_subject；auto-switch 三分支
+  （订阅不同切、slot=-1 不写、self 缺失不切）；被拉黑发送者保持归档（对照未拉黑取消归档）；
+  maybeRefresh latest 已匹配不写、新增行才刷；离开消息形态 latest==leaving 刷 / 不等不刷 /
+  id<0 无条件刷；telephony uri 跳过 NULL。
 - **仍缺（按票面 ID）**：QS-10（闸门夹具）；QD-07/08/11（闸门夹具）；SI-02（取消注入）；
-  SO-11（失败注入）；OR-20..29；E2E-01..06（Phase 4）；Phase 5 全部。
+  SO-11（失败注入）；OR-25..28；E2E-01..06（Phase 4）；Phase 5 全部。
 - §1.1 的「现有」列与行号引用以本节为准；原表保留作设计依据。
 
 ---
