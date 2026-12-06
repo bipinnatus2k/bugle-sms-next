@@ -23,9 +23,9 @@ import dev.bipinnatus.messaging.core.data.sync.SyncConversationOrchestrator
 import dev.bipinnatus.messaging.core.domain.DefaultSmsAppGate
 import dev.bipinnatus.messaging.core.domain.EngineClock
 import dev.bipinnatus.messaging.core.domain.FgsWindow
+import dev.bipinnatus.messaging.core.domain.MessageState
 import dev.bipinnatus.messaging.core.domain.MmsErrorKind
 import dev.bipinnatus.messaging.core.domain.MmsTransport
-import dev.bipinnatus.messaging.core.domain.MessageState
 import dev.bipinnatus.messaging.core.domain.QueueEngineConfig
 import dev.bipinnatus.messaging.core.domain.QueueEngineLimits
 import dev.bipinnatus.messaging.core.domain.QueueNotifier
@@ -40,13 +40,17 @@ import dev.bipinnatus.messaging.core.mmsprotocol.config.MmsConfigStore
 import dev.bipinnatus.messaging.core.mmsprotocol.pdu.PduFacade
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.plus
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.withContext
-import java.util.Collections
+import kotlinx.coroutines.withTimeout
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
@@ -118,29 +122,41 @@ internal class QueueEngineFixture(context: Context) {
         defaultSmsAppGate: DefaultSmsAppGate = DefaultSmsAppGate { true },
         sweepDeadReceipts: suspend () -> Unit = {},
         sendFailureNotifier: SendFailureNotifier = SendFailureNotifier { _, _, _ -> },
-    ): SendQueueEngine = SendQueueEngine(
-        database = db,
-        gateway = gateway,
-        transport = transport,
-        fgsWindow = FgsWindowImpl(window),
-        notifier = notifier,
-        sendFailureNotifier = sendFailureNotifier,
-        clock = clock,
-        subscriptions = SubscriptionCatalog { subscriptions },
-        retryCounter = smsLedger,
-        mmsRetryCounter = mmsLedger,
-        // 上行显式传参：null 时 SendQueueEngine 回退共享账本（见构造参数 KDoc）。
-        trigger = trigger,
-        config = config,
-        isEmergencyNumber = emergency,
-        sweepDeadReceipts = sweepDeadReceipts,
-        defaultSmsAppGate = defaultSmsAppGate,
-        deliveryReportsSource = deliveryReports,
-        mms = mms,
-        scope = testScope.backgroundScope + UnconfinedTestDispatcher(testScope.testScheduler),
-    )
+    ): SendQueueEngine {
+        backgroundJob = testScope.backgroundScope.coroutineContext[Job]
+        return SendQueueEngine(
+            database = db,
+            gateway = gateway,
+            transport = transport,
+            fgsWindow = FgsWindowImpl(window),
+            notifier = notifier,
+            sendFailureNotifier = sendFailureNotifier,
+            clock = clock,
+            subscriptions = SubscriptionCatalog { subscriptions },
+            retryCounter = smsLedger,
+            mmsRetryCounter = mmsLedger,
+            // 上行显式传参：null 时 SendQueueEngine 回退共享账本（见构造参数 KDoc）。
+            trigger = trigger,
+            config = config,
+            isEmergencyNumber = emergency,
+            sweepDeadReceipts = sweepDeadReceipts,
+            defaultSmsAppGate = defaultSmsAppGate,
+            deliveryReportsSource = deliveryReports,
+            mms = mms,
+            scope = testScope.backgroundScope + UnconfinedTestDispatcher(testScope.testScheduler),
+        )
+    }
 
+    private var backgroundJob: Job? = null
+
+    /**
+     * 先等引擎后台协程退出再关库:否则在途 Room 事务会在库关闭后抛
+     * "connection is closed",作为未捕获异常落到下一个 runTest(CI 实测)。
+     */
     fun close() {
+        runCatching {
+            runBlocking { withTimeout(2_000L) { backgroundJob?.cancelAndJoin() } }
+        }
         db.close()
     }
 
@@ -471,10 +487,10 @@ internal class FakeQueueClock(var now: Long = 10_000L) : EngineClock {
 
 /** 记录型扳机(发送/下载两车道)。 */
 internal class RecordingQueueTrigger : QueueTrigger {
-    val nowPokes = Collections.synchronizedList(mutableListOf<Int>())
-    val delayedPokes = Collections.synchronizedList(mutableListOf<Pair<Long, Int>>())
-    val mmsNowPokes = Collections.synchronizedList(mutableListOf<Int>())
-    val mmsDelayedPokes = Collections.synchronizedList(mutableListOf<Pair<Long, Int>>())
+    val nowPokes = CopyOnWriteArrayList<Int>()
+    val delayedPokes = CopyOnWriteArrayList<Pair<Long, Int>>()
+    val mmsNowPokes = CopyOnWriteArrayList<Int>()
+    val mmsDelayedPokes = CopyOnWriteArrayList<Pair<Long, Int>>()
 
     override fun pokeNow(subId: Int) {
         nowPokes.add(subId)
@@ -512,7 +528,7 @@ internal class MemoryRetryCounter : QueueRetryCounter {
 
 /** 记录型通知。 */
 internal class RecordingQueueNotifier : QueueNotifier {
-    val events = Collections.synchronizedList(mutableListOf<String>())
+    val events = CopyOnWriteArrayList<String>()
 
     override suspend fun showQueueActive(depth: Int) {
         events.add("show:$depth")
@@ -540,8 +556,8 @@ internal class RecordingWindowSession : WindowSession {
 
 /** 记录型 SMS 网关(引擎只走 updateSmsSendingStatus;其余面不可达)。 */
 internal class RecordingSmsGateway : TelephonySmsGateway {
-    val updateCalls = Collections.synchronizedList(mutableListOf<Pair<String, MessageState>>())
-    val statusSnapshotsAtUpdate = Collections.synchronizedList(mutableListOf<Int?>())
+    val updateCalls = CopyOnWriteArrayList<Pair<String, MessageState>>()
+    val statusSnapshotsAtUpdate = CopyOnWriteArrayList<Int?>()
     var failUpdates: Boolean = false
     var probe: (suspend (String) -> Int?)? = null
 
@@ -613,8 +629,8 @@ internal class RecordingSmsTransport(
     var beforeSend: (suspend (SmsSendRequest) -> Unit)? = null,
     var sendDelayMillis: Long = 0L,
 ) : SmsTransport {
-    val requests = Collections.synchronizedList(mutableListOf<SmsSendRequest>())
-    val sendOrder = Collections.synchronizedList(mutableListOf<Long>())
+    val requests = CopyOnWriteArrayList<SmsSendRequest>()
+    val sendOrder = CopyOnWriteArrayList<Long>()
     private val active = AtomicInteger()
     val maxConcurrent = AtomicInteger()
 
@@ -635,9 +651,9 @@ internal class RecordingSmsTransport(
 
 /** 记录型 telephony mms 网关。 */
 internal class FixtureMmsGateway : MmsTelephonyGateway {
-    val clearStatus = Collections.synchronizedList(mutableListOf<String?>())
-    val sendingStatus = Collections.synchronizedList(mutableListOf<Triple<String, Int, Long>>())
-    val deletes = Collections.synchronizedList(mutableListOf<String>())
+    val clearStatus = CopyOnWriteArrayList<String?>()
+    val sendingStatus = CopyOnWriteArrayList<Triple<String, Int, Long>>()
+    val deletes = CopyOnWriteArrayList<String>()
     var updateSendingStatusResult: Boolean = true
 
     override fun clearMmsStatus(uri: String?) {
@@ -669,8 +685,8 @@ internal class FixtureMmsGateway : MmsTelephonyGateway {
 
 /** 脚本化 legacy 缝(成功下载时把 bugle 行写到 100,模拟 updateMessageInTransaction)。 */
 internal class FixtureLegacyMms(private val db: BugleDatabase?) : LegacyMmsOperations {
-    val finalized = Collections.synchronizedList(mutableListOf<MmsDownloadFinalizeParams>())
-    val failures = Collections.synchronizedList(mutableListOf<MmsDownloadFailureParams>())
+    val finalized = CopyOnWriteArrayList<MmsDownloadFinalizeParams>()
+    val failures = CopyOnWriteArrayList<MmsDownloadFailureParams>()
     var finalizeWritesBugleStatus: Int? = 100
 
     override fun selfCanonicalNumber(subId: Int): String? = "+15550001"
@@ -731,10 +747,10 @@ internal class FixtureMmsChannels(
     placeholderWriter = writer,
     dao = dao,
 ) {
-    val sentRows = Collections.synchronizedList(mutableListOf<Long>())
-    val downloadedRows = Collections.synchronizedList(mutableListOf<Long>())
-    val deferredCalls = Collections.synchronizedList(mutableListOf<Pair<Int, String?>>())
-    val sendingStatusWrites = Collections.synchronizedList(mutableListOf<Triple<String?, Int?, Long>>())
+    val sentRows = CopyOnWriteArrayList<Long>()
+    val downloadedRows = CopyOnWriteArrayList<Long>()
+    val deferredCalls = CopyOnWriteArrayList<Pair<Int, String?>>()
+    val sendingStatusWrites = CopyOnWriteArrayList<Triple<String?, Int?, Long>>()
     var updateSendingStatusResult: Boolean = true
     var beforeSend: (suspend (QueueMessageRow) -> Unit)? = null
     var nextSendOutcome: (QueueMessageRow) -> MmsSendResult = {

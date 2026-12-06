@@ -216,7 +216,7 @@ class MmsSendLaneStateTest {
     fun smsAndMmsInterleaved_dispatchInReceivedOrder() = runTest(timeout = 10.seconds) {
         val mmsRow = fixture.seedMmsSend(status = 4, received = 1_000L)
         val smsRow = fixture.seedSms(status = 4, received = 2_000L)
-        val order = java.util.Collections.synchronizedList(mutableListOf<String>())
+        val order = java.util.concurrent.CopyOnWriteArrayList<String>()
         fixture.mms!!.beforeSend = { order.add("mms") }
         fixture.smsTransport.beforeSend = { order.add("sms") }
         val engine = fixture.newEngine(this)

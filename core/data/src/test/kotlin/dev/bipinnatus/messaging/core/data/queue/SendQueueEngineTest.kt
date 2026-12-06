@@ -16,12 +16,16 @@ import dev.bipinnatus.messaging.core.domain.SmsTransport
 import dev.bipinnatus.messaging.core.domain.SubscriptionCatalog
 import dev.bipinnatus.messaging.core.domain.TelephonySmsGateway
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.plus
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -32,8 +36,8 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
-import java.util.Collections
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
@@ -64,8 +68,8 @@ class SendQueueEngineTest {
 
     /** 记录型扳机(pokeNow / pokeAfter(delay, subId))。 */
     private class FakeTrigger : QueueTrigger {
-        val nowPokes = Collections.synchronizedList(mutableListOf<Int>())
-        val delayedPokes = Collections.synchronizedList(mutableListOf<Pair<Long, Int>>())
+        val nowPokes = CopyOnWriteArrayList<Int>()
+        val delayedPokes = CopyOnWriteArrayList<Pair<Long, Int>>()
         override fun pokeNow(subId: Int) {
             nowPokes.add(subId)
         }
@@ -93,7 +97,7 @@ class SendQueueEngineTest {
 
     /** 记录型通知(事件流 "show:<depth>" / "clear")。 */
     private class FakeNotifier : QueueNotifier {
-        val events = Collections.synchronizedList(mutableListOf<String>())
+        val events = CopyOnWriteArrayList<String>()
         override suspend fun showQueueActive(depth: Int) {
             events.add("show:$depth")
         }
@@ -122,8 +126,8 @@ class SendQueueEngineTest {
      * 回写前抓取 bugle 行状态快照(telephony 先行不变式的证明抓手)。
      */
     private class FakeGateway : TelephonySmsGateway {
-        val updateCalls = Collections.synchronizedList(mutableListOf<Pair<String, MessageState>>())
-        val statusSnapshotsAtUpdate = Collections.synchronizedList(mutableListOf<Int?>())
+        val updateCalls = CopyOnWriteArrayList<Pair<String, MessageState>>()
+        val statusSnapshotsAtUpdate = CopyOnWriteArrayList<Int?>()
         var failUpdates: Boolean = false
         var probe: (suspend (smsMessageUri: String) -> Int?)? = null
 
@@ -201,8 +205,8 @@ class SendQueueEngineTest {
         var beforeSend: (suspend (SmsSendRequest) -> Unit)? = null,
         var sendDelayMillis: Long = 0L,
     ) : SmsTransport {
-        val requests = Collections.synchronizedList(mutableListOf<SmsSendRequest>())
-        val sendOrder = Collections.synchronizedList(mutableListOf<Long>())
+        val requests = CopyOnWriteArrayList<SmsSendRequest>()
+        val sendOrder = CopyOnWriteArrayList<Long>()
         private val active = AtomicInteger()
         val maxConcurrent = AtomicInteger()
 
@@ -249,8 +253,15 @@ class SendQueueEngineTest {
 
     @After
     fun tearDown() {
+        // 先等引擎后台协程退出再关库:否则在途 Room 事务会在库关闭后抛
+        // "connection is closed",作为未捕获异常落到下一个 runTest(CI 实测)。
+        runCatching {
+            runBlocking { withTimeout(2_000L) { backgroundJob?.cancelAndJoin() } }
+        }
         db.close()
     }
+
+    private var backgroundJob: Job? = null
 
     private fun newEngine(
         transport: SmsTransport,
@@ -259,23 +270,26 @@ class SendQueueEngineTest {
         emergency: (String) -> Boolean = { false },
         deliveryReports: (subId: Int) -> Boolean = { false },
         testScope: TestScope,
-    ): SendQueueEngine = SendQueueEngine(
-        database = db,
-        gateway = gateway,
-        transport = transport,
-        fgsWindow = FgsWindowImpl(window),
-        notifier = notifier,
-        clock = clock,
-        subscriptions = FakeSubscriptions(subscriptions),
-        retryCounter = retryCounter,
-        trigger = trigger,
-        config = config,
-        isEmergencyNumber = emergency,
-        deliveryReportsSource = deliveryReports,
-        // backgroundScope:测试结束自动取消消费协程,防泄漏;Unconfined:入队即执行,
-        // delay/withTimeout 挂 testScheduler(虚拟时间)。
-        scope = testScope.backgroundScope + UnconfinedTestDispatcher(testScope.testScheduler),
-    )
+    ): SendQueueEngine {
+        backgroundJob = testScope.backgroundScope.coroutineContext[Job]
+        return SendQueueEngine(
+            database = db,
+            gateway = gateway,
+            transport = transport,
+            fgsWindow = FgsWindowImpl(window),
+            notifier = notifier,
+            clock = clock,
+            subscriptions = FakeSubscriptions(subscriptions),
+            retryCounter = retryCounter,
+            trigger = trigger,
+            config = config,
+            isEmergencyNumber = emergency,
+            deliveryReportsSource = deliveryReports,
+            // backgroundScope:测试结束自动取消消费协程,防泄漏;Unconfined:入队即执行,
+            // delay/withTimeout 挂 testScheduler(虚拟时间)。
+            scope = testScope.backgroundScope + UnconfinedTestDispatcher(testScope.testScheduler),
+        )
+    }
 
     /** 轮询等待(真实墙钟上限 + 虚拟让步;引擎协程在 Room 线程上推进)。 */
     private suspend fun awaitUntil(timeoutMillis: Long = 10_000, condition: suspend () -> Boolean) {

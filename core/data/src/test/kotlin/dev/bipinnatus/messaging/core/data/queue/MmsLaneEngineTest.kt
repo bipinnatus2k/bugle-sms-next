@@ -4,15 +4,14 @@ import android.content.ContentValues
 import android.content.Context
 import dev.bipinnatus.messaging.core.data.BugleDatabase
 import dev.bipinnatus.messaging.core.data.FakeTelephonyGateway
-import dev.bipinnatus.messaging.core.data.sync.SyncConversationOrchestrator
 import dev.bipinnatus.messaging.core.data.dao.QueueDao
 import dev.bipinnatus.messaging.core.data.dao.QueueDownloadRow
 import dev.bipinnatus.messaging.core.data.dao.QueueMessageRow
+import dev.bipinnatus.messaging.core.data.mms.FinalizedMmsRecord
 import dev.bipinnatus.messaging.core.data.mms.LegacyMmsOperations
 import dev.bipinnatus.messaging.core.data.mms.MmsDownloadFailureParams
 import dev.bipinnatus.messaging.core.data.mms.MmsDownloadFinalizeParams
 import dev.bipinnatus.messaging.core.data.mms.MmsDownloadResult
-import dev.bipinnatus.messaging.core.data.mms.FinalizedMmsRecord
 import dev.bipinnatus.messaging.core.data.mms.MmsEngineChannels
 import dev.bipinnatus.messaging.core.data.mms.MmsFailureUi
 import dev.bipinnatus.messaging.core.data.mms.MmsPlaceholderOutcome
@@ -21,13 +20,13 @@ import dev.bipinnatus.messaging.core.data.mms.MmsPlaceholderWriter
 import dev.bipinnatus.messaging.core.data.mms.MmsSendResult
 import dev.bipinnatus.messaging.core.data.mms.MmsTelephonyGateway
 import dev.bipinnatus.messaging.core.data.mms.PreparedImagePart
+import dev.bipinnatus.messaging.core.data.sync.SyncConversationOrchestrator
 import dev.bipinnatus.messaging.core.domain.EngineClock
 import dev.bipinnatus.messaging.core.domain.FgsWindow
 import dev.bipinnatus.messaging.core.domain.MmsErrorKind
+import dev.bipinnatus.messaging.core.domain.MmsTransport
 import dev.bipinnatus.messaging.core.domain.QueueEngineConfig
 import dev.bipinnatus.messaging.core.domain.QueueEngineLimits
-import kotlinx.coroutines.plus
-import dev.bipinnatus.messaging.core.domain.MmsTransport
 import dev.bipinnatus.messaging.core.domain.QueueNotifier
 import dev.bipinnatus.messaging.core.domain.QueueRetryCounter
 import dev.bipinnatus.messaging.core.domain.QueueTrigger
@@ -39,11 +38,16 @@ import dev.bipinnatus.messaging.core.domain.TelephonySmsGateway
 import dev.bipinnatus.messaging.core.mmsprotocol.config.MmsConfigStore
 import dev.bipinnatus.messaging.core.mmsprotocol.pdu.PduFacade
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.plus
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -53,8 +57,8 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
-import java.util.Collections
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CopyOnWriteArrayList
 
 /**
  * Z2:引擎 MMS 双车道的引擎级测试(协议守卫解封后的发送派发 + 独立下载车道 + heal 解冻)。
@@ -71,10 +75,10 @@ class MmsLaneEngineTest {
     }
 
     private class FakeTrigger : QueueTrigger {
-        val nowPokes = Collections.synchronizedList(mutableListOf<Int>())
-        val delayedPokes = Collections.synchronizedList(mutableListOf<Pair<Long, Int>>())
-        val mmsNowPokes = Collections.synchronizedList(mutableListOf<Int>())
-        val mmsDelayedPokes = Collections.synchronizedList(mutableListOf<Pair<Long, Int>>())
+        val nowPokes = CopyOnWriteArrayList<Int>()
+        val delayedPokes = CopyOnWriteArrayList<Pair<Long, Int>>()
+        val mmsNowPokes = CopyOnWriteArrayList<Int>()
+        val mmsDelayedPokes = CopyOnWriteArrayList<Pair<Long, Int>>()
         override fun pokeNow(subId: Int) {
             nowPokes.add(subId)
         }
@@ -162,7 +166,7 @@ class MmsLaneEngineTest {
     private class RecordingSmsTransport(
         var outcome: SendOutcome = SendOutcome.SENT,
     ) : SmsTransport {
-        val requests = Collections.synchronizedList(mutableListOf<SmsSendRequest>())
+        val requests = CopyOnWriteArrayList<SmsSendRequest>()
         override suspend fun send(request: SmsSendRequest): SendOutcome {
             requests.add(request)
             return outcome
@@ -171,7 +175,7 @@ class MmsLaneEngineTest {
 
     /** 记录型通知(事件流 "show:<depth>" / "clear";常驻通知与下载车道联动测试用)。 */
     private class RecordingNotifier : QueueNotifier {
-        val events = Collections.synchronizedList(mutableListOf<String>())
+        val events = CopyOnWriteArrayList<String>()
         override suspend fun showQueueActive(depth: Int) {
             events.add("show:$depth")
         }
@@ -192,9 +196,9 @@ class MmsLaneEngineTest {
 
     /** 记录型 telephony mms 网关。 */
     private class FakeMmsGateway : MmsTelephonyGateway {
-        val clearStatus = Collections.synchronizedList(mutableListOf<String?>())
-        val sendingStatus = Collections.synchronizedList(mutableListOf<Triple<String, Int, Long>>())
-        val deletes = Collections.synchronizedList(mutableListOf<String>())
+        val clearStatus = CopyOnWriteArrayList<String?>()
+        val sendingStatus = CopyOnWriteArrayList<Triple<String, Int, Long>>()
+        val deletes = CopyOnWriteArrayList<String>()
 
         override fun clearMmsStatus(uri: String?) {
             clearStatus.add(uri)
@@ -223,8 +227,8 @@ class MmsLaneEngineTest {
 
     /** 记录型 legacy 缝(finalize 可脚本化:真写 100 模拟 updateMessageInTransaction)。 */
     private open class FakeLegacy(val db: BugleDatabase?) : LegacyMmsOperations {
-        val finalized = Collections.synchronizedList(mutableListOf<MmsDownloadFinalizeParams>())
-        val failures = Collections.synchronizedList(mutableListOf<MmsDownloadFailureParams>())
+        val finalized = CopyOnWriteArrayList<MmsDownloadFinalizeParams>()
+        val failures = CopyOnWriteArrayList<MmsDownloadFailureParams>()
         var finalizeWritesBugleStatus: Int? = 100
 
         override fun selfCanonicalNumber(subId: Int): String? = "+15550001"
@@ -280,9 +284,9 @@ class MmsLaneEngineTest {
         placeholderWriter = writer,
         dao = dao,
     ) {
-        val sentRows = Collections.synchronizedList(mutableListOf<Long>())
-        val downloadedRows = Collections.synchronizedList(mutableListOf<Long>())
-        val deferredCalls = Collections.synchronizedList(mutableListOf<Pair<Int, String?>>())
+        val sentRows = CopyOnWriteArrayList<Long>()
+        val downloadedRows = CopyOnWriteArrayList<Long>()
+        val deferredCalls = CopyOnWriteArrayList<Pair<Int, String?>>()
         var nextSendOutcome: (QueueMessageRow) -> MmsSendResult = {
             MmsSendResult(SendOutcome.SENT, "content://mms/sent-fake", 0x80)
         }
@@ -377,8 +381,15 @@ class MmsLaneEngineTest {
 
     @After
     fun tearDown() {
+        // 先等引擎后台协程退出再关库:否则在途 Room 事务会在库关闭后抛
+        // "connection is closed",作为未捕获异常落到下一个 runTest(CI 实测)。
+        runCatching {
+            runBlocking { withTimeout(2_000L) { backgroundJob?.cancelAndJoin() } }
+        }
         db.close()
     }
+
+    private var backgroundJob: Job? = null
 
     private fun newEngine(
         testScope: TestScope,
@@ -387,8 +398,9 @@ class MmsLaneEngineTest {
         mmsRetryCounter: QueueRetryCounter? = null,
         transport: SmsTransport = NoopSmsTransport,
         notifier: QueueNotifier = NoopNotifier,
-    ): SendQueueEngine =
-        SendQueueEngine(
+    ): SendQueueEngine {
+        backgroundJob = testScope.backgroundScope.coroutineContext[Job]
+        return SendQueueEngine(
             database = db,
             gateway = FakeSmsGateway(),
             transport = transport,
@@ -403,6 +415,7 @@ class MmsLaneEngineTest {
             mms = channels,
             scope = testScope.backgroundScope + UnconfinedTestDispatcher(testScope.testScheduler),
         )
+    }
 
     private fun seed(
         status: Int,
