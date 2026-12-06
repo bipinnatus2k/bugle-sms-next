@@ -67,6 +67,12 @@
   `429 Too Many Requests` / `Could not resolve all files` / `Could not GET` 重试
   (最多 3 次、30s 退避);真实构建/测试失败立即以原状态退出,不吞红。
   本地遇到同样 429:稍等重跑;持续命中需换镜像(未纳入仓库配置)。
+- **CI-only Maven Central 镜像**(2026-12-07):GitHub runner 共享出口 IP,Central 的
+  Cloudflare 层会按 IP/突发流量回 429。`settings.gradle.kts` 在 `CI=true` 时把 Google 官方
+  Central 镜像(`https://maven-central.storage-download.googleapis.com/maven2/`)排在
+  `mavenCentral()` 之前;本地/write 构建的仓库顺序不变。429 只与客户端 IP 有关,与具体
+  依赖无关——日志里永远是 Paparazzi,是因为它是根 `plugins { apply false }` 的**第一个**
+  外部请求,首个 429 会让 Gradle 禁用整个仓库,其余模块只是"repository disabled"连带失败。
 
 ## 3. 验证记录(2026-12-04)
 

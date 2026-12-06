@@ -3,6 +3,12 @@ pluginManagement {
     includeBuild("build-logic")
     repositories {
         google()
+        // CI runners share egress IPs and Maven Central's Cloudflare layer answers 429;
+        // prefer Google's official Central mirror in CI only (local builds keep the
+        // original order — their caches already hold these artifacts).
+        if (System.getenv("CI") == "true") {
+            maven("https://maven-central.storage-download.googleapis.com/maven2/")
+        }
         mavenCentral()
         gradlePluginPortal()
     }
@@ -15,6 +21,9 @@ dependencyResolutionManagement {
     repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
     repositories {
         google()
+        if (System.getenv("CI") == "true") {
+            maven("https://maven-central.storage-download.googleapis.com/maven2/")
+        }
         mavenCentral()
     }
 }
