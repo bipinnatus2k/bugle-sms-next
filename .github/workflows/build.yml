@@ -39,7 +39,7 @@ jobs:
       # JDK 21 runs Gradle and the test JVMs; the Kotlin/Java compile target
       # remains 17 (single-sourced in the build-logic conventions).
       - name: Assemble debug APK
-        run: ./gradlew :app:assembleDebug --no-daemon --stacktrace --console=plain
+        run: .github/scripts/gradle-retry.sh ./gradlew :app:assembleDebug --no-daemon --stacktrace --console=plain
 
   detekt:
     name: Detekt
@@ -57,7 +57,7 @@ jobs:
           cache: gradle
 
       - name: Run detekt (incl. ktlint wrapper + Compose rules)
-        run: ./gradlew detekt --no-daemon --stacktrace --console=plain
+        run: .github/scripts/gradle-retry.sh ./gradlew detekt --no-daemon --stacktrace --console=plain
 
       - name: Upload detekt reports
         if: failure()
@@ -92,7 +92,7 @@ jobs:
       # each floor lives in <module>/coverage-thresholds.properties.
       - name: Run unit tests and coverage gate
         run: >
-          ./gradlew testDebugUnitTest jacocoUnitTestVerification
+          .github/scripts/gradle-retry.sh ./gradlew testDebugUnitTest jacocoUnitTestVerification
           -PciSkipScreenshotTracks=true
           --no-daemon --stacktrace --console=plain
 

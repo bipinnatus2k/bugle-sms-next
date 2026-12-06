@@ -60,6 +60,13 @@
 - 截图轨不进 CI:Paparazzi / Roborazzi golden 在 Windows 录制;`-PciSkipScreenshotTracks`
   在 `:core:chatui` / `:feature:conversationlist` 过滤 `*PaparazziTest` / `*RoborazziTest`。
   官方 Preview Screenshot Testing 是独立任务族,不会随 `testDebugUnitTest` 运行。
+- **依赖解析 429 重试**(2026-12-07):Maven Central 对 `app.cash.paparazzi` 等 POM 返回
+  `429 Too Many Requests` 时,Gradle 会禁用整个仓库,连带所有模块报
+  `Could not resolve all files`(表现为单测 job 79s 失败、无测试报告 artifact)。
+  三个 Gradle 步骤统一经 `.github/scripts/gradle-retry.sh`——**只**对
+  `429 Too Many Requests` / `Could not resolve all files` / `Could not GET` 重试
+  (最多 3 次、30s 退避);真实构建/测试失败立即以原状态退出,不吞红。
+  本地遇到同样 429:稍等重跑;持续命中需换镜像(未纳入仓库配置)。
 
 ## 3. 验证记录(2026-12-04)
 
