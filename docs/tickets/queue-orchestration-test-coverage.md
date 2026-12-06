@@ -71,8 +71,11 @@
   OR-10（`resendMms_roundsTimestamp_andReturnsSubId`）、OR-11
   （`resendStatus9_notResendable`）。OR-13..29 复核结论：仅 OR-15/18/19 有邻近覆盖
   （GetOrCreate/Sanitize），其余无直接测试，按 P3-3..6 批次推进。
+- **2026-12-06 P3-3 落地**：OR-13..16 新增 `SyncConversationCacheTest`——同 thread 命中缓存
+  （recipients 只查一次）、clearCache 后复用既有会话并重查 recipients、unknown 兜底不入缓存、
+  预置 `sms_thread_id` 会话复用、同 thread 双行抛 ISE。
 - **仍缺（按票面 ID）**：QS-10（闸门夹具）；QD-07/08/11（闸门夹具）；SI-02（取消注入）；
-  SO-11（失败注入）；OR-13..29；E2E-01..06（Phase 4）；Phase 5 全部。
+  SO-11（失败注入）；OR-17..29；E2E-01..06（Phase 4）；Phase 5 全部。
 - §1.1 的「现有」列与行号引用以本节为准；原表保留作设计依据。
 
 ---
