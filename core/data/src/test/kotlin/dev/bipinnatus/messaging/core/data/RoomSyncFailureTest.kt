@@ -70,12 +70,16 @@ class RoomSyncFailureTest {
         }
     }
 
-    private fun smsRecord(uri: String, dateMillis: Long): TelephonySmsGateway.TelephonySmsRecord =
+    private fun smsRecord(
+        uri: String,
+        dateMillis: Long,
+        body: String = "body-$uri",
+    ): TelephonySmsGateway.TelephonySmsRecord =
         TelephonySmsGateway.TelephonySmsRecord(
             uri = uri,
             threadId = 1,
             address = "555-0100",
-            body = "body-$uri",
+            body = body,
             dateMillis = dateMillis,
             dateSentMillis = dateMillis,
             type = 1, // inbox
@@ -144,4 +148,44 @@ class RoomSyncFailureTest {
         assertTrue("第二次 sync 必须能进入", second.started)
         assertFalse("坏数据移除后第二次同步正常完成", second.failed)
     }
+
+    /**
+     * SO-11：`applyBatch` 中途失败必须整批回滚（无半批消息/会话）。
+     * 注入 = 测试专用 SQLite trigger：文本 part 插入时 RAISE(ABORT)。
+     * 先落库的行与随后的失败在同一 `database.withTransaction` 内，失败即全回滚。
+     */
+    @Test
+    fun applyBatchFailure_rollsBackWholeBatch() = runTest {
+        val gateway = FakeTelephonyGateway()
+        gateway.sms += smsRecord("content://sms/ok", 100L) // scan 按 date desc：先落这条
+        gateway.sms += smsRecord("content://sms/boom", 50L, body = "BOOM") // 后落这条时炸
+        val service = RoomSyncService(gateway, db, dataStore, clock)
+        db.openHelper.writableDatabase.execSQL(
+            "CREATE TRIGGER fail_boom_part BEFORE INSERT ON parts " +
+                "WHEN NEW.text = 'BOOM' " +
+                "BEGIN SELECT RAISE(ABORT, 'injected part failure'); END",
+        )
+
+        val failed = service.sync(full = true, startTimestamp = 10_000L)
+
+        assertTrue("批次失败走 failed 终局", failed.failed)
+        assertEquals("半批消息行必须回滚", 0, localRowCount())
+        assertEquals("半批会话也必须回滚", 0, conversationCount())
+
+        // 移除注入后重跑全量：失败不得污染库或批次窗口。
+        db.openHelper.writableDatabase.execSQL("DROP TRIGGER fail_boom_part")
+        dataStore.setLastFullSyncTimestamp(-1L)
+        val retry = service.sync(full = true, startTimestamp = 20_000L)
+
+        assertTrue(retry.started)
+        assertFalse(retry.failed)
+        assertEquals(2, retry.smsAdded)
+        assertEquals(2, localRowCount())
+    }
+
+    private fun conversationCount(): Int =
+        db.openHelper.writableDatabase.query("SELECT COUNT(*) FROM conversations").use { cursor ->
+            cursor.moveToFirst()
+            cursor.getInt(0)
+        }
 }
