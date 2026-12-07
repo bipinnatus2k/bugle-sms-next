@@ -10,6 +10,11 @@
 
 免费、开源的 Android 短信/彩信应用——下一代 Bugle，旨在替代手机厂商内置的短信应用。
 
+<p align="center">
+  <img src="docs/assets/marketing/conversations.png" width="270" alt="会话列表" />
+  <img src="docs/assets/marketing/conversation.png" width="270" alt="会话视图" />
+</p>
+
 ## 功能
 
 - **短信/彩信** —— 送达报告、群聊、通知栏快捷回复

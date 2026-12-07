@@ -11,6 +11,11 @@
 Free, open-source SMS & MMS for Android — the next-generation Bugle, intended to
 replace the vendor's built-in messaging app.
 
+<p align="center">
+  <img src="docs/assets/marketing/conversations.png" width="270" alt="Conversation list" />
+  <img src="docs/assets/marketing/conversation.png" width="270" alt="Conversation view" />
+</p>
+
 ## Features
 
 - **SMS & MMS** — delivery reports, group conversations, notification quick reply
