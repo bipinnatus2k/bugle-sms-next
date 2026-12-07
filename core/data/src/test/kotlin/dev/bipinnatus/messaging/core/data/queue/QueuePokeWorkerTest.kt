@@ -98,6 +98,53 @@ class QueuePokeWorkerTest {
         assertEquals(listOf(7), mmsPoked)
     }
 
+    /** 缺省输入腿(P2,票面"QueuePokeWorker 缺省输入"):空 data → subId 落 DEFAULT(-1)、走发送钩子。 */
+    @Test
+    fun worker_defaultInput_fallsBackToSendLaneWithDefaultSubId() = runTest {
+        val poked = Collections.synchronizedList(mutableListOf<Int>())
+        val mmsPoked = Collections.synchronizedList(mutableListOf<Int>())
+        QueuePokeWorker.onPoke = { subId -> poked.add(subId) }
+        QueuePokeWorker.onMmsPoke = { subId -> mmsPoked.add(subId) }
+
+        val worker = TestListenableWorkerBuilder<QueuePokeWorker>(context).build()
+        val result = worker.doWork()
+
+        assertEquals(listOf(QueuePokeWorker.DEFAULT_SUB_ID), poked)
+        assertEquals(listOf<Int>(), mmsPoked)
+        assertEquals(result, androidx.work.ListenableWorker.Result.success())
+    }
+
+    /** 缺省输入腿(P2):mms_lane 缺省 = false → 即便有 sub_id 也走发送钩子。 */
+    @Test
+    fun worker_mmsLaneAbsent_defaultsToSendLane() = runTest {
+        val poked = Collections.synchronizedList(mutableListOf<Int>())
+        val mmsPoked = Collections.synchronizedList(mutableListOf<Int>())
+        QueuePokeWorker.onPoke = { subId -> poked.add(subId) }
+        QueuePokeWorker.onMmsPoke = { subId -> mmsPoked.add(subId) }
+
+        val worker = TestListenableWorkerBuilder<QueuePokeWorker>(context)
+            .setInputData(workDataOf(QueuePokeWorker.KEY_SUB_ID to 9))
+            .build()
+        worker.doWork()
+
+        assertEquals(listOf(9), poked)
+        assertEquals(listOf<Int>(), mmsPoked)
+    }
+
+    /** 缺省输入腿(P2):钩子未接线(Y3 前/进程重建窗口)→ 仍 success,不崩。 */
+    @Test
+    fun worker_hooksUnwired_stillSucceeds() = runTest {
+        QueuePokeWorker.onPoke = null
+        QueuePokeWorker.onMmsPoke = null
+
+        val worker = TestListenableWorkerBuilder<QueuePokeWorker>(context)
+            .setInputData(workDataOf(QueuePokeWorker.KEY_SUB_ID to 7))
+            .build()
+        val result = worker.doWork()
+
+        assertEquals(result, androidx.work.ListenableWorker.Result.success())
+    }
+
     @Test
     fun mmsTrigger_enqueuesNetworkConstrainedTask_andReplaces() {
         WorkManagerTestInitHelper.initializeTestWorkManager(
