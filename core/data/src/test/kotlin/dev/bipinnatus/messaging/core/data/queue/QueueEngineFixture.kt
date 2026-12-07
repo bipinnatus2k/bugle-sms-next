@@ -81,9 +81,9 @@ internal class QueueEngineFixture(context: Context) {
     private val selfIds = ConcurrentHashMap<Int, Long>()
     private var destinations = 0
 
-    private val mmsGateway = FixtureMmsGateway()
-    private val legacy = FixtureLegacyMms(db)
-    private val writer = MmsPlaceholderWriter(
+    internal val mmsGateway = FixtureMmsGateway()
+    internal val legacy = FixtureLegacyMms(db)
+    internal val writer = MmsPlaceholderWriter(
         context = context,
         database = db,
         gateway = FakeTelephonyGateway(),
@@ -146,6 +146,14 @@ internal class QueueEngineFixture(context: Context) {
             scope = testScope.backgroundScope + UnconfinedTestDispatcher(testScope.testScheduler),
         )
     }
+
+    /**
+     * 生产判定语义的 MMS 通道:只 fake 协议段(sendMms),updateSendingStatus 记录后
+     * 委托 super(与生产 MmsEngineChannels 同一 null-uri 判定),供 E2E-02 区分
+     * 「通道被调用」与「telephony 真实回写」。
+     */
+    fun newPipelineMmsChannels(): PipelineMmsChannels =
+        PipelineMmsChannels(context, db.queueDao(), mmsGateway, legacy, writer)
 
     private var backgroundJob: Job? = null
 
@@ -803,4 +811,59 @@ internal class FixtureMmsChannels(
     ) {
         deferredCalls.add(subId to transactionId)
     }
+}
+
+/**
+ * 生产判定语义的 MMS 通道(只 fake sendMms 协议段):updateSendingStatus 记录后委托
+ * super,因此 null-uri 首发与生产 [MmsEngineChannels] 一样返回 false(这条就是 E2E-02
+ * 的缺陷门);telephony 真实回写经 [FixtureMmsGateway.sendingStatus] 观测。
+ */
+internal class PipelineMmsChannels(
+    context: Context,
+    dao: QueueDao,
+    gateway: FixtureMmsGateway,
+    legacy: FixtureLegacyMms,
+    writer: MmsPlaceholderWriter,
+) : MmsEngineChannels(
+    context = context,
+    pduFacade = PduFacade(context),
+    transport = object : MmsTransport {
+        override suspend fun send(subId: Int, pdu: ByteArray, locationUrl: String?) =
+            throw UnsupportedOperationException()
+
+        override suspend fun download(subId: Int, contentLocation: String) =
+            throw UnsupportedOperationException()
+    },
+    config = MmsConfigStore(context),
+    mmsGateway = gateway,
+    legacy = legacy,
+    placeholderWriter = writer,
+    dao = dao,
+) {
+    val sentRows = CopyOnWriteArrayList<Long>()
+    val sendingStatusCalls = CopyOnWriteArrayList<Triple<String?, Int?, Long>>()
+    var nextSendOutcome: (QueueMessageRow) -> MmsSendResult = {
+        MmsSendResult(SendOutcome.SENT, "content://mms/sent-fake", 0x80)
+    }
+
+    override fun updateSendingStatus(uri: String?, box: Int?, timestampMillis: Long): Boolean {
+        sendingStatusCalls.add(Triple(uri, box, timestampMillis))
+        return super.updateSendingStatus(uri, box, timestampMillis)
+    }
+
+    override suspend fun sendMms(row: QueueMessageRow, subId: Int): MmsSendResult {
+        sentRows.add(row.id)
+        return nextSendOutcome(row)
+    }
+
+    override suspend fun downloadMms(row: QueueDownloadRow, subId: Int): MmsDownloadResult =
+        throw UnsupportedOperationException("PipelineMmsChannels is send-lane only")
+
+    override suspend fun onDownloadSettledFailure(params: MmsDownloadFailureParams) = Unit
+
+    override suspend fun sendDeferredNotifyResp(
+        subId: Int,
+        transactionId: String?,
+        contentLocation: String?,
+    ) = Unit
 }
