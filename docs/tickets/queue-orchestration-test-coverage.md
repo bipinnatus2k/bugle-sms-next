@@ -532,6 +532,20 @@ jacocoUnitTestVerification -PciSkipScreenshotTracks=true` 通过(2026-12-07)。
   `RadioRecoveryMonitor` 回调与降级，`QueuePokeWorker` 缺省输入，Sync 16k 扫描上限，
   128 条删除分块，`applyBatch` 事务回滚，`m_size` 极端值。
 
+**2026-12-07 首批落地（提交 8d97a440）**:
+- FGS `SendWindowSession` 真实现 → 新建 `SendWindowSessionTest`(5 腿):open 握手前
+  block 不执行/确认后透传结果、awaitOpened 超时 block 照跑("尽力窗口")、block 异常
+  finally 收窗、tryStartForeground 服务意图入影子队列、异 subId 键控互不放行。
+  启动被拒(IllegalStateException)与超时在 withWindow 同义处置,Robolectric 不复现
+  系统级 FGS 启动限制,被拒腿经超时腿锁共同语义(测试 KDoc 已登记)。Shadow API:
+  stop 观测 = `shadowOf(app).getNextStoppedService()`(ShadowApplication 无
+  stoppedShadows 属性——实测踩过)。
+- `QueuePokeWorker` 缺省输入 → `QueuePokeWorkerTest` 补 3 腿:空 data →
+  DEFAULT_SUB_ID(-1) 走发送钩子;mms_lane 缺省 = 发送车道;钩子未接线仍 success。
+- 其余 Phase 5 项已有覆盖/按需:`RadioRecoveryWorkerTest`(既有)、16k 上限
+  (`batchProgression_splitsOnUpdateCap`)、applyBatch 回滚(SO-11)、128 分块与
+  m_size(sync 路径恒写 0L 无消费方)——后两者登记为"暂无专项",触发条件是消费方出现。
+
 ---
 
 ## 5. 测试清单（可执行条目）
