@@ -90,8 +90,18 @@
   `applyBatchFailure_rollsBackWholeBatch`——测试专用 SQLite trigger 让文本 part 插入
   `RAISE(ABORT)`，断言半批消息/会话全回滚、失败结算后移除注入可重跑全量。
   **Phase 3 主体（OR-01..32 + SO-01..12）至此全部有测试**；剩余仅 P3-H harness 轨。
-- **仍缺（P3-H harness / Phase 4+）**：QS-10、QD-07/08/11（闸门夹具）；SI-02（取消注入）；
-  E2E-01..06（Phase 4）；Phase 5 全部。
+- **2026-12-07 Phase 4 落地**:`OutgoingPipelineDriver`(测试缝:真编排器 + 真仓库 +
+  真引擎装配,queuePoke 只记录 subId、`processPoke`/`processPokeDownload` 显式驱动,
+  对应生产 `QueueEngineAccess.pokeSendAndDownload` 的两个半边)+ E2E-01..05、06 全部
+  在 `OutgoingPipelineE2ETest`(提交 d8897ab6 / a8862d0b / c7957701 / 90608542 /
+  382cf8a1)。E2E-01/03/04/05/06 ✅;**E2E-02 @Ignore = 生产缺陷证据**(null-uri MMS
+  首发被 `updateSendingStatus` 的 `uri != null && …` 判 telephony-lost,dispatchMms
+  直接 `markTelephonyLostFailed` 落 8,`sendMms` 永不触达——与 dispatchMms KDoc
+  「uri 缺失(首发)→ 跳过回写视为成功(旧 :395-403)」及 updateSendingStatus 自身
+  KDoc 矛盾;MmsLaneEngineTest 的 seed 行都带 uri 故未暴露)。修复属生产代码改动,
+  测试已按修复后语义写好,移除 @Ignore 即绿。
+- **仍缺（P3-H harness / Phase 5）**：QS-10、QD-07/08/11（闸门夹具）；SI-02（取消注入）；
+  Phase 5 全部。
 - §1.1 的「现有」列与行号引用以本节为准；原表保留作设计依据。
 
 ---
@@ -389,12 +399,12 @@ private `scanBatch/applyBatch/storeSms/storeMms`（通过 `sync` 观察）；编
 
 | 流程 | 期望 | 现有 | 新增 |
 |---|---|---|---|
-| 仓库发 SMS → 引擎 | 行 4 → transport → 1 | ❌ | E2E-01 |
-| 仓库发 MMS → MMS 车道 | 占位 4 → sendMms → 1 | ❌ | E2E-02 |
-| 发送 → 回执处理器 | 5 → 1/7/8 | 部分（unit） | E2E-03 |
-| MMS 通知接收 → 手动下载 → 100 | 101 → 102 → 100 | 部分（分散） | E2E-04 |
-| 启动残骸 + 队列 + 下载残骸 | heal + pokePending 收敛 | ❌ | E2E-05（=QT-10） |
-| sync 导入 → 回复 → 引擎发送 | 100 → 4 → 1 | ❌ | E2E-06 |
+| 仓库发 SMS → 引擎 | 行 4 → transport → 1 | ✅ | E2E-01（2026-12-07,OutgoingPipelineE2ETest） |
+| 仓库发 MMS → MMS 车道 | 占位 4 → sendMms → 1 | ❌（缺陷门） | E2E-02 **@Ignore**——null-uri 首发判 telephony-lost 落 8,修复后移除即绿 |
+| 发送 → 回执处理器 | 5 → 1/7/8 | ✅ | E2E-03（引擎派发采样 5;三腿结算 + 台账清空） |
+| MMS 通知接收 → 手动下载 → 100 | 101 → 102 → 100 | ✅ | E2E-04（真 ReceiveMmsUseCase;fake 仅 persist 桥/loadMms 投影/UI 读缝） |
+| 启动残骸 + 队列 + 下载残骸 | heal + pokePending 收敛 | ✅ | E2E-05（QT-10 组合版;D 由仓库真实插入并报 subId） |
+| sync 导入 → 回复 → 引擎发送 | 100 → 4 → 1 | ✅ | E2E-06（真 RoomSyncService;ioDispatcher=Default 见测试内注释） |
 
 ---
 
@@ -473,10 +483,44 @@ private `scanBatch/applyBatch/storeSms/storeMms`（通过 `sync` 观察）；编
 
 ### Phase 4：端到端与启动组合（1–2 天）
 
-- E2E-01/02/03/04/06。
-- E2E-05 = QT-10（启动组合）。
-- 每个 E2E 只走一次大流程，失败时用夹具的详细断言消息定位；不要把 E2E 拆成
-  "每步一个断言"的伪单元测试。
+**已实施（2026-12-07）**。驱动缝 `OutgoingPipelineDriver`（测试源集,:core:data）+
+六条 E2E 在 `OutgoingPipelineE2ETest`,提交 d8897ab6 / a8862d0b / c7957701 /
+90608542 / 382cf8a1:
+
+- E2E-01 ✅ `repositorySendSms_engineDrainsToComplete`——行 4 → pokedSubIds →
+  processPoke → transport 请求逐字段断言 → 1;telephony 先行(5→1)两次回写;
+  snippet/latest_message_id 刷新;队列通知 show→clear。
+- E2E-02 ❌→`@Ignore` `repositorySendMms_engineMmsLaneCompletes`——**生产缺陷证据**:
+  仓库 MMS 占位行 uri=null(`insertSendingMmsRow` 无 telephony 腿),引擎 dispatchMms
+  的 telephony 先行经生产 `MmsEngineChannels.updateSendingStatus`
+  (`uri != null && box != null && gateway…`)对 null 返回 false →
+  `markTelephonyLostFailed` 直接落 8,`channels.sendMms` 永不触达。与三处契约矛盾
+  (dispatchMms KDoc、updateSendingStatus KDoc、旧链锚 SendMessageAction.java:395-403);
+  既有 MmsLaneEngineTest 的 seed 行全带 uri,单测层未暴露。测试体已按修复后语义写好
+  (PipelineMmsChannels.updateSendingStatus 委托 super = 生产同一判定,修复后去掉
+  @Ignore 即绿)。
+- E2E-03 ✅ `engineDispatch_receiptProcessorSettles`——`beforeSend` 同步采样行 5
+  (票面禁挂起闸门:runTest 虚拟时钟会烧穿 withTimeout);三腿独立 seed(status=5,
+  retry_start=真实墙钟——结算器窗口用 System.currentTimeMillis,seed 默认 1000 会
+  超窗把 7 推成 8):RESULT_OK→1、NO_SERVICE→7+退避扳机、RADIO_OFF→8+无扳机;
+  每腿台账清空。
+- E2E-04 ✅ `mmsNotification_redownload_downloadLaneCompletes`——**真 ReceiveMmsUseCase**
+  (parse→dedup→persist→load→占位全链;fake 仅 PduPersisterBridge/loadMmsRecord 投影/
+  UI 读缝,SyncAccess 等静态缝 testOverride 按纪律清理)→101;redownloadMms→102+
+  pokedSubIds+通知两面刷新;processPokeDownload(生产 pokeSendAndDownload 下载半边)→
+  legacy finalize 一次→100。
+- E2E-05 ✅ `startupConvergesMixedResidue`——QT-10 的仓库组合版,新增覆盖:D 由仓库
+  sendMessage 真实插入(非 seed)并经 queuePoke 报 subId;显式 restartProcess→
+  processPendingMessages→processPoke 顺序;全库无在途残留(一条 SQL 计数)。
+- E2E-06 ✅ `syncImport_thenReply_drain`——真 RoomSyncService 导入(100)→ 驱动缝仓库
+  回复 4→1;snippet/latest_message_id/按时间戳最新 = 回复。**坑位登记**:
+  RoomSyncService 的 ioDispatcher 在本测试形态(同 runTest 挂引擎 Unconfined 消费
+  协程)必须传 `Dispatchers.Default`——默认 IO 会在 withTransaction 纯互等挂死
+  (60s 无异常;RoomSyncEngineTest 无引擎协程不受影响)。
+
+门禁记录:每批 `:core:data:testDebugUnitTest --tests "*OutgoingPipeline*"` +
+`:core:data:detekt` exit 0 才提交;收官全量 `detekt` + `testDebugUnitTest
+jacocoUnitTestVerification -PciSkipScreenshotTracks=true` 通过(2026-12-07)。
 
 ### Phase 5：P2 外围与极端输入（按需，不阻塞主线）
 
@@ -636,14 +680,14 @@ private `scanBatch/applyBatch/storeSms/storeMms`（通过 `sync` 观察）；编
 
 ### 5.7 端到端
 
-| ID | 优先级 | 测试名（建议） | Given / When / Then | 断言 |
-|---|---|---|---|---|
-| E2E-01 | P0 | `repositorySendSms_engineDrainsToComplete` | 真 orchestrator + 真 Room + 引擎；`sendMessage` | 行 4；`queuePoke` 的 subId 驱动后 transport 收到正确请求；行 1；会话 snippet 更新 |
-| E2E-02 | P0 | `repositorySendMms_engineMmsLaneCompletes` | `forceMms=true` + 假 MMS 通道 | 占位 4→`sendMms`→1；box 写两次 |
-| E2E-03 | P0 | `engineDispatch_receiptProcessorSettles` | 引擎发到 5；`SendReceiptProcessor` 收齐回执 | 行 1/7/8；台账清空；退避扳机符合结局 |
-| E2E-04 | P0 | `mmsNotification_redownload_downloadLaneCompletes` | 接收用例写 101；`redownloadMms` → 102；下载成功 | 行 100；legacy finalize 1；通知刷新 |
-| E2E-05 | P0 | `startupConvergesMixedResidue` | 同 QT-10，但经仓库/引擎组合 | 所有行终态正确；无挂起 |
-| E2E-06 | P1 | `syncImport_thenReply_drain` | sync 导入远端 SMS（100）；仓库回复 | 新行 4→1；会话最新消息正确 |
+| ID | 优先级 | 测试名（建议） | Given / When / Then | 断言 | 状态（2026-12-07） |
+|---|---|---|---|---|---|
+| E2E-01 | P0 | `repositorySendSms_engineDrainsToComplete` | 真 orchestrator + 真 Room + 引擎；`sendMessage` | 行 4；`queuePoke` 的 subId 驱动后 transport 收到正确请求；行 1；会话 snippet 更新 | ✅ |
+| E2E-02 | P0 | `repositorySendMms_engineMmsLaneCompletes` | `forceMms=true` + 假 MMS 通道 | 占位 4→`sendMms`→1；box 写两次 | ❌ @Ignore(生产缺陷:null-uri 首发判 telephony-lost;修复后移除即绿) |
+| E2E-03 | P0 | `engineDispatch_receiptProcessorSettles` | 引擎发到 5；`SendReceiptProcessor` 收齐回执 | 行 1/7/8；台账清空；退避扳机符合结局 | ✅ |
+| E2E-04 | P0 | `mmsNotification_redownload_downloadLaneCompletes` | 接收用例写 101；`redownloadMms` → 102；下载成功 | 行 100；legacy finalize 1；通知刷新 | ✅ |
+| E2E-05 | P0 | `startupConvergesMixedResidue` | 同 QT-10，但经仓库/引擎组合 | 所有行终态正确；无挂起 | ✅ |
+| E2E-06 | P1 | `syncImport_thenReply_drain` | sync 导入远端 SMS（100）；仓库回复 | 新行 4→1；会话最新消息正确 | ✅ |
 
 ---
 
