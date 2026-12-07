@@ -94,12 +94,16 @@
   真引擎装配,queuePoke 只记录 subId、`processPoke`/`processPokeDownload` 显式驱动,
   对应生产 `QueueEngineAccess.pokeSendAndDownload` 的两个半边)+ E2E-01..05、06 全部
   在 `OutgoingPipelineE2ETest`(提交 d8897ab6 / a8862d0b / c7957701 / 90608542 /
-  382cf8a1)。E2E-01/03/04/05/06 ✅;**E2E-02 @Ignore = 生产缺陷证据**(null-uri MMS
-  首发被 `updateSendingStatus` 的 `uri != null && …` 判 telephony-lost,dispatchMms
-  直接 `markTelephonyLostFailed` 落 8,`sendMms` 永不触达——与 dispatchMms KDoc
+  382cf8a1)。E2E-01/03/04/05/06 ✅;E2E-02 曾 @Ignore 登记生产缺陷(见下条)。
+- **2026-12-07 E2E-02 生产缺陷修复,E2E-02 解封 ✅**:null-uri MMS 首发被
+  `updateSendingStatus` 的 `uri != null && …` 判 telephony-lost,dispatchMms 直接
+  `markTelephonyLostFailed` 落 8,`sendMms` 永不触达——与 dispatchMms KDoc
   「uri 缺失(首发)→ 跳过回写视为成功(旧 :395-403)」及 updateSendingStatus 自身
-  KDoc 矛盾;MmsLaneEngineTest 的 seed 行都带 uri 故未暴露)。修复属生产代码改动,
-  测试已按修复后语义写好,移除 @Ignore 即绿。
+  KDoc 矛盾;MmsLaneEngineTest 的 seed 行都带 uri 故单测层未暴露,E2E-02 是第一条
+  从仓库发起(占位 uri=null)的真链路。修复 = `updateSendingStatus` 对 null-uri/
+  null-box 跳过回写并返回 true(按 KDoc 原语义;QM-05 的 telephony-lost 腿是
+  gateway 返回 false 的脚本路径,不受影响);去掉 @Ignore 后 6/6 全绿,
+  MmsSendLaneStateTest/MmsLaneEngineTest 回归通过。
 - **仍缺（P3-H harness / Phase 5）**：QS-10、QD-07/08/11（闸门夹具）；SI-02（取消注入）；
   Phase 5 全部。
 - §1.1 的「现有」列与行号引用以本节为准；原表保留作设计依据。
@@ -400,7 +404,7 @@ private `scanBatch/applyBatch/storeSms/storeMms`（通过 `sync` 观察）；编
 | 流程 | 期望 | 现有 | 新增 |
 |---|---|---|---|
 | 仓库发 SMS → 引擎 | 行 4 → transport → 1 | ✅ | E2E-01（2026-12-07,OutgoingPipelineE2ETest） |
-| 仓库发 MMS → MMS 车道 | 占位 4 → sendMms → 1 | ❌（缺陷门） | E2E-02 **@Ignore**——null-uri 首发判 telephony-lost 落 8,修复后移除即绿 |
+| 仓库发 MMS → MMS 车道 | 占位 4 → sendMms → 1 | ✅ | E2E-02(2026-12-07 缺陷修复后解封;null-uri 首发跳过回写 + 终态回写) |
 | 发送 → 回执处理器 | 5 → 1/7/8 | ✅ | E2E-03（引擎派发采样 5;三腿结算 + 台账清空） |
 | MMS 通知接收 → 手动下载 → 100 | 101 → 102 → 100 | ✅ | E2E-04（真 ReceiveMmsUseCase;fake 仅 persist 桥/loadMms 投影/UI 读缝） |
 | 启动残骸 + 队列 + 下载残骸 | heal + pokePending 收敛 | ✅ | E2E-05（QT-10 组合版;D 由仓库真实插入并报 subId） |
@@ -490,15 +494,15 @@ private `scanBatch/applyBatch/storeSms/storeMms`（通过 `sync` 观察）；编
 - E2E-01 ✅ `repositorySendSms_engineDrainsToComplete`——行 4 → pokedSubIds →
   processPoke → transport 请求逐字段断言 → 1;telephony 先行(5→1)两次回写;
   snippet/latest_message_id 刷新;队列通知 show→clear。
-- E2E-02 ❌→`@Ignore` `repositorySendMms_engineMmsLaneCompletes`——**生产缺陷证据**:
-  仓库 MMS 占位行 uri=null(`insertSendingMmsRow` 无 telephony 腿),引擎 dispatchMms
-  的 telephony 先行经生产 `MmsEngineChannels.updateSendingStatus`
-  (`uri != null && box != null && gateway…`)对 null 返回 false →
-  `markTelephonyLostFailed` 直接落 8,`channels.sendMms` 永不触达。与三处契约矛盾
-  (dispatchMms KDoc、updateSendingStatus KDoc、旧链锚 SendMessageAction.java:395-403);
-  既有 MmsLaneEngineTest 的 seed 行全带 uri,单测层未暴露。测试体已按修复后语义写好
-  (PipelineMmsChannels.updateSendingStatus 委托 super = 生产同一判定,修复后去掉
-  @Ignore 即绿)。
+- E2E-02 ✅ `repositorySendMms_engineMmsLaneCompletes`——仓库 MMS 占位行 uri=null
+  (`insertSendingMmsRow` 无 telephony 腿),引擎 dispatchMms 的 telephony 先行跳过
+  回写视为成功(旧 :395-403),`sendMms` 派发 → 终态按产出地址回写,box 两次写。
+  **曾 @Ignore 登记生产缺陷**(2026-12-07 已修复):`updateSendingStatus` 的
+  `uri != null && …` 把 null-uri 首发判 telephony-lost 落 8,与 dispatchMms/
+  updateSendingStatus 两处 KDoc 及旧链锚矛盾;MmsLaneEngineTest 的 seed 行全带 uri,
+  单测层未暴露,E2E-02 是第一条从仓库发起的真链路。修复 = null-uri/null-box 跳过
+  并返回 true(QM-05 的 telephony-lost 腿是 gateway 返回 false 的脚本路径,不受影响);
+  解封后 6/6 全绿。
 - E2E-03 ✅ `engineDispatch_receiptProcessorSettles`——`beforeSend` 同步采样行 5
   (票面禁挂起闸门:runTest 虚拟时钟会烧穿 withTimeout);三腿独立 seed(status=5,
   retry_start=真实墙钟——结算器窗口用 System.currentTimeMillis,seed 默认 1000 会
@@ -683,7 +687,7 @@ jacocoUnitTestVerification -PciSkipScreenshotTracks=true` 通过(2026-12-07)。
 | ID | 优先级 | 测试名（建议） | Given / When / Then | 断言 | 状态（2026-12-07） |
 |---|---|---|---|---|---|
 | E2E-01 | P0 | `repositorySendSms_engineDrainsToComplete` | 真 orchestrator + 真 Room + 引擎；`sendMessage` | 行 4；`queuePoke` 的 subId 驱动后 transport 收到正确请求；行 1；会话 snippet 更新 | ✅ |
-| E2E-02 | P0 | `repositorySendMms_engineMmsLaneCompletes` | `forceMms=true` + 假 MMS 通道 | 占位 4→`sendMms`→1；box 写两次 | ❌ @Ignore(生产缺陷:null-uri 首发判 telephony-lost;修复后移除即绿) |
+| E2E-02 | P0 | `repositorySendMms_engineMmsLaneCompletes` | `forceMms=true` + 假 MMS 通道 | 占位 4→`sendMms`→1；box 写两次 | ✅(2026-12-07 updateSendingStatus null-uri 缺陷修复后解封) |
 | E2E-03 | P0 | `engineDispatch_receiptProcessorSettles` | 引擎发到 5；`SendReceiptProcessor` 收齐回执 | 行 1/7/8；台账清空；退避扳机符合结局 | ✅ |
 | E2E-04 | P0 | `mmsNotification_redownload_downloadLaneCompletes` | 接收用例写 101；`redownloadMms` → 102；下载成功 | 行 100；legacy finalize 1；通知刷新 | ✅ |
 | E2E-05 | P0 | `startupConvergesMixedResidue` | 同 QT-10，但经仓库/引擎组合 | 所有行终态正确；无挂起 | ✅ |
