@@ -164,9 +164,9 @@ class OutgoingPipelineE2ETest {
             pipelineMms.sendingStatusCalls.map { it.second },
         )
         assertEquals(
-            "telephony 真实回写经网关(同两次)",
-            listOf(Mms.MESSAGE_BOX_SENT, Mms.MESSAGE_BOX_SENT),
-            driver.fixture.mmsGateway.sendingStatus.map { it.second },
+            "telephony 真实回写只发生在终态(首发 uri=null 跳过;修复后语义)",
+            listOf("content://mms/sent-fake" to Mms.MESSAGE_BOX_SENT),
+            driver.fixture.mmsGateway.sendingStatus.map { it.first to it.second },
         )
         assertEquals("mms body from e2e", conversationColumn(conversationId, "snippet_text"))
     }
@@ -360,10 +360,10 @@ class OutgoingPipelineE2ETest {
      * E2E-06(票面:sync 导入远端 SMS(100)→ 仓库回复 → 新行 4→1,会话最新消息正确)。
      *
      * sync 服务与驱动缝用**不同的编排器实例但同一 Room 库**(有意,生产也是两入口):
-     * sync 的落库走 RoomSyncService 内部编排器(gateway = 驱动缝的 DriverSmsGateway,
-     * recipientsByThread 脚本化返回 555-0100——否则会话无 send_destination,回复早退);
-     * 回复走驱动缝的仓库 + 编排器。sync 编排器与驱动编排器的 getOrCreateThreadId 都
-     * 落在 DriverSmsGateway 的确定性 map 上,会话得以复用。
+     * sync 的落库走 RoomSyncService 内部编排器,远端行 = plain FakeTelephonyGateway 的
+     * 内存 INBOX(threadId = seedInbox 固定的 1;sync 直接按该 threadId 建会话,不经过
+     * 发链的 getOrCreateThreadId);回复走驱动缝的仓库 + 编排器,按会话参与者
+     * send_destination 取收件人——与 sync 建的参与者行在 DB 上会合。
      */
     @Test
     fun syncImport_thenReply_drain() = runTest(timeout = 30.seconds) {
@@ -401,8 +401,9 @@ class OutgoingPipelineE2ETest {
         val importedId = messageIdOf(conversationId)
         assertEquals("导入行收件完结", 100, fixture.statusOf(importedId))
 
-        // 引擎在 sync 之后启动(早启动会以 Unconfined 消费协程先占 testScheduler,
-        // withContext(Dispatchers.IO) 的 sync 永远等不到 IO 线程恢复——实测 hang)。
+        // 引擎在 sync 之后启动(sync 的 ioDispatcher=Default 已解 withContext 与
+        // 引擎 Unconfined 协程的 testScheduler 互等,启动顺序不再是硬约束,保持
+        // 「先导入后回复」的叙事顺序)。
         driver.startEngine(this)
 
         // 仓库回复同会话 → 4 → poke → 1;会话最新消息 = 回复(按 sent_timestamp/_id 取)。
