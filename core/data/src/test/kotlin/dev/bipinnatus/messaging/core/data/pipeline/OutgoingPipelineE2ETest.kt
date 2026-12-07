@@ -485,6 +485,65 @@ class OutgoingPipelineE2ETest {
 
     private fun bytes(vararg ints: Int): ByteArray = ByteArray(ints.size) { ints[it].toByte() }
 
+    /**
+     * E2E-05(票面:启动组合收敛 = QT-10 的仓库/引擎组合版)。与 QT-10 的差异(新增覆盖):
+     *  1. 行 D 不 seed——由仓库 sendMessage 真实插入(占位行 + queuePoke 回调报 subId),
+     *     发送链经真编排器,QT-10 全部行都是 seedSms;
+     *  2. 恢复顺序显式 restartProcess(heal)→ processPendingMessages(pokePending 两车道)
+     *     → processPoke(D 的订阅扳机;生产 wireQueueInfrastructureAtStartup 的顺序对应),
+     *     QT-10 是 heal→pokePending 两步。
+     * 收敛面:A(5)heal→7 →排水→1;B(103)heal→106;C(104)下载车道→100;
+     * D(4)→排水→1;常驻通知最终 clear;全库无在途残留。
+     */
+    @Test
+    fun startupConvergesMixedResidue() = runTest(timeout = 30.seconds) {
+        val fixture = driver.fixture
+        val conversationId = driver.createConversation(listOf("555-0100"))
+        // A/B/C = seed 残骸;D 在 startEngine 之后经仓库真实插入(顺序对应生产:
+        // 残骸先于进程启动存在,新消息在启动后产生)。
+        val staleSending = fixture.seedSms(status = 5, received = 1_000L, uri = "content://sms/e2e-A")
+        val staleDownload = fixture.seedDownload(status = 103, received = 3_000L)
+        val pendingDownload = fixture.seedDownload(status = 104, received = 4_000L)
+        driver.startEngine(this)
+
+        driver.sendSmsDraft(
+            conversationId = conversationId,
+            body = "fresh after startup",
+            subId = QueueEngineFixture.SUB_ID,
+        )
+        val freshId = messageIdOf(conversationId)
+        assertEquals(4, fixture.statusOf(freshId))
+        assertEquals(
+            "仓库 queuePoke 真实报 subId",
+            listOf(QueueEngineFixture.SUB_ID),
+            driver.pokedSubIds.toList(),
+        )
+
+        driver.restartProcess() // heal:5→7(预算内)、103→106
+        driver.processPendingMessages() // 统一 drain:发送车道拉 A/D,下载车道拉 C
+        driver.processPoke() // D 的订阅扳机(与 processPending 覆盖同一面,幂等)
+
+        fixture.awaitStatus(staleSending.messageId, 1) // 5 → heal 7 → 6 → 1
+        fixture.awaitStatus(staleDownload.messageId, 106) // heal 裁决
+        fixture.awaitStatus(pendingDownload.messageId, 100) // 104 → 下载成功
+        fixture.awaitStatus(freshId, 1) // 4 → 5 → 1
+
+        // 全库无在途残留(4/5/6/7 发送四态 + 102/103/104/105 下载四态)。
+        val inFlight = count(
+            "SELECT COUNT(*) FROM messages WHERE message_status IN " +
+                "(4,5,6,7,102,103,104,105)",
+            arrayOf(),
+        )
+        assertEquals("无挂起残行", 0, inFlight)
+        fixture.awaitUntil("queue notification cleared", 2_000L) {
+            fixture.notifier.events.lastOrNull() == "clear"
+        }
+        assertTrue(
+            "发送与下载都产生过队列活跃信号",
+            fixture.notifier.events.any { it.startsWith("show:") },
+        )
+    }
+
     private fun messageIdOf(conversationId: Long): Long =
         driver.fixture.db.openHelper.writableDatabase.query(
             "SELECT _id FROM messages WHERE conversation_id=? ORDER BY _id DESC LIMIT 1",
