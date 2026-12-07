@@ -241,10 +241,16 @@ open class MmsEngineChannels(
     // telephony 镜像回写(引擎状态机的 MMS 面;引擎只依赖本类,不直触网关)
     // ------------------------------------------------------------------
 
-    /** 发送态的 MESSAGE_BOX 回写;uri 为 null 时跳过并视为成功(旧 :395-403 的 MMS 分支);
+    /** 发送态的 MESSAGE_BOX 回写;uri 为 null 时跳过并视为成功(旧 :395-403 的 MMS 分支,
+     * E2E-02 缺陷修复:此前表达式 `uri != null && …` 把 null-uri 首发判成 false,引擎
+     * dispatchMms 按 telephony-lost 落 8、sendMms 永不触达——与自身 KDoc 及 dispatchMms
+     * KDoc「uri 缺失(首发,镜像行由发送通道落库)→ 跳过回写视为成功」矛盾;仓库占位行
+     * 正是无 uri 首发,真链路首测即暴露);
      * box 为 null(MESSAGE_BOX_ALL 档)时跳过回写(旧 :396 的守卫)。 */
     open fun updateSendingStatus(uri: String?, box: Int?, timestampMillis: Long): Boolean =
-        uri != null && box != null && mmsGateway.updateMmsSendingStatus(uri, box, timestampMillis)
+        uri == null ||
+            box == null ||
+            mmsGateway.updateMmsSendingStatus(uri, box, timestampMillis)
 
     /**
      * 下载收尾的 legacy 交接(引擎的 onDownloadSettledFailure 路由面;S12 两段式):DB

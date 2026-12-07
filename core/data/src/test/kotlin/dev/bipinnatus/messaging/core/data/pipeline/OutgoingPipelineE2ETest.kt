@@ -27,7 +27,6 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
-import org.junit.Ignore
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -41,8 +40,9 @@ import kotlin.time.Duration.Companion.seconds
  * 测试显式 processPoke → 真 SendQueueEngine + 真 Room,只 fake 系统边界。
  *
  * - E2E-01 SMS:编排器落行 4 → 排水到 1(telephony 先行 + 快路径结算)。
- * - E2E-02 MMS:占位行 4/protocol=1 → MMS 车道排水到 1。**当前 @Ignore = 生产缺陷
- *   证据**(null-uri 首发被判 telephony-lost 直接落 8,见该方法 KDoc)。
+ * - E2E-02 MMS:占位行 4/protocol=1 → MMS 车道排水到 1(null-uri 首发跳过回写 +
+ *   终态回写;曾暴露的 updateSendingStatus null-uri 缺陷已于 2026-12-07 修复,
+ *   见方法 KDoc)。
  * - E2E-03 回执:引擎派发把行推进 5(beforeSend 同步采样);SendReceiptProcessor
  *   收齐回执分别结算 1/7/8,台账生命周期 = 单次尝试。
  *
@@ -113,24 +113,17 @@ class OutgoingPipelineE2ETest {
     /**
      * E2E-02(票面:仓库发 MMS → MMS 车道排水到 1,box 两次写)。
      *
-     * **@Ignore = 生产缺陷证据,不是跳过弱断言**。真链路在此处断:
-     *  1) 仓库 MMS 占位行无 telephony 腿——`insertSendingMmsRow` 落 `sms_message_uri =
-     *     null`(锚旧 insertSendingMmsMessage :358 无 uri 不做脏标记);
-     *  2) 引擎 dispatchMms 的 telephony 先行经 `MmsEngineChannels.updateSendingStatus`:
-     *     `uri != null && box != null && gateway.updateMmsSendingStatus(...)`——null-uri
-     *     首发返回 **false**;
-     *  3) dispatchMms 把 false 按「telephony 行丢失」裁决 → `markTelephonyLostFailed`
-     *     直接落 FAILED(8),`channels.sendMms` 永不触达。
-     *
-     * 这与三处契约矛盾:dispatchMms KDoc 写「uri 缺失(首发,镜像行由发送通道落库)→
-     * 跳过回写视为成功(旧 :395-403 的 MMS 分支同语义)」;updateSendingStatus 自身
-     * KDoc 写「uri 为 null 时跳过并视为成功」;而表达式把 null-uri 归为失败。既有
-     * [MmsLaneEngineTest] 的 seed 行都带 uri,故单测层未暴露;本测试是第一条从仓库
-     * 发起(占位 uri=null)的真链路。缺陷修复属生产代码改动,按纪律不在此轮动手;
-     * PipelineMmsChannels.updateSendingStatus 委托 super(与生产同一 null-uri 判定),
-     * 修好后去掉 @Ignore 即绿。
+     * 本测试曾以 @Ignore 登记生产缺陷(2026-12-07 修复):仓库 MMS 占位行无 telephony
+     * 腿——`insertSendingMmsRow` 落 `sms_message_uri = null`(锚旧 insertSendingMmsMessage
+     * :358 无 uri 不做脏标记);修复前 `MmsEngineChannels.updateSendingStatus` 的
+     * `uri != null && …` 把 null-uri 首发判成 false,引擎 dispatchMms 按「telephony 行
+     * 丢失」裁决 `markTelephonyLostFailed` 直接落 8,`channels.sendMms` 永不触达,与
+     * dispatchMms/updateSendingStatus 两处 KDoc(「uri 缺失(首发)→ 跳过回写视为成功,
+     * 旧 :395-403」)矛盾。既有 MmsLaneEngineTest 的 seed 行都带 uri,单测层未暴露;
+     * 本测试是第一条从仓库发起(占位 uri=null)的真链路。修复 = updateSendingStatus
+     * 对 null-uri 跳过并返回 true(按 KDoc 原语义);PipelineMmsChannels.updateSendingStatus
+     * 委托 super,故走生产同一判定。
      */
-    @Ignore("生产缺陷:null-uri MMS 首发被判 telephony-lost 落 8,sendMms 永不触达;修复后移除")
     @Test
     fun repositorySendMms_engineMmsLaneCompletes() = runTest(timeout = 30.seconds) {
         val pipelineMms = driver.fixture.newPipelineMmsChannels()
