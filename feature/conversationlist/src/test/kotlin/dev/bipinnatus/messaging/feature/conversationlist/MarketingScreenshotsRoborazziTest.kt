@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -20,6 +21,7 @@ import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.rounded.SignalCellular4Bar
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -36,6 +38,9 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.graphics.Insets
@@ -104,6 +109,20 @@ class MarketingScreenshotsRoborazziTest {
     /** 状态栏时钟(GrapheneOS 用场景时刻;这里固定清晨 10:09,与消息 footer 同场)。 */
     private val statusBarClock: LocalTime = LocalTime.of(10, 9)
     private val clockFormat = DateTimeFormatter.ofPattern("h:mm")
+
+    /**
+     * 电池数字样式(GrapheneOS BatteryLevelTextStyle 同构):显式行高居中——9sp 文本的
+     * 默认行高把数字压向胶囊下缘,不修样式只靠 offset 修不平。
+     */
+    private val batteryLevelStyle = TextStyle(
+        fontSize = 8.5.sp,
+        fontWeight = FontWeight.Medium,
+        lineHeight = 8.5.sp,
+        lineHeightStyle = LineHeightStyle(
+            alignment = LineHeightStyle.Alignment.Center,
+            trim = LineHeightStyle.Trim.None,
+        ),
+    )
 
     @Test
     fun captureConversationList() {
@@ -184,7 +203,7 @@ class MarketingScreenshotsRoborazziTest {
         }
     }
 
-    /** 状态栏:时钟(左)+ WiFi/信号/电池胶囊(右)——GrapheneOS StatusBar 同构。 */
+    /** 状态栏:时钟(左)+ 信号/电池胶囊(右)——GrapheneOS StatusBar 同构。 */
     @Composable
     private fun StatusBar(clock: LocalTime, modifier: Modifier = Modifier) {
         val color = MaterialTheme.colorScheme.onSurface
@@ -198,7 +217,7 @@ class MarketingScreenshotsRoborazziTest {
             Text(text = clock.format(clockFormat), color = color, fontSize = 14.sp)
             Spacer(modifier = Modifier.weight(1f))
             Icon(
-                imageVector = Icons.Default.Call,
+                imageVector = Icons.Rounded.SignalCellular4Bar,
                 contentDescription = null,
                 modifier = Modifier.size(14.dp),
                 tint = color,
@@ -218,7 +237,14 @@ class MarketingScreenshotsRoborazziTest {
                     .background(color = color, shape = RoundedCornerShape(3.5.dp)),
                 contentAlignment = Alignment.Center,
             ) {
-                Text(text = "100", color = MaterialTheme.colorScheme.surface, fontSize = 9.sp)
+                // 数字居中靠显式行高样式与微调偏移(GrapheneOS BatteryLevelTextStyle 同款:
+                // 9sp 行内文本的基线天然偏下,不修就会贴胶囊下缘)。
+                Text(
+                    text = "100",
+                    color = MaterialTheme.colorScheme.surface,
+                    style = batteryLevelStyle,
+                    modifier = Modifier.offset(y = (-0.5).dp),
+                )
             }
             Box(
                 modifier = Modifier
