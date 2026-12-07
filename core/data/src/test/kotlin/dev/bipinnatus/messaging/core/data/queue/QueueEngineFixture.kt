@@ -697,6 +697,9 @@ internal class FixtureLegacyMms(private val db: BugleDatabase?) : LegacyMmsOpera
     val failures = CopyOnWriteArrayList<MmsDownloadFailureParams>()
     var finalizeWritesBugleStatus: Int? = 100
 
+    /** E2E-04:loadMmsRecord 的脚本化返回(null = 行读取失败语义);null 恒默认抛。 */
+    var nextMmsRecord: FinalizedMmsRecord? = null
+
     override fun selfCanonicalNumber(subId: Int): String? = "+15550001"
 
     override fun prepareImagePart(
@@ -711,7 +714,9 @@ internal class FixtureLegacyMms(private val db: BugleDatabase?) : LegacyMmsOpera
     ): PreparedImagePart? = throw UnsupportedOperationException()
 
     override fun loadMmsRecord(notificationUri: String): FinalizedMmsRecord =
-        throw UnsupportedOperationException()
+        nextMmsRecord ?: throw UnsupportedOperationException(
+            "FixtureLegacyMms.loadMmsRecord: script nextMmsRecord first",
+        )
 
     override fun allowMmsAutoRetrieve(subId: Int): Boolean = false
 

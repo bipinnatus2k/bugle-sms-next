@@ -42,6 +42,9 @@ internal class OutgoingPipelineDriver(context: Context) {
 
     private val smsGateway = DriverSmsGateway(fixture)
 
+    /** E2E-06:sync 读面的收件人脚本位(与发链共用同一网关,会话得以在 threadId 上会合)。 */
+    val smsGatewayScript: DriverSmsGateway get() = smsGateway
+
     /** 真编排器:会话创建/发送链与生产同源(只 fake 系统边界的 gateway)。 */
     val ops = SyncConversationOrchestrator(
         database = fixture.db,
@@ -85,6 +88,14 @@ internal class OutgoingPipelineDriver(context: Context) {
      */
     fun processPoke(subId: Int = pokedSubIds.last()) {
         requireEngine().poke(subId)
+    }
+
+    /**
+     * 生产 queuePoke 的下载车道驱动点(QueueEngineAccess.pokeSendAndDownload 的
+     * pokeDownload 半边;E2E-04 手动重下载用)。默认参数取最近一次仓库回调记录的 subId。
+     */
+    fun processPokeDownload(subId: Int = pokedSubIds.last()) {
+        requireEngine().pokeDownload(subId)
     }
 
     /** 启动统一 drain(pokePending 的观测面;后续 E2E-05 使用)。 */

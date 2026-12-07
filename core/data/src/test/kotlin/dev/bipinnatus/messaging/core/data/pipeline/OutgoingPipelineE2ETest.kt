@@ -4,8 +4,23 @@ import android.app.Activity
 import android.content.Context
 import android.provider.Telephony.Mms
 import android.telephony.SmsManager
+import dev.bipinnatus.messaging.core.data.FakeTelephonyGateway
+import dev.bipinnatus.messaging.core.data.MutableClock
+import dev.bipinnatus.messaging.core.data.RecordingSyncService
+import dev.bipinnatus.messaging.core.data.RoomSyncService
+import dev.bipinnatus.messaging.core.data.datastore.MessagingDataStore
+import dev.bipinnatus.messaging.core.data.di.ConversationSelfIdNotifierAccess
+import dev.bipinnatus.messaging.core.data.di.ConversationUiReadAccess
+import dev.bipinnatus.messaging.core.data.di.SyncAccess
+import dev.bipinnatus.messaging.core.data.mms.FinalizedMmsRecord
+import dev.bipinnatus.messaging.core.data.mms.ReceiveMmsOutcome
+import dev.bipinnatus.messaging.core.data.mms.ReceiveMmsUseCase
 import dev.bipinnatus.messaging.core.data.queue.QueueEngineFixture
 import dev.bipinnatus.messaging.core.data.queue.SendReceiptProcessor
+import dev.bipinnatus.messaging.core.domain.TelephonySmsGateway
+import dev.bipinnatus.messaging.core.mmsprotocol.config.MmsConfigStore
+import dev.bipinnatus.messaging.core.mmsprotocol.pdu.PduFacade
+import dev.bipinnatus.messaging.core.mmsprotocol.pdu.PduPersisterBridge
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -252,6 +267,224 @@ class OutgoingPipelineE2ETest {
         )
     }
 
+    /**
+     * E2E-04(票面:接收用例写 101 → redownloadMms 改 102 并经 queuePoke 报 subId →
+     * 引擎下载车道成功 → legacy finalize 落 100 → 通知刷新)。
+     *
+     * 接收半边用**真 ReceiveMmsUseCase**:parseNotificationInd(mmslib 真解析)→ 去重 →
+     * persist → loadMmsRecord → 占位行事务(writer 真)全链编排;fake 的只是系统边界——
+     * PduPersisterBridge(telephony persist 产物,生产 = :app 装配的 mmslib PduPersister)、
+     * legacy.loadMmsRecord(telephony 行读取投影,fixture 脚本化)、UI 读缝(无 Hilt 图)。
+     * 不降级为 MmsPlaceholderWriter.insertPlaceholder 直调:用例的去重/manual NotifyResp
+     * 分支在本测试路径上真实执行(allowMmsAutoRetrieve=false → 101 + DEFERRED NotifyResp)。
+     */
+    @Test
+    fun mmsNotification_redownload_downloadLaneCompletes() = runTest(timeout = 30.seconds) {
+        val context = RuntimeEnvironment.getApplication() as Context
+        val fixture = driver.fixture
+        // ReceiveMmsUseCase 依赖的静态缝必须打桩(无 Hilt 图;纪律:测试后清除)。
+        SyncAccess.testOverride = RecordingSyncService()
+        ConversationUiReadAccess.testOverride = object : ConversationUiReadAccess.ConversationUiReads {
+            override fun isFocusedConversation(conversationId: String): Boolean = false
+            override fun isNewMessageObservable(conversationId: String): Boolean = false
+        }
+        ConversationSelfIdNotifierAccess.testOverride =
+            object : ConversationSelfIdNotifierAccess.ConversationSelfIdNotifier {
+                override fun broadcastConversationSelfIdChange(
+                    conversationId: String,
+                    selfId: String?,
+                ) = Unit
+            }
+        try {
+            // 引擎在接收之后才需要,但 processPoke 前必须就位;此处先启动(下载车道)。
+            driver.startEngine(this)
+            // persist 产物:content://mms/inbox-900(生产 = mmslib PduPersister 落 Inbox)。
+            val bridge = object : PduPersisterBridge {
+                override fun persist(
+                    pdu: android.support.v7.mms.pdu.GenericPdu,
+                    uri: android.net.Uri,
+                    subId: Int,
+                    subPhoneNumber: String?,
+                ): android.net.Uri = android.net.Uri.parse("content://mms/inbox-900")
+            }
+            fixture.legacy.nextMmsRecord = notificationRecord(uri = "content://mms/inbox-900")
+            val pduFacade = PduFacade(context, persisterBridge = bridge)
+            val useCase = ReceiveMmsUseCase(
+                context = context,
+                pduFacade = pduFacade,
+                channels = fixture.mms!!,
+                config = MmsConfigStore(context),
+                mmsGateway = fixture.mmsGateway,
+                legacy = fixture.legacy,
+                placeholderWriter = fixture.writer,
+                clock = fixture.clock,
+            )
+
+            val outcome = useCase.receive(subId = QueueEngineFixture.SUB_ID, pushData = notificationIndBytes())
+            assertTrue("接收正路径", outcome is ReceiveMmsOutcome.Received)
+            val rowId = (outcome as ReceiveMmsOutcome.Received).row.messageId.toLong()
+            assertEquals("占位行 = 手动下载待定", 101, fixture.statusOf(rowId))
+            assertEquals(2, protocolOf(rowId)) // PROTOCOL_MMS_PUSH_NOTIFICATION
+
+            // 手动重下载:101 → 102,queuePoke 报 self 订阅;通知两面无条件刷新(清 heads-up)。
+            val rebuildsBefore = driver.notifier.messageRebuilds.size + driver.notifier.errorRebuilds.size
+            driver.redownload(rowId)
+            fixture.awaitStatus(rowId, 102)
+            assertEquals(
+                "redownload 的 queuePoke 报 subId",
+                listOf(QueueEngineFixture.SUB_ID),
+                driver.pokedSubIds.toList(),
+            )
+            assertTrue(
+                "redownload 无条件刷新通知(messages+errors)",
+                driver.notifier.messageRebuilds.size + driver.notifier.errorRebuilds.size > rebuildsBefore,
+            )
+
+            // 引擎下载车道(pokeDownload = 生产 pokeSendAndDownload 的下载半边):
+            // 102 → 103(在途)→ legacy finalize → 100。
+            driver.processPokeDownload()
+            fixture.awaitStatus(rowId, 100)
+            assertEquals("legacy finalize 恰好一次", 1, fixture.legacy.finalized.size)
+            assertEquals(
+                rowId.toString(),
+                fixture.legacy.finalized.single().messageId,
+            )
+        } finally {
+            SyncAccess.testOverride = null
+            ConversationUiReadAccess.testOverride = null
+            ConversationSelfIdNotifierAccess.testOverride = null
+        }
+    }
+
+    /**
+     * E2E-06(票面:sync 导入远端 SMS(100)→ 仓库回复 → 新行 4→1,会话最新消息正确)。
+     *
+     * sync 服务与驱动缝用**不同的编排器实例但同一 Room 库**(有意,生产也是两入口):
+     * sync 的落库走 RoomSyncService 内部编排器(gateway = 驱动缝的 DriverSmsGateway,
+     * recipientsByThread 脚本化返回 555-0100——否则会话无 send_destination,回复早退);
+     * 回复走驱动缝的仓库 + 编排器。sync 编排器与驱动编排器的 getOrCreateThreadId 都
+     * 落在 DriverSmsGateway 的确定性 map 上,会话得以复用。
+     */
+    @Test
+    fun syncImport_thenReply_drain() = runTest(timeout = 30.seconds) {
+        val context = RuntimeEnvironment.getApplication() as Context
+        val fixture = driver.fixture
+        // sync 编排器按 threadId 取收件人;驱动缝发链按会话参与者 send_destination 取——
+        // 两者必须在同一收件人上会合。
+        driver.smsGatewayScript.recipientsByThread = { listOf("555-0100") }
+        // sync 读面:线程 1 的 INBOX 行(seedInbox;RoomSyncEngineTest 同构的内存替身)。
+        val plainGateway = FakeTelephonyGateway()
+        plainGateway.seedInbox("content://sms/sync-in-1", SYNC_DATE, body = "remote hello")
+        val syncGateway: TelephonySmsGateway = plainGateway
+        val syncService = RoomSyncService(
+            gateway = syncGateway,
+            database = fixture.db,
+            dataStore = MessagingDataStore.createNamed(context, "e2e-sync-${System.nanoTime()}"),
+            clock = MutableClock(SYNC_DATE + 1_000),
+            // ioDispatcher 必须用 Default:默认 IO 与 runTest 的 testScheduler 组合
+            // (同 runTest 里挂着的引擎 Unconfined 消费协程)会把 sync 卡死在
+            // withTransaction——实测 60s 无异常纯互等,Default 共享池无此形态
+            // (RoomSyncEngineTest 无引擎协程不受影响,所以它用 IO 能过)。
+            ioDispatcher = kotlinx.coroutines.Dispatchers.Default,
+        )
+
+        val result = syncService.sync(full = true, startTimestamp = SYNC_DATE + 10_000)
+        assertTrue("sync 启动", result.started)
+        assertEquals("远端 SMS 导入", 1, result.smsAdded)
+
+        val conversationId = fixture.db.openHelper.writableDatabase.query(
+            "SELECT conversation_id FROM messages WHERE sms_message_uri='content://sms/sync-in-1'",
+        ).use { cursor ->
+            check(cursor.moveToFirst()) { "sync row missing" }
+            cursor.getLong(0)
+        }
+        val importedId = messageIdOf(conversationId)
+        assertEquals("导入行收件完结", 100, fixture.statusOf(importedId))
+
+        // 引擎在 sync 之后启动(早启动会以 Unconfined 消费协程先占 testScheduler,
+        // withContext(Dispatchers.IO) 的 sync 永远等不到 IO 线程恢复——实测 hang)。
+        driver.startEngine(this)
+
+        // 仓库回复同会话 → 4 → poke → 1;会话最新消息 = 回复(按 sent_timestamp/_id 取)。
+        driver.sendSmsDraft(
+            conversationId = conversationId,
+            body = "reply from e2e",
+            subId = QueueEngineFixture.SUB_ID,
+        )
+        val replyId = fixture.db.openHelper.writableDatabase.query(
+            "SELECT _id FROM messages WHERE conversation_id=$conversationId AND _id != $importedId " +
+                "ORDER BY _id DESC LIMIT 1",
+        ).use { cursor ->
+            check(cursor.moveToFirst()) { "reply row missing" }
+            cursor.getLong(0)
+        }
+        assertEquals(4, fixture.statusOf(replyId))
+        driver.processPoke()
+        fixture.awaitStatus(replyId, 1)
+
+        assertEquals("回复文本刷新 snippet", "reply from e2e", conversationColumn(conversationId, "snippet_text"))
+        assertEquals(
+            "会话最新消息 = 回复(latest_message_id 指向)",
+            replyId.toString(),
+            conversationColumn(conversationId, "latest_message_id"),
+        )
+        val latestByTimestamp = fixture.db.openHelper.writableDatabase.query(
+            "SELECT _id FROM messages WHERE conversation_id=$conversationId " +
+                "ORDER BY sent_timestamp DESC, _id DESC LIMIT 1",
+        ).use { cursor ->
+            check(cursor.moveToFirst())
+            cursor.getLong(0)
+        }
+        assertEquals("最新消息按时间戳也是回复", replyId, latestByTimestamp)
+        assertTrue(
+            "回复经 transport 真发",
+            driver.fixture.smsTransport.requests.any { it.text == "reply from e2e" },
+        )
+    }
+
+    /**
+     * M-Notification.ind 手工字节(与 ReceiveMmsUseCaseTest 同源:mandatory = content-
+     * location/expiry/message-class/message-size/transaction-id;url 不含 '=' 结尾)。
+     */
+    private fun notificationIndBytes(): ByteArray {
+        val out = java.io.ByteArrayOutputStream()
+        out.write(bytes(0x8C, 0x82)) // Message-Type = m-notification-ind
+        out.write(bytes(0x98, 'T'.code, '0'.code, 0x00)) // Transaction-Id "T0"
+        out.write(bytes(0x8D, 0x12)) // MMS-Version 1.2
+        out.write(bytes(0x83)) // Content-Location 头
+        out.write("http://mmsc.example/tid".toByteArray())
+        out.write(0x00)
+        out.write(bytes(0x88, 0x06, 0x80)) // Expiry = Value-length(6)+ Absolute + Long-int(4)
+        out.write(bytes(0x00, 0x0B, 0x3A, 0x00)) // 1_800_000_000
+        out.write(bytes(0x8A)) // Message-Class
+        out.write("personal".toByteArray())
+        out.write(0x00)
+        out.write(bytes(0x8E, 0x04, 0x00, 0x00, 0x04, 0xD2)) // Message-Size = 1234
+        return out.toByteArray()
+    }
+
+    /** 通知行的 telephony 投影(ReceiveMmsUseCase.loadMmsRecord 的脚本化产物)。 */
+    private fun notificationRecord(uri: String) = FinalizedMmsRecord(
+        mmsId = 900L,
+        uri = uri,
+        threadId = 42L,
+        subId = QueueEngineFixture.SUB_ID,
+        pduMessageType = TelephonySmsGateway.MMS_MESSAGE_TYPE_NOTIFICATION_IND,
+        subject = null,
+        size = 1234L,
+        dateMillis = 1_700_000_000_000L,
+        sentMillis = 0L,
+        priority = 129,
+        contentLocation = "http://mmsc.example/tid",
+        transactionId = "T0",
+        expiryMillis = 1_800_000_000_000L,
+        responseStatus = 0,
+        retrieveStatus = 128,
+        parts = emptyList(),
+    )
+
+    private fun bytes(vararg ints: Int): ByteArray = ByteArray(ints.size) { ints[it].toByte() }
+
     private fun messageIdOf(conversationId: Long): Long =
         driver.fixture.db.openHelper.writableDatabase.query(
             "SELECT _id FROM messages WHERE conversation_id=? ORDER BY _id DESC LIMIT 1",
@@ -284,4 +517,9 @@ class OutgoingPipelineE2ETest {
             check(cursor.moveToFirst())
             cursor.getInt(0)
         }
+
+    private companion object {
+        /** E2E-06 的远端 SMS 时间戳(UTC 窗口锚;驱动缝的真实墙钟远大于此,不冲突)。 */
+        const val SYNC_DATE = 1_700_000_000_000L
+    }
 }
