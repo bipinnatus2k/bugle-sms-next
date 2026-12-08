@@ -9,6 +9,12 @@ android {
     buildFeatures {
         aidl = true
     }
+
+    defaultConfig {
+        // The layout handshake reflects TRANSACTION_* fields; both APKs need the keep
+        // rules whenever a consuming app runs R8 (verified by RcsContractBoundaryTest).
+        consumerProguardFiles("proguard-rules.pro")
+    }
 }
 
 dependencies {

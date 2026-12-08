@@ -2,10 +2,25 @@ package dev.bipinnatus.messaging.core.rcs.contract
 
 /** Wire constants shared by the Messaging app and the optional RCS Provider APK. */
 object RcsContract {
+    /**
+     * Contract version this APK implements. Bumped whenever a method is **appended** to
+     * [IRcsProvider] or [IRcsProviderCallback]; never for a reorder or a signature change
+     * (those are breaking and are rejected at bind). Handshake capability is the
+     * `min` of the two sides' versions, so an older Provider simply yields fewer features.
+     */
     const val VERSION = 1
 
     const val ACTION_BIND_RCS_PROVIDER = "dev.bipinnatus.messaging.rcs.action.BIND_RCS_PROVIDER"
     const val PERMISSION_BIND_RCS_PROVIDER = "dev.bipinnatus.messaging.rcs.permission.BIND_RCS_PROVIDER"
+
+    /** applicationId of the one app allowed to bind the Provider (same-signature trust model). */
+    const val MAIN_APP_PACKAGE = "dev.bipinnatus.messaging"
+
+    /**
+     * Package allowlist enforced by the Provider before a token is issued. Keep it a
+     * closed set: adding a package is a trust decision, not a configuration knob.
+     */
+    val MAIN_APP_PACKAGES: Set<String> = setOf(MAIN_APP_PACKAGE)
 
     const val FEATURE_TEXT = 1
 
