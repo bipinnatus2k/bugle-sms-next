@@ -10,6 +10,7 @@ import dev.bipinnatus.messaging.core.rcs.contract.RcsContract
 import dev.bipinnatus.messaging.core.rcs.contract.RcsSendResult
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -184,6 +185,47 @@ class RcsClientImplTest {
                     action = dev.bipinnatus.messaging.core.domain.RcsGroupAction.CREATE,
                 ),
             ),
+        )
+    }
+
+    @Test
+    fun deadObject_schedulesBackoffReconnectAndRecovers() = runTest {
+        val provider = FakeRcsProvider()
+        env.install(provider)
+        val availability = RcsAvailabilityStore()
+        val router = RcsCallbackRouter(backgroundScope)
+        val transport = ProviderTransport(
+            context = env.application,
+            registry = ProviderRegistry(env.packageManager),
+            availability = availability,
+            callbackRouter = router,
+        )
+        val client = RcsClientImpl(
+            transport,
+            availability,
+            router,
+            backgroundScope,
+            RcsCapabilityCache(),
+            RcsReconnectPolicy(listOf(100L, 200L)),
+            autoConnect = false,
+        )
+        client.connectFirstAvailable()
+        assertTrue(transport.isAttached())
+
+        transport.call { _, _ -> throw android.os.DeadObjectException("dead") }
+        runCurrent()
+        assertEquals(
+            dev.bipinnatus.messaging.core.domain.RcsAvailability.UNAVAILABLE,
+            availability.state.value.availability,
+        )
+
+        advanceTimeBy(100)
+        runCurrent()
+
+        assertEquals(
+            "backoff reconnect must restore availability",
+            dev.bipinnatus.messaging.core.domain.RcsAvailability.AVAILABLE,
+            availability.state.value.availability,
         )
     }
 

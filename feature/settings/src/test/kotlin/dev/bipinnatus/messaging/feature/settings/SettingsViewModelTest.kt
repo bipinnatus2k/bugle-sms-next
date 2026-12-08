@@ -116,6 +116,41 @@ class SettingsViewModelTest {
     }
 
     @Test
+    fun hub_hidesRcsRowWhenUnavailable_andShowsItWhenConnected() = runTest(dispatcher) {
+        val rcs = FakeRcsClient(
+            dev.bipinnatus.messaging.core.domain.RcsState(
+                availability = dev.bipinnatus.messaging.core.domain.RcsAvailability.AVAILABLE,
+                providerLabel = "RCS Provider",
+                contractVersion = 1,
+            ),
+        )
+        val vm = SettingsHubViewModel(repo, rcs)
+        vm.rows.test {
+            assertEquals("初始为空列表", emptyList<SettingsHubRow>(), awaitItem())
+            repo.selfRows.value = listOf(SettingsSelfRow(0, "SIM 卡 “卡一”", "+8610086"))
+            val connected = awaitItem()
+            assertTrue(
+                "RCS row must appear while the Provider is available",
+                connected.any { it is SettingsHubRow.Rcs },
+            )
+            assertEquals(
+                "RCS Provider",
+                (connected.first { it is SettingsHubRow.Rcs } as SettingsHubRow.Rcs).title,
+            )
+
+            rcs.state.value = dev.bipinnatus.messaging.core.domain.RcsState(
+                availability = dev.bipinnatus.messaging.core.domain.RcsAvailability.UNAVAILABLE,
+            )
+            val unavailable = awaitItem()
+            assertTrue(
+                "no RCS entry when the Provider is unavailable",
+                unavailable.none { it is SettingsHubRow.Rcs },
+            )
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
     fun general_refresh_pullsRuntimeState_transportIncluded() = runTest(dispatcher) {
         val vm = GeneralSettingsViewModel(repo)
         repo.transport = MmsTransportPreference.PLATFORM

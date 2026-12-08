@@ -13,6 +13,7 @@ import dev.bipinnatus.messaging.core.rcs.RcsAvailabilityStore
 import dev.bipinnatus.messaging.core.rcs.RcsCallbackRouter
 import dev.bipinnatus.messaging.core.rcs.RcsCapabilityCache
 import dev.bipinnatus.messaging.core.rcs.RcsClientImpl
+import dev.bipinnatus.messaging.core.rcs.RcsProviderLifecycle
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -60,6 +61,14 @@ object RcsModule {
         availability: RcsAvailabilityStore,
         router: RcsCallbackRouter,
     ): ProviderTransport = ProviderTransport(context, registry, availability, router)
+
+    @Provides
+    @Singleton
+    fun rcsProviderLifecycle(
+        transport: ProviderTransport,
+        availability: RcsAvailabilityStore,
+        @RcsProviderScope scope: CoroutineScope,
+    ): RcsProviderLifecycle = RcsProviderLifecycle(transport, availability, scope)
 
     @Provides
     @Singleton

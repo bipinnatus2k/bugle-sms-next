@@ -1,6 +1,7 @@
 package dev.bipinnatus.messaging.core.rcs
 
 import android.os.DeadObjectException
+import dev.bipinnatus.messaging.core.domain.RcsAvailability
 import dev.bipinnatus.messaging.core.domain.RcsCapability
 import dev.bipinnatus.messaging.core.domain.RcsClient
 import dev.bipinnatus.messaging.core.domain.RcsControl
@@ -11,6 +12,7 @@ import dev.bipinnatus.messaging.core.domain.RcsSendFailure
 import dev.bipinnatus.messaging.core.domain.RcsSendOutcome
 import dev.bipinnatus.messaging.core.domain.RcsSendRequest
 import dev.bipinnatus.messaging.core.domain.RcsState
+import dev.bipinnatus.messaging.core.domain.RcsUnavailableReason
 import dev.bipinnatus.messaging.core.rcs.contract.RcsOutgoingMessage
 import dev.bipinnatus.messaging.core.rcs.contract.RcsSendResult
 import dev.bipinnatus.messaging.core.rcs.contract.RcsSubInfo
@@ -30,14 +32,35 @@ class RcsClientImpl(
     router: RcsCallbackRouter,
     private val scope: CoroutineScope,
     private val capabilityCache: RcsCapabilityCache = RcsCapabilityCache(),
+    private val reconnectPolicy: RcsReconnectPolicy = RcsReconnectPolicy(),
     autoConnect: Boolean = true,
 ) : RcsClient {
 
     override val events: Flow<RcsEvent> = router.events
 
+    private val reconnectLoop = RcsReconnectLoop(
+        scope = scope,
+        policy = reconnectPolicy,
+        connect = { connectFirstAvailable() },
+        shouldStop = {
+            availability.state.value.reason == RcsUnavailableReason.NOT_INSTALLED
+        },
+    )
+
     init {
         scope.launch {
             router.events.collect(::applyEvent)
+        }
+        // u12/05: a dead Provider starts the backoff loop; a voluntary disconnect does not
+        // touch availability, so only real deaths reach here.
+        scope.launch {
+            availability.state.collect { state ->
+                if (state.availability == RcsAvailability.UNAVAILABLE &&
+                    state.reason == RcsUnavailableReason.DEAD_OBJECT
+                ) {
+                    reconnectLoop.start()
+                }
+            }
         }
         if (autoConnect) {
             scope.launch { connectFirstAvailable() }

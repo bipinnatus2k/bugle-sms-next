@@ -432,6 +432,21 @@
             </intent-filter>
         </receiver>
 
+        <!-- u12/05: RCS Provider APK package events → rediscover/re-handshake (installed/
+             upgraded) or immediate UNAVAILABLE (uninstalled). Protected system broadcasts,
+             filtered to the Provider package by the package: data scheme. -->
+        <receiver
+            android:name=".receiver.RcsProviderPackageReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.PACKAGE_ADDED" />
+                <action android:name="android.intent.action.PACKAGE_REMOVED" />
+                <action android:name="android.intent.action.PACKAGE_REPLACED" />
+                <action android:name="android.intent.action.PACKAGE_CHANGED" />
+                <data android:scheme="package" />
+            </intent-filter>
+        </receiver>
+
         <!-- Broadcast receiver that will be notified to reset notifications -->
         <receiver
             android:name=".receiver.NotificationReceiver"

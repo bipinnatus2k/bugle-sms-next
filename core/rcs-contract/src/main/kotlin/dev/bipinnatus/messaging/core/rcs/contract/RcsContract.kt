@@ -16,6 +16,9 @@ object RcsContract {
     /** applicationId of the one app allowed to bind the Provider (same-signature trust model). */
     const val MAIN_APP_PACKAGE = "dev.bipinnatus.messaging"
 
+    /** applicationId of the Provider APK; the main app's package receiver filters on it. */
+    const val PROVIDER_PACKAGE = "dev.bipinnatus.messaging.rcs.provider"
+
     /**
      * Package allowlist enforced by the Provider before a token is issued. Keep it a
      * closed set: adding a package is a trust decision, not a configuration knob.
