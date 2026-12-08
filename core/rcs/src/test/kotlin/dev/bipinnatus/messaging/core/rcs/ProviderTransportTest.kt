@@ -166,6 +166,31 @@ class ProviderTransportTest {
     }
 
     @Test
+    fun connect_withOnlyForeignSignedProvider_reportsSignatureMismatch() = runTest {
+        val provider = FakeRcsProvider()
+        env.shadowPackages.getInternalMutablePackageInfo(env.application.packageName)
+            ?.signatures = arrayOf(android.content.pm.Signature("own-cert".toByteArray()))
+        env.installWithForeignSignature(provider, "foreign-cert".toByteArray())
+        val availability = RcsAvailabilityStore()
+        val transport = ProviderTransport(
+            context = env.application,
+            registry = ProviderRegistry(env.packageManager, env.application.packageName),
+            availability = availability,
+            callbackRouter = RcsCallbackRouter(backgroundScope),
+        )
+
+        val result = transport.connect()
+
+        assertEquals(
+            ProviderTransport.ConnectResult.Unavailable(
+                RcsUnavailableReason.SIGNATURE_MISMATCH,
+            ),
+            result,
+        )
+        assertEquals(RcsUnavailableReason.SIGNATURE_MISMATCH, availability.state.value.reason)
+    }
+
+    @Test
     fun connect_prefersHigherPriorityProvider() = runTest {
         val low = FakeRcsProvider(capsValue = RcsProviderCaps("Low", RcsContract.VERSION, 1, 1))
         val high = FakeRcsProvider(capsValue = RcsProviderCaps("High", RcsContract.VERSION, 1, 10))

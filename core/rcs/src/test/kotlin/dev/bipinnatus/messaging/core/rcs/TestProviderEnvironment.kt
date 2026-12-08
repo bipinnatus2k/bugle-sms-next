@@ -2,8 +2,10 @@ package dev.bipinnatus.messaging.core.rcs
 
 import android.content.ComponentName
 import android.content.Intent
+import android.content.pm.PackageInfo
 import android.content.pm.ResolveInfo
 import android.content.pm.ServiceInfo
+import android.content.pm.Signature
 import dev.bipinnatus.messaging.core.rcs.contract.RcsContract
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
@@ -59,6 +61,22 @@ class TestProviderEnvironment {
             Intent(RcsContract.ACTION_BIND_RCS_PROVIDER),
             packageName,
         )
+    }
+
+    /** Installs a Provider whose signing certificate differs from the app's. */
+    fun installWithForeignSignature(
+        provider: FakeRcsProvider,
+        signature: ByteArray,
+        packageName: String = PROVIDER_PACKAGE,
+    ): ComponentName {
+        shadowPackages.installPackage(
+            PackageInfo().apply {
+                this.packageName = packageName
+                @Suppress("DEPRECATION")
+                this.signatures = arrayOf(Signature(signature))
+            },
+        )
+        return install(provider, packageName)
     }
 
     companion object {

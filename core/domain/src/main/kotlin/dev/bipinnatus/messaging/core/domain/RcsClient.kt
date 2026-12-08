@@ -60,11 +60,14 @@ enum class RcsAvailability {
 /**
  * Why the Provider is unreachable. [PROVIDER_REJECTED] means `attach()` was refused —
  * package allowlist, signature or permission check failed (the Provider does not leak which).
+ * [SIGNATURE_MISMATCH] means the app found a package advertising the bind action whose
+ * signing certificate differs from its own (it is never bound).
  */
 enum class RcsUnavailableReason {
     NOT_INSTALLED,
     BIND_FAILED,
     CONTRACT_INCOMPATIBLE,
+    SIGNATURE_MISMATCH,
     PROVIDER_REJECTED,
     DEAD_OBJECT,
 }

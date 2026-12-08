@@ -2,8 +2,10 @@ package dev.bipinnatus.messaging.core.rcs
 
 import android.content.ComponentName
 import android.content.Intent
+import android.content.pm.PackageInfo
 import android.content.pm.ResolveInfo
 import android.content.pm.ServiceInfo
+import android.content.pm.Signature
 import dev.bipinnatus.messaging.core.rcs.contract.RcsContract
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -45,9 +47,39 @@ class ProviderRegistryTest {
         assertEquals(10, discovered.first().priority)
     }
 
-    private fun registerService(packageName: String, serviceName: String, priority: Int) {
+    @Test
+    fun discover_marksForeignSignedProviderUntrusted() {
+        shadowPackages.getInternalMutablePackageInfo(application.packageName)
+            ?.signatures = arrayOf(Signature(OWN_SIGNATURE))
+        registerService("com.example.evil", "EvilService", priority = 1, signature = FOREIGN_SIGNATURE)
+        registerService("com.example.good", "GoodService", priority = 1, signature = OWN_SIGNATURE)
+
+        val discovered = ProviderRegistry(packageManager, application.packageName).discover()
+
+        assertEquals(2, discovered.size)
+        assertEquals(
+            setOf("com.example.evil" to false, "com.example.good" to true),
+            discovered.map { it.packageName to it.trusted }.toSet(),
+        )
+    }
+
+    private fun registerService(
+        packageName: String,
+        serviceName: String,
+        priority: Int,
+        signature: ByteArray? = null,
+    ) {
         val component = ComponentName(packageName, "$packageName.$serviceName")
         shadowPackages.addServiceIfNotPresent(component)
+        if (signature != null) {
+            shadowPackages.installPackage(
+                PackageInfo().apply {
+                    this.packageName = packageName
+                    @Suppress("DEPRECATION")
+                    this.signatures = arrayOf(Signature(signature))
+                },
+            )
+        }
         val resolveInfo = ResolveInfo().apply {
             serviceInfo = ServiceInfo().apply {
                 this.packageName = packageName
@@ -59,5 +91,10 @@ class ProviderRegistryTest {
             Intent(RcsContract.ACTION_BIND_RCS_PROVIDER),
             resolveInfo,
         )
+    }
+
+    private companion object {
+        val OWN_SIGNATURE = "own-cert".toByteArray()
+        val FOREIGN_SIGNATURE = "foreign-cert".toByteArray()
     }
 }

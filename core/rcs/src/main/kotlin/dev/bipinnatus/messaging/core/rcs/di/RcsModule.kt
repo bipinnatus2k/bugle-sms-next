@@ -36,7 +36,7 @@ object RcsModule {
     @Provides
     @Singleton
     fun providerRegistry(@ApplicationContext context: Context): ProviderRegistry =
-        ProviderRegistry(context.packageManager)
+        ProviderRegistry(context.packageManager, ownPackageName = context.packageName)
 
     @Provides
     @Singleton

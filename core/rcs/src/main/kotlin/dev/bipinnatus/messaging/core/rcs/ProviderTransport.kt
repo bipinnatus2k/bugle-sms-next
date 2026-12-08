@@ -104,18 +104,25 @@ class ProviderTransport(
 
     private suspend fun connectAnyCandidate(): ConnectResult {
         var found: ConnectResult.Connected? = null
-        var last: ConnectResult.Unavailable =
-            ConnectResult.Unavailable(RcsUnavailableReason.NOT_INSTALLED)
+        val candidates = registry.discover()
+        val trusted = candidates.filter { it.trusted }
+        var last: ConnectResult.Unavailable = ConnectResult.Unavailable(
+            when {
+                trusted.isNotEmpty() -> RcsUnavailableReason.BIND_FAILED
+                candidates.isNotEmpty() -> RcsUnavailableReason.SIGNATURE_MISMATCH
+                else -> RcsUnavailableReason.NOT_INSTALLED
+            },
+        )
 
-        for (descriptor in registry.discover()) {
+        for (descriptor in trusted) {
             if (found != null) break
             when (val result = connectTo(descriptor)) {
                 is ConnectResult.Connected -> found = result
                 is ConnectResult.Unavailable -> last = result
             }
         }
-        // An empty registry keeps the NOT_INSTALLED default; every other failure was
-        // already published by `reject`/`unavailable`, so this republish is idempotent.
+        // Every failure was already published by `rejectBound`/`markUnavailable`, so this
+        // republish is idempotent; the no-candidate reasons set `last` above.
         return found ?: last.also { availability.markUnavailable(it.reason, it.detail) }
     }
 
