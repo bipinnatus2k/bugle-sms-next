@@ -49,4 +49,7 @@ object RcsContract {
     const val REASON_NOT_ATTACHED = 1
     const val REASON_NOT_REGISTERED = 2
     const val REASON_INTERNAL_ERROR = 3
+
+    /** u12/04: destination-level rejection (learned capability cache). */
+    const val REASON_UNSUPPORTED = 4
 }

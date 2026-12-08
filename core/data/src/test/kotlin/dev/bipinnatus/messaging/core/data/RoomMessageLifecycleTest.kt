@@ -255,7 +255,7 @@ class RoomMessageLifecycleTest {
         )
         val notifier = RecordingRedownloadNotifier()
         val pokes = mutableListOf<Int>()
-        val repository = RoomMessageRepository(secondaryOps, notifier) { pokes += it }
+        val repository = RoomMessageRepository(secondaryOps, notifier, queuePoke = { pokes += it })
 
         repository.redownloadMms(messageId.toString())
 
@@ -283,7 +283,7 @@ class RoomMessageLifecycleTest {
         val complete = insertMessage(conversationId, selfId2, status = 100, protocol = 1, uri = null)
         val notifier = RecordingRedownloadNotifier()
         val pokes = mutableListOf<Int>()
-        val repository = RoomMessageRepository(ops, notifier) { pokes += it }
+        val repository = RoomMessageRepository(ops, notifier, queuePoke = { pokes += it })
 
         repository.redownloadMms(retryable.toString())
 

@@ -29,6 +29,7 @@ class RcsClientImplTest {
     private fun build(
         provider: FakeRcsProvider,
         scope: CoroutineScope,
+        cache: RcsCapabilityCache = RcsCapabilityCache(),
     ): Triple<RcsClientImpl, FakeRcsProvider, RcsAvailabilityStore> {
         env.install(provider)
         val availability = RcsAvailabilityStore()
@@ -39,7 +40,14 @@ class RcsClientImplTest {
             availability = availability,
             callbackRouter = router,
         )
-        val client = RcsClientImpl(transport, availability, router, scope, autoConnect = false)
+        val client = RcsClientImpl(
+            transport,
+            availability,
+            router,
+            scope,
+            cache,
+            autoConnect = false,
+        )
         return Triple(client, provider, availability)
     }
 
@@ -115,6 +123,50 @@ class RcsClientImplTest {
         assertFalse(client.queryCapability("+10086").text)
 
         client.connectFirstAvailable()
+
+        assertTrue(client.queryCapability("+10086").text)
+    }
+
+    @Test
+    fun send_unsupportedRejection_teachesCapabilityCache() = runTest {
+        val provider = FakeRcsProvider(
+            sendResult = RcsSendResult(false, RcsContract.REASON_UNSUPPORTED, "unsupported"),
+        )
+        val (client, _, _) = build(provider, backgroundScope)
+        client.connectFirstAvailable()
+
+        client.send(request())
+
+        assertFalse(
+            "a destination-level rejection must be remembered",
+            client.queryCapability("+10086").text,
+        )
+    }
+
+    @Test
+    fun send_notRegisteredRejection_doesNotTeachCapabilityCache() = runTest {
+        val provider = FakeRcsProvider(
+            sendResult = RcsSendResult(false, RcsContract.REASON_NOT_REGISTERED, "no reg"),
+        )
+        val (client, _, _) = build(provider, backgroundScope)
+        client.connectFirstAvailable()
+
+        client.send(request())
+
+        assertTrue(
+            "a subscription fact is not a destination fact",
+            client.queryCapability("+10086").text,
+        )
+    }
+
+    @Test
+    fun send_accepted_clearsLearnedFailure() = runTest {
+        val cache = RcsCapabilityCache()
+        cache.markUnsupported("+10086")
+        val (client, _, _) = build(FakeRcsProvider(), backgroundScope, cache)
+        client.connectFirstAvailable()
+
+        assertEquals(RcsSendOutcome.Accepted, client.send(request()))
 
         assertTrue(client.queryCapability("+10086").text)
     }

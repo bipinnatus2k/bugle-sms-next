@@ -4,15 +4,17 @@ import android.provider.Telephony.Mms
 import dev.bipinnatus.messaging.core.data.BugleDatabase
 import dev.bipinnatus.messaging.core.data.dao.QueueDownloadRow
 import dev.bipinnatus.messaging.core.data.dao.QueueMessageRow
+import dev.bipinnatus.messaging.core.data.debug.RingLog
 import dev.bipinnatus.messaging.core.data.mms.MmsDownloadFailureParams
 import dev.bipinnatus.messaging.core.data.mms.MmsDownloadResult
 import dev.bipinnatus.messaging.core.data.mms.MmsEngineChannels
 import dev.bipinnatus.messaging.core.data.mms.MmsSendResult
-import dev.bipinnatus.messaging.core.domain.MmsErrorKind
+import dev.bipinnatus.messaging.core.data.rcs.RcsDeliveryOutcome
+import dev.bipinnatus.messaging.core.data.rcs.RcsOutboundDelivery
 import dev.bipinnatus.messaging.core.domain.EngineClock
-import dev.bipinnatus.messaging.core.data.debug.RingLog
 import dev.bipinnatus.messaging.core.domain.FgsWindow
 import dev.bipinnatus.messaging.core.domain.MessageState
+import dev.bipinnatus.messaging.core.domain.MmsErrorKind
 import dev.bipinnatus.messaging.core.domain.QueueEngine
 import dev.bipinnatus.messaging.core.domain.QueueEngineConfig
 import dev.bipinnatus.messaging.core.domain.QueueEngineLimits
@@ -35,7 +37,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import java.util.concurrent.ConcurrentHashMap
-import kotlin.coroutines.CoroutineContext
 
 /**
  * [QueueEngine] 的协程实现(phase-3 Y2,ADR-0002 第 ② 层重写物)。
@@ -138,6 +139,11 @@ class SendQueueEngine(
      * 行为不变。
      */
     private val mms: MmsEngineChannels? = null,
+    /**
+     * u12/04:RCS 发送车道(null = 无 RCS 车道,协议 3 的行留队不裁决——既有测试缺省)。
+     * 生产装配恒非空(DataModule);投递/回落语义见 [RcsOutboundDelivery]。
+     */
+    private val rcsDelivery: RcsOutboundDelivery? = null,
     /** 引擎 scope(消费协程的家;生产 = SupervisorJob + IO,测试注入虚拟调度)。 */
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
 ) : QueueEngine {
@@ -330,6 +336,13 @@ class SendQueueEngine(
         var dispatchedSms = false
         while (true) {
             val row = dao.peekOldestPending(selfId) ?: break
+            // u12/04:RCS 行独立车道(投递成功即 COMPLETE;被拒/不可用 → 唯一一次回落
+            // 为 SMS 行,下一轮迭代由既有 SMS 车道接力)。
+            if (row.protocol != null && row.protocol == LEGACY_PROTOCOL_RCS) {
+                val delivery = rcsDelivery ?: break
+                if (!dispatchRcs(row, delivery)) break
+                continue
+            }
             // 协议守卫(Y3 引入;**Z2 解封**):队首是 MMS 行(PROTOCOL_MMS=1 /
             // MMS_PUSH_NOTIFICATION=2)且 MMS 通道在位时,由引擎的 MMS 发送车道派发
             // (票面"协议守卫解封 SMS-only 为 SMS|MMS");通道缺位(既有测试的缺省
@@ -455,7 +468,41 @@ class SendQueueEngine(
                 settleSent(row, subId, clock.nowMillis())
                 true
             }
+
             else -> settleFailure(row, subId, outcome, windowBase)
+        }
+    }
+
+    /**
+     * RCS 发送一条(u12/04):SENDING → Provider 投递。
+     *  - 接受 → COMPLETE(送达/已读回执随后经 `RcsStatusProcessor` 推进);
+     *  - 被拒/不可用 → **唯一一次**回落:行改回 SMS 协议 + telephony 行就位,本轮
+     *    drain 的下一次迭代由既有 SMS 车道发送;回落本身失败 → 终态 FAILED。
+     */
+    private suspend fun dispatchRcs(
+        row: QueueMessageRow,
+        delivery: RcsOutboundDelivery,
+    ): Boolean {
+        dao.markSending(row.id, clock.nowMillis())
+        refreshNotification()
+        return when (delivery.deliver(row.id)) {
+            RcsDeliveryOutcome.SENT -> {
+                dao.markComplete(row.id, clock.nowMillis())
+                refreshNotification()
+                true
+            }
+
+            RcsDeliveryOutcome.FALLBACK -> {
+                if (!delivery.fallbackToSms(row.id)) {
+                    dao.markFailed(
+                        row.id,
+                        MessageState.OUTGOING_FAILED.toLegacyValue(),
+                        clock.nowMillis(),
+                    )
+                }
+                refreshNotification()
+                true
+            }
         }
     }
 
@@ -564,6 +611,7 @@ class SendQueueEngine(
                 settleMmsSent(channels, row, effectiveUri, subId, clock.nowMillis())
                 true
             }
+
             else -> settleMmsFailure(channels, row, effectiveUri, subId, result, windowBase)
         }
     }
@@ -635,9 +683,11 @@ class SendQueueEngine(
         MessageState.OUTGOING_SENDING,
         MessageState.OUTGOING_RESENDING,
         -> Mms.MESSAGE_BOX_SENT
+
         MessageState.OUTGOING_FAILED,
         MessageState.OUTGOING_FAILED_EMERGENCY_NUMBER,
         -> Mms.MESSAGE_BOX_FAILED
+
         else -> null
     }
 
@@ -803,6 +853,9 @@ class SendQueueEngine(
     private companion object {
         /** 旧 MessageData.PROTOCOL_SMS(MessageData.java:116;message_protocol 列值,域外契约不收编)。 */
         const val LEGACY_PROTOCOL_SMS: Int = 0
+
+        /** u12:RCS 行的协议列值(Protocol.RCS;旧库无此值,取下一个自由码)。 */
+        const val LEGACY_PROTOCOL_RCS: Int = 3
 
         /** 旧 MessageData 的下载状态列值(MessageData.java:138-143,域外契约不收编)。 */
         const val RETRYING_MANUAL_DOWNLOAD: Int = 102

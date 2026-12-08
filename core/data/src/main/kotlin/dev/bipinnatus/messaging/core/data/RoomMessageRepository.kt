@@ -1,8 +1,9 @@
 package dev.bipinnatus.messaging.core.data
 
+import dev.bipinnatus.messaging.core.data.rcs.RcsSendCoordinator
 import dev.bipinnatus.messaging.core.data.sync.SyncConversationOrchestrator
-import dev.bipinnatus.messaging.core.domain.MessagingNotifier
 import dev.bipinnatus.messaging.core.domain.MessageRepository
+import dev.bipinnatus.messaging.core.domain.MessagingNotifier
 import dev.bipinnatus.messaging.core.domain.OutgoingMessage
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -28,12 +29,23 @@ class RoomMessageRepository(
     private val ops: SyncConversationOrchestrator,
     private val notifier: MessagingNotifier,
     private val queuePoke: (Int) -> Unit,
+    /**
+     * u12/04:出向 RCS 入口。返回 true = 已按 RCS 落行(本类随后 poke);false = 走既有
+     * SMS/MMS 路径(回落判定在落行**之前**完成,故永不双发)。缺省 null = 纯 SMS 形态。
+     */
+    private val rcsSendCoordinator: RcsSendCoordinator? = null,
 ) : MessageRepository {
 
     override suspend fun sendMessage(message: OutgoingMessage) {
         withContext(Dispatchers.IO) {
             // S9/T3.3:发送链核心直写;IO 调度域保持(旧 ActionService 工作线程语义)。
             val conversationId = message.conversationId.toLongOrNull() ?: return@withContext
+            // u12/04:先问 RCS 车道(纯文本 + Provider 可用 + 已注册 + 目的地可服务)。
+            // 落行成功即 poke 该订阅;任何一步不满足 → 走下面的 SMS 路径,不产生第二行。
+            if (rcsSendCoordinator?.tryEnqueueAsRcs(message) == true) {
+                queuePoke(message.subId)
+                return@withContext
+            }
             val subId = ops.sendMessage(
                 conversationId = conversationId,
                 body = message.body,

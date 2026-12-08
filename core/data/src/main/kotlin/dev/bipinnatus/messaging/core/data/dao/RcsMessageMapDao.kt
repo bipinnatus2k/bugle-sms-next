@@ -52,4 +52,36 @@ interface RcsMessageMapDao {
             "ORDER BY r._id LIMIT 1",
     )
     suspend fun conversationForGroup(groupId: String): Long?
+
+    // ---- u12/04:出向 ----
+
+    /** 出向投递需要会话 id(取收件人/正文)。 */
+    @Query("SELECT conversation_id FROM messages WHERE _id = :messageId LIMIT 1")
+    suspend fun conversationForMessage(messageId: Long): Long?
+
+    /**
+     * 状态回执落库:只更新仍是 RCS 协议的行(回落后的行由 SMS 车道管理,迟到的 RCS
+     * 回执不得覆盖)。
+     */
+    @Query(
+        "UPDATE messages SET message_status = :status " +
+            "WHERE _id = :messageId AND message_protocol = 3",
+    )
+    suspend fun updateStatusForRcsMessage(messageId: Long, status: Int): Int
+
+    /**
+     * **唯一一次**回落的落库步:消息行改回 SMS 协议并挂上 telephony 行地址、状态回到
+     * YET_TO_SEND,下一轮排水由既有 SMS 车道接力。`message_protocol = 3` 条件保证重复
+     * 调用返回 0(不再回落第二次)。
+     */
+    @Query(
+        "UPDATE messages SET message_protocol = 0, sms_message_uri = :smsMessageUri, " +
+            "message_status = 4, retry_start_timestamp = :timestamp " +
+            "WHERE _id = :messageId AND message_protocol = 3",
+    )
+    suspend fun markFallbackToSms(messageId: Long, smsMessageUri: String, timestamp: Long): Int
+
+    /** 回落前置检查:调用方必须在插 telephony 行**之前**确认行仍是 RCS 协议。 */
+    @Query("SELECT message_protocol FROM messages WHERE _id = :messageId")
+    suspend fun messageProtocol(messageId: Long): Int?
 }

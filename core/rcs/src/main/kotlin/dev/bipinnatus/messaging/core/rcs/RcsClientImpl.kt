@@ -29,6 +29,7 @@ class RcsClientImpl(
     private val availability: RcsAvailabilityStore,
     router: RcsCallbackRouter,
     private val scope: CoroutineScope,
+    private val capabilityCache: RcsCapabilityCache = RcsCapabilityCache(),
     autoConnect: Boolean = true,
 ) : RcsClient {
 
@@ -45,16 +46,28 @@ class RcsClientImpl(
 
     override fun observeState(subId: Int): Flow<RcsState> = availability.observeState(subId)
 
-    override suspend fun send(request: RcsSendRequest): RcsSendOutcome =
+    override suspend fun send(request: RcsSendRequest): RcsSendOutcome {
         if (!transport.isAttached()) {
-            RcsSendOutcome.Rejected(RcsSendFailure.NOT_ATTACHED)
-        } else {
-            completeSend(
-                transport.call { provider, token ->
-                    provider.sendText(token, request.toContract())
-                },
-            )
+            return RcsSendOutcome.Rejected(RcsSendFailure.NOT_ATTACHED)
         }
+        val outcome = completeSend(
+            transport.call { provider, token ->
+                provider.sendText(token, request.toContract())
+            },
+        )
+        // Learned capability: a destination-level rejection (explicit UNSUPPORTED or a
+        // provider INTERNAL failure for this message) teaches the cache; transport and
+        // subscription facts (not attached / not registered / provider down) do not.
+        val failureReason = (outcome as? RcsSendOutcome.Rejected)?.reason
+        val destinationRejected = failureReason == RcsSendFailure.UNSUPPORTED ||
+            failureReason == RcsSendFailure.INTERNAL
+        if (outcome is RcsSendOutcome.Accepted) {
+            capabilityCache.markSupported(request.to)
+        } else if (destinationRejected) {
+            capabilityCache.markUnsupported(request.to)
+        }
+        return outcome
+    }
 
     private fun completeSend(result: Result<RcsSendResult>): RcsSendOutcome {
         val wire = result.getOrNull()
@@ -78,9 +91,10 @@ class RcsClientImpl(
     }
 
     override suspend fun queryCapability(destination: String): RcsCapability =
-        // P1 fact: an attached Provider carries the text feature flag. Ticket 04 replaces
-        // this with local per-destination policy plus a learned cache.
-        RcsCapability(text = transport.isAttached())
+        // Local policy + learned cache (ticket 04): the FFI has no capability query, so an
+        // attached Provider is assumed to carry text unless this destination was rejected
+        // as UNSUPPORTED recently.
+        RcsCapability(text = transport.isAttached() && !capabilityCache.isUnsupported(destination))
 
     override suspend fun manageGroup(operation: RcsGroupOperation): RcsGroupOutcome =
         RcsGroupOutcome.Unsupported

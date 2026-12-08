@@ -12,11 +12,15 @@ import java.util.concurrent.atomic.AtomicBoolean
  * returns — i.e. after the transaction committed. A processing failure is swallowed and
  * *not* acked, so the Provider's own retry is the delivery guarantee. Duplicate deliveries
  * return `inserted = false` and are still acked (the commit-then-crash-before-ack case).
+ *
+ * Delivery/display receipts are handed to [statusHandler] (u12/04) instead; registration
+ * and provisioning events are consumed by the client's availability store.
  */
 class RcsInboundPump(
     private val rcsClient: RcsClient,
     private val processor: RcsEventProcessor,
     private val scope: CoroutineScope,
+    private val statusHandler: RcsStatusHandler? = null,
 ) {
 
     private val started = AtomicBoolean(false)
@@ -25,7 +29,11 @@ class RcsInboundPump(
         if (!started.compareAndSet(false, true)) return
         scope.launch {
             rcsClient.events.collect { event ->
-                if (event is RcsEvent.Incoming) deliver(event.message)
+                when (event) {
+                    is RcsEvent.Incoming -> deliver(event.message)
+                    is RcsEvent.Status -> runCatching { statusHandler?.onStatus(event) }
+                    else -> Unit
+                }
             }
         }
     }

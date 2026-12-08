@@ -191,6 +191,9 @@ object DataModule {
         settings: dev.bipinnatus.messaging.core.domain.SettingsRepository,
         // S11/T11.3:非默认短信应用 → 启动自愈把在途行一次性 FAILED(无排水路径的滞留清算)。
         defaultSmsAppGate: dev.bipinnatus.messaging.core.domain.DefaultSmsAppGate,
+        // S11/T11.1:运行期回执 sink 与 manifest 接收器共用同一处理器(图内单例)。
+        deliveryProcessor: DeliveryReportProcessor,
+        rcsDelivery: dev.bipinnatus.messaging.core.data.rcs.RcsOutboundDelivery,
     ): SendQueueEngine {
         val appContext = context.applicationContext
         val sendTimeoutMs =
@@ -199,11 +202,6 @@ object DataModule {
             } else {
                 QueueEngineLimits.SEND_HARD_TIMEOUT_MS
             }
-        val deliveryProcessor = DeliveryReportProcessor(
-            database = database,
-            gateway = gateway,
-            sendFailureNotifier = sendFailureNotifier,
-        )
         // S11/T11.1:回执台账(武装/结算/清扫)——manifest 接收器与引擎共用同一处理器;
         // 结算器与引擎内实例同参同实现(无状态,双实例 = 双入口共用 DB 守卫)。
         val receiptSettler = SendSettler(
@@ -262,6 +260,8 @@ object DataModule {
             // Z2(phase-4):MMS 发送/下载车道(协议守卫解封 SMS|MMS;healDownloading
             // 随 QueueEngineConfig 默认解冻)。
             mms = mms,
+            // u12/04:RCS 发送车道(协议 3 的行;投递成功即 COMPLETE,否则唯一一次回落)。
+            rcsDelivery = rcsDelivery,
         ).also { engine ->
             // S11/T11.2:无线电恢复扳机两腿(进程内蜂窝回调即时 + WM 周期兜底;回程钩子
             // 在 QueueEngineAccess.hookPokeWorker 挂 engine::pokeRecoverable,引擎侧
@@ -676,6 +676,8 @@ object DataModule {
         // 与 ReceiveOpsDirect 同源);原 inline Telephony.Sms.getDefaultSmsPackage 比较删除
         // ——扳机面上的门卫机制自此单源。
         defaultSmsAppGate: dev.bipinnatus.messaging.core.domain.DefaultSmsAppGate,
+        // u12/04:出向 RCS 入口(不许走 RCS 时由既有 SMS 路径接管)。
+        rcsSendCoordinator: dev.bipinnatus.messaging.core.data.rcs.RcsSendCoordinator,
     ): dev.bipinnatus.messaging.core.domain.MessageRepository = RoomMessageRepository(
         ops,
         notifier,
@@ -685,6 +687,7 @@ object DataModule {
                 QueueEngineAccess.pokeSendAndDownload(context, subId)
             }
         },
+        rcsSendCoordinator = rcsSendCoordinator,
     )
 
     /** telephony mms 表镜像网关(Z2;无状态可共享,引擎通道与接收用例共用)。 */
@@ -779,8 +782,9 @@ object DataModule {
     fun rcsInboundPump(
         rcsClient: dev.bipinnatus.messaging.core.domain.RcsClient,
         processor: RcsEventProcessor,
+        statusHandler: dev.bipinnatus.messaging.core.data.rcs.RcsStatusHandler,
         @RcsInboundScope scope: CoroutineScope,
-    ): RcsInboundPump = RcsInboundPump(rcsClient, processor, scope)
+    ): RcsInboundPump = RcsInboundPump(rcsClient, processor, scope, statusHandler)
 
     /**
      * 活动订阅目录(引擎就绪判定的数据源,ADR-0002 Phase 3 确认 1 的黑洞修正):旧
