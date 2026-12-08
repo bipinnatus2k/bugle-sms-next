@@ -66,3 +66,7 @@ include(":core:analysis")
 // Clean-room chat UI primitives (spec 01): avatar / bubble / list row / swipe / composer.
 // Tokens live in :core:designsystem; this module holds the components that consume them.
 include(":core:chatui")
+// RCS provider separation (u12): versioned IPC contract + optional provider APK.
+include(":core:rcs-contract")
+include(":core:rcs")
+include(":rcs-provider")

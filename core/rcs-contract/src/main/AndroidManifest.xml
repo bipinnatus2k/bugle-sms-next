@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <permission
+        android:name="dev.bipinnatus.messaging.rcs.permission.BIND_RCS_PROVIDER"
+        android:protectionLevel="signature" />
+
+    <uses-permission android:name="dev.bipinnatus.messaging.rcs.permission.BIND_RCS_PROVIDER" />
+
+    <queries>
+        <intent>
+            <action android:name="dev.bipinnatus.messaging.rcs.action.BIND_RCS_PROVIDER" />
+        </intent>
+    </queries>
+
+</manifest>
