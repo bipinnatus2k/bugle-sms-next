@@ -116,6 +116,11 @@ dependencies {
     // DatabaseHelper/DatabaseWrapper pair consumes. X1 had this as test-only.
     implementation(project(":core:data"))
 
+    // ---- u12: RCS Provider 客户端面 ----
+    // 接口在 :core:domain(RcsClient);本模块把 :core:rcs 的实现与 Hilt 绑定带进图,
+    // feature 模块只注入 domain 接口(与 :core:analysis 同一聚合方式)。
+    implementation(project(":core:rcs"))
+
     // ---- u9: SMS 内容分析(接收门禁规则包)----
     // SmsContentAnalyzer 的图绑定在 :core:analysis 自带的 AnalysisModule;:app 作为
     // 聚合层带上它,Dagger 全图(:core:data DataModule 的 receiveSmsUseCase 注入)才能

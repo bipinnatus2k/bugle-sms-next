@@ -37,7 +37,9 @@ skill 的「一票一文件 + Blocked by + 验收清单」形态。
 4. **没有预编译 `.so`**:RustyRcs 的 `cpp/libs/<abi>/rust_rcs/` 只有头文件,`target/` 只有 host;
    本机 NDK 27/28/30 在位 → 交叉编译是 **07** 的独立工作量。
 5. 上游 licenses 均 Apache-2.0(`rust-rcs-client` / `rust-rcs-core` / RustyRcs)。
-6. Room 现 v7 → **03** 升 v8;`:core:rcs` 与 `:rcs-provider` 是 `.gitkeep` 空壳。
+6. Room 现 v7 → **03** 升 v8;`:core:rcs` 与 `:rcs-provider` 的 P1 壳已落地(02):
+   `RcsProviderService` + `FakeRcsEngine` + `:core:rcs` 三件套 + domain `RcsClient`,
+   两 APK 可各自 `assembleDebug`,端到端在 `RcsProviderE2ETest`(Robolectric)里跑通。
 
 ## 依赖图
 

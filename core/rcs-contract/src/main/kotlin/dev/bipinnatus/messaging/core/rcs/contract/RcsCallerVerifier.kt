@@ -3,6 +3,11 @@ package dev.bipinnatus.messaging.core.rcs.contract
 import android.content.pm.PackageManager
 import java.security.MessageDigest
 
+/** Seam for the Provider's `Binder.getCallingUid()` trust check (overridable in tests). */
+fun interface RcsCallerCheck {
+    fun verify(callingUid: Int): RcsCallerVerdict
+}
+
 /**
  * Provider-side trust check for a bind/attach caller. Three independent gates, all of which
  * must pass before a client token is issued:
@@ -18,9 +23,9 @@ class RcsCallerVerifier(
     private val packageManager: PackageManager,
     private val ownPackageName: String,
     private val allowedPackages: Set<String> = RcsContract.MAIN_APP_PACKAGES,
-) {
+) : RcsCallerCheck {
 
-    fun verify(callingUid: Int): RcsCallerVerdict {
+    override fun verify(callingUid: Int): RcsCallerVerdict {
         val resolvedPackage = runCatching { packageManager.getPackagesForUid(callingUid) }
             .getOrNull()
             ?.firstOrNull { it in allowedPackages }

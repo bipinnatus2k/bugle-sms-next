@@ -64,7 +64,7 @@ class SettingsScreenSmokeTest {
         val repos = FakeRepos()
         repos.selfRows.value = listOf(SettingsSelfRow(0, "SIM 卡 “卡一”", "+8610086"))
         composeRule.setContent {
-            val vm = SettingsHubViewModel(repos)
+            val vm = SettingsHubViewModel(repos, FakeRcsClient())
             SettingsHubScreen(
                 viewModel = vm,
                 onGeneralClick = {}, onSubscriptionClick = { _, _ -> }, onBack = {},

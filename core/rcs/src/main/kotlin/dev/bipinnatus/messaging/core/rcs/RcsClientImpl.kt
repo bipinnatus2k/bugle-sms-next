@@ -1,0 +1,130 @@
+package dev.bipinnatus.messaging.core.rcs
+
+import android.os.DeadObjectException
+import dev.bipinnatus.messaging.core.domain.RcsCapability
+import dev.bipinnatus.messaging.core.domain.RcsClient
+import dev.bipinnatus.messaging.core.domain.RcsControl
+import dev.bipinnatus.messaging.core.domain.RcsEvent
+import dev.bipinnatus.messaging.core.domain.RcsGroupOperation
+import dev.bipinnatus.messaging.core.domain.RcsGroupOutcome
+import dev.bipinnatus.messaging.core.domain.RcsSendFailure
+import dev.bipinnatus.messaging.core.domain.RcsSendOutcome
+import dev.bipinnatus.messaging.core.domain.RcsSendRequest
+import dev.bipinnatus.messaging.core.domain.RcsState
+import dev.bipinnatus.messaging.core.rcs.contract.RcsOutgoingMessage
+import dev.bipinnatus.messaging.core.rcs.contract.RcsSendResult
+import dev.bipinnatus.messaging.core.rcs.contract.RcsSubInfo
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.launch
+
+/**
+ * `RcsClient` over [ProviderTransport]. The client owns the event fan-in (registration
+ * and provisioning feed back into the availability store) and the initial discovery:
+ * construction launches one connection attempt when [autoConnect] is true, which is what
+ * makes the settings hub reflect "connected" without lifecycle plumbing.
+ */
+class RcsClientImpl(
+    private val transport: ProviderTransport,
+    private val availability: RcsAvailabilityStore,
+    router: RcsCallbackRouter,
+    private val scope: CoroutineScope,
+    autoConnect: Boolean = true,
+) : RcsClient {
+
+    override val events: Flow<RcsEvent> = router.events
+
+    init {
+        scope.launch {
+            router.events.collect(::applyEvent)
+        }
+        if (autoConnect) {
+            scope.launch { connectFirstAvailable() }
+        }
+    }
+
+    override fun observeState(subId: Int): Flow<RcsState> = availability.observeState(subId)
+
+    override suspend fun send(request: RcsSendRequest): RcsSendOutcome =
+        if (!transport.isAttached()) {
+            RcsSendOutcome.Rejected(RcsSendFailure.NOT_ATTACHED)
+        } else {
+            completeSend(
+                transport.call { provider, token ->
+                    provider.sendText(token, request.toContract())
+                },
+            )
+        }
+
+    private fun completeSend(result: Result<RcsSendResult>): RcsSendOutcome {
+        val wire = result.getOrNull()
+        return if (wire == null) {
+            RcsSendOutcome.Rejected(
+                reason = if (result.exceptionOrNull() is DeadObjectException) {
+                    RcsSendFailure.PROVIDER_UNAVAILABLE
+                } else {
+                    RcsSendFailure.INTERNAL
+                },
+                detail = result.exceptionOrNull()?.message,
+            )
+        } else {
+            val failure = RcsContractMapper.sendFailure(wire.accepted, wire.reasonCode)
+            if (failure == null) {
+                RcsSendOutcome.Accepted
+            } else {
+                RcsSendOutcome.Rejected(failure, wire.reason)
+            }
+        }
+    }
+
+    override suspend fun queryCapability(destination: String): RcsCapability =
+        // P1 fact: an attached Provider carries the text feature flag. Ticket 04 replaces
+        // this with local per-destination policy plus a learned cache.
+        RcsCapability(text = transport.isAttached())
+
+    override suspend fun manageGroup(operation: RcsGroupOperation): RcsGroupOutcome =
+        RcsGroupOutcome.Unsupported
+
+    override suspend fun control(command: RcsControl) {
+        when (command) {
+            is RcsControl.StartSubscription -> transport.call { provider, token ->
+                provider.startForSub(token, command.toContract())
+            }
+
+            is RcsControl.StopSubscription -> transport.call { provider, token ->
+                provider.stopForSub(token, command.subId)
+            }
+        }.getOrNull()
+    }
+
+    /** Discovers and connects once; repeated calls are cheap (transport is idempotent). */
+    suspend fun connectFirstAvailable(): Boolean =
+        transport.connect() is ProviderTransport.ConnectResult.Connected
+
+    private fun applyEvent(event: RcsEvent) {
+        when (event) {
+            is RcsEvent.Registration -> availability.registrationChanged(event.subId, event.state)
+            is RcsEvent.Provisioning -> availability.provisioningChanged(event.subId, event.state)
+            is RcsEvent.Incoming, is RcsEvent.Status, is RcsEvent.OtpRequired -> Unit
+        }
+    }
+
+    private fun RcsSendRequest.toContract() = RcsOutgoingMessage(
+        messageId = messageId,
+        subId = subId,
+        toUri = to,
+        contentType = contentType,
+        body = body,
+        groupId = groupId,
+    )
+
+    private fun RcsControl.StartSubscription.toContract() = RcsSubInfo(
+        subId = subId,
+        // The Provider resolves slot/IMSI itself from its privileged telephony access; the
+        // app never reads IMSI (ticket 08's main-app grep gate).
+        slotIndex = subId,
+        msisdn = msisdn,
+        imsi = null,
+        mccMnc = null,
+    )
+}

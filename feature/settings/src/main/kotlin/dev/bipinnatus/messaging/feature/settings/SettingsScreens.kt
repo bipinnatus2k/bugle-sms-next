@@ -197,6 +197,15 @@ fun SettingsHubScreen(
                         onClick = onGeneralClick,
                     )
 
+                    is SettingsHubRow.Rcs -> SettingsRow(
+                        title = row.title ?: stringResource(R.string.rcs_provider_row),
+                        summary = if (row.degraded) {
+                            stringResource(R.string.rcs_degraded_summary, row.detail ?: "")
+                        } else {
+                            stringResource(R.string.rcs_connected_summary, row.contractVersion)
+                        },
+                    )
+
                     is SettingsHubRow.Subscription -> SettingsRow(
                         title = row.title,
                         summary = row.detail,

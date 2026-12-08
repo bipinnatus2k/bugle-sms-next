@@ -1,0 +1,144 @@
+package dev.bipinnatus.messaging.core.rcs
+
+import dev.bipinnatus.messaging.core.domain.RcsControl
+import dev.bipinnatus.messaging.core.domain.RcsGroupOutcome
+import dev.bipinnatus.messaging.core.domain.RcsRegistrationState
+import dev.bipinnatus.messaging.core.domain.RcsSendFailure
+import dev.bipinnatus.messaging.core.domain.RcsSendOutcome
+import dev.bipinnatus.messaging.core.domain.RcsSendRequest
+import dev.bipinnatus.messaging.core.rcs.contract.RcsContract
+import dev.bipinnatus.messaging.core.rcs.contract.RcsSendResult
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
+class RcsClientImplTest {
+
+    private val env = TestProviderEnvironment()
+
+    private fun build(
+        provider: FakeRcsProvider,
+        scope: CoroutineScope,
+    ): Triple<RcsClientImpl, FakeRcsProvider, RcsAvailabilityStore> {
+        env.install(provider)
+        val availability = RcsAvailabilityStore()
+        val router = RcsCallbackRouter(scope)
+        val transport = ProviderTransport(
+            context = env.application,
+            registry = ProviderRegistry(env.packageManager),
+            availability = availability,
+            callbackRouter = router,
+        )
+        val client = RcsClientImpl(transport, availability, router, scope, autoConnect = false)
+        return Triple(client, provider, availability)
+    }
+
+    @Test
+    fun send_whenAccepted_returnsAccepted() = runTest {
+        val (client, provider, _) = build(FakeRcsProvider(), backgroundScope)
+        client.connectFirstAvailable()
+
+        val outcome = client.send(request())
+
+        assertEquals(RcsSendOutcome.Accepted, outcome)
+        assertEquals("send:token-1:msg-1", provider.calls.last())
+    }
+
+    @Test
+    fun send_whenRejected_mapsReasonCode() = runTest {
+        val provider = FakeRcsProvider(
+            sendResult = RcsSendResult(false, RcsContract.REASON_NOT_REGISTERED, "no reg"),
+        )
+        val (client, _, _) = build(provider, backgroundScope)
+        client.connectFirstAvailable()
+
+        val outcome = client.send(request())
+
+        assertEquals(
+            RcsSendOutcome.Rejected(RcsSendFailure.NOT_REGISTERED, "no reg"),
+            outcome,
+        )
+    }
+
+    @Test
+    fun send_withoutAttach_reportsNotAttached() = runTest {
+        val (client, _, _) = build(FakeRcsProvider(), backgroundScope)
+
+        assertEquals(
+            RcsSendOutcome.Rejected(RcsSendFailure.NOT_ATTACHED),
+            client.send(request()),
+        )
+    }
+
+    @Test
+    fun control_startSubscription_carriesTokenAndSubId() = runTest {
+        val (client, provider, _) = build(FakeRcsProvider(), backgroundScope)
+        client.connectFirstAvailable()
+
+        client.control(RcsControl.StartSubscription(subId = 3, msisdn = "+10086"))
+
+        assertTrue(provider.calls.contains("start:token-1:3"))
+    }
+
+    @Test
+    fun registrationCallback_updatesObservedState() = runTest {
+        val (client, provider, _) = build(FakeRcsProvider(), backgroundScope)
+        client.connectFirstAvailable()
+
+        provider.attachedCallback?.onRegistrationStateChanged(
+            0,
+            RcsContract.REG_REGISTERED,
+            null,
+        )
+        runCurrent()
+
+        assertEquals(
+            RcsRegistrationState.REGISTERED,
+            client.observeState(0).first().registration,
+        )
+    }
+
+    @Test
+    fun queryCapability_isTextOnlyWhileAttached() = runTest {
+        val (client, _, _) = build(FakeRcsProvider(), backgroundScope)
+
+        assertFalse(client.queryCapability("+10086").text)
+
+        client.connectFirstAvailable()
+
+        assertTrue(client.queryCapability("+10086").text)
+    }
+
+    @Test
+    fun manageGroup_isUnsupportedUntilTicket13() = runTest {
+        val (client, _, _) = build(FakeRcsProvider(), backgroundScope)
+        client.connectFirstAvailable()
+
+        assertEquals(
+            RcsGroupOutcome.Unsupported,
+            client.manageGroup(
+                dev.bipinnatus.messaging.core.domain.RcsGroupOperation(
+                    conversationId = "c1",
+                    action = dev.bipinnatus.messaging.core.domain.RcsGroupAction.CREATE,
+                ),
+            ),
+        )
+    }
+
+    private fun request() = RcsSendRequest(
+        messageId = "msg-1",
+        subId = 0,
+        to = "+10086",
+        body = "hello",
+    )
+}

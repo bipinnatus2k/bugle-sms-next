@@ -14,7 +14,7 @@ interface IRcsProvider {
     void detach(String token);
     void startForSub(String token, in RcsSubInfo info);
     void stopForSub(String token, int subId);
-    int canServeSub(in RcsSubInfo info);
+    int canServeSub(String token, in RcsSubInfo info);
     RcsSendResult sendText(String token, in RcsOutgoingMessage message);
     void ackInboundMessages(String token, in String[] messageIds);
 }

@@ -8,12 +8,14 @@ import dagger.assisted.AssistedFactory
 import dagger.assisted.AssistedInject
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.bipinnatus.messaging.core.domain.MmsTransportPreference
+import dev.bipinnatus.messaging.core.domain.RcsAvailability
+import dev.bipinnatus.messaging.core.domain.RcsClient
 import dev.bipinnatus.messaging.core.domain.SettingsRepository
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -24,19 +26,38 @@ import javax.inject.Inject
  * [refreshXxx] 重取(默认短信应用状态等运行时值会变)。
  */
 @HiltViewModel
-class SettingsHubViewModel @Inject constructor(settingsRepository: SettingsRepository) : ViewModel() {
+class SettingsHubViewModel @Inject constructor(
+    settingsRepository: SettingsRepository,
+    rcsClient: RcsClient,
+) : ViewModel() {
 
-    /** 常规行 + 订阅行(排布语义在仓库层,旧 SettingsData.getSettingsItems)。 */
+    /** 常规行 + (Provider 可用/降级时的)RCS 状态行 + 订阅行(u12/02)。 */
     val rows: StateFlow<List<SettingsHubRow>> =
-        settingsRepository.observeSelfRows()
-            .map { selfs ->
-                listOf(SettingsHubRow.General) +
-                    selfs.map { SettingsHubRow.Subscription(it.subId, it.title, it.detail) }
+        combine(
+            settingsRepository.observeSelfRows(),
+            rcsClient.observeState(RCS_PROVIDER_SUB_ID),
+        ) { selfs, rcs ->
+            buildList<SettingsHubRow> {
+                add(SettingsHubRow.General)
+                if (rcs.availability != RcsAvailability.UNAVAILABLE) {
+                    add(
+                        SettingsHubRow.Rcs(
+                            title = rcs.providerLabel,
+                            degraded = rcs.availability == RcsAvailability.DEGRADED,
+                            contractVersion = rcs.contractVersion,
+                            detail = rcs.detail,
+                        ),
+                    )
+                }
+                selfs.forEach { add(SettingsHubRow.Subscription(it.subId, it.title, it.detail)) }
             }
+        }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
-
-
+    private companion object {
+        /** 机器级 RCS 状态(可用性是 Provider 全局的;-1 = 不属于任何订阅)。 */
+        const val RCS_PROVIDER_SUB_ID = -1
+    }
 }
 
 @HiltViewModel

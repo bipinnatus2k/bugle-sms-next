@@ -99,7 +99,7 @@ class SettingsViewModelTest {
 
     @Test
     fun hub_leadsWithGeneralRow_thenRepositoryRows() = runTest(dispatcher) {
-        val vm = SettingsHubViewModel(repo)
+        val vm = SettingsHubViewModel(repo, FakeRcsClient())
         vm.rows.test {
             assertEquals("初始为空列表", emptyList<SettingsHubRow>(), awaitItem())
             repo.selfRows.value = listOf(

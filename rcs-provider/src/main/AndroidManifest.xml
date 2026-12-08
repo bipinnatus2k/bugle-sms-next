@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- The BIND_RCS_PROVIDER permission itself is declared by the :core:rcs-contract
+         library manifest, which merges into both APKs (same-signature pair). -->
+
+    <application
+        android:allowBackup="false"
+        android:label="@string/rcs_provider_name"
+        android:supportsRtl="true">
+
+        <service
+            android:name=".RcsProviderService"
+            android:exported="true"
+            android:permission="dev.bipinnatus.messaging.rcs.permission.BIND_RCS_PROVIDER">
+            <intent-filter>
+                <action android:name="dev.bipinnatus.messaging.rcs.action.BIND_RCS_PROVIDER" />
+            </intent-filter>
+        </service>
+
+    </application>
+
+</manifest>

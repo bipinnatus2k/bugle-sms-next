@@ -6,6 +6,10 @@
 <resources>
     <string name="settings_title">Settings</string>
     <string name="hub_general_row">General</string>
+    <!-- u12/02: RCS Provider 状态行(仅在 Provider 可用/降级时出现) -->
+    <string name="rcs_provider_row">RCS Provider</string>
+    <string name="rcs_connected_summary">Connected · contract v%1$d</string>
+    <string name="rcs_degraded_summary">Degraded · %1$s</string>
     <string name="sim_settings_row">\"%1$s\" SIM</string>
     <string name="unknown_number">Unknown number</string>
     <string name="advanced_row_title">Advanced</string>

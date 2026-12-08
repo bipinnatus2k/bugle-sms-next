@@ -6,6 +6,18 @@ import dev.bipinnatus.messaging.core.domain.MmsTransportPreference
 sealed interface SettingsHubRow {
     data object General : SettingsHubRow
 
+    /**
+     * u12/02: RCS Provider 状态行。只在 Provider 可用时入列(不可用 = 设置里没有 RCS
+     * 入口);[degraded] 来自协商契约版本低于本机,表示追加能力缺失而非不可用。
+     * [title] 为 Provider 自报标签,null 时 UI 用固定文案兜底。
+     */
+    data class Rcs(
+        val title: String?,
+        val degraded: Boolean,
+        val contractVersion: Int,
+        val detail: String?,
+    ) : SettingsHubRow
+
     data class Subscription(
         val subId: Int,
         val title: String,
