@@ -27,8 +27,8 @@ interface RcsClient {
     /** Group lifecycle; the Provider reports `Unsupported` until ticket 13/11 rules. */
     suspend fun manageGroup(operation: RcsGroupOperation): RcsGroupOutcome
 
-    /** Per-subscription start/stop and (from ticket 06) OTP/ToS submissions. */
-    suspend fun control(command: RcsControl)
+    /** Per-subscription start/stop and provisioning submissions (ticket 06). */
+    suspend fun control(command: RcsControl): RcsControlResult
 
     /**
      * Acknowledges inbound messages. Call **only after** their store transaction committed:
@@ -36,6 +36,19 @@ interface RcsClient {
      * ack sent early would lose the message for good.
      */
     suspend fun ackInbound(messageIds: List<String>)
+}
+
+/** Outcome of a [RcsClient.control] command; provisioning errors are user-displayable. */
+sealed interface RcsControlResult {
+    data object Success : RcsControlResult
+
+    /** The negotiated v1 Provider lacks the appended provisioning methods. */
+    data object Unsupported : RcsControlResult
+
+    data class Rejected(
+        val reason: RcsSendFailure,
+        val detail: String? = null,
+    ) : RcsControlResult
 }
 
 enum class RcsAvailability {
@@ -66,6 +79,8 @@ data class RcsState(
     val subId: Int = -1,
     val registration: RcsRegistrationState = RcsRegistrationState.UNREGISTERED,
     val provisioning: RcsProvisioningState = RcsProvisioningState.NOT_PROVISIONED,
+    /** True when the negotiated contract carries the v2 provisioning methods (OTP/ToS). */
+    val provisioningSupported: Boolean = false,
 )
 
 enum class RcsRegistrationState {
@@ -102,11 +117,13 @@ sealed interface RcsSendOutcome {
     ) : RcsSendOutcome
 }
 
+/** Why an RCS send/control failed. [INVALID_OTP] is user-retryable. */
 enum class RcsSendFailure {
     PROVIDER_UNAVAILABLE,
     NOT_ATTACHED,
     NOT_REGISTERED,
     UNSUPPORTED,
+    INVALID_OTP,
     INTERNAL,
 }
 
@@ -155,6 +172,9 @@ sealed interface RcsEvent {
     ) : RcsEvent
 
     data class OtpRequired(val subId: Int) : RcsEvent
+
+    /** The Provider requires consenting to [tosId] before it can provision [subId]. */
+    data class TosRequired(val subId: Int, val tosId: String) : RcsEvent
 }
 
 data class RcsGroupOperation(
@@ -186,4 +206,16 @@ sealed interface RcsControl {
     ) : RcsControl
 
     data class StopSubscription(val subId: Int) : RcsControl
+
+    /** Submits the one-time code the Provider asked for (ticket 06). Never persisted. */
+    data class SubmitOtp(
+        val subId: Int,
+        val otp: String,
+    ) : RcsControl
+
+    data class SubmitTosConsent(
+        val subId: Int,
+        val tosId: String,
+        val accepted: Boolean,
+    ) : RcsControl
 }

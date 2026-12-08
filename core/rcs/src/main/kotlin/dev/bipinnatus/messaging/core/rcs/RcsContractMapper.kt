@@ -43,6 +43,7 @@ internal object RcsContractMapper {
         reasonCode == RcsContract.REASON_NOT_ATTACHED -> RcsSendFailure.NOT_ATTACHED
         reasonCode == RcsContract.REASON_NOT_REGISTERED -> RcsSendFailure.NOT_REGISTERED
         reasonCode == RcsContract.REASON_UNSUPPORTED -> RcsSendFailure.UNSUPPORTED
+        reasonCode == RcsContract.REASON_INVALID_OTP -> RcsSendFailure.INVALID_OTP
         else -> RcsSendFailure.INTERNAL
     }
 }

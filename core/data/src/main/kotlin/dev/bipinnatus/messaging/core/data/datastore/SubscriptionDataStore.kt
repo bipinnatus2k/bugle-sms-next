@@ -108,6 +108,16 @@ class SubscriptionDataStore private constructor(
         dataStore.edit { prefs -> prefs[KEY_SPAM_FILTER] = value }
     }
 
+    /** u12/06:RCS 每订阅开关流(默认开;新键,legacy 无对应)。 */
+    val rcsEnabled: kotlinx.coroutines.flow.Flow<Boolean> =
+        dataStore.data.map { prefs -> prefs[KEY_RCS_ENABLED] ?: true }
+
+    suspend fun getRcsEnabled(): Boolean = rcsEnabled.first()
+
+    suspend fun setRcsEnabled(value: Boolean) {
+        dataStore.edit { prefs -> prefs[KEY_RCS_ENABLED] = value }
+    }
+
     /**
      * 本卡号码偏好(旧 buglesub_mms_phone_number;null = 未设置——旧语义:与默认号码
      * canonical 等值时清除偏好)。
@@ -166,6 +176,10 @@ class SubscriptionDataStore private constructor(
          */
         val KEY_SPAM_FILTER: Preferences.Key<Boolean> =
             booleanPreferencesKey("buglesub_spam_filter")
+
+        /** u12/06:RCS 每订阅开关("buglesub_rcs_enabled",新键,默认 true)。 */
+        val KEY_RCS_ENABLED: Preferences.Key<Boolean> =
+            booleanPreferencesKey("buglesub_rcs_enabled")
 
         /** 本卡号码键(S7a/P6;"buglesub_mms_phone_number",constants.xml:40)。 */
         val KEY_PHONE_NUMBER: Preferences.Key<String> =

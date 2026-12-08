@@ -17,4 +17,7 @@ interface IRcsProvider {
     int canServeSub(String token, in RcsSubInfo info);
     RcsSendResult sendText(String token, in RcsOutgoingMessage message);
     void ackInboundMessages(String token, in String[] messageIds);
+    // ---- v2 appends (ticket 06 provisioning) ----
+    RcsSendResult submitOtp(String token, int subId, String otp);
+    RcsSendResult submitTosConsent(String token, int subId, String tosId, boolean accepted);
 }

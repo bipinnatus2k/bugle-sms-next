@@ -10,6 +10,10 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.bipinnatus.messaging.core.domain.MmsTransportPreference
 import dev.bipinnatus.messaging.core.domain.RcsAvailability
 import dev.bipinnatus.messaging.core.domain.RcsClient
+import dev.bipinnatus.messaging.core.domain.RcsControl
+import dev.bipinnatus.messaging.core.domain.RcsControlResult
+import dev.bipinnatus.messaging.core.domain.RcsEvent
+import dev.bipinnatus.messaging.core.domain.RcsSubscriptionSwitchStore
 import dev.bipinnatus.messaging.core.domain.SettingsRepository
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -17,6 +21,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -102,27 +107,118 @@ class GeneralSettingsViewModel @Inject constructor(
 @HiltViewModel(assistedFactory = PerSubscriptionSettingsViewModel.Factory::class)
 class PerSubscriptionSettingsViewModel @AssistedInject constructor(
     private val settingsRepository: SettingsRepository,
+    private val rcsClient: RcsClient,
+    private val rcsSwitchStore: RcsSubscriptionSwitchStore,
     @Assisted val subId: Int,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(SubscriptionSettingsUiState())
     val state: StateFlow<SubscriptionSettingsUiState> = _state.asStateFlow()
 
+    init {
+        // u12/06: availability/registration/provisioning for this subscription.
+        viewModelScope.launch {
+            rcsClient.observeState(subId).collect { rcs ->
+                _state.update {
+                    it.copy(
+                        rcsAvailable = rcs.availability != RcsAvailability.UNAVAILABLE,
+                        rcsProvisioningSupported = rcs.provisioningSupported,
+                        rcsRegistration = rcs.registration,
+                        rcsProvisioning = rcs.provisioning,
+                    )
+                }
+            }
+        }
+        viewModelScope.launch {
+            rcsSwitchStore.observeEnabled(subId).collect { enabled ->
+                _state.update { it.copy(rcsEnabled = enabled) }
+            }
+        }
+        viewModelScope.launch {
+            rcsClient.events.collect { event ->
+                when (event) {
+                    is RcsEvent.OtpRequired ->
+                        if (event.subId == subId) {
+                            _state.update { it.copy(rcsOtpRequired = true) }
+                        }
+
+                    is RcsEvent.TosRequired ->
+                        if (event.subId == subId) {
+                            _state.update { it.copy(rcsTosId = event.tosId) }
+                        }
+
+                    else -> Unit
+                }
+            }
+        }
+    }
+
     fun refresh() {
         viewModelScope.launch {
             val s = settingsRepository.getSubscriptionSettings(subId)
-            _state.value = SubscriptionSettingsUiState(
-                loaded = true,
-                groupMmsAllowed = s.groupMmsAllowed,
-                deliveryReportsAllowed = s.deliveryReportsAllowed,
-                groupMmsEnabled = s.groupMmsEnabled,
-                displayPhoneNumber = s.displayPhoneNumber,
-                autoRetrieveMms = s.autoRetrieveMms,
-                autoRetrieveMmsWhenRoaming = s.autoRetrieveMmsWhenRoaming,
-                deliveryReports = s.deliveryReports,
-                spamFilterEnabled = s.spamFilterEnabled,
-                editable = s.editable,
-            )
+            _state.update {
+                it.copy(
+                    loaded = true,
+                    groupMmsAllowed = s.groupMmsAllowed,
+                    deliveryReportsAllowed = s.deliveryReportsAllowed,
+                    groupMmsEnabled = s.groupMmsEnabled,
+                    displayPhoneNumber = s.displayPhoneNumber,
+                    autoRetrieveMms = s.autoRetrieveMms,
+                    autoRetrieveMmsWhenRoaming = s.autoRetrieveMmsWhenRoaming,
+                    deliveryReports = s.deliveryReports,
+                    spamFilterEnabled = s.spamFilterEnabled,
+                    editable = s.editable,
+                )
+            }
+        }
+    }
+
+    // ---- u12/06:RCS 每订阅开关 + provisioning ----
+
+    fun setRcsEnabled(enabled: Boolean) {
+        _state.update { it.copy(rcsEnabled = enabled) }
+        viewModelScope.launch {
+            rcsSwitchStore.setEnabled(subId, enabled)
+            val command = if (enabled) {
+                RcsControl.StartSubscription(subId)
+            } else {
+                RcsControl.StopSubscription(subId)
+            }
+            rcsClient.control(command)
+        }
+    }
+
+    /** OTP 只经本入口送 Provider;不写 Room、不进日志。 */
+    fun submitRcsOtp(otp: String) {
+        viewModelScope.launch {
+            when (val result = rcsClient.control(RcsControl.SubmitOtp(subId, otp))) {
+                is RcsControlResult.Rejected ->
+                    _state.update { it.copy(rcsOtpError = result.detail) }
+
+                RcsControlResult.Success ->
+                    _state.update { it.copy(rcsOtpRequired = false, rcsOtpError = null) }
+
+                RcsControlResult.Unsupported ->
+                    _state.update {
+                        it.copy(
+                            rcsOtpRequired = false,
+                            rcsOtpError = null,
+                            rcsProvisioningSupported = false,
+                        )
+                    }
+            }
+        }
+    }
+
+    fun dismissRcsOtp() {
+        _state.update { it.copy(rcsOtpRequired = false, rcsOtpError = null) }
+    }
+
+    fun submitRcsTos(accepted: Boolean) {
+        val tosId = _state.value.rcsTosId ?: return
+        _state.update { it.copy(rcsTosId = null) }
+        viewModelScope.launch {
+            rcsClient.control(RcsControl.SubmitTosConsent(subId, tosId, accepted))
         }
     }
 

@@ -38,6 +38,8 @@ import androidx.compose.ui.window.PopupProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.bipinnatus.messaging.core.designsystem.MessagingSpacing
 import dev.bipinnatus.messaging.core.domain.MmsTransportPreference
+import dev.bipinnatus.messaging.core.domain.RcsProvisioningState
+import dev.bipinnatus.messaging.core.domain.RcsRegistrationState
 
 /**
  * 设置三屏(S1/U5):hub(多卡列表)/ 通用 / 每卡。宿主是 legacy Activity(ADR-0004:
@@ -79,9 +81,9 @@ internal fun SettingsScaffold(
 
 /** 单行设置(标题 + 可选摘要;[onClick] 为空 = 纯展示)。 */
 @Composable
-private fun SettingsRow(
-    modifier: Modifier = Modifier,
+internal fun SettingsRow(
     title: String,
+    modifier: Modifier = Modifier,
     summary: String? = null,
     leadingContent: @Composable (() -> Unit)? = null,
     trailingContent: @Composable (() -> Unit)? = null,
@@ -118,21 +120,23 @@ private fun SettingsRow(
 
 /** 开关行(乐观更新由 VM 负责;disabled 态整行置灰,旧 Preference disabled 语义)。 */
 @Composable
-private fun SwitchRow(
+internal fun SwitchRow(
     title: String,
-    summary: String? = null,
     checked: Boolean,
-    enabled: Boolean = true,
     onCheckedChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+    summary: String? = null,
+    enabled: Boolean = true,
 ) {
     SettingsRow(
-            title = title,
-            summary = summary,
+        title = title,
+        modifier = modifier,
+        summary = summary,
         trailingContent = {
             Switch(checked = checked, onCheckedChange = onCheckedChange, enabled = enabled)
         },
-            enabled = enabled,
-            onClick = if (enabled) ({ onCheckedChange(!checked) }) else null,
+        enabled = enabled,
+        onClick = if (enabled) ({ onCheckedChange(!checked) }) else null,
     )
 
 }
@@ -183,6 +187,8 @@ fun SettingsHubScreen(
     onGeneralClick: () -> Unit,
     onSubscriptionClick: (subId: Int, title: String) -> Unit,
     onBack: () -> Unit,
+    /** u12/06: opens the Provider's own diagnostics screen (host-side intent). */
+    onRcsClick: () -> Unit = {},
 ) {
     val rows by viewModel.rows.collectAsStateWithLifecycle()
     SettingsScaffold(
@@ -204,6 +210,7 @@ fun SettingsHubScreen(
                         } else {
                             stringResource(R.string.rcs_connected_summary, row.contractVersion)
                         },
+                        onClick = onRcsClick,
                     )
 
                     is SettingsHubRow.Subscription -> SettingsRow(
@@ -359,6 +366,8 @@ fun PerSubscriptionSettingsScreen(
         onBack = onBack,
     ) { modifier ->
         LazyColumn(modifier = modifier) {
+            // u12/06:RCS 小节(Provider 可用/降级时出现;开关按订阅持久化)。
+            rcsSection(state, onToggle = viewModel::setRcsEnabled)
             item { SectionHeader(stringResource(R.string.mms_category)) }
             if (state.groupMmsAllowed) {
                 item {
@@ -486,4 +495,11 @@ fun PerSubscriptionSettingsScreen(
             },
         )
     }
+
+    RcsProvisioningDialogs(
+        state = state,
+        onSubmitOtp = viewModel::submitRcsOtp,
+        onDismissOtp = viewModel::dismissRcsOtp,
+        onSubmitTos = viewModel::submitRcsTos,
+    )
 }

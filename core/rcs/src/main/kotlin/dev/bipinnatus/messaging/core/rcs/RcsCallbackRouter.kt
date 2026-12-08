@@ -50,6 +50,10 @@ class RcsCallbackRouter(private val scope: CoroutineScope) {
         override fun onOtpRequired(subId: Int) {
             emit(RcsEvent.OtpRequired(subId))
         }
+
+        override fun onTosRequired(subId: Int, tosId: String?) {
+            emit(RcsEvent.TosRequired(subId, tosId.orEmpty()))
+        }
     }
 
     private fun emit(event: RcsEvent) {

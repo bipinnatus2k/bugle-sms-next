@@ -3,6 +3,10 @@ package dev.bipinnatus.messaging.feature.settings
 import app.cash.turbine.test
 import dev.bipinnatus.messaging.core.domain.GeneralSettings
 import dev.bipinnatus.messaging.core.domain.MmsTransportPreference
+import dev.bipinnatus.messaging.core.domain.RcsControl
+import dev.bipinnatus.messaging.core.domain.RcsControlResult
+import dev.bipinnatus.messaging.core.domain.RcsEvent
+import dev.bipinnatus.messaging.core.domain.RcsSendFailure
 import dev.bipinnatus.messaging.core.domain.SettingsRepository
 import dev.bipinnatus.messaging.core.domain.SettingsSelfRow
 import dev.bipinnatus.messaging.core.domain.SubscriptionSettings
@@ -17,6 +21,7 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -151,6 +156,76 @@ class SettingsViewModelTest {
     }
 
     @Test
+    fun perSub_rcsSwitch_persistsAndSendsStopOrStart() = runTest(dispatcher) {
+        val rcs = FakeRcsClient()
+        val switch = FakeRcsSwitchStore(enabled = true)
+        val vm = PerSubscriptionSettingsViewModel(repo, rcs, switch, subId = 3)
+        runCurrent()
+
+        vm.setRcsEnabled(false)
+        runCurrent()
+
+        assertEquals(listOf(3 to false), switch.writes)
+        assertTrue(rcs.controlCommands.contains(RcsControl.StopSubscription(3)))
+        assertFalse(vm.state.value.rcsEnabled)
+
+        vm.setRcsEnabled(true)
+        runCurrent()
+
+        assertEquals(listOf(3 to false, 3 to true), switch.writes)
+        assertTrue(rcs.controlCommands.contains(RcsControl.StartSubscription(3)))
+    }
+
+    @Test
+    fun perSub_otp_rejectionKeepsDialog_andSuccessClosesIt() = runTest(dispatcher) {
+        val rcs = FakeRcsClient()
+        var result: RcsControlResult = RcsControlResult.Rejected(
+            RcsSendFailure.INVALID_OTP,
+            "invalid code",
+        )
+        rcs.controlHandler = { result }
+        val vm = PerSubscriptionSettingsViewModel(repo, rcs, FakeRcsSwitchStore(), subId = 3)
+        runCurrent()
+
+        // OTP-required event opens the dialog.
+        rcs.emitForTest(RcsEvent.OtpRequired(3))
+        runCurrent()
+        assertTrue(vm.state.value.rcsOtpRequired)
+
+        vm.submitRcsOtp("000000")
+        runCurrent()
+        assertEquals("invalid code", vm.state.value.rcsOtpError)
+        assertTrue("retryable: dialog stays open", vm.state.value.rcsOtpRequired)
+        assertEquals(RcsControl.SubmitOtp(3, "000000"), rcs.controlCommands.last())
+
+        result = RcsControlResult.Success
+        vm.submitRcsOtp("123456")
+        runCurrent()
+        assertFalse(vm.state.value.rcsOtpRequired)
+        assertEquals(null, vm.state.value.rcsOtpError)
+    }
+
+    @Test
+    fun perSub_tosRequirement_opensDialog_andConsentIsSent() = runTest(dispatcher) {
+        val rcs = FakeRcsClient()
+        val vm = PerSubscriptionSettingsViewModel(repo, rcs, FakeRcsSwitchStore(), subId = 3)
+        runCurrent()
+
+        rcs.emitForTest(RcsEvent.TosRequired(3, "tos-v1"))
+        runCurrent()
+        assertEquals("tos-v1", vm.state.value.rcsTosId)
+
+        vm.submitRcsTos(accepted = true)
+        runCurrent()
+
+        assertEquals(null, vm.state.value.rcsTosId)
+        assertEquals(
+            RcsControl.SubmitTosConsent(3, "tos-v1", true),
+            rcs.controlCommands.last(),
+        )
+    }
+
+    @Test
     fun general_refresh_pullsRuntimeState_transportIncluded() = runTest(dispatcher) {
         val vm = GeneralSettingsViewModel(repo)
         repo.transport = MmsTransportPreference.PLATFORM
@@ -181,7 +256,7 @@ class SettingsViewModelTest {
 
     @Test
     fun perSub_refresh_mapsCarrierGates_andEditable() = runTest(dispatcher) {
-        val vm = PerSubscriptionSettingsViewModel(repo, subId = 5)
+        val vm = PerSubscriptionSettingsViewModel(repo, FakeRcsClient(), FakeRcsSwitchStore(), subId = 5)
         vm.refresh()
         runCurrent()
         assertTrue(vm.state.value.loaded)
@@ -195,7 +270,7 @@ class SettingsViewModelTest {
 
     @Test
     fun perSub_setPhoneNumber_delegates_andRefreshes() = runTest(dispatcher) {
-        val vm = PerSubscriptionSettingsViewModel(repo, subId = 3)
+        val vm = PerSubscriptionSettingsViewModel(repo, FakeRcsClient(), FakeRcsSwitchStore(), subId = 3)
         vm.setPhoneNumber("+86139")
         runCurrent()
         assertEquals(listOf("phone=3,+86139"), repo.calls)

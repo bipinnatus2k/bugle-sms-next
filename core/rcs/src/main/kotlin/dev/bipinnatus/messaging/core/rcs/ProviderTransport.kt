@@ -98,6 +98,10 @@ class ProviderTransport(
     /** True while a token is held and the Provider has not been invalidated. */
     fun isAttached(): Boolean = synchronized(lock) { connection?.alive?.get() == true }
 
+    /** Appended-method capability from the negotiated layout (ticket 06). */
+    fun supportsProviderMethod(name: String): Boolean =
+        synchronized(lock) { connection?.negotiation?.supportsProviderMethod(name) == true }
+
     private suspend fun connectAnyCandidate(): ConnectResult {
         var found: ConnectResult.Connected? = null
         var last: ConnectResult.Unavailable =
@@ -126,10 +130,12 @@ class ProviderTransport(
                 descriptor.packageName,
             )
 
-            provider == null -> reject(
-                bound,
-                RcsUnavailableReason.BIND_FAILED,
-                "asInterface returned null",
+            provider == null -> rejectBound(
+                serviceConnection = bound.serviceConnection,
+                context = context,
+                availability = availability,
+                reason = RcsUnavailableReason.BIND_FAILED,
+                detail = "asInterface returned null",
             )
 
             else -> attachTo(bound, provider, descriptor)
@@ -142,7 +148,13 @@ class ProviderTransport(
         descriptor: RcsProviderDescriptor,
     ): ConnectResult =
         when (val handshake = provider.performHandshake(callbackRouter.binder, descriptor)) {
-            is ProviderHandshake.Rejected -> reject(bound, handshake.reason, handshake.detail)
+            is ProviderHandshake.Rejected -> rejectBound(
+                serviceConnection = bound.serviceConnection,
+                context = context,
+                availability = availability,
+                reason = handshake.reason,
+                detail = handshake.detail,
+            )
 
             is ProviderHandshake.Ready -> {
                 val active = ActiveConnection(
@@ -156,7 +168,14 @@ class ProviderTransport(
                     connection?.alive?.set(false)
                     connection = active
                 }
-                availability.markConnected(handshake.providerLabel, handshake.contractVersion)
+                availability.markConnected(
+                    label = handshake.providerLabel,
+                    contractVersion = handshake.contractVersion,
+                    provisioningSupported = handshake.negotiation.supportsProviderMethod(
+                        "submitOtp",
+                    ) && handshake.negotiation.supportsProviderMethod("submitTosConsent") &&
+                        handshake.negotiation.supportsCallbackMethod("onTosRequired"),
+                )
                 ConnectResult.Connected(
                     provider,
                     handshake.token,
@@ -205,23 +224,6 @@ class ProviderTransport(
         return binder?.let { BoundService(it, serviceConnection) }
     }
 
-    private fun reject(
-        bound: BoundService,
-        reason: RcsUnavailableReason,
-        detail: String?,
-    ): ConnectResult.Unavailable {
-        runCatching { context.unbindService(bound.serviceConnection) }
-        return unavailable(reason, detail)
-    }
-
-    private fun unavailable(
-        reason: RcsUnavailableReason,
-        detail: String? = null,
-    ): ConnectResult.Unavailable {
-        availability.markUnavailable(reason, detail)
-        return ConnectResult.Unavailable(reason, detail)
-    }
-
     private class BoundService(
         val binder: IBinder,
         val serviceConnection: ServiceConnection,
@@ -240,4 +242,25 @@ class ProviderTransport(
     private companion object {
         const val CONNECT_TIMEOUT_MILLIS = 5_000L
     }
+}
+
+/** Unbinds a rejected candidate and publishes the typed failure. */
+private fun rejectBound(
+    serviceConnection: ServiceConnection,
+    context: Context,
+    availability: RcsAvailabilityStore,
+    reason: RcsUnavailableReason,
+    detail: String?,
+): ProviderTransport.ConnectResult.Unavailable {
+    runCatching { context.unbindService(serviceConnection) }
+    return markUnavailable(availability, reason, detail)
+}
+
+private fun markUnavailable(
+    availability: RcsAvailabilityStore,
+    reason: RcsUnavailableReason,
+    detail: String?,
+): ProviderTransport.ConnectResult.Unavailable {
+    availability.markUnavailable(reason, detail)
+    return ProviderTransport.ConnectResult.Unavailable(reason, detail)
 }

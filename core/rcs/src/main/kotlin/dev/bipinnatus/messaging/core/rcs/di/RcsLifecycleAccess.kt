@@ -1,6 +1,7 @@
 package dev.bipinnatus.messaging.core.rcs.di
 
 import android.content.Context
+import android.content.Intent
 import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
 import dagger.hilt.android.EntryPointAccessors
@@ -43,6 +44,20 @@ object RcsLifecycleAccess {
     fun onProviderChanged(context: Context) {
         lifecycle(context).onPackageInstalledOrReplaced()
     }
+
+    /**
+     * Opens the Provider's diagnostics screen through the restricted intent (ticket 06).
+     * Returns false when the Provider is not installed — the main app only navigates.
+     */
+    @JvmStatic
+    fun openProviderSettings(context: Context): Boolean = runCatching {
+        context.startActivity(
+            Intent(RcsContract.ACTION_PROVIDER_SETTINGS)
+                .setPackage(RcsContract.PROVIDER_PACKAGE)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+        )
+        true
+    }.getOrDefault(false)
 }
 
 @EntryPoint

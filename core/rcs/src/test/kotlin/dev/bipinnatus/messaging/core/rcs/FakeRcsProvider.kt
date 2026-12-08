@@ -21,6 +21,8 @@ class FakeRcsProvider(
     ),
     var attachToken: String? = "token-1",
     var sendResult: RcsSendResult = RcsSendResult(true, RcsContract.REASON_OK, null),
+    var otpResult: RcsSendResult = RcsSendResult(true, RcsContract.REASON_OK, null),
+    var tosResult: RcsSendResult = RcsSendResult(true, RcsContract.REASON_OK, null),
 ) : IRcsProvider.Stub() {
 
     val calls: MutableList<String> = mutableListOf()
@@ -60,5 +62,20 @@ class FakeRcsProvider(
 
     override fun ackInboundMessages(token: String?, messageIds: Array<out String>?) {
         calls += "ack:$token:${messageIds?.joinToString()}"
+    }
+
+    override fun submitOtp(token: String?, subId: Int, otp: String?): RcsSendResult {
+        calls += "submitOtp:$token:$subId:$otp"
+        return otpResult
+    }
+
+    override fun submitTosConsent(
+        token: String?,
+        subId: Int,
+        tosId: String?,
+        accepted: Boolean,
+    ): RcsSendResult {
+        calls += "tos:$token:$subId:$tosId:$accepted"
+        return tosResult
     }
 }

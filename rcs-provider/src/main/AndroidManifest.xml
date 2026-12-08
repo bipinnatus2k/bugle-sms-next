@@ -18,6 +18,18 @@
             </intent-filter>
         </service>
 
+        <!-- u12/06: diagnostics/provisioning surface; reachable only through the
+             signature-permission protected intent (the main app just navigates). -->
+        <activity
+            android:name=".ProviderSettingsActivity"
+            android:exported="true"
+            android:label="@string/rcs_provider_name"
+            android:permission="dev.bipinnatus.messaging.rcs.permission.BIND_RCS_PROVIDER">
+            <intent-filter>
+                <action android:name="dev.bipinnatus.messaging.rcs.action.PROVIDER_SETTINGS" />
+            </intent-filter>
+        </activity>
+
     </application>
 
 </manifest>

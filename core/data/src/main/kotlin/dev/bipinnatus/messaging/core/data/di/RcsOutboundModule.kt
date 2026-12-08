@@ -3,6 +3,7 @@ package dev.bipinnatus.messaging.core.data.di
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
+import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import dev.bipinnatus.messaging.core.data.BugleDatabase
 import dev.bipinnatus.messaging.core.data.rcs.RcsOutboundDelivery
@@ -11,9 +12,11 @@ import dev.bipinnatus.messaging.core.data.rcs.RcsSendCoordinator
 import dev.bipinnatus.messaging.core.data.rcs.RcsStatusHandler
 import dev.bipinnatus.messaging.core.data.rcs.RoomRcsOutboundDelivery
 import dev.bipinnatus.messaging.core.data.rcs.RoomRcsStatusProcessor
+import dev.bipinnatus.messaging.core.data.rcs.SubscriptionDataStoreRcsSwitchStore
 import dev.bipinnatus.messaging.core.data.sync.SyncConversationOrchestrator
 import dev.bipinnatus.messaging.core.domain.DefaultSmsAppGate
 import dev.bipinnatus.messaging.core.domain.RcsClient
+import dev.bipinnatus.messaging.core.domain.RcsSubscriptionSwitchStore
 import dev.bipinnatus.messaging.core.domain.TelephonySmsGateway
 import javax.inject.Singleton
 
@@ -41,14 +44,22 @@ object RcsOutboundModule {
 
     @Provides
     @Singleton
+    fun rcsSubscriptionSwitchStore(
+        @ApplicationContext context: android.content.Context,
+    ): RcsSubscriptionSwitchStore = SubscriptionDataStoreRcsSwitchStore(context)
+
+    @Provides
+    @Singleton
     fun rcsSendCoordinator(
         store: RcsOutboundStore,
         rcsClient: RcsClient,
         defaultSmsAppGate: DefaultSmsAppGate,
+        switchStore: RcsSubscriptionSwitchStore,
     ): RcsSendCoordinator = RcsSendCoordinator(
         store = store,
         rcsClient = rcsClient,
         defaultSmsApp = defaultSmsAppGate,
+        switchStore = switchStore,
     )
 
     @Provides

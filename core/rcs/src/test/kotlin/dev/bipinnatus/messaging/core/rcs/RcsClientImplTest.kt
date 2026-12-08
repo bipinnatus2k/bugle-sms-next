@@ -1,12 +1,14 @@
 package dev.bipinnatus.messaging.core.rcs
 
 import dev.bipinnatus.messaging.core.domain.RcsControl
+import dev.bipinnatus.messaging.core.domain.RcsControlResult
 import dev.bipinnatus.messaging.core.domain.RcsGroupOutcome
 import dev.bipinnatus.messaging.core.domain.RcsRegistrationState
 import dev.bipinnatus.messaging.core.domain.RcsSendFailure
 import dev.bipinnatus.messaging.core.domain.RcsSendOutcome
 import dev.bipinnatus.messaging.core.domain.RcsSendRequest
 import dev.bipinnatus.messaging.core.rcs.contract.RcsContract
+import dev.bipinnatus.messaging.core.rcs.contract.RcsContractLayout
 import dev.bipinnatus.messaging.core.rcs.contract.RcsSendResult
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.first
@@ -229,10 +231,46 @@ class RcsClientImplTest {
         )
     }
 
+    @Test
+    fun control_provisioningCommands_whenProviderIsV1_areUnsupported() = runTest {
+        val v1Layout = RcsContractLayout.encode(
+            RcsContractLayout.Layout(
+                providerMethods = RcsContractLayout.PROVIDER_LAYOUT.take(V1_PROVIDER_METHODS),
+                callbackMethods = RcsContractLayout.CALLBACK_LAYOUT.take(V1_CALLBACK_METHODS),
+            ),
+        )
+        val provider = FakeRcsProvider(
+            contractLayoutValue = v1Layout,
+            contractVersionValue = 1,
+        )
+        val (client, _, availability) = build(provider, backgroundScope)
+        client.connectFirstAvailable()
+
+        assertEquals(
+            RcsControlResult.Unsupported,
+            client.control(RcsControl.SubmitOtp(subId = 0, otp = "123456")),
+        )
+        assertEquals(
+            RcsControlResult.Unsupported,
+            client.control(RcsControl.SubmitTosConsent(0, "tos-v1", accepted = true)),
+        )
+        assertEquals(
+            "old Provider degrades the capability, never the bind",
+            false,
+            availability.state.value.provisioningSupported,
+        )
+    }
+
     private fun request() = RcsSendRequest(
         messageId = "msg-1",
         subId = 0,
         to = "+10086",
         body = "hello",
     )
+
+    private companion object {
+        /** v1 ended at `ackInboundMessages` (10 methods) / `onOtpRequired` (5 callbacks). */
+        const val V1_PROVIDER_METHODS = 10
+        const val V1_CALLBACK_METHODS = 5
+    }
 }

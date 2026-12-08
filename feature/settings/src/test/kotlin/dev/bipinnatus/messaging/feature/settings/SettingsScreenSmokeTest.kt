@@ -103,7 +103,12 @@ class SettingsScreenSmokeTest {
     @Test
     fun perSubScreen_rendersMmsRows_withCarrierGates() {
         composeRule.setContent {
-            val vm = PerSubscriptionSettingsViewModel(FakeRepos(), subId = 0)
+            val vm = PerSubscriptionSettingsViewModel(
+                FakeRepos(),
+                FakeRcsClient(),
+                FakeRcsSwitchStore(),
+                subId = 0,
+            )
             PerSubscriptionSettingsScreen(
                 viewModel = vm, title = "SIM 卡 “卡一”", onBack = {},
             )

@@ -8,4 +8,6 @@ oneway interface IRcsProviderCallback {
     void onIncomingMessage(in RcsIncomingMessage message);
     void onMessageStatus(String messageId, int status, String reason);
     void onOtpRequired(int subId);
+    // ---- v2 append (ticket 06 provisioning) ----
+    void onTosRequired(int subId, String tosId);
 }

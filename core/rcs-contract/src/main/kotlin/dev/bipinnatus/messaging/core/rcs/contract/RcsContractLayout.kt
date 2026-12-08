@@ -14,7 +14,7 @@ import android.os.IBinder
  *
  * The frozen sequences in this file are the CI anchor: they live in the production source
  * set so a developer cannot "fix" the test by editing the same list the test reads. Append
- * to [PROVIDER_V1]/[CALLBACK_V1], bump [RcsContract.VERSION], and the test red is the
+ * to [PROVIDER_LAYOUT]/[CALLBACK_LAYOUT], bump [RcsContract.VERSION], and the test red is the
  * intended prompt.
  */
 object RcsContractLayout {
@@ -26,8 +26,11 @@ object RcsContractLayout {
     private const val FIELD_SEPARATOR = '='
     private const val METHOD_SEPARATOR = ','
 
-    /** Frozen append-only [IRcsProvider] layout at [RcsContract.VERSION] 1. */
-    val PROVIDER_V1: List<String> = listOf(
+    /**
+     * Frozen append-only [IRcsProvider] layout at [RcsContract.VERSION] 2 (v2 appended the
+     * two provisioning methods; v1 is the prefix ending at `ackInboundMessages`).
+     */
+    val PROVIDER_LAYOUT: List<String> = listOf(
         "getContractVersion",
         "getContractLayout",
         "getProviderCaps",
@@ -38,15 +41,21 @@ object RcsContractLayout {
         "canServeSub",
         "sendText",
         "ackInboundMessages",
+        "submitOtp",
+        "submitTosConsent",
     )
 
-    /** Frozen append-only [IRcsProviderCallback] layout at [RcsContract.VERSION] 1. */
-    val CALLBACK_V1: List<String> = listOf(
+    /**
+     * Frozen append-only [IRcsProviderCallback] layout at [RcsContract.VERSION] 2 (v2
+     * appended `onTosRequired`).
+     */
+    val CALLBACK_LAYOUT: List<String> = listOf(
         "onRegistrationStateChanged",
         "onProvisioningStateChanged",
         "onIncomingMessage",
         "onMessageStatus",
         "onOtpRequired",
+        "onTosRequired",
     )
 
     /** The method-name sequences of one side of the seam. */

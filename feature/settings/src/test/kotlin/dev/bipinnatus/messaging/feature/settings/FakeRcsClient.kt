@@ -4,6 +4,7 @@ import dev.bipinnatus.messaging.core.domain.RcsAvailability
 import dev.bipinnatus.messaging.core.domain.RcsCapability
 import dev.bipinnatus.messaging.core.domain.RcsClient
 import dev.bipinnatus.messaging.core.domain.RcsControl
+import dev.bipinnatus.messaging.core.domain.RcsControlResult
 import dev.bipinnatus.messaging.core.domain.RcsEvent
 import dev.bipinnatus.messaging.core.domain.RcsGroupOperation
 import dev.bipinnatus.messaging.core.domain.RcsGroupOutcome
@@ -13,7 +14,6 @@ import dev.bipinnatus.messaging.core.domain.RcsSendRequest
 import dev.bipinnatus.messaging.core.domain.RcsState
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.emptyFlow
 
 /** Test double for the settings screens: one mutable state, no transport. */
 class FakeRcsClient(
@@ -21,8 +21,17 @@ class FakeRcsClient(
 ) : RcsClient {
 
     val state = MutableStateFlow(initialState)
+    val controlCommands = mutableListOf<RcsControl>()
+    var controlHandler: (RcsControl) -> RcsControlResult = { RcsControlResult.Success }
+    private val eventsFlow = kotlinx.coroutines.flow.MutableSharedFlow<RcsEvent>(
+        extraBufferCapacity = 8,
+    )
 
-    override val events: Flow<RcsEvent> = emptyFlow()
+    fun emitForTest(event: RcsEvent) {
+        eventsFlow.tryEmit(event)
+    }
+
+    override val events: Flow<RcsEvent> = eventsFlow
 
     override fun observeState(subId: Int): Flow<RcsState> = state
 
@@ -34,7 +43,10 @@ class FakeRcsClient(
     override suspend fun manageGroup(operation: RcsGroupOperation): RcsGroupOutcome =
         RcsGroupOutcome.Unsupported
 
-    override suspend fun control(command: RcsControl) = Unit
+    override suspend fun control(command: RcsControl): RcsControlResult {
+        controlCommands += command
+        return controlHandler(command)
+    }
 
     override suspend fun ackInbound(messageIds: List<String>) = Unit
 }

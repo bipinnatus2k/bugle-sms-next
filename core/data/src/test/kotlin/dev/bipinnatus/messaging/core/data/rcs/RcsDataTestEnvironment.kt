@@ -10,6 +10,7 @@ import dev.bipinnatus.messaging.core.domain.RcsAvailability
 import dev.bipinnatus.messaging.core.domain.RcsCapability
 import dev.bipinnatus.messaging.core.domain.RcsClient
 import dev.bipinnatus.messaging.core.domain.RcsControl
+import dev.bipinnatus.messaging.core.domain.RcsControlResult
 import dev.bipinnatus.messaging.core.domain.RcsEvent
 import dev.bipinnatus.messaging.core.domain.RcsGroupOperation
 import dev.bipinnatus.messaging.core.domain.RcsGroupOutcome
@@ -182,7 +183,7 @@ class TestRcsClient(
     override suspend fun manageGroup(operation: RcsGroupOperation): RcsGroupOutcome =
         RcsGroupOutcome.Unsupported
 
-    override suspend fun control(command: RcsControl) = Unit
+    override suspend fun control(command: RcsControl): RcsControlResult = RcsControlResult.Success
 
     override suspend fun ackInbound(messageIds: List<String>) {
         acked += messageIds

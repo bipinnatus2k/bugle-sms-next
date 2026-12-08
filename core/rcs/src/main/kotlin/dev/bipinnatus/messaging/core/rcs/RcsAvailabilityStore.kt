@@ -32,13 +32,18 @@ class RcsAvailabilityStore(
 
     val state: StateFlow<RcsState> = availability.asStateFlow()
 
-    fun markConnected(label: String, contractVersion: Int) {
+    fun markConnected(
+        label: String,
+        contractVersion: Int,
+        provisioningSupported: Boolean = false,
+    ) {
         val degraded = contractVersion < localContractVersion
         availability.value = RcsState(
             availability = if (degraded) RcsAvailability.DEGRADED else RcsAvailability.AVAILABLE,
             providerLabel = label,
             contractVersion = contractVersion,
             detail = if (degraded) "contract v$contractVersion" else null,
+            provisioningSupported = provisioningSupported,
         )
     }
 

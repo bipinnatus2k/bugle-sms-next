@@ -54,8 +54,8 @@ class ProviderTransportTest {
         val connected = result as ProviderTransport.ConnectResult.Connected
         assertEquals("token-1", connected.token)
         assertEquals("Fake Provider", availability.state.value.providerLabel)
-        assertEquals(1, availability.state.value.contractVersion)
-        assertTrue(provider.calls.contains("attach:1"))
+        assertEquals(RcsContract.VERSION, availability.state.value.contractVersion)
+        assertTrue(provider.calls.contains("attach:${RcsContract.VERSION}"))
         assertTrue(transport.isAttached())
 
         transport.disconnect()
@@ -84,8 +84,8 @@ class ProviderTransportTest {
         val incompatible = RcsContractLayout.encode(
             RcsContractLayout.Layout(
                 providerMethods = listOf("getContractVersion", "injected") +
-                    RcsContractLayout.PROVIDER_V1.drop(1),
-                callbackMethods = RcsContractLayout.CALLBACK_V1,
+                    RcsContractLayout.PROVIDER_LAYOUT.drop(1),
+                callbackMethods = RcsContractLayout.CALLBACK_LAYOUT,
             ),
         )
         env.install(FakeRcsProvider(contractLayoutValue = incompatible))
@@ -123,19 +123,24 @@ class ProviderTransportTest {
     fun connect_withAppendedProviderContract_negotiatesIntersection() = runTest {
         val appended = RcsContractLayout.encode(
             RcsContractLayout.Layout(
-                providerMethods = RcsContractLayout.PROVIDER_V1 + "submitOtp",
-                callbackMethods = RcsContractLayout.CALLBACK_V1 + "onTosRequired",
+                providerMethods = RcsContractLayout.PROVIDER_LAYOUT + "futureMethod",
+                callbackMethods = RcsContractLayout.CALLBACK_LAYOUT + "futureCallback",
             ),
         )
-        env.install(FakeRcsProvider(contractLayoutValue = appended, contractVersionValue = 2))
+        env.install(
+            FakeRcsProvider(
+                contractLayoutValue = appended,
+                contractVersionValue = RcsContract.VERSION + 1,
+            ),
+        )
         val availability = RcsAvailabilityStore()
 
         val result = transport(availability, RcsCallbackRouter(backgroundScope)).connect()
 
         val negotiation = (result as ProviderTransport.ConnectResult.Connected).negotiation
-        assertEquals(RcsContractLayout.PROVIDER_V1, negotiation.providerMethods)
-        assertEquals(false, negotiation.supportsProviderMethod("submitOtp"))
-        // Negotiated version is min(2, 1) = 1, so the connection is not degraded.
+        assertEquals(RcsContractLayout.PROVIDER_LAYOUT, negotiation.providerMethods)
+        assertEquals(false, negotiation.supportsProviderMethod("futureMethod"))
+        // Negotiated version is min(v3, v2) = v2, so the connection is not degraded.
         assertEquals(
             dev.bipinnatus.messaging.core.domain.RcsAvailability.AVAILABLE,
             availability.state.value.availability,

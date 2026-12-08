@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="rcs_provider_name">RCS Provider</string>
+    <string name="provider_status_line">Contract v%1$d · Fake engine (ticket 07 replaces)</string>
 </resources>

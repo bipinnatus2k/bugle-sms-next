@@ -26,6 +26,12 @@ interface RcsEngine {
 
     fun ackInbound(messageIds: List<String>)
 
+    /** v2: user-entered one-time code; rejection is retryable (REASON_INVALID_OTP). */
+    fun submitOtp(subId: Int, otp: String): RcsSendResult
+
+    /** v2: ToS consent; declining leaves the subscription unprovisioned and retryable. */
+    fun submitTosConsent(subId: Int, tosId: String, accepted: Boolean): RcsSendResult
+
     fun shutdown()
 }
 
@@ -40,4 +46,6 @@ interface RcsEngineCallback {
     fun onMessageStatus(messageId: String, status: Int, reason: String?)
 
     fun onOtpRequired(subId: Int)
+
+    fun onTosRequired(subId: Int, tosId: String)
 }

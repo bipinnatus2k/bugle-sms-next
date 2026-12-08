@@ -22,7 +22,7 @@ class RcsContractLayoutTest {
     @Test
     fun providerLayout_matchesFrozenV1() {
         assertEquals(
-            RcsContractLayout.PROVIDER_V1,
+            RcsContractLayout.PROVIDER_LAYOUT,
             RcsContractLayout.methodNames(IRcsProvider.Stub::class.java),
         )
     }
@@ -30,15 +30,15 @@ class RcsContractLayoutTest {
     @Test
     fun callbackLayout_matchesFrozenV1() {
         assertEquals(
-            RcsContractLayout.CALLBACK_V1,
+            RcsContractLayout.CALLBACK_LAYOUT,
             RcsContractLayout.methodNames(IRcsProviderCallback.Stub::class.java),
         )
     }
 
     @Test
-    fun localLayout_isAnchoredToFrozenV1() {
+    fun localLayout_isAnchoredToFrozenLayout() {
         assertEquals(
-            RcsContractLayout.Layout(RcsContractLayout.PROVIDER_V1, RcsContractLayout.CALLBACK_V1),
+            RcsContractLayout.Layout(RcsContractLayout.PROVIDER_LAYOUT, RcsContractLayout.CALLBACK_LAYOUT),
             RcsContractLayout.localLayout(),
         )
     }
@@ -46,8 +46,8 @@ class RcsContractLayoutTest {
     @Test
     fun encodeDecode_roundTrips() {
         val layout = RcsContractLayout.Layout(
-            providerMethods = RcsContractLayout.PROVIDER_V1,
-            callbackMethods = RcsContractLayout.CALLBACK_V1,
+            providerMethods = RcsContractLayout.PROVIDER_LAYOUT,
+            callbackMethods = RcsContractLayout.CALLBACK_LAYOUT,
         )
         assertEquals(layout, RcsContractLayout.decode(RcsContractLayout.encode(layout)))
     }
@@ -63,66 +63,68 @@ class RcsContractLayoutTest {
 
     @Test
     fun negotiate_acceptsOlderProviderPrefix_newAppKnowsAppendedMethod() {
+        // Simulate a v3 app: the current v2 layout plus one future method.
         val local = RcsContractLayout.Layout(
-            providerMethods = RcsContractLayout.PROVIDER_V1 + "submitOtp",
-            callbackMethods = RcsContractLayout.CALLBACK_V1 + "onTosRequired",
+            providerMethods = RcsContractLayout.PROVIDER_LAYOUT + "futureMethod",
+            callbackMethods = RcsContractLayout.CALLBACK_LAYOUT + "futureCallback",
         )
-        val remote = localLayoutV1()
+        val remote = currentLayout()
 
         val negotiation = RcsContractLayout.negotiate(remote, local)
 
         assertNotNull(negotiation)
-        assertEquals(RcsContractLayout.PROVIDER_V1, negotiation!!.providerMethods)
-        assertEquals(RcsContractLayout.CALLBACK_V1, negotiation.callbackMethods)
+        assertEquals(RcsContractLayout.PROVIDER_LAYOUT, negotiation!!.providerMethods)
+        assertEquals(RcsContractLayout.CALLBACK_LAYOUT, negotiation.callbackMethods)
         assertTrue(negotiation.supportsProviderMethod("sendText"))
-        assertFalse(negotiation.supportsProviderMethod("submitOtp"))
-        assertFalse(negotiation.supportsCallbackMethod("onTosRequired"))
+        assertTrue("v2 methods are within the negotiated prefix", negotiation.supportsProviderMethod("submitOtp"))
+        assertFalse(negotiation.supportsProviderMethod("futureMethod"))
+        assertFalse(negotiation.supportsCallbackMethod("futureCallback"))
     }
 
     @Test
     fun negotiate_acceptsNewerProviderAppend_oldAppIgnoresUnknownTail() {
         val remote = RcsContractLayout.Layout(
-            providerMethods = RcsContractLayout.PROVIDER_V1 + "submitOtp",
-            callbackMethods = RcsContractLayout.CALLBACK_V1 + "onTosRequired",
+            providerMethods = RcsContractLayout.PROVIDER_LAYOUT + "futureMethod",
+            callbackMethods = RcsContractLayout.CALLBACK_LAYOUT + "futureCallback",
         )
 
-        val negotiation = RcsContractLayout.negotiate(remote, localLayoutV1())
+        val negotiation = RcsContractLayout.negotiate(remote, currentLayout())
 
         assertNotNull(negotiation)
-        assertEquals(RcsContractLayout.PROVIDER_V1, negotiation!!.providerMethods)
-        assertEquals(RcsContractLayout.CALLBACK_V1, negotiation.callbackMethods)
-        assertFalse(negotiation.supportsProviderMethod("submitOtp"))
+        assertEquals(RcsContractLayout.PROVIDER_LAYOUT, negotiation!!.providerMethods)
+        assertEquals(RcsContractLayout.CALLBACK_LAYOUT, negotiation.callbackMethods)
+        assertFalse(negotiation.supportsProviderMethod("futureMethod"))
     }
 
     @Test
     fun negotiate_rejectsInsertedMethod() {
         val remote = RcsContractLayout.Layout(
             providerMethods = listOf("getContractVersion", "injected", "getContractLayout"),
-            callbackMethods = RcsContractLayout.CALLBACK_V1,
+            callbackMethods = RcsContractLayout.CALLBACK_LAYOUT,
         )
-        assertNull(RcsContractLayout.negotiate(remote, localLayoutV1()))
+        assertNull(RcsContractLayout.negotiate(remote, currentLayout()))
     }
 
     @Test
     fun negotiate_rejectsReorderedMethods() {
-        val reordered = RcsContractLayout.PROVIDER_V1.toMutableList().apply {
+        val reordered = RcsContractLayout.PROVIDER_LAYOUT.toMutableList().apply {
             val first = removeAt(0)
             add(1, first)
         }
         val remote = RcsContractLayout.Layout(
             providerMethods = reordered,
-            callbackMethods = RcsContractLayout.CALLBACK_V1,
+            callbackMethods = RcsContractLayout.CALLBACK_LAYOUT,
         )
-        assertNull(RcsContractLayout.negotiate(remote, localLayoutV1()))
+        assertNull(RcsContractLayout.negotiate(remote, currentLayout()))
     }
 
     @Test
     fun negotiate_rejectsMissingOrSilentSide() {
-        assertNull(RcsContractLayout.negotiate(null, localLayoutV1()))
+        assertNull(RcsContractLayout.negotiate(null, currentLayout()))
         assertNull(
             RcsContractLayout.negotiate(
-                RcsContractLayout.Layout(emptyList(), RcsContractLayout.CALLBACK_V1),
-                localLayoutV1(),
+                RcsContractLayout.Layout(emptyList(), RcsContractLayout.CALLBACK_LAYOUT),
+                currentLayout(),
             ),
         )
     }
@@ -137,8 +139,8 @@ class RcsContractLayoutTest {
         )
     }
 
-    private fun localLayoutV1() = RcsContractLayout.Layout(
-        providerMethods = RcsContractLayout.PROVIDER_V1,
-        callbackMethods = RcsContractLayout.CALLBACK_V1,
+    private fun currentLayout() = RcsContractLayout.Layout(
+        providerMethods = RcsContractLayout.PROVIDER_LAYOUT,
+        callbackMethods = RcsContractLayout.CALLBACK_LAYOUT,
     )
 }

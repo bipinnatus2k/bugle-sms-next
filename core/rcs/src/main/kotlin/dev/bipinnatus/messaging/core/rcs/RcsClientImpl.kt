@@ -5,6 +5,7 @@ import dev.bipinnatus.messaging.core.domain.RcsAvailability
 import dev.bipinnatus.messaging.core.domain.RcsCapability
 import dev.bipinnatus.messaging.core.domain.RcsClient
 import dev.bipinnatus.messaging.core.domain.RcsControl
+import dev.bipinnatus.messaging.core.domain.RcsControlResult
 import dev.bipinnatus.messaging.core.domain.RcsEvent
 import dev.bipinnatus.messaging.core.domain.RcsGroupOperation
 import dev.bipinnatus.messaging.core.domain.RcsGroupOutcome
@@ -15,7 +16,6 @@ import dev.bipinnatus.messaging.core.domain.RcsState
 import dev.bipinnatus.messaging.core.domain.RcsUnavailableReason
 import dev.bipinnatus.messaging.core.rcs.contract.RcsOutgoingMessage
 import dev.bipinnatus.messaging.core.rcs.contract.RcsSendResult
-import dev.bipinnatus.messaging.core.rcs.contract.RcsSubInfo
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
@@ -122,17 +122,10 @@ class RcsClientImpl(
     override suspend fun manageGroup(operation: RcsGroupOperation): RcsGroupOutcome =
         RcsGroupOutcome.Unsupported
 
-    override suspend fun control(command: RcsControl) {
-        when (command) {
-            is RcsControl.StartSubscription -> transport.call { provider, token ->
-                provider.startForSub(token, command.toContract())
-            }
+    private val controlDispatcher = RcsControlDispatcher(transport)
 
-            is RcsControl.StopSubscription -> transport.call { provider, token ->
-                provider.stopForSub(token, command.subId)
-            }
-        }.getOrNull()
-    }
+    override suspend fun control(command: RcsControl): RcsControlResult =
+        controlDispatcher.execute(command)
 
     override suspend fun ackInbound(messageIds: List<String>) {
         if (messageIds.isEmpty() || !transport.isAttached()) return
@@ -148,8 +141,15 @@ class RcsClientImpl(
     private fun applyEvent(event: RcsEvent) {
         when (event) {
             is RcsEvent.Registration -> availability.registrationChanged(event.subId, event.state)
-            is RcsEvent.Provisioning -> availability.provisioningChanged(event.subId, event.state)
-            is RcsEvent.Incoming, is RcsEvent.Status, is RcsEvent.OtpRequired -> Unit
+
+            is RcsEvent.Provisioning ->
+                availability.provisioningChanged(event.subId, event.state)
+
+            is RcsEvent.Incoming,
+            is RcsEvent.Status,
+            is RcsEvent.OtpRequired,
+            is RcsEvent.TosRequired,
+            -> Unit
         }
     }
 
@@ -160,15 +160,5 @@ class RcsClientImpl(
         contentType = contentType,
         body = body,
         groupId = groupId,
-    )
-
-    private fun RcsControl.StartSubscription.toContract() = RcsSubInfo(
-        subId = subId,
-        // The Provider resolves slot/IMSI itself from its privileged telephony access; the
-        // app never reads IMSI (ticket 08's main-app grep gate).
-        slotIndex = subId,
-        msisdn = msisdn,
-        imsi = null,
-        mccMnc = null,
     )
 }

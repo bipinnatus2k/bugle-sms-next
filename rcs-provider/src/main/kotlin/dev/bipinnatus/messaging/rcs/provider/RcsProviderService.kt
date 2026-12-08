@@ -62,8 +62,15 @@ class RcsProviderService : Service() {
         override fun onOtpRequired(subId: Int) {
             broadcast { it.onOtpRequired(subId) }
         }
+
+        override fun onTosRequired(subId: Int, tosId: String) {
+            broadcast { it.onTosRequired(subId, tosId) }
+        }
     }
 
+    // The AIDL Stub dictates one override per contract method (12 at v2); this is the
+    // generated-interface shape, not a size problem to split.
+    @Suppress("TooManyFunctions")
     private val binder = object : IRcsProvider.Stub() {
 
         override fun getContractVersion(): Int = RcsContract.VERSION
@@ -126,6 +133,29 @@ class RcsProviderService : Service() {
             val activeEngine = engine ?: return
             if (sessionOf(token) == null) return
             activeEngine.ackInbound(messageIds?.toList().orEmpty())
+        }
+
+        override fun submitOtp(token: String?, subId: Int, otp: String?): RcsSendResult {
+            val activeEngine = engine
+            return if (sessionOf(token) == null || otp == null || activeEngine == null) {
+                RcsSendResult(false, RcsContract.REASON_NOT_ATTACHED, "no session")
+            } else {
+                activeEngine.submitOtp(subId, otp)
+            }
+        }
+
+        override fun submitTosConsent(
+            token: String?,
+            subId: Int,
+            tosId: String?,
+            accepted: Boolean,
+        ): RcsSendResult {
+            val activeEngine = engine
+            return if (sessionOf(token) == null || tosId == null || activeEngine == null) {
+                RcsSendResult(false, RcsContract.REASON_NOT_ATTACHED, "no session")
+            } else {
+                activeEngine.submitTosConsent(subId, tosId, accepted)
+            }
         }
     }
 

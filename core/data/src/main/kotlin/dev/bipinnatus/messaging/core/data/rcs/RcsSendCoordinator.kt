@@ -5,6 +5,7 @@ import dev.bipinnatus.messaging.core.domain.OutgoingMessage
 import dev.bipinnatus.messaging.core.domain.RcsAvailability
 import dev.bipinnatus.messaging.core.domain.RcsClient
 import dev.bipinnatus.messaging.core.domain.RcsRegistrationState
+import dev.bipinnatus.messaging.core.domain.RcsSubscriptionSwitchStore
 import kotlinx.coroutines.flow.first
 import java.util.UUID
 
@@ -24,6 +25,8 @@ class RcsSendCoordinator(
     private val rcsClient: RcsClient,
     /** Same non-default-SMS-app gate as the SMS path: not default = no row at all. */
     private val defaultSmsApp: DefaultSmsAppGate = DefaultSmsAppGate { true },
+    /** Per-subscription switch (ticket 06): off = outbound never selects RCS. */
+    private val switchStore: RcsSubscriptionSwitchStore? = null,
     private val newRcsMessageId: () -> String = { UUID.randomUUID().toString() },
     private val clock: () -> Long = { System.currentTimeMillis() },
 ) {
@@ -47,7 +50,9 @@ class RcsSendCoordinator(
     ): Boolean {
         val state = rcsClient.observeState(message.subId).first()
         val recipient = store.recipientOf(conversationId)
-        return state.availability != RcsAvailability.UNAVAILABLE &&
+        val switchOn = switchStore?.isEnabled(message.subId) ?: true
+        return switchOn &&
+            state.availability != RcsAvailability.UNAVAILABLE &&
             state.registration == RcsRegistrationState.REGISTERED &&
             recipient != null &&
             rcsClient.queryCapability(recipient).text &&

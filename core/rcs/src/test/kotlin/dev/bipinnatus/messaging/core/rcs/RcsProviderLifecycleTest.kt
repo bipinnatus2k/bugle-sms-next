@@ -2,6 +2,7 @@ package dev.bipinnatus.messaging.core.rcs
 
 import dev.bipinnatus.messaging.core.domain.RcsAvailability
 import dev.bipinnatus.messaging.core.domain.RcsUnavailableReason
+import dev.bipinnatus.messaging.core.rcs.contract.RcsContract
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -43,7 +44,7 @@ class RcsProviderLifecycleTest {
         assertFalse(transport.isAttached())
 
         // Reinstall / upgrade: a fresh handshake brings it back.
-        env.install(FakeRcsProvider(capsValue = capsWithVersion(1)))
+        env.install(FakeRcsProvider(capsValue = capsWithVersion(RcsContract.VERSION)))
         lifecycle.onPackageInstalledOrReplaced()
         runCurrent()
         assertEquals(RcsAvailability.AVAILABLE, availability.state.value.availability)

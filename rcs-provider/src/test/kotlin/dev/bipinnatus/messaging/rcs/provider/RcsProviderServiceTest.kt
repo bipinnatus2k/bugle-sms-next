@@ -46,6 +46,10 @@ class RcsProviderServiceTest {
         override fun onOtpRequired(subId: Int) {
             events += "otp:$subId"
         }
+
+        override fun onTosRequired(subId: Int, tosId: String?) {
+            events += "tos:$subId:$tosId"
+        }
     }
 
     private fun buildService(
@@ -107,6 +111,7 @@ class RcsProviderServiceTest {
         assertEquals(
             listOf(
                 "prov:0:${RcsContract.PROV_CONFIGURED}",
+                "reg:0:${RcsContract.REG_REGISTERING}",
                 "reg:0:${RcsContract.REG_REGISTERED}",
             ),
             callback.events,

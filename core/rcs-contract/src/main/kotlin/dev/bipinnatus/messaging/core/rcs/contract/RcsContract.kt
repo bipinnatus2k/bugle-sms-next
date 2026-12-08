@@ -8,10 +8,13 @@ object RcsContract {
      * (those are breaking and are rejected at bind). Handshake capability is the
      * `min` of the two sides' versions, so an older Provider simply yields fewer features.
      */
-    const val VERSION = 1
+    const val VERSION = 2
 
     const val ACTION_BIND_RCS_PROVIDER = "dev.bipinnatus.messaging.rcs.action.BIND_RCS_PROVIDER"
     const val PERMISSION_BIND_RCS_PROVIDER = "dev.bipinnatus.messaging.rcs.permission.BIND_RCS_PROVIDER"
+
+    /** Restricted (signature-permission) entry point to the Provider's diagnostics screen. */
+    const val ACTION_PROVIDER_SETTINGS = "dev.bipinnatus.messaging.rcs.action.PROVIDER_SETTINGS"
 
     /** applicationId of the one app allowed to bind the Provider (same-signature trust model). */
     const val MAIN_APP_PACKAGE = "dev.bipinnatus.messaging"
@@ -55,4 +58,7 @@ object RcsContract {
 
     /** u12/04: destination-level rejection (learned capability cache). */
     const val REASON_UNSUPPORTED = 4
+
+    /** u12/06: the Provider rejected an OTP (retryable; reason carries readable text). */
+    const val REASON_INVALID_OTP = 5
 }

@@ -48,4 +48,21 @@ data class SubscriptionSettingsUiState(
     /** u9:垃圾拦截开关(默认 true = 票面 §7 裁定 5;只门禁拦截,验证码提取不受门)。 */
     val spamFilterEnabled: Boolean = true,
     val editable: Boolean = true,
+    // ---- u12/06:RCS 每订阅配置面 ----
+    /** Provider 可用/降级时显示整个 RCS 小节。 */
+    val rcsAvailable: Boolean = false,
+    /** 每订阅开关(持久化;关闭 → stopForSub 且出向不再选 RCS)。 */
+    val rcsEnabled: Boolean = true,
+    /** 协商契约缺 v2 provisioning 方法时为 false → 显示"该能力不可用"。 */
+    val rcsProvisioningSupported: Boolean = false,
+    val rcsRegistration: dev.bipinnatus.messaging.core.domain.RcsRegistrationState =
+        dev.bipinnatus.messaging.core.domain.RcsRegistrationState.UNREGISTERED,
+    val rcsProvisioning: dev.bipinnatus.messaging.core.domain.RcsProvisioningState =
+        dev.bipinnatus.messaging.core.domain.RcsProvisioningState.NOT_PROVISIONED,
+    /** Provider 要求 OTP 时弹输入框(值只活在对话框,不写 Room/日志)。 */
+    val rcsOtpRequired: Boolean = false,
+    /** 可读 OTP 错误(可重试)。 */
+    val rcsOtpError: String? = null,
+    /** 非 null → 弹 ToS 同意框(ticket 06)。 */
+    val rcsTosId: String? = null,
 )
