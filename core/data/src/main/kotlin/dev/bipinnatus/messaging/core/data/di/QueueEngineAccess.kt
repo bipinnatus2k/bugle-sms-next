@@ -198,4 +198,7 @@ interface MessagingCoreEntryPoint {
      * EntryPoint 保留面的通知直呼供给点;@Singleton 构造注入类直接注入)。
      */
     fun messagingNotifier(): dev.bipinnatus.messaging.core.domain.MessagingNotifier
+
+    /** u12/03:入向 RCS 事件泵单例(bootstrap 起动;消费方 = [RcsInboundAccess])。 */
+    fun rcsInboundPump(): dev.bipinnatus.messaging.core.data.rcs.RcsInboundPump
 }

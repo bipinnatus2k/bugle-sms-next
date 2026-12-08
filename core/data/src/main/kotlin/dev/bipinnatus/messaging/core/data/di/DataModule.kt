@@ -41,6 +41,9 @@ import dev.bipinnatus.messaging.core.data.queue.SendSettler
 import dev.bipinnatus.messaging.core.data.queue.SubscriptionRetryCounter
 import dev.bipinnatus.messaging.core.data.queue.WindowSessions
 import dev.bipinnatus.messaging.core.data.queue.WorkManagerQueueTrigger
+import dev.bipinnatus.messaging.core.data.rcs.RcsEventProcessor
+import dev.bipinnatus.messaging.core.data.rcs.RcsInboundPump
+import dev.bipinnatus.messaging.core.data.rcs.RoomRcsEventProcessor
 import dev.bipinnatus.messaging.core.data.receive.LegacySmsReceiveOperations
 import dev.bipinnatus.messaging.core.data.receive.ReceiveSmsUseCase
 import dev.bipinnatus.messaging.core.data.sync.SyncConversationOrchestrator
@@ -114,6 +117,7 @@ object DataModule {
                 BugleDatabase.MIGRATION_4_5,
                 BugleDatabase.MIGRATION_5_6,
                 BugleDatabase.MIGRATION_6_7,
+                BugleDatabase.MIGRATION_7_8,
             ),
         )
 
@@ -741,6 +745,42 @@ object DataModule {
         placeholderWriter = placeholderWriter,
         clock = SystemEngineClock,
     )
+
+    /**
+     * u12/03:入向 RCS 事件泵(Provider 回调 → 落库 → ack)。bootstrap 经
+     * [RcsInboundAccess.wireAtStartup] 起动;ack 由泵在事务提交后发出。
+     */
+    @Provides
+    @Singleton
+    fun rcsEventProcessor(
+        @ApplicationContext context: Context,
+        database: BugleDatabase,
+        writeOps: dev.bipinnatus.messaging.core.data.sync.SyncConversationOrchestrator,
+        gateway: dev.bipinnatus.messaging.core.domain.TelephonySmsGateway,
+        notificationRefresher: dev.bipinnatus.messaging.core.data.NotificationRefresher,
+    ): RcsEventProcessor = RoomRcsEventProcessor(
+        context = context,
+        database = database,
+        orchestrator = writeOps,
+        gateway = gateway,
+        onNewMessageInserted = { timestamp ->
+            SyncAccess.onNewMessageInserted(context, timestamp)
+            notificationRefresher.schedule()
+        },
+    )
+
+    @Provides
+    @Singleton
+    @RcsInboundScope
+    fun rcsInboundScope(): CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+    @Provides
+    @Singleton
+    fun rcsInboundPump(
+        rcsClient: dev.bipinnatus.messaging.core.domain.RcsClient,
+        processor: RcsEventProcessor,
+        @RcsInboundScope scope: CoroutineScope,
+    ): RcsInboundPump = RcsInboundPump(rcsClient, processor, scope)
 
     /**
      * 活动订阅目录(引擎就绪判定的数据源,ADR-0002 Phase 3 确认 1 的黑洞修正):旧

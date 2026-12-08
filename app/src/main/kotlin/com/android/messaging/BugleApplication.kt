@@ -44,6 +44,7 @@ import dev.bipinnatus.messaging.core.data.debug.RingLog
 import dev.bipinnatus.messaging.core.data.di.MessagingCoreEntryPoint
 import dev.bipinnatus.messaging.core.data.di.ParticipantRefreshAccess
 import dev.bipinnatus.messaging.core.data.di.QueueEngineAccess
+import dev.bipinnatus.messaging.core.data.di.RcsInboundAccess
 import dev.bipinnatus.messaging.core.data.di.SyncAccess
 import java.lang.Thread.UncaughtExceptionHandler
 
@@ -158,6 +159,10 @@ class BugleApplication : Application(), UncaughtExceptionHandler {
             // 显示未读通知",NotifierAccess 引导线程 runBlocking)。S13③:legacy 转发壳
             // (BugleNotifications.setModernNotifier 注册行)删除,本站只保留重建腿。
             NotifierAccess.wireModernNotifierAtStartup(context)
+
+            // u12/03:入向 RCS 事件泵(Provider 回调 → 单事务落库 → 提交后 ack)。
+            // 无 Provider 时泵只挂着等事件,零 DB 触达。
+            RcsInboundAccess.wireAtStartup(context)
         }, "RoomDatabaseBootstrap")
         roomBootstrap.start()
         return roomBootstrap

@@ -29,6 +29,13 @@ interface RcsClient {
 
     /** Per-subscription start/stop and (from ticket 06) OTP/ToS submissions. */
     suspend fun control(command: RcsControl)
+
+    /**
+     * Acknowledges inbound messages. Call **only after** their store transaction committed:
+     * an unacked message is redelivered by the Provider (the delivery guarantee), while an
+     * ack sent early would lose the message for good.
+     */
+    suspend fun ackInbound(messageIds: List<String>)
 }
 
 enum class RcsAvailability {

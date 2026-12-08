@@ -35,4 +35,6 @@ class FakeRcsClient(
         RcsGroupOutcome.Unsupported
 
     override suspend fun control(command: RcsControl) = Unit
+
+    override suspend fun ackInbound(messageIds: List<String>) = Unit
 }

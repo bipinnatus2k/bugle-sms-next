@@ -97,6 +97,13 @@ class RcsClientImpl(
         }.getOrNull()
     }
 
+    override suspend fun ackInbound(messageIds: List<String>) {
+        if (messageIds.isEmpty() || !transport.isAttached()) return
+        transport.call { provider, token ->
+            provider.ackInboundMessages(token, messageIds.toTypedArray())
+        }.getOrNull()
+    }
+
     /** Discovers and connects once; repeated calls are cheap (transport is idempotent). */
     suspend fun connectFirstAvailable(): Boolean =
         transport.connect() is ProviderTransport.ConnectResult.Connected

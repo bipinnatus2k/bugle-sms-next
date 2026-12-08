@@ -60,13 +60,14 @@ import dev.bipinnatus.messaging.core.data.view.DraftPartsView
         dev.bipinnatus.messaging.core.data.entity.InterceptSpamRuleEntity::class,
         dev.bipinnatus.messaging.core.data.entity.InterceptSenderRuleEntity::class,
         dev.bipinnatus.messaging.core.data.entity.AnalysisFeedbackEntity::class,
+        dev.bipinnatus.messaging.core.data.entity.RcsMessageMapEntity::class,
     ],
     views = [
         ConversationListView::class,
         ConversationImagePartsView::class,
         DraftPartsView::class,
     ],
-    version = 7,
+    version = 8,
     exportSchema = true,
 )
 abstract class BugleDatabase : RoomDatabase() {
@@ -106,6 +107,9 @@ abstract class BugleDatabase : RoomDatabase() {
 
     /** u9:消息分析侧表(接收门禁写入 + 垃圾隔离读面)。 */
     abstract fun analysisDao(): dev.bipinnatus.messaging.core.data.dao.AnalysisDao
+
+    /** u12/03:RCS 消息映射(Provider 消息 id ↔ 本地消息行;入向幂等 + 出向状态路由)。 */
+    abstract fun rcsMessageMapDao(): dev.bipinnatus.messaging.core.data.dao.RcsMessageMapDao
 
     /** u10:自定义拦截规则三表(验证码规则/垃圾规则/发件人白黑)。 */
     abstract fun interceptRuleDao(): dev.bipinnatus.messaging.core.data.dao.InterceptRuleDao
@@ -233,6 +237,33 @@ abstract class BugleDatabase : RoomDatabase() {
                         "`_id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
                         "`message_id` INTEGER NOT NULL, `event` TEXT NOT NULL, " +
                         "`previous_verdict` TEXT, `created_at` INTEGER NOT NULL)",
+                )
+            }
+        }
+
+        /**
+         * u12/03 schema:RCS 消息映射表(Provider 消息 id ↔ 本地消息行)。纯 CREATE
+         * TABLE + 两个索引,无回填。唯一索引 `rcs_message_id` 是入向重投幂等的锚。
+         */
+        val MIGRATION_7_8 = object : androidx.room.migration.Migration(7, 8) {
+            override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `rcs_message_map` (" +
+                        "`_id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                        "`rcs_message_id` TEXT NOT NULL, `message_id` INTEGER NOT NULL, " +
+                        "`direction` INTEGER NOT NULL DEFAULT 0, " +
+                        "`sub_id` INTEGER NOT NULL DEFAULT -1, `group_id` TEXT, " +
+                        "FOREIGN KEY(`message_id`) REFERENCES `messages`(`_id`) " +
+                        "ON UPDATE NO ACTION ON DELETE CASCADE )",
+                )
+                db.execSQL(
+                    "CREATE UNIQUE INDEX IF NOT EXISTS " +
+                        "`index_rcs_message_map_rcs_message_id` " +
+                        "ON `rcs_message_map` (`rcs_message_id`)",
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_rcs_message_map_message_id` " +
+                        "ON `rcs_message_map` (`message_id`)",
                 )
             }
         }
