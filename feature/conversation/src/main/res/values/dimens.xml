@@ -1,0 +1,12 @@
+<resources>
+<dimen name="port_action_bar_height">56dp</dimen>
+<dimen name="port_action_bar_text_size">20sp</dimen>
+<dimen name="port_contact_icon_view_normal_size">42dp</dimen>
+<dimen name="port_conversation_list_notification_bell_padding">4dp</dimen>
+<dimen name="port_widget_margin">8dp</dimen>
+<dimen name="port_widget_header_height">48dp</dimen>
+<dimen name="port_widget_header_new_conv_button_width">48dp</dimen>
+<dimen name="port_widget_conversation_title_size">18sp</dimen>
+<dimen name="port_max_bubbled_activity_height">600dp</dimen>
+
+</resources>

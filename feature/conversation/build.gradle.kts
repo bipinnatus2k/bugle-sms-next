@@ -5,6 +5,7 @@ plugins {
     id("messaging.android.library")
 
     alias(libs.plugins.ksp)
+    alias(libs.plugins.kotlin.serialization)
     id("messaging.compose")
     id("messaging.hilt")
 }
@@ -25,6 +26,11 @@ dependencies {
     implementation(libs.androidx.lifecycle.viewmodel.compose)
     implementation(libs.androidx.compose.material.icons.extended)
     implementation(libs.kotlinx.coroutines)
+    // conversation 页移植:上游模型/委托使用不可变集合 + @Serializable 值类。
+    implementation(libs.kotlinx.collections.immutable)
+    implementation(libs.kotlinx.serialization.core)
+    // 上游组件大量使用 @PreviewLightDark(Preview 注解在 tooling-preview 里)。
+    implementation(libs.androidx.compose.ui.tooling.preview)
     // S3a:气泡内图片附件缩略图。
     implementation(libs.coil3)
     implementation(libs.coil3.compose)

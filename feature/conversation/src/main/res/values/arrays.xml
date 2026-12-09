@@ -1,0 +1,6 @@
+<resources>
+<string-array name="port_empty_subject_strings">
+        <item>no subject</item>
+        <item>nosubject</item>
+    </string-array>
+</resources>
