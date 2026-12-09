@@ -1,30 +1,41 @@
 package dev.bipinnatus.messaging.feature.conversation.port.datamodel.data
 
+import dev.bipinnatus.messaging.core.domain.MessageState
+
 /**
- * 移植兼容常量:上游 `MessageData.BUGLE_STATUS_*`(AOSP legacy 状态码)。
+ * 移植兼容:上游 `MessageData.BUGLE_STATUS_*`(AOSP legacy 状态码)。
  *
- * 数值与 `MessageData.java` 逐条对齐;上游 mapper / 委托按这些常量分支,
- * 本仓 `MessageState` 在适配层映射到同一组数值。
+ * 数值不重复定义:**直接取自本仓 `:core:domain` 的 [MessageState]**(该枚举已按 1:1
+ * 收录旧码 1-9 / 100-107,来源 `MessageData.java:121-143`)。只有旧码 0(UNKNOWN,
+ * 不在 MessageState 的生命周期枚举里)在本对象内定义。
  */
 internal object MessageData {
     const val BUGLE_STATUS_UNKNOWN = 0
 
-    const val BUGLE_STATUS_OUTGOING_COMPLETE = 1
-    const val BUGLE_STATUS_OUTGOING_DELIVERED = 2
-    const val BUGLE_STATUS_OUTGOING_DRAFT = 3
-    const val BUGLE_STATUS_OUTGOING_YET_TO_SEND = 4
-    const val BUGLE_STATUS_OUTGOING_SENDING = 5
-    const val BUGLE_STATUS_OUTGOING_RESENDING = 6
-    const val BUGLE_STATUS_OUTGOING_AWAITING_RETRY = 7
-    const val BUGLE_STATUS_OUTGOING_FAILED = 8
-    const val BUGLE_STATUS_OUTGOING_FAILED_EMERGENCY_NUMBER = 9
+    val BUGLE_STATUS_OUTGOING_COMPLETE = MessageState.OUTGOING_COMPLETE.legacyValue
+    val BUGLE_STATUS_OUTGOING_DELIVERED = MessageState.OUTGOING_DELIVERED.legacyValue
+    val BUGLE_STATUS_OUTGOING_DRAFT = MessageState.OUTGOING_DRAFT.legacyValue
+    val BUGLE_STATUS_OUTGOING_YET_TO_SEND = MessageState.OUTGOING_YET_TO_SEND.legacyValue
+    val BUGLE_STATUS_OUTGOING_SENDING = MessageState.OUTGOING_SENDING.legacyValue
+    val BUGLE_STATUS_OUTGOING_RESENDING = MessageState.OUTGOING_RESENDING.legacyValue
+    val BUGLE_STATUS_OUTGOING_AWAITING_RETRY = MessageState.OUTGOING_AWAITING_RETRY.legacyValue
+    val BUGLE_STATUS_OUTGOING_FAILED = MessageState.OUTGOING_FAILED.legacyValue
+    val BUGLE_STATUS_OUTGOING_FAILED_EMERGENCY_NUMBER =
+        MessageState.OUTGOING_FAILED_EMERGENCY_NUMBER.legacyValue
 
-    const val BUGLE_STATUS_INCOMING_COMPLETE = 100
-    const val BUGLE_STATUS_INCOMING_YET_TO_MANUAL_DOWNLOAD = 101
-    const val BUGLE_STATUS_INCOMING_RETRYING_MANUAL_DOWNLOAD = 102
-    const val BUGLE_STATUS_INCOMING_MANUAL_DOWNLOADING = 103
-    const val BUGLE_STATUS_INCOMING_RETRYING_AUTO_DOWNLOAD = 104
-    const val BUGLE_STATUS_INCOMING_AUTO_DOWNLOADING = 105
-    const val BUGLE_STATUS_INCOMING_DOWNLOAD_FAILED = 106
-    const val BUGLE_STATUS_INCOMING_EXPIRED_OR_NOT_AVAILABLE = 107
+    val BUGLE_STATUS_INCOMING_COMPLETE = MessageState.INCOMING_COMPLETE.legacyValue
+    val BUGLE_STATUS_INCOMING_YET_TO_MANUAL_DOWNLOAD =
+        MessageState.INCOMING_YET_TO_MANUAL_DOWNLOAD.legacyValue
+    val BUGLE_STATUS_INCOMING_RETRYING_MANUAL_DOWNLOAD =
+        MessageState.INCOMING_RETRYING_MANUAL_DOWNLOAD.legacyValue
+    val BUGLE_STATUS_INCOMING_MANUAL_DOWNLOADING =
+        MessageState.INCOMING_MANUAL_DOWNLOADING.legacyValue
+    val BUGLE_STATUS_INCOMING_RETRYING_AUTO_DOWNLOAD =
+        MessageState.INCOMING_RETRYING_AUTO_DOWNLOAD.legacyValue
+    val BUGLE_STATUS_INCOMING_AUTO_DOWNLOADING =
+        MessageState.INCOMING_AUTO_DOWNLOADING.legacyValue
+    val BUGLE_STATUS_INCOMING_DOWNLOAD_FAILED =
+        MessageState.INCOMING_DOWNLOAD_FAILED.legacyValue
+    val BUGLE_STATUS_INCOMING_EXPIRED_OR_NOT_AVAILABLE =
+        MessageState.INCOMING_EXPIRED_OR_NOT_AVAILABLE.legacyValue
 }

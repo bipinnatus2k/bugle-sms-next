@@ -63,6 +63,10 @@
   (`...feature.conversation.port`)落地,资源 `port_` 前缀合并,legacy DTO/util 用兼容层替代;
   port 岛全量编译 BUILD SUCCESSFUL;screen/数据委托/仓储实现暂 park 在 `port-hold/`,
   下一步接适配层与底栏 seam。
+- [兼容层审计(任务)](issues/16-task-compat-audit.md):
+  `MessageState`/`avatarTilesOf`/`UserManager` 语义直接复用;`ContentType` 谓词提升为
+  `:core:domain ContentTypes`(附单测);DTO/LogUtil/UiUtils/YouTubeUtil/scratch/
+  duration/qualifiers/PortAppContext 无等价或形状不一致,保留并逐项记录。
 - [许可裁定(烤问)](issues/04-grilling-license-ruling.md):
   参照是系统组件、随 AOSP 平台许可(Apache-2.0),无 per-repo LICENSE 不构成阻断;
   整页复制按指示推进,执行期新增 ADR 记录来源/commit/许可依据,并把 ADR-0005

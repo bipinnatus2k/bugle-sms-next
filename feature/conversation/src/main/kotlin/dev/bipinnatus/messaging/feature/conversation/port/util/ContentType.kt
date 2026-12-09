@@ -1,50 +1,30 @@
 package dev.bipinnatus.messaging.feature.conversation.port.util
 
+import dev.bipinnatus.messaging.core.domain.ContentTypes
+
 /**
- * 移植兼容:上游 `ContentType` 中 UI/mapper 实际使用的类型判定。
+ * 移植门面:上游 `util/ContentType` 的调用点保持不变,判定逻辑统一委托
+ * 本仓 `:core:domain` 的 [ContentTypes](与 legacy `mmslib` 的
+ * `android.support.v7.mms.pdu.ContentType` 同逻辑,来源 `ContentType.java:92-134`)。
  *
- * 常量值与 `util/ContentType.java` 对齐;上游代码只依赖这几个谓词,
- * 不搬 500 行的完整 Java 类。
+ * 这样 UI 侧与协议侧共享同一套 MIME 判定,不再维护第二份字符串常量;
+ * 上游代码零改动(仍按 `ContentType.isXxxType(...)` 调用)。
  */
 internal object ContentType {
-    const val TEXT_PLAIN = "text/plain"
-    const val TEXT_HTML = "text/html"
-    const val TEXT_VCARD = "text/x-vCard"
+    const val TEXT_PLAIN = ContentTypes.TEXT_PLAIN
+    const val TEXT_HTML = ContentTypes.TEXT_HTML
+    const val TEXT_VCARD = ContentTypes.TEXT_VCARD
+    const val IMAGE_JPEG = ContentTypes.IMAGE_JPEG
 
-    private const val APP_WAP_XHTML = "application/vnd.wap.xhtml+xml"
-    private const val AUDIO_OGG = "application/ogg"
-    const val IMAGE_JPEG = "image/jpeg"
-    private const val IMAGE_PREFIX = "image/"
-    private const val AUDIO_PREFIX = "audio/"
-    private const val VIDEO_PREFIX = "video/"
+    fun isTextType(contentType: String?): Boolean = ContentTypes.isTextType(contentType)
 
-    fun isTextType(contentType: String?): Boolean {
-        return TEXT_PLAIN.equals(contentType) ||
-            TEXT_HTML.equals(contentType) ||
-            APP_WAP_XHTML.equals(contentType)
-    }
+    fun isImageType(contentType: String?): Boolean = ContentTypes.isImageType(contentType)
 
-    fun isImageType(contentType: String?): Boolean {
-        return contentType != null && contentType.startsWith(IMAGE_PREFIX)
-    }
+    fun isAudioType(contentType: String?): Boolean = ContentTypes.isAudioType(contentType)
 
-    fun isAudioType(contentType: String?): Boolean {
-        return contentType != null &&
-            (contentType.startsWith(AUDIO_PREFIX) || contentType.equals(AUDIO_OGG, ignoreCase = true))
-    }
+    fun isVideoType(contentType: String?): Boolean = ContentTypes.isVideoType(contentType)
 
-    fun isVideoType(contentType: String?): Boolean {
-        return contentType != null && contentType.startsWith(VIDEO_PREFIX)
-    }
+    fun isVCardType(contentType: String?): Boolean = ContentTypes.isVCardType(contentType)
 
-    fun isVCardType(contentType: String?): Boolean {
-        return contentType != null && contentType.equals(TEXT_VCARD, ignoreCase = true)
-    }
-
-    fun isMediaType(contentType: String?): Boolean {
-        return isImageType(contentType) ||
-            isVideoType(contentType) ||
-            isAudioType(contentType) ||
-            isVCardType(contentType)
-    }
+    fun isMediaType(contentType: String?): Boolean = ContentTypes.isMediaType(contentType)
 }
