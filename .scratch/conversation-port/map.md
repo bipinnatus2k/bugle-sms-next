@@ -63,6 +63,9 @@
   (`...feature.conversation.port`)落地,资源 `port_` 前缀合并,legacy DTO/util 用兼容层替代;
   port 岛全量编译 BUILD SUCCESSFUL;screen/数据委托/仓储实现暂 park 在 `port-hold/`,
   下一步接适配层与底栏 seam。
+- [P2b 适配层(任务)](issues/18-task-port-adapters.md):
+  上游 `ConversationsRepository` 活接口 + 域适配实现(元数据四流组合/窗口→兼容 DTO/
+  动作直传/缺能力显式降级)+ Hilt 绑定;编译绿。下一步接回三处数据委托。
 - [P2 数据缝(任务)](issues/17-task-p2-data-seam.md):
   域扩域(`Message` MMS 字段、`MessageAttachment` partId/宽高、批量删除、行位点查)+
   窗口读(`MessageWindow`/`ConversationWindowRepository` + data 六条查询 + Room 实现 + DI);
