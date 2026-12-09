@@ -141,6 +141,104 @@ interface ConversationDao {
     )
     suspend fun readMessageStreamOrderRows(conversationId: Long): List<MessageStreamOrderRow>
 
+    /**
+     * 会话页移植 14 票:窗口读的「最新 limit 条」查询(新→旧)。
+     *
+     * 与 [pagingMessageRows] 同一行集/过滤/断序键(U7-b 全序);调用方按 `size + 1`
+     * 多取一行证明 `hasOlder`,多出的最旧行在仓库层丢弃。
+     */
+    @Transaction
+    @Query(
+        "SELECT messages.* FROM messages " +
+            MESSAGE_ANALYSIS_EXCLUSION_JOIN + " " +
+            "WHERE messages.conversation_id = :conversationId " +
+            "AND messages.message_status <> 3" +
+            SPAM_EXCLUSION_PREDICATE + " " +
+            "ORDER BY messages.received_timestamp DESC, messages._id DESC LIMIT :limit",
+    )
+    fun observeNewestMessageRows(conversationId: Long, limit: Int): Flow<List<MessageRowWithParts>>
+
+    /**
+     * 会话页移植 14 票:Around 窗口的「锚及更早」一侧(新→旧,含锚行位)。
+     *
+     * 锚按 `(received_timestamp, _id)` 键位界定——锚消息被删除后窗口仍不漂移
+     * (上游 `ConversationMessagesWindowRequest.Around` 的同一条纪律)。
+     */
+    @Transaction
+    @Query(
+        "SELECT messages.* FROM messages " +
+            MESSAGE_ANALYSIS_EXCLUSION_JOIN + " " +
+            "WHERE messages.conversation_id = :conversationId " +
+            "AND messages.message_status <> 3" +
+            SPAM_EXCLUSION_PREDICATE + " " +
+            "AND (messages.received_timestamp < :timestamp " +
+            "OR (messages.received_timestamp = :timestamp AND messages._id <= :messageRowId)) " +
+            "ORDER BY messages.received_timestamp DESC, messages._id DESC LIMIT :limit",
+    )
+    fun observeMessageRowsUpTo(
+        conversationId: Long,
+        timestamp: Long,
+        messageRowId: Long,
+        limit: Int,
+    ): Flow<List<MessageRowWithParts>>
+
+    /** 会话页移植 14 票:Around 窗口的「锚之后」一侧(旧→新)。 */
+    @Transaction
+    @Query(
+        "SELECT messages.* FROM messages " +
+            MESSAGE_ANALYSIS_EXCLUSION_JOIN + " " +
+            "WHERE messages.conversation_id = :conversationId " +
+            "AND messages.message_status <> 3" +
+            SPAM_EXCLUSION_PREDICATE + " " +
+            "AND (messages.received_timestamp > :timestamp " +
+            "OR (messages.received_timestamp = :timestamp AND messages._id > :messageRowId)) " +
+            "ORDER BY messages.received_timestamp ASC, messages._id ASC LIMIT :limit",
+    )
+    fun observeMessageRowsNewerThan(
+        conversationId: Long,
+        timestamp: Long,
+        messageRowId: Long,
+        limit: Int,
+    ): Flow<List<MessageRowWithParts>>
+
+    /**
+     * 会话页移植 13 票:一条消息的序键点查(替代 [readMessageStreamOrderRows] 全量快照,
+     * 供 `MessageRepository.messageStreamIndex` 换算跳转行位)。谓词与消息流同源。
+     */
+    @Query(
+        "SELECT messages._id AS messageId, messages.received_timestamp AS receivedTimestamp " +
+            "FROM messages " +
+            MESSAGE_ANALYSIS_EXCLUSION_JOIN + " " +
+            "WHERE messages.conversation_id = :conversationId " +
+            "AND messages._id = :messageId " +
+            "AND messages.message_status <> 3" +
+            SPAM_EXCLUSION_PREDICATE + " " +
+            "LIMIT 1",
+    )
+    suspend fun readMessageStreamOrderRow(
+        conversationId: Long,
+        messageId: Long,
+    ): MessageStreamOrderRow?
+
+    /**
+     * 会话页移植 13 票:比给定键更新的行数 = 该消息在分页序(新→旧)里的行位,
+     * 0 = 最新。谓词/断序与 [pagingMessageRows] 同一条全序。
+     */
+    @Query(
+        "SELECT COUNT(*) FROM messages " +
+            MESSAGE_ANALYSIS_EXCLUSION_JOIN + " " +
+            "WHERE messages.conversation_id = :conversationId " +
+            "AND messages.message_status <> 3" +
+            SPAM_EXCLUSION_PREDICATE + " " +
+            "AND (messages.received_timestamp > :timestamp " +
+            "OR (messages.received_timestamp = :timestamp AND messages._id > :messageRowId))",
+    )
+    suspend fun countNewerMessageRows(
+        conversationId: Long,
+        timestamp: Long,
+        messageRowId: Long,
+    ): Int
+
     /** 草稿的部件行(draft_parts_view 按 conversation_id 过滤;顺序不指定,与旧码一致)。 */
     @Query("SELECT * FROM draft_parts_view WHERE conversation_id = :conversationId")
     fun observeDraftPartRows(conversationId: Long): Flow<List<DraftPartsView>>

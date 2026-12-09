@@ -1,5 +1,6 @@
 package dev.bipinnatus.messaging.core.data
 
+import dev.bipinnatus.messaging.core.data.dao.ConversationDao
 import dev.bipinnatus.messaging.core.data.sync.SyncConversationOrchestrator
 import dev.bipinnatus.messaging.core.domain.MessagingNotifier
 import dev.bipinnatus.messaging.core.domain.MessageRepository
@@ -26,6 +27,7 @@ import kotlinx.coroutines.withContext
  */
 class RoomMessageRepository(
     private val ops: SyncConversationOrchestrator,
+    private val dao: ConversationDao,
     private val notifier: MessagingNotifier,
     private val queuePoke: (Int) -> Unit,
 ) : MessageRepository {
@@ -92,6 +94,31 @@ class RoomMessageRepository(
             // 成功失败/行缺失都刷(旧 :535-538:清 heads-up 通知,无条件)。
             notifier.updateMessages(silent = false)
             notifier.updateErrors(silent = false)
+        }
+    }
+
+    /**
+     * 会话页移植 13 票:消息行位点查(0 = 最新)。
+     *
+     * 先点查该消息的序键 `(received_timestamp, _id)`,再 COUNT 比它更新的行数——
+     * 两条查询与分页流同谓词(非草稿 + 垃圾/分析排除)、同一条全序,替代
+     * `readMessageStreamOrder` 的全量快照。
+     */
+    override suspend fun messageStreamIndex(
+        conversationId: String,
+        messageId: String,
+    ): Int? {
+        val conversationRowId = conversationId.toLongOrNull() ?: return null
+        val messageRowId = messageId.toLongOrNull() ?: return null
+
+        return withContext(Dispatchers.IO) {
+            val position = dao.readMessageStreamOrderRow(conversationRowId, messageRowId)
+                ?: return@withContext null
+            dao.countNewerMessageRows(
+                conversationId = conversationRowId,
+                timestamp = position.receivedTimestamp ?: 0L,
+                messageRowId = position.messageId,
+            )
         }
     }
 }

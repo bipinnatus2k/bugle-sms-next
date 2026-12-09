@@ -63,6 +63,10 @@
   (`...feature.conversation.port`)落地,资源 `port_` 前缀合并,legacy DTO/util 用兼容层替代;
   port 岛全量编译 BUILD SUCCESSFUL;screen/数据委托/仓储实现暂 park 在 `port-hold/`,
   下一步接适配层与底栏 seam。
+- [P2 数据缝(任务)](issues/17-task-p2-data-seam.md):
+  域扩域(`Message` MMS 字段、`MessageAttachment` partId/宽高、批量删除、行位点查)+
+  窗口读(`MessageWindow`/`ConversationWindowRepository` + data 六条查询 + Room 实现 + DI);
+  `:core:data:test`/`:core:domain:test` 绿;批量删除单事务列后续优化。
 - [兼容层审计(任务)](issues/16-task-compat-audit.md):
   `MessageState`/`avatarTilesOf`/`UserManager` 语义直接复用;`ContentType` 谓词提升为
   `:core:domain ContentTypes`(附单测);DTO/LogUtil/UiUtils/YouTubeUtil/scratch/

@@ -27,13 +27,19 @@ import dev.bipinnatus.messaging.core.domain.Draft
 import dev.bipinnatus.messaging.core.domain.Message
 import dev.bipinnatus.messaging.core.domain.MessagingNotifier
 import dev.bipinnatus.messaging.core.domain.MessageStreamOrder
+import dev.bipinnatus.messaging.core.domain.MessageWindow
+import dev.bipinnatus.messaging.core.domain.MessageWindowRequest
+import dev.bipinnatus.messaging.core.domain.ConversationWindowRepository
 import dev.bipinnatus.messaging.core.domain.Participant
 import dev.bipinnatus.messaging.core.domain.SelfSubscription
 import dev.bipinnatus.messaging.core.domain.TelephonySmsGateway
 import dev.bipinnatus.messaging.core.data.subscription.ActiveSubscriptionsSource
 import dev.bipinnatus.messaging.core.data.sync.SyncConversationOrchestrator
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
@@ -72,7 +78,7 @@ class RoomConversationRepository(
     /** 聚焦写入与拉黑 toast(:app UI 写腿;S12 增量,S14/T14.5 拆缝后各归其位)。 */
     private val focusWrites: ConversationFocusWrites,
     private val destinationBlockedToasts: DestinationBlockedToasts,
-) : ConversationRepository {
+) : ConversationRepository, ConversationWindowRepository {
 
     private val dao: ConversationDao = database.conversationDao()
 
@@ -164,6 +170,80 @@ class RoomConversationRepository(
             data.flatMap { row ->
                 row.toMessage()?.let { listOf(it) } ?: emptyList()
             }
+        }
+    }
+
+    /**
+     * 会话页移植 14 票:窗口读实现(语义锚 = 上游 `ConversationsRepository
+     * .getConversationMessages(conversationId, windows)`):
+     * - `requests` 的每次发射触发一次窗口重查,后到请求取消前一个未完成查询
+     *   (`flatMapLatest`);
+     * - 行集/过滤/断序与分页流同源(DAO 查询复用同一谓词与 `(received_timestamp, _id)`);
+     * - `hasOlder/hasNewer` 用多取一行证明,多余行在此丢弃;
+     * - 返回行恒为旧→新;窗口未覆盖最新时 `latestMessage` 给出当前最新一条。
+     */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    override fun observeMessagesWindow(
+        conversationId: String,
+        requests: Flow<MessageWindowRequest>,
+    ): Flow<MessageWindow> {
+        val rowId = conversationId.toLongOrNull()
+            ?: return requests.map { request ->
+                MessageWindow(request = request, messages = emptyList(), hasOlder = false)
+            }
+
+        return requests.flatMapLatest { request ->
+            when (request) {
+                is MessageWindowRequest.Newest -> observeNewestWindow(rowId, request)
+                is MessageWindowRequest.Around -> observeAroundWindow(rowId, request)
+            }
+        }
+    }
+
+    private fun observeNewestWindow(
+        rowId: Long,
+        request: MessageWindowRequest.Newest,
+    ): Flow<MessageWindow> {
+        return dao.observeNewestMessageRows(rowId, request.size + 1).map { rows ->
+            val hasOlder = rows.size > request.size
+            val kept = if (hasOlder) rows.dropLast(1) else rows
+
+            MessageWindow(
+                request = request,
+                messages = kept.asReversed().mapNotNull { it.toMessage() },
+                hasOlder = hasOlder,
+            )
+        }
+    }
+
+    private fun observeAroundWindow(
+        rowId: Long,
+        request: MessageWindowRequest.Around,
+    ): Flow<MessageWindow> {
+        val positionRowId = request.position.messageId.toLongOrNull()
+            ?: return flowOf(
+                MessageWindow(request = request, messages = emptyList(), hasOlder = false),
+            )
+        val timestamp = request.position.receivedTimestamp
+
+        return combine(
+            dao.observeMessageRowsUpTo(rowId, timestamp, positionRowId, request.olderSize + 1),
+            dao.observeMessageRowsNewerThan(rowId, timestamp, positionRowId, request.newerSize + 1),
+            dao.observeNewestMessageRows(rowId, 1),
+        ) { olderRows, newerRows, newestRows ->
+            val hasOlder = olderRows.size > request.olderSize
+            val older = if (hasOlder) olderRows.dropLast(1) else olderRows
+            val hasNewer = newerRows.size > request.newerSize
+            val newer = if (hasNewer) newerRows.dropLast(1) else newerRows
+
+            MessageWindow(
+                request = request,
+                messages = older.asReversed().mapNotNull { it.toMessage() } +
+                    newer.mapNotNull { it.toMessage() },
+                hasOlder = hasOlder,
+                hasNewer = hasNewer,
+                latestMessage = if (hasNewer) newestRows.firstOrNull()?.toMessage() else null,
+            )
         }
     }
 

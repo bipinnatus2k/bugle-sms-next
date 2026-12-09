@@ -45,6 +45,24 @@ interface MessageRepository {
 
     /** 手动下载一条彩信(S7a.5 P-B;S9/T3.2 核心直写,通知无条件刷新)。 */
     suspend fun redownloadMms(messageId: String)
+
+    /**
+     * 批量删除消息(会话页移植 13 票:上游选择态一次删除多条)。
+     *
+     * 缺省实现按 [deleteMessage] 逐条(语义等价);Room 实现覆盖为**单事务**
+     * (旧多选删除逐条入队,但同批 UI 操作应原子落库)。
+     */
+    suspend fun deleteMessages(messageIds: Collection<String>) {
+        messageIds.forEach { deleteMessage(it) }
+    }
+
+    /**
+     * 消息在其会话分页序里的行位(0 = 最新;会话页移植 13 票:上游 `getMessagePosition`
+     * 的点查等价物,替代 `readMessageStreamOrder` 全量快照)。
+     *
+     * 缺省返回 null(测试 fake 可覆盖);Room 实现用 COUNT 点查。
+     */
+    suspend fun messageStreamIndex(conversationId: String, messageId: String): Int? = null
 }
 
 /**

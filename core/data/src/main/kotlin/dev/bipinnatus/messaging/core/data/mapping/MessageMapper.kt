@@ -55,6 +55,10 @@ fun MessageEntity.toMessage(): Message? {
         smsMessageUri = smsMessageUri,
         // W2 存疑点 7:旧 0 = 未在重试等待 → null(语义等价改写,读侧)。
         retryStartTimestamp = retryStartTimestamp?.takeIf { it != RETRY_START_NOT_WAITING },
+        // 会话页移植 13 票:上游 MMS 展示/下载 UI 读取的主题、大小、过期时刻。
+        mmsSubject = mmsSubject,
+        mmsSizeBytes = smsMessageSize,
+        mmsExpiry = mmsExpiry?.takeIf { it != 0L },
     )
 }
 

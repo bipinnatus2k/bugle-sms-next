@@ -6,12 +6,15 @@ import androidx.paging.testing.asSnapshot
 import androidx.room.withTransaction
 import dev.bipinnatus.messaging.core.data.sync.SyncConversationOrchestrator
 import dev.bipinnatus.messaging.core.domain.ArchiveMode
-import dev.bipinnatus.messaging.core.domain.ConversationRepository
+import dev.bipinnatus.messaging.core.domain.MessageStreamOrder
+import dev.bipinnatus.messaging.core.domain.MessageWindowRequest
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -36,7 +39,7 @@ import org.robolectric.annotation.Config
 class ConversationDaoTest {
 
     private lateinit var db: BugleDatabase
-    private lateinit var repository: ConversationRepository
+    private lateinit var repository: RoomConversationRepository
 
     /** B1:活动订阅假源(observeActiveSelfSubscriptions 的过滤输入)。 */
     private var activeSubs: Set<Int> = emptySet()
@@ -368,8 +371,9 @@ class ConversationDaoTest {
         assertEquals(
             listOf(
                 dev.bipinnatus.messaging.core.domain.MessageAttachment(
-                    "content://mms/part/802",
-                    "image/jpeg",
+                    uri = "content://mms/part/802",
+                    contentType = "image/jpeg",
+                    partId = "802",
                 ),
             ),
             snapshot[0].attachments,
@@ -378,8 +382,9 @@ class ConversationDaoTest {
         assertEquals(
             listOf(
                 dev.bipinnatus.messaging.core.domain.MessageAttachment(
-                    "content://mms/part/803",
-                    "video/mp4",
+                    uri = "content://mms/part/803",
+                    contentType = "video/mp4",
+                    partId = "803",
                 ),
             ),
             snapshot[1].attachments,
@@ -704,5 +709,68 @@ class ConversationDaoTest {
             PagingSource.LoadParams.Refresh(key = null, loadSize = 2, placeholdersEnabled = false),
         ) as PagingSource.LoadResult.Page
         assertEquals(listOf(602L, 601L), first.data.map { it.message.id })
+    }
+
+    /**
+     * 会话页移植 14 票:窗口读(Newest/Around)的行集、旧→新方向、hasOlder/hasNewer
+     * 证明与 latestMessage(区分“窗口移动”与“真来新消息”)。
+     */
+    @Test
+    fun messageWindow_newestAndAround_proveEdges_andLatestMessage() = runBlocking {
+        insertConversation(90, sortTimestamp = 4000, archiveStatus = 0)
+        insertMessage(91, 90, status = 100, receivedTimestamp = 100)
+        insertMessage(92, 90, status = 100, receivedTimestamp = 200)
+        insertMessage(93, 90, status = 100, receivedTimestamp = 300)
+
+        // Newest(2):多取一行证明 hasOlder;返回旧→新、丢弃多出的最旧行。
+        val newest = repository.observeMessagesWindow(
+            conversationId = "90",
+            requests = flowOf(MessageWindowRequest.Newest(size = 2)),
+        ).first()
+        assertEquals(listOf("92", "93"), newest.messages.map { it.id })
+        assertTrue(newest.hasOlder)
+        assertFalse(newest.hasNewer)
+        assertNull(newest.latestMessage)
+
+        // Around(锚 92,older=2,newer=1):两侧都覆盖到底 → 两个证明位皆 false。
+        val aroundCovered = repository.observeMessagesWindow(
+            conversationId = "90",
+            requests = flowOf(
+                MessageWindowRequest.Around(
+                    position = MessageStreamOrder(messageId = "92", receivedTimestamp = 200),
+                    olderSize = 2,
+                    newerSize = 1,
+                ),
+            ),
+        ).first()
+        assertEquals(listOf("91", "92", "93"), aroundCovered.messages.map { it.id })
+        assertFalse(aroundCovered.hasOlder)
+        assertFalse(aroundCovered.hasNewer)
+        assertNull(aroundCovered.latestMessage)
+
+        // Around(锚 92,older=1,newer=0):更早一侧多取一行证明 hasOlder;newer 为空
+        // → hasNewer=true 且 latestMessage = 当前最新(93)。
+        val aroundEdge = repository.observeMessagesWindow(
+            conversationId = "90",
+            requests = flowOf(
+                MessageWindowRequest.Around(
+                    position = MessageStreamOrder(messageId = "92", receivedTimestamp = 200),
+                    olderSize = 1,
+                    newerSize = 0,
+                ),
+            ),
+        ).first()
+        assertEquals(listOf("92"), aroundEdge.messages.map { it.id })
+        assertTrue(aroundEdge.hasOlder)
+        assertTrue(aroundEdge.hasNewer)
+        assertEquals("93", aroundEdge.latestMessage?.id)
+
+        // 13 票:行位点查(0 = 最新)——仓库 messageStreamIndex 的两条 DAO 原语。
+        val dao = db.conversationDao()
+        val position = dao.readMessageStreamOrderRow(conversationId = 90, messageId = 92)!!
+        assertEquals(1, dao.countNewerMessageRows(90, position.receivedTimestamp ?: 0, position.messageId))
+        val newestPosition = dao.readMessageStreamOrderRow(conversationId = 90, messageId = 93)!!
+        assertEquals(0, dao.countNewerMessageRows(90, newestPosition.receivedTimestamp ?: 0, newestPosition.messageId))
+        assertNull(dao.readMessageStreamOrderRow(conversationId = 90, messageId = 999))
     }
 }

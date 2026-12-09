@@ -48,10 +48,29 @@ data class Message(
     val retryStartTimestamp: Long? = null,
     /** 媒体附件(S3a:parts 表的非文本部件;图片/视频/音频/其他 uri+类型)。 */
     val attachments: List<MessageAttachment> = emptyList(),
+    /**
+     * 彩信主题(旧 `messages.mms_subject`)。会话页移植(messages/metadata)读取上游
+     * `mmsSubject`;SMS 为 null。
+     */
+    val mmsSubject: String? = null,
+    /** 彩信大小字节数(旧 `messages.sms_message_size`;上游 MmsDownload 展示用)。 */
+    val mmsSizeBytes: Long? = null,
+    /** 彩信过期时刻(旧 `messages.mms_expiry`,0 = 无过期语义 → 此处 null)。 */
+    val mmsExpiry: Long? = null,
 )
 
-/** 消息媒体部件(parts 表非文本行的投影;uri 指向 MediaScratchFileProvider 或 MmsFileProvider)。 */
+/**
+ * 消息媒体部件(parts 表非文本行的投影;uri 指向 MediaScratchFileProvider 或 MmsFileProvider)。
+ *
+ * S3a 只带 uri+类型;会话页移植(13 票)补齐上游 mapper 需要的部件标识与像素尺寸。
+ */
 data class MessageAttachment(
     val uri: String,
     val contentType: String,
+    /** 部件行 id(旧 `parts._id`,上游 `partId`)。 */
+    val partId: String? = null,
+    /** 图片/视频宽度(旧 `parts.width`,-1 哨兵 → null)。 */
+    val width: Int? = null,
+    /** 图片/视频高度(旧 `parts.height`,-1 哨兵 → null)。 */
+    val height: Int? = null,
 )

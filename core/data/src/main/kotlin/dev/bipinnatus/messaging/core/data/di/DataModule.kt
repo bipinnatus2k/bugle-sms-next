@@ -591,7 +591,7 @@ object DataModule {
      */
     @Provides
     @Singleton
-    fun conversationRepository(
+    fun roomConversationRepository(
         database: BugleDatabase,
         activeSubscriptions: dev.bipinnatus.messaging.core.data.subscription.ActiveSubscriptionsSource,
         ops: SyncConversationOrchestrator,
@@ -599,7 +599,7 @@ object DataModule {
         notifier: dev.bipinnatus.messaging.core.domain.MessagingNotifier,
         focusWrites: ConversationFocusWrites,
         destinationBlockedToasts: DestinationBlockedToasts,
-    ): ConversationRepository = RoomConversationRepository(
+    ): RoomConversationRepository = RoomConversationRepository(
         database = database,
         activeSubscriptions = activeSubscriptions,
         ops = ops,
@@ -608,6 +608,19 @@ object DataModule {
         focusWrites = focusWrites,
         destinationBlockedToasts = destinationBlockedToasts,
     )
+
+    @Provides
+    @Singleton
+    fun conversationRepository(
+        impl: RoomConversationRepository,
+    ): ConversationRepository = impl
+
+    /** 会话页移植 14 票:窗口读接口绑定到同一 Room 实现单例。 */
+    @Provides
+    @Singleton
+    fun conversationWindowRepository(
+        impl: RoomConversationRepository,
+    ): dev.bipinnatus.messaging.core.domain.ConversationWindowRepository = impl
 
     /** D1:调试检查器 DAO(仅调试工具消费)。 */
     @Provides
@@ -667,6 +680,7 @@ object DataModule {
     fun messageRepository(
         @ApplicationContext context: Context,
         ops: SyncConversationOrchestrator,
+        dao: dev.bipinnatus.messaging.core.data.dao.ConversationDao,
         notifier: dev.bipinnatus.messaging.core.domain.MessagingNotifier,
         // C1 扳机缝重塑:非默认短信应用门改走 S11/T11.3 领域门(:app 绑定 PhoneUtils 现查,
         // 与 ReceiveOpsDirect 同源);原 inline Telephony.Sms.getDefaultSmsPackage 比较删除
@@ -674,6 +688,7 @@ object DataModule {
         defaultSmsAppGate: dev.bipinnatus.messaging.core.domain.DefaultSmsAppGate,
     ): dev.bipinnatus.messaging.core.domain.MessageRepository = RoomMessageRepository(
         ops,
+        dao,
         notifier,
         queuePoke = { subId ->
             // 旧 queueActions 的默认短信应用门(与扳机同位,QueueEngineAccess KDoc)。

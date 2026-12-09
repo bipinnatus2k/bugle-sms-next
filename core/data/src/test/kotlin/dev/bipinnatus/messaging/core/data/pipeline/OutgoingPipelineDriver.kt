@@ -55,6 +55,7 @@ internal class OutgoingPipelineDriver(context: Context) {
 
     val repository = RoomMessageRepository(
         ops = ops,
+        dao = fixture.db.conversationDao(),
         notifier = notifier,
         queuePoke = { subId -> pokedSubIds.add(subId) },
     )

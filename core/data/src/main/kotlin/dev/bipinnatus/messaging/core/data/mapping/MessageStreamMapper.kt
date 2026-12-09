@@ -59,7 +59,16 @@ fun MessageRowWithParts.toMessage(): Message? {
         .ifEmpty { null }
     val attachments = parts.mapNotNull { part ->
         part.uri?.let { uri ->
-            part.contentType?.let { type -> MessageAttachment(uri = uri, contentType = type) }
+            part.contentType?.let { type ->
+                // 会话页移植 13 票:上游 mapper 需要部件 id 与像素尺寸(未指定 -1 → null)。
+                MessageAttachment(
+                    uri = uri,
+                    contentType = type,
+                    partId = part.id.toString(),
+                    width = part.width?.takeIf { it != SIZE_UNSPECIFIED },
+                    height = part.height?.takeIf { it != SIZE_UNSPECIFIED },
+                )
+            }
         }
     }
     return base.copy(text = text, attachments = attachments)

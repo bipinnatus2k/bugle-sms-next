@@ -49,6 +49,7 @@ class RoomMessageRepositoryTest {
         )
         repository = RoomMessageRepository(
             ops = ops,
+            dao = db.conversationDao(),
             notifier = NoopNotifier(),
             queuePoke = { pokedSubId = it },
         )
