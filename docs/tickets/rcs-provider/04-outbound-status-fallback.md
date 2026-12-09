@@ -27,6 +27,13 @@
 
 ## 交付记录(2026-12-09)
 
+- **默认订阅不排除**(复核补口):请求 `subId = -1`("系统默认")时,协调器从会话
+  `current_self_id` 解析真实订阅(新会话该值仍是默认 self 时,回退
+  `SmsManager.getDefaultSmsSubscriptionId()`),再用解析出的 subId 判定资格/落行/poke——
+  单卡默认路径不会被 `subId >= 0` 门挡掉。
+- **握手后自动启动订阅**(复核补口):`RcsClientImpl.connectFirstAvailable` 成功后按
+  `RcsActiveSubscriptions`(图内 = `SubscriptionManager` 活动订阅)对**开关开启**的订阅发
+  `startForSub`,重连/重装后注册自动恢复,不再等用户进设置页。
 - **两条腿**:
   1. 质检门在落行前(`RcsSendCoordinator`):纯文本 + 默认短信应用 + Provider 可用 +
      该 sub 已注册 + 目的地未被学习缓存标记不支持 → 以 RCS 协议落行(DB 即队列,

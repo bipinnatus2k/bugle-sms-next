@@ -33,10 +33,6 @@ class RcsCapabilityCache(
         unsupportedAt.remove(destination)
     }
 
-    fun clear() {
-        unsupportedAt.clear()
-    }
-
     private companion object {
         const val DEFAULT_TTL_MILLIS: Long = 24L * 60 * 60 * 1000
     }

@@ -35,9 +35,14 @@
 ## 交付记录(2026-12-09)
 
 - **签名门是双向的**(复核补口):Provider 侧 `RcsCallerVerifier` 校验调用方(01),主应用侧
-  `ProviderRegistry` 也按"与本 APK 同签名"给候选打 `trusted` 标记;只有异签候选时
-  `ProviderTransport` 落 `UNAVAILABLE(SIGNATURE_MISMATCH)`,异签包**不会被绑定**
+  `ProviderRegistry` 也按"与本 APK 同签名"给候选打 `trusted` 标记(证书工具共享为
+  `RcsSignatureTrust`);只有异签候选时 `ProviderTransport` 落
+  `UNAVAILABLE(SIGNATURE_MISMATCH)`,异签包**不会被绑定**;证书读不到时 fail-closed。
   (`ProviderRegistryTest`/`ProviderTransportTest` 各一条)。
+- **发现面可解析性**(复核补口):Provider 的 service intent-filter 必须带
+  `android.intent.category.DEFAULT`,否则 `MATCH_DEFAULT_ONLY` 查询在真机上返回空
+  (Robolectric 测试直接注入 ResolveInfo,看不到);`RcsProviderManifestGateTest` 读真
+  manifest 锁住;同一门也锁 `ProviderSettingsActivity` 的 DEFAULT(隐式 startActivity)。
 - **契约预发布修正**:`IRcsProvider.canServeSub` 在 `fff88145` 里漏了 `token` 参数,与"attach
   之后每次调用携带 token"冲突。两个 APK 都未发布过,按 v1 未冻结处理:补参数、不 bump
   `VERSION`(方法名序列不变,`RcsContractLayoutTest` 仍绿)。若已有外部构建,必须按"参数变化 =

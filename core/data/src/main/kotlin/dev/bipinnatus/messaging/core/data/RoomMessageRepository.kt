@@ -41,9 +41,11 @@ class RoomMessageRepository(
             // S9/T3.3:发送链核心直写;IO 调度域保持(旧 ActionService 工作线程语义)。
             val conversationId = message.conversationId.toLongOrNull() ?: return@withContext
             // u12/04:先问 RCS 车道(纯文本 + Provider 可用 + 已注册 + 目的地可服务)。
-            // 落行成功即 poke 该订阅;任何一步不满足 → 走下面的 SMS 路径,不产生第二行。
-            if (rcsSendCoordinator?.tryEnqueueAsRcs(message) == true) {
-                queuePoke(message.subId)
+            // 命中即用协调器解析出的真实 subId poke(请求里的 -1 表示系统默认);任何一步
+            // 不满足 → 走下面的 SMS 路径,不产生第二行。
+            val rcsSubId = rcsSendCoordinator?.tryEnqueueAsRcs(message)
+            if (rcsSubId != null) {
+                queuePoke(rcsSubId)
                 return@withContext
             }
             val subId = ops.sendMessage(

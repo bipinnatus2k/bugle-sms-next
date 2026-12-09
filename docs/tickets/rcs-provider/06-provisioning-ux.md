@@ -49,5 +49,12 @@
 - **E2E**:`RcsProvisioningE2ETest` 用真 service binder + FakeRcsEngine 跑完整 OTP 链
   (含错误重试)与 ToS 链(拒绝→接受);`FakeRcsEngine.completeProvisioning` 现在发出
   REGISTERING → REGISTERED 两跳,"注册中"状态真实可达。
+- **v1 Provider 仍可开关**(复核补口):`startForSub`/`stopForSub` 是 v1 方法,设置页的
+  RCS 开关不再受 `provisioningSupported` 门控(只有 OTP/ToS 显示"该能力不可用")。
+- **OTP 错误文案**:对话框显示 Provider 回传的可读 `reason`(为空时回退本地
+  `rcs_otp_invalid`),错误可重试。
+- **诊断页内容**:当前 `ProviderSettingsActivity` 只显示名称 + 契约版本 + 引擎占位;
+  真状态/ToS/诊断/OTP 入口随 07/08(原生栈与后端)补齐——06 只负责"受限 intent 可拉起、
+  主应用不实现诊断页"。
 - **UI 结构**:RCS 小节 + 两个对话框抽到 `RcsProvisioningUi.kt`(回调上提,不转发 VM),
   避免 `SettingsScreens.kt` 触 TooManyFunctions/CyclomaticComplexity 门。

@@ -28,7 +28,8 @@ object RcsContractLayout {
 
     /**
      * Frozen append-only [IRcsProvider] layout at [RcsContract.VERSION] 2 (v2 appended the
-     * two provisioning methods; v1 is the prefix ending at `ackInboundMessages`).
+     * two provisioning methods; the v1 prefix ends at `ackInboundMessages`). Note: `canServeSub`
+     * gained a `token` parameter pre-release without changing this name sequence (ADR-0007 §1).
      */
     val PROVIDER_LAYOUT: List<String> = listOf(
         "getContractVersion",
@@ -75,6 +76,12 @@ object RcsContractLayout {
         fun supportsProviderMethod(name: String): Boolean = name in providerMethods
 
         fun supportsCallbackMethod(name: String): Boolean = name in callbackMethods
+
+        /** v2 provisioning surface: both submissions and the ToS callback are present. */
+        fun supportsProvisioning(): Boolean =
+            supportsProviderMethod("submitOtp") &&
+                supportsProviderMethod("submitTosConsent") &&
+                supportsCallbackMethod("onTosRequired")
     }
 
     /** Reads the local layout from the generated Stubs (the wire truth, not the source). */

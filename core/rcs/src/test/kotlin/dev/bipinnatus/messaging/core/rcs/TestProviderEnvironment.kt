@@ -61,6 +61,9 @@ class TestProviderEnvironment {
             Intent(RcsContract.ACTION_BIND_RCS_PROVIDER),
             packageName,
         )
+        // The module manifest itself carries a DEFAULT-categorised service filter, so the
+        // shadow can resolve it even without the injected ResolveInfo — drop the service.
+        shadowPackages.removeService(ComponentName(packageName, "$packageName.RcsProviderService"))
     }
 
     /** Installs a Provider whose signing certificate differs from the app's. */

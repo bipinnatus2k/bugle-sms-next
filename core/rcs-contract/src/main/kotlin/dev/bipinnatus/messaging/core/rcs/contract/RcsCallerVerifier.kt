@@ -1,7 +1,6 @@
 package dev.bipinnatus.messaging.core.rcs.contract
 
 import android.content.pm.PackageManager
-import java.security.MessageDigest
 
 /** Seam for the Provider's `Binder.getCallingUid()` trust check (overridable in tests). */
 fun interface RcsCallerCheck {
@@ -47,19 +46,14 @@ class RcsCallerVerifier(
             PackageManager.PERMISSION_GRANTED
 
     private fun sharesSignatureWithProvider(packageName: String): Boolean {
-        val callerSignatures = signaturesOf(packageName).orEmpty()
-        val ownSignatures = signaturesOf(ownPackageName).orEmpty()
-        return callerSignatures.any { caller ->
-            ownSignatures.any { own -> MessageDigest.isEqual(caller, own) }
+        val callerSignatures = RcsSignatureTrust.signaturesOf(packageManager, packageName)
+        val ownSignatures = RcsSignatureTrust.signaturesOf(packageManager, ownPackageName)
+        return if (callerSignatures != null && ownSignatures != null) {
+            RcsSignatureTrust.sharesCertificate(callerSignatures, ownSignatures)
+        } else {
+            false
         }
     }
-
-    @Suppress("DEPRECATION")
-    private fun signaturesOf(packageName: String): List<ByteArray>? = runCatching {
-        packageManager.getPackageInfo(packageName, PackageManager.GET_SIGNATURES)
-            .signatures
-            ?.map { it.toByteArray() }
-    }.getOrNull()?.takeIf { it.isNotEmpty() }
 }
 
 sealed interface RcsCallerVerdict {

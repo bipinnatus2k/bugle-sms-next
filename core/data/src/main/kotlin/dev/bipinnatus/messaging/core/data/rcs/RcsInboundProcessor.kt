@@ -53,16 +53,19 @@ class RoomRcsEventProcessor(
 
     override suspend fun process(message: RcsIncoming): RcsInboundOutcome {
         val timestamp = message.timestampMillis.takeIf { it > 0 } ?: System.currentTimeMillis()
-        val conversationId = resolveConversation(message)
         val ui = ConversationUiReadAccess.reads(context)
-        val read = ui.isFocusedConversation(conversationId.toString())
-        val seen = read || ui.isNewMessageObservable(conversationId.toString())
 
+        // Exactly one transaction: conversation get-or-create (nested Room transactions join
+        // the outer one via savepoints), participants, message, part, map row and metadata
+        // all roll back together on a duplicate or a crash.
         val outcome = try {
             database.withTransaction {
                 if (database.rcsMessageMapDao().find(message.messageId) != null) {
                     throw DuplicateInbound()
                 }
+                val conversationId = resolveConversation(message)
+                val read = ui.isFocusedConversation(conversationId.toString())
+                val seen = read || ui.isNewMessageObservable(conversationId.toString())
                 val row = writeMessage(message, conversationId, timestamp, read, seen)
                 val mapInserted = database.rcsMessageMapDao().insertIgnore(
                     RcsMessageMapEntity(
@@ -86,7 +89,7 @@ class RoomRcsEventProcessor(
                 RcsInboundOutcome(message.messageId, inserted = true, conversationId)
             }
         } catch (expectedDuplicate: DuplicateInbound) {
-            RcsInboundOutcome(message.messageId, inserted = false, conversationId)
+            RcsInboundOutcome(message.messageId, inserted = false, conversationId = -1)
         }
 
         if (outcome.inserted) onNewMessageInserted(timestamp)

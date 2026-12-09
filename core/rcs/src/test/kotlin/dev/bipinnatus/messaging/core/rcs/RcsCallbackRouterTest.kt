@@ -77,6 +77,33 @@ class RcsCallbackRouterTest {
         )
     }
 
+    @Test
+    fun repeatedRegistrationAndStatus_withinWindow_areDropped() = runTest {
+        var now = 0L
+        val router = RcsCallbackRouter(
+            scope = backgroundScope,
+            clock = { now },
+            debounceWindowMillis = 500,
+        )
+        val received = mutableListOf<RcsEvent>()
+        backgroundScope.launch { router.events.collect { received += it } }
+        runCurrent()
+
+        router.binder.onRegistrationStateChanged(0, RcsContract.REG_REGISTERED, null)
+        router.binder.onRegistrationStateChanged(0, RcsContract.REG_REGISTERED, null)
+        router.binder.onMessageStatus("m1", RcsContract.STATUS_DELIVERED, null)
+        router.binder.onMessageStatus("m1", RcsContract.STATUS_DELIVERED, null)
+        runCurrent()
+
+        assertEquals("identical repeats within the window are debounced", 2, received.size)
+
+        now = 600
+        router.binder.onMessageStatus("m1", RcsContract.STATUS_DELIVERED, null)
+        runCurrent()
+
+        assertEquals("a later repeat passes through", 3, received.size)
+    }
+
     private companion object {
         const val UNKNOWN_CODE = 99
     }

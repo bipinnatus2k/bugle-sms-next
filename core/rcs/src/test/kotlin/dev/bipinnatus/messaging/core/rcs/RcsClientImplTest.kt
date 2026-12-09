@@ -261,12 +261,57 @@ class RcsClientImplTest {
         )
     }
 
+    @Test
+    fun connect_startsOnlyEnabledActiveSubscriptions() = runTest {
+        val provider = FakeRcsProvider()
+        env.install(provider)
+        val availability = RcsAvailabilityStore()
+        val router = RcsCallbackRouter(backgroundScope)
+        val transport = ProviderTransport(
+            context = env.application,
+            registry = ProviderRegistry(env.packageManager),
+            availability = availability,
+            callbackRouter = router,
+        )
+        val client = RcsClientImpl(
+            transport = transport,
+            availability = availability,
+            router = router,
+            scope = backgroundScope,
+            activeSubscriptions = RcsActiveSubscriptions { setOf(3, 4) },
+            switchStore = RecordingSwitchStore(enabled = setOf(3)),
+            autoConnect = false,
+        )
+
+        client.connectFirstAvailable()
+
+        assertTrue(
+            "enabled subscription starts after the handshake",
+            provider.calls.contains("start:token-1:3"),
+        )
+        assertFalse(
+            "switched-off subscription must not start",
+            provider.calls.contains("start:token-1:4"),
+        )
+    }
+
     private fun request() = RcsSendRequest(
         messageId = "msg-1",
         subId = 0,
         to = "+10086",
         body = "hello",
     )
+
+    private class RecordingSwitchStore(private val enabled: Set<Int>) :
+        dev.bipinnatus.messaging.core.domain.RcsSubscriptionSwitchStore {
+        override fun observeEnabled(
+            subId: Int,
+        ): kotlinx.coroutines.flow.Flow<Boolean> = kotlinx.coroutines.flow.flowOf(subId in enabled)
+
+        override suspend fun isEnabled(subId: Int): Boolean = subId in enabled
+
+        override suspend fun setEnabled(subId: Int, enabled: Boolean) = Unit
+    }
 
     private companion object {
         /** v1 ended at `ackInboundMessages` (10 methods) / `onOtpRequired` (5 callbacks). */

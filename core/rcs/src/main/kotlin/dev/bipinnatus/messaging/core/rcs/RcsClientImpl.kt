@@ -13,6 +13,7 @@ import dev.bipinnatus.messaging.core.domain.RcsSendFailure
 import dev.bipinnatus.messaging.core.domain.RcsSendOutcome
 import dev.bipinnatus.messaging.core.domain.RcsSendRequest
 import dev.bipinnatus.messaging.core.domain.RcsState
+import dev.bipinnatus.messaging.core.domain.RcsSubscriptionSwitchStore
 import dev.bipinnatus.messaging.core.domain.RcsUnavailableReason
 import dev.bipinnatus.messaging.core.rcs.contract.RcsOutgoingMessage
 import dev.bipinnatus.messaging.core.rcs.contract.RcsSendResult
@@ -33,6 +34,8 @@ class RcsClientImpl(
     private val scope: CoroutineScope,
     private val capabilityCache: RcsCapabilityCache = RcsCapabilityCache(),
     private val reconnectPolicy: RcsReconnectPolicy = RcsReconnectPolicy(),
+    private val activeSubscriptions: RcsActiveSubscriptions = RcsActiveSubscriptions { emptySet() },
+    private val switchStore: RcsSubscriptionSwitchStore? = null,
     autoConnect: Boolean = true,
 ) : RcsClient {
 
@@ -134,9 +137,24 @@ class RcsClientImpl(
         }.getOrNull()
     }
 
-    /** Discovers and connects once; repeated calls are cheap (transport is idempotent). */
-    suspend fun connectFirstAvailable(): Boolean =
-        transport.connect() is ProviderTransport.ConnectResult.Connected
+    /**
+     * Discovers and connects once; repeated calls are cheap (transport is idempotent).
+     * Every successful handshake also starts the enabled subscriptions, so registration
+     * resumes after a reconnect without user action.
+     */
+    suspend fun connectFirstAvailable(): Boolean {
+        val connected = transport.connect() is ProviderTransport.ConnectResult.Connected
+        if (connected) startEnabledSubscriptions()
+        return connected
+    }
+
+    private suspend fun startEnabledSubscriptions() {
+        for (subId in activeSubscriptions.subIds()) {
+            if (switchStore?.isEnabled(subId) != false) {
+                control(RcsControl.StartSubscription(subId))
+            }
+        }
+    }
 
     private fun applyEvent(event: RcsEvent) {
         when (event) {

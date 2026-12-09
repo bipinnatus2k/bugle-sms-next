@@ -5,7 +5,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.pm.ResolveInfo
 import dev.bipinnatus.messaging.core.rcs.contract.RcsContract
-import java.security.MessageDigest
+import dev.bipinnatus.messaging.core.rcs.contract.RcsSignatureTrust
 
 /** One installed Provider candidate. `priority` comes from the service's manifest. */
 data class RcsProviderDescriptor(
@@ -71,25 +71,15 @@ class ProviderRegistry(
 
     private fun isTrustedSigner(candidatePackage: String): Boolean {
         // null ownPackageName = verification disabled (test harnesses).
-        val own = ownPackageName ?: return true
-        // No own signatures resolvable (test/odd image): cannot verify — fail open.
-        val ownSignatures = signaturesOf(own)
-        val candidateSignatures = signaturesOf(candidatePackage)
-        return if (ownSignatures == null) {
-            true
+        val own = ownPackageName
+        if (own == null) return true
+        val ownSignatures = RcsSignatureTrust.signaturesOf(packageManager, own)
+        val candidateSignatures = RcsSignatureTrust.signaturesOf(packageManager, candidatePackage)
+        // Fail closed: unreadable certificates on either side never yield a trusted peer.
+        return if (ownSignatures != null && candidateSignatures != null) {
+            RcsSignatureTrust.sharesCertificate(candidateSignatures, ownSignatures)
         } else {
-            candidateSignatures?.any { candidate ->
-                ownSignatures.any { ownSignature ->
-                    MessageDigest.isEqual(candidate, ownSignature)
-                }
-            } ?: false
+            false
         }
     }
-
-    @Suppress("DEPRECATION")
-    private fun signaturesOf(packageName: String): List<ByteArray>? = runCatching {
-        packageManager.getPackageInfo(packageName, PackageManager.GET_SIGNATURES)
-            .signatures
-            ?.map { it.toByteArray() }
-    }.getOrNull()?.takeIf { it.isNotEmpty() }
 }

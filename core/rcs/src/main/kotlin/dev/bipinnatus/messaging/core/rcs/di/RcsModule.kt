@@ -9,6 +9,7 @@ import dagger.hilt.components.SingletonComponent
 import dev.bipinnatus.messaging.core.domain.RcsClient
 import dev.bipinnatus.messaging.core.rcs.ProviderRegistry
 import dev.bipinnatus.messaging.core.rcs.ProviderTransport
+import dev.bipinnatus.messaging.core.rcs.RcsActiveSubscriptions
 import dev.bipinnatus.messaging.core.rcs.RcsAvailabilityStore
 import dev.bipinnatus.messaging.core.rcs.RcsCallbackRouter
 import dev.bipinnatus.messaging.core.rcs.RcsCapabilityCache
@@ -74,6 +75,20 @@ object RcsModule {
     @Singleton
     fun capabilityCache(): RcsCapabilityCache = RcsCapabilityCache()
 
+    /** Active subscriptions for auto-start after a handshake (re-uses the queue engine's source). */
+    @Provides
+    @Singleton
+    fun activeSubscriptions(@ApplicationContext context: Context): RcsActiveSubscriptions =
+        RcsActiveSubscriptions {
+            runCatching {
+                context.getSystemService(android.telephony.SubscriptionManager::class.java)
+                    ?.activeSubscriptionInfoList
+                    ?.mapNotNull { info -> info?.subscriptionId?.takeIf { it >= 0 } }
+                    ?.toSet()
+                    .orEmpty()
+            }.getOrDefault(emptySet())
+        }
+
     @Provides
     @Singleton
     fun rcsClient(
@@ -82,5 +97,15 @@ object RcsModule {
         router: RcsCallbackRouter,
         @RcsProviderScope scope: CoroutineScope,
         capabilityCache: RcsCapabilityCache,
-    ): RcsClient = RcsClientImpl(transport, availability, router, scope, capabilityCache)
+        activeSubscriptions: RcsActiveSubscriptions,
+        switchStore: dev.bipinnatus.messaging.core.domain.RcsSubscriptionSwitchStore,
+    ): RcsClient = RcsClientImpl(
+        transport = transport,
+        availability = availability,
+        router = router,
+        scope = scope,
+        capabilityCache = capabilityCache,
+        activeSubscriptions = activeSubscriptions,
+        switchStore = switchStore,
+    )
 }

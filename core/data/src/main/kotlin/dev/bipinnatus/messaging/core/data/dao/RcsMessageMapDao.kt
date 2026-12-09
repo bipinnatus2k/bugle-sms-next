@@ -84,4 +84,15 @@ interface RcsMessageMapDao {
     /** 回落前置检查:调用方必须在插 telephony 行**之前**确认行仍是 RCS 协议。 */
     @Query("SELECT message_protocol FROM messages WHERE _id = :messageId")
     suspend fun messageProtocol(messageId: Long): Int?
+
+    /**
+     * 会话当前 self 参与者的订阅 id(u12/04):出向请求的 `subId = -1` 表示"系统默认",
+     * RCS 资格判定/落行需要真实 subId,从会话 `current_self_id` 解析。
+     */
+    @Query(
+        "SELECT p.sub_id FROM conversations c " +
+            "INNER JOIN participants p ON p._id = CAST(c.current_self_id AS INTEGER) " +
+            "WHERE c._id = :conversationId",
+    )
+    suspend fun selfSubscriptionId(conversationId: Long): Int?
 }

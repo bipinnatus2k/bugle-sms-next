@@ -26,6 +26,21 @@ class RcsOutboundStore(
         database.queueDao().findRecipientsForConversation(conversationId)
             .firstOrNull { !it.isNullOrBlank() }
 
+    /**
+     * The subscription an outbound request runs on. A negative request means "system
+     * default": prefer the conversation's current self, then the platform's default SMS
+     * subscription (the same two-step the send path uses).
+     */
+    suspend fun selfSubscriptionId(conversationId: Long): Int? {
+        val conversationSelf = database.rcsMessageMapDao()
+            .selfSubscriptionId(conversationId)
+            ?.takeIf { it >= 0 }
+        val platformDefault = runCatching { android.telephony.SmsManager.getDefaultSmsSubscriptionId() }
+            .getOrNull()
+            ?.takeIf { it >= 0 }
+        return conversationSelf ?: platformDefault
+    }
+
     /** @return false when the row could not be queued (caller must use the SMS path). */
     suspend fun enqueue(
         message: OutgoingMessage,

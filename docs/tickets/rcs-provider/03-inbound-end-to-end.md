@@ -26,6 +26,12 @@ Provider 在**主应用事务提交之后**才收到 ack;主应用在提交前�
 
 ## 交付记录(2026-12-09)
 
+- **单事务覆盖会话解析**(复核补口):`RoomRcsEventProcessor.process` 现在把
+  `resolveConversation`(含 `getOrCreateConversationFromRecipient`,Room 嵌套事务走
+  savepoint 并入外层)也放到同一个 `withTransaction` 里——重复投递/事务内失败不再能留下
+  空会话;删除的旧顺序(先建会话再开事务)已修正。
+- **路由器去抖**(复核补口):`RcsCallbackRouter` 对"同一 subId 的相同注册态"与"同一
+  messageId 的相同状态"在 500ms 窗口内去重(时钟可注入);不同迁移与窗口外重复照常放行。
 - **DB v8**:`rcs_message_map`(唯一 `rcs_message_id` + `message_id` 索引 + 指向 `messages`
   的 CASCADE 外键)。`RcsMessageMapMigrationTest` 按导出的 `7.json` 真建 v7 库(含
   `room_master_table` identity hash)再用 `MIGRATION_7_8` 打开——Room 迁移后的 schema 校验

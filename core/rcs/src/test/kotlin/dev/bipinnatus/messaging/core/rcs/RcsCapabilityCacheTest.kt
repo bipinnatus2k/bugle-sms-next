@@ -31,15 +31,4 @@ class RcsCapabilityCacheTest {
 
         assertFalse(cache.isUnsupported("+10086"))
     }
-
-    @Test
-    fun clear_dropsAllEntries() {
-        cache.markUnsupported("+1")
-        cache.markUnsupported("+2")
-
-        cache.clear()
-
-        assertFalse(cache.isUnsupported("+1"))
-        assertFalse(cache.isUnsupported("+2"))
-    }
 }

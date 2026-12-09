@@ -31,18 +31,25 @@ class RcsSendCoordinator(
     private val clock: () -> Long = { System.currentTimeMillis() },
 ) {
 
-    suspend fun tryEnqueueAsRcs(message: OutgoingMessage): Boolean {
+    /**
+     * @return the subscription the RCS row was queued on, or null when the caller must use
+     * the SMS path. `subId = -1` (system default) is resolved from the conversation's
+     * current self participant, so the default single-SIM flow is not excluded.
+     */
+    suspend fun tryEnqueueAsRcs(message: OutgoingMessage): Int? {
         val conversationId = message.conversationId.toLongOrNull()
-        return conversationId != null &&
-            isPlainText(message) &&
-            enqueueWhenEligible(message, conversationId)
+        val subId = if (conversationId != null && isPlainText(message)) {
+            message.subId.takeIf { it >= 0 } ?: store.selfSubscriptionId(conversationId)
+        } else {
+            null
+        }
+        val queued = conversationId != null && subId != null &&
+            enqueueWhenEligible(message.copy(subId = subId), conversationId)
+        return subId.takeIf { queued }
     }
 
     private fun isPlainText(message: OutgoingMessage): Boolean =
-        message.attachments.isEmpty() &&
-            message.subject == null &&
-            message.subId >= 0 &&
-            defaultSmsApp.isDefaultSmsApp()
+        message.attachments.isEmpty() && message.subject == null
 
     private suspend fun enqueueWhenEligible(
         message: OutgoingMessage,
@@ -51,7 +58,8 @@ class RcsSendCoordinator(
         val state = rcsClient.observeState(message.subId).first()
         val recipient = store.recipientOf(conversationId)
         val switchOn = switchStore?.isEnabled(message.subId) ?: true
-        return switchOn &&
+        return defaultSmsApp.isDefaultSmsApp() &&
+            switchOn &&
             state.availability != RcsAvailability.UNAVAILABLE &&
             state.registration == RcsRegistrationState.REGISTERED &&
             recipient != null &&

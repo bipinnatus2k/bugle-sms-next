@@ -10,14 +10,24 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.launch
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Adapts the Provider's `oneway` AIDL callback into domain events. Binder threads must
  * never run app logic, so every callback is posted onto [scope]; the buffer is bounded
  * and drops the oldest event under pressure (ticket 03's re-delivery is the safety net:
  * an ack is only sent after commit, so a dropped event is re-sent by the Provider).
+ *
+ * **Debounce**: Providers happily repeat the same registration/status transition (state
+ * machines re-announce, IMDN duplicates arrive). Identical repeats of registration and
+ * message-status events within [debounceWindowMillis] are dropped; distinct transitions
+ * always pass through.
  */
-class RcsCallbackRouter(private val scope: CoroutineScope) {
+class RcsCallbackRouter(
+    private val scope: CoroutineScope,
+    private val clock: () -> Long = { System.currentTimeMillis() },
+    private val debounceWindowMillis: Long = DEBOUNCE_WINDOW_MILLIS,
+) {
 
     private val mutableEvents = MutableSharedFlow<RcsEvent>(
         replay = 0,
@@ -27,9 +37,13 @@ class RcsCallbackRouter(private val scope: CoroutineScope) {
 
     val events: Flow<RcsEvent> = mutableEvents.asSharedFlow()
 
+    private val lastRegistration = ConcurrentHashMap<Int, Pair<Int, Long>>()
+    private val lastStatus = ConcurrentHashMap<String, Pair<Int, Long>>()
+
     /** The binder object handed to `IRcsProvider.attach()`. */
     val binder: IRcsProviderCallback.Stub = object : IRcsProviderCallback.Stub() {
         override fun onRegistrationStateChanged(subId: Int, state: Int, reason: String?) {
+            if (isRepeated(lastRegistration.put(subId, state to clock()), state)) return
             emit(RcsEvent.Registration(subId, RcsContractMapper.registrationState(state), reason))
         }
 
@@ -44,6 +58,7 @@ class RcsCallbackRouter(private val scope: CoroutineScope) {
 
         override fun onMessageStatus(messageId: String?, status: Int, reason: String?) {
             val id = messageId ?: return
+            if (isRepeated(lastStatus.put(id, status to clock()), status)) return
             emit(RcsEvent.Status(id, RcsContractMapper.messageStatus(status), reason))
         }
 
@@ -55,6 +70,11 @@ class RcsCallbackRouter(private val scope: CoroutineScope) {
             emit(RcsEvent.TosRequired(subId, tosId.orEmpty()))
         }
     }
+
+    private fun isRepeated(previous: Pair<Int, Long>?, nextState: Int): Boolean =
+        previous != null &&
+            previous.first == nextState &&
+            clock() - previous.second <= debounceWindowMillis
 
     private fun emit(event: RcsEvent) {
         scope.launch { mutableEvents.emit(event) }
@@ -72,5 +92,6 @@ class RcsCallbackRouter(private val scope: CoroutineScope) {
 
     private companion object {
         const val EVENT_BUFFER = 64
+        const val DEBOUNCE_WINDOW_MILLIS = 500L
     }
 }

@@ -83,7 +83,10 @@ public class SchemaParityTest {
             "intercept_sender_rules",
             // u11 追加:分析反馈流水表(误报/漏报修正回流;非 legacy 表,合法增量,
             // 见 AnalysisFeedbackEntity KDoc)。
-            "analysis_feedback");
+            "analysis_feedback",
+            // u12/03 追加:RCS 消息映射表(Provider 消息 id ↔ 本地消息行;非 legacy 表,
+            // 合法增量,DB v8,见 RcsMessageMapEntity KDoc)。
+            "rcs_message_map");
 
     private static final List<String> EXPECTED_VIEW_NAMES = List.of(
             "conversation_list_view",

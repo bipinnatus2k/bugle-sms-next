@@ -178,10 +178,7 @@ class ProviderTransport(
                 availability.markConnected(
                     label = handshake.providerLabel,
                     contractVersion = handshake.contractVersion,
-                    provisioningSupported = handshake.negotiation.supportsProviderMethod(
-                        "submitOtp",
-                    ) && handshake.negotiation.supportsProviderMethod("submitTosConsent") &&
-                        handshake.negotiation.supportsCallbackMethod("onTosRequired"),
+                    provisioningSupported = handshake.negotiation.supportsProvisioning(),
                 )
                 ConnectResult.Connected(
                     provider,

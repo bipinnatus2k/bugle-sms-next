@@ -15,6 +15,8 @@
             android:permission="dev.bipinnatus.messaging.rcs.permission.BIND_RCS_PROVIDER">
             <intent-filter>
                 <action android:name="dev.bipinnatus.messaging.rcs.action.BIND_RCS_PROVIDER" />
+                <!-- Required for PackageManager.MATCH_DEFAULT_ONLY discovery. -->
+                <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
         </service>
 
@@ -27,6 +29,8 @@
             android:permission="dev.bipinnatus.messaging.rcs.permission.BIND_RCS_PROVIDER">
             <intent-filter>
                 <action android:name="dev.bipinnatus.messaging.rcs.action.PROVIDER_SETTINGS" />
+                <!-- Required for implicit startActivity resolution. -->
+                <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
         </activity>
 

@@ -96,10 +96,13 @@ class RcsProviderE2ETest {
 
         // --- "adb uninstall": discovery goes empty, app-side state degrades, no crash ---
         transport.disconnect()
+        // The manifest itself carries the DEFAULT-categorised filter, so drop the service
+        // (not just the injected ResolveInfo) to simulate the package being gone.
         shadowPackages.removeResolveInfosForIntent(
             Intent(RcsContract.ACTION_BIND_RCS_PROVIDER),
             application.packageName,
         )
+        shadowPackages.removeService(component)
 
         assertFalse(client.connectFirstAvailable())
         assertEquals(RcsAvailability.UNAVAILABLE, availability.state.value.availability)

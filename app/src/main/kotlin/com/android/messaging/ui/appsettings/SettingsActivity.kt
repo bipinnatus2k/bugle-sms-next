@@ -25,7 +25,7 @@ import com.android.messaging.ui.UIIntents
 import com.android.messaging.util.PhoneUtils
 import dagger.hilt.android.AndroidEntryPoint
 import dev.bipinnatus.messaging.core.designsystem.BugleTheme
-import dev.bipinnatus.messaging.core.rcs.di.RcsLifecycleAccess
+import dev.bipinnatus.messaging.core.rcs.RcsProviderSettingsLauncher
 import dev.bipinnatus.messaging.feature.settings.SettingsHubScreen
 import dev.bipinnatus.messaging.feature.settings.SettingsHubViewModel
 
@@ -68,7 +68,7 @@ class SettingsActivity : BugleActionBarActivity() {
                         },
                         onBack = { finish() },
                         // u12/06: the main app only navigates to the Provider's own screen.
-                        onRcsClick = { RcsLifecycleAccess.openProviderSettings(this) },
+                        onRcsClick = { RcsProviderSettingsLauncher.open(this) },
                     )
                 }
             }

@@ -23,8 +23,11 @@ RCS 协议栈(Rust,`getIccAuthentication` AKA)必须以**特权预装**应用的
 分配,插入/删除/重排会让两个 APK 对同一事务号解释不同——这是静默的线上错误,不是编译错误。
 
 - 参数变化 = 新增方法(旧方法保留、语义冻结),不得原地改签名。
-- 冻结序列放在生产源集 `RcsContractLayout.PROVIDER_V1` / `CALLBACK_V1`,CI 测试对
-  `Stub` 生成字段断言;追加时同步扩列并 `RcsContract.VERSION++`。
+- **唯一的预发布豁免**(2026-12-09,记录在案):`canServeSub` 在 v1 尚未发布任何构建时补上
+  漏掉的 `token` 参数;方法名序列不变、未占用新事务号,两个 APK 同批构建。发布 v1 之后
+  不再允许此类原地修改,参数变化一律走新增方法。
+- 冻结序列放在生产源集 `RcsContractLayout.PROVIDER_LAYOUT` / `CALLBACK_LAYOUT`,CI 测试对
+  `Stub` 生成字段断言;追加时同步扩列并 `RcsContract.VERSION++`(v2 = 06 的 OTP/ToS 面)。
 
 ### 2. 兼容模型 = 前缀兼容 + 版本协商
 

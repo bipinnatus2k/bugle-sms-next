@@ -38,7 +38,9 @@ internal fun LazyListScope.rcsSection(
                     },
                 ),
                 checked = state.rcsEnabled,
-                enabled = state.rcsProvisioningSupported,
+                // startForSub/stopForSub are v1 methods: a v1 Provider can still be toggled;
+                // only OTP/ToS degrade to "unsupported".
+                enabled = true,
                 onCheckedChange = onToggle,
             )
         }
@@ -96,7 +98,12 @@ private fun RcsOtpDialog(
                 )
                 if (error != null) {
                     Text(
-                        text = stringResource(R.string.rcs_otp_invalid),
+                        // Show the Provider's readable error when it supplies one.
+                        text = if (error.isBlank()) {
+                            stringResource(R.string.rcs_otp_invalid)
+                        } else {
+                            error
+                        },
                         color = MaterialTheme.colorScheme.error,
                     )
                 }
