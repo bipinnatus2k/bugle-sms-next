@@ -63,6 +63,14 @@
   (`...feature.conversation.port`)落地,资源 `port_` 前缀合并,legacy DTO/util 用兼容层替代;
   port 岛全量编译 BUILD SUCCESSFUL;screen/数据委托/仓储实现暂 park 在 `port-hold/`,
   下一步接适配层与底栏 seam。
+- [真机缺陷二:升级 37.1 最新依赖线,撤自绘菜单(任务)](issues/25-task-dependency-upgrade-37-1.md):
+  2026-12-11 用户裁决 —— 依赖更新到 compileSdk 37.1 支持的最新版并同步更新其余依赖;
+  工具链对齐参照仓 f245ba61(AGP 9.5.3 / Gradle 9.9.3 / Kotlin 2.5.0 / KSP 2.3.15 /
+  Hilt 2.61 / BOM 2026.12.00 / compileSdk 37.1 / detekt alpha.7 / compose-rules 0.6.10);
+  `localbroadcastmanager` 补显式依赖、Hilt 侧补 `kotlin-metadata-jvm`(2.5 元数据上限);
+  **撤自绘文本菜单**,恢复上游 `appendTextContextMenuComponents` 原样。24 票的「ActionMode
+  stub」结论修正:点击本就走 MenuItem listener(1.12.1/1.13.1 相同);上游零自绘即证明
+  正确形态是默认 provider。
 - [真机缺陷:Select message 无反应(任务)](issues/24-task-select-message-fix.md):
   逐层回归锁定根因 = foundation 1.12.1 平台文本菜单 ActionMode 的
   `onActionItemClicked` 是 stub(自定义项点击不分发);修复 = 自绘
