@@ -31,6 +31,8 @@ dependencies {
     implementation(libs.kotlinx.serialization.core)
     // 上游组件大量使用 @PreviewLightDark(Preview 注解在 tooling-preview 里)。
     implementation(libs.androidx.compose.ui.tooling.preview)
+    // 组合内 hiltViewModel(assisted factory creationCallback):移植页 public 入口用。
+    implementation(libs.androidx.hilt.navigation.compose)
     // S3a:气泡内图片附件缩略图。
     implementation(libs.coil3)
     implementation(libs.coil3.compose)
