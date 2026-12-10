@@ -88,11 +88,12 @@ dependencies {
     implementation(libs.androidx.annotation)
     implementation(libs.androidx.appcompat)
     implementation(libs.androidx.collection)
-    // 1.19.x requires compileSdk >= 37 + AGP >= 9.1; keep 1.18.0 while this
-    // repo targets compileSdk 36 (reason also recorded in libs.versions.toml).
+    // 1.19.x requires compileSdk >= 37 + AGP >= 9.1 — both satisfied since the
+    // 2026-12-11 toolchain upgrade (compileSdk 37.1 / AGP 9.5.3).
     implementation(libs.androidx.core)
     implementation(libs.androidx.exifinterface)
     implementation(libs.androidx.fragment)
+    implementation(libs.androidx.localbroadcastmanager)
     implementation(libs.androidx.media)
     implementation(libs.androidx.palette)
     implementation(libs.androidx.preference)

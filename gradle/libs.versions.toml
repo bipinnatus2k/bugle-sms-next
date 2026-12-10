@@ -5,143 +5,139 @@
 # Version policy (docs/tickets/phase-0b.md):
 #   * Existing deps migrated verbatim from the Phase 0a build scripts.
 #   * Future deps pinned to the LATEST STABLE release, each verified against
-#     maven-metadata.xml on 2026-09-30 (alpha/beta/rc/dev rejected).
-#   * AGP 9.4.1 + Gradle wrapper 9.7.1 are the frozen toolchain (user decision).
-#   * androidx.core is at 1.19.1: the 1.19.x line needs compileSdk 37 + AGP 9.1,
-#     which the repo now satisfies (compileSdk 37 / compileSdkMinor 0).
+#     maven-metadata.xml (alpha/beta/rc/dev rejected; detekt / paparazzi /
+#     screenshot-engine carry explicit user waivers).
+#   * 2026-12-11 user ruling: move to compileSdk 37.1 and the newest dependency
+#     line it supports. The catalog is now aligned with the GrapheneOS Messaging
+#     reference repo (f245ba61): AGP 9.5.3 / Gradle 9.9.3 / Kotlin 2.5.0 /
+#     KSP 2.3.15 / Hilt 2.61 / Compose BOM 2026.12.00 / compileSdk 37.1 — a
+#     combination proven together on this very code base upstream.
+#   * androidx.core is at 1.19.1 (latest stable): the 1.19.x line needs
+#     compileSdk 37 + AGP 9.1, which the repo satisfies.
 # ============================================================================
 
 [versions]
 # ---- build tooling --------------------------------------------------------
-# Android Gradle Plugin. FROZEN by user constraint — do not bump without a
-# new user decision (Gradle wrapper 9.7.1 sits alongside it).
-agp = "9.4.1"
+# Android Gradle Plugin. 9.5.3 (latest stable, 2026-12-11 check): the 9.6.0
+# line is alpha-only. Gradle wrapper 9.9.3 sits alongside it (same pair the
+# reference repo builds with).
+agp = "9.5.3"
 # Kotlin (language + Gradle plugin). kotlin-android / kotlin-jvm /
 # kotlin-compose(org.jetbrains.kotlin.plugin.compose) all share this ref.
-# 2.4.20. The former 2.1.21 CEILING no longer holds: it came from the Gradle
+# 2.5.0. The former 2.1.21 CEILING no longer holds: it came from the Gradle
 # 8.13 kotlin-dsl precompiled-script compiler (EMBEDDED Kotlin 2.0.21), which
 # rejected classpath jars carrying Kotlin metadata > 2.1 (KGP/KSP 2.2+ jars
-# broke compilePluginsBlocks). The wrapper is now 9.7.1, whose embedded Kotlin
-# is 2.4.0, so the 2.4.x line sits on the build-logic classpath cleanly.
-kotlin-serialization = "1.7.3"  # kotlinx.serialization(Nav3 返回栈持久化必需;与 Kotlin 2.4.20 线兼容)
+# broke compilePluginsBlocks). The wrapper is now 9.9.3, whose embedded Kotlin
+# is 2.5.x, so the 2.5 line sits on the build-logic classpath cleanly.
+kotlin-serialization = "1.13.0"  # kotlinx.serialization(Nav3 返回栈持久化必需;与 Kotlin 2.5.0 线兼容,参照 catalog 同版本)
 # conversation 页移植(GrapheneOS Messaging)所需;参照 catalog 同版本 0.5.2。
 kotlinx-collections-immutable = "0.5.2"
-kotlin = "2.4.20"
-# 2.3.12. KSP dropped the legacy paired "<kotlin>-<ksp>" scheme on this line and
+kotlin = "2.5.0"
+# 2.3.15. KSP dropped the legacy paired "<kotlin>-<ksp>" scheme on this line and
 # is now standalone-versioned, so it is NOT tied to the Kotlin ref above. The
 # old 2.1.21-2.0.2 pin existed only because the Gradle 8.13 embedded-Kotlin
 # ceiling (see above) rejected 2.3.x metadata jars on the build-logic classpath;
-# that ceiling is gone.
-ksp = "2.3.12"
+# that ceiling is gone. 2.3.15 pairs with Kotlin 2.5.0 (reference repo pair).
+ksp = "2.3.15"
 # Dagger Hilt (hilt-android / hilt-android-compiler / gradle plugin).
-# 2.60.1 (latest stable). The 2.58 CEILING was purely an AGP-version gate: the
+# 2.61 (latest stable). The 2.58 CEILING was purely an AGP-version gate: the
 # Hilt Gradle plugin hard-fails on AGP < 9.0.0 starting with 2.59 ("only
 # compatible with AGP version 9.0.0 or higher"), and AGP was frozen at 8.13.2
-# back then. AGP is now 9.4.1, so the gate is satisfied and 2.58 is no longer
-# the newest usable release.
-hilt = "2.60.1"
-# androidx.hilt (hilt-navigation-compose). 1.4.0, resolved and built against the
-# current compileSdk 37 / AGP 9.4.1 baseline — the "frozen compileSdk 36 / AGP
-# 8.13.2" framing this line used to justify 1.3.0 no longer applies.
+# back then. AGP is 9.5.3 now, so the gate is satisfied.
+hilt = "2.61"
+# androidx.hilt (hilt-navigation-compose). 1.4.0 (latest stable), built against
+# the current compileSdk 37.1 / AGP 9.5.3 baseline.
 # Appended by ticket U1 (catalog pre-authorized: "新依赖 catalog 若缺则追加注明").
 hiltNavigationCompose = "1.4.0"
 # Compose BOM. Manages ONLY androidx.compose.* groups — NOT
 # androidx.activity:activity-compose.
-# 2026.09.00 (ticket V2b). The 2026.06.01 CEILING existed because this BOM maps
-# ui 1.12.x, whose AARs carry minCompileSdk=37 + minAGP=9.1.0, while compileSdk
-# was frozen at 36 and AGP at 8.13.2. Both are satisfied now (compileSdk 37 /
-# compileSdkMinor 0 from messaging.android.library, AGP 9.4.1), so the 2026.09
-# line resolves. Re-bump together with the AGP/compileSdk baseline.
-composeBom = "2026.09.00"
+# 2026.12.00 (latest, 2026-12-11 check): maps ui/foundation 1.13.1 and
+# material3 1.5.0, both built for compileSdk 37 / AGP 9.1+ (satisfied). This is
+# the line the reference repo (f245ba61) builds with — notably foundation
+# 1.13.1 is required for the text-selection context menu that the conversation
+# page relies on (see fix on 2026-12-11).
+composeBom = "2026.12.00"
 
-# ---- future data / background layers (Phase 1+; verified 2026-09-30) ------
-room = "2.8.5"          # androidx.room (local persistence)
-work = "2.12.0"         # androidx.work (WorkManager background work)
-datastore = "1.2.1"     # androidx.datastore (key-value / proto storage)
-paging = "3.5.3"        # androidx.paging (paging-runtime + paging-compose)
+# ---- future data / background layers (verified 2026-12-11) ----------------
+room = "2.8.5"          # androidx.room (local persistence; latest stable)
+work = "2.12.0"         # androidx.work (WorkManager background work; latest stable)
+datastore = "1.3.0"     # androidx.datastore (key-value / proto storage; latest stable)
+paging = "3.5.3"        # androidx.paging (paging-runtime + paging-compose; latest stable)
 fastscroller = "0.3.2"  # S10/T10.2: io.github.oikvpqya.compose.fastscroller(LazyColumn 快滚条)
 glance = "1.2.0"        # androidx.glance (app widgets, Glance + material3)
-camerax = "1.6.2"       # androidx.camera (CameraX line)
-# 2.11.0 (ticket U1 — first real consumer). The 2.10.0 CEILING existed only
-# because the 2.11.0 AARs (runtime-compose / viewmodel-compose) carry
-# minCompileSdk=37 + minAGP=9.1.0 while compileSdk was frozen at 36 and AGP at
-# 8.13.2. That gate is met now, so 2.11.0 is used. Re-bump together with the
-# AGP/compileSdk baseline.
-lifecycle = "2.11.0"    # androidx.lifecycle (runtime/viewmodel/compose)
+camerax = "1.7.0"       # androidx.camera (CameraX line; latest stable, same as reference)
+# 2.11.1 (latest stable). The 2.10.0 CEILING existed only because the 2.11.0
+# AARs (runtime-compose / viewmodel-compose) carry minCompileSdk=37 + minAGP=9.1.0
+# while compileSdk was frozen at 36 and AGP at 8.13.2. That gate is met now.
+lifecycle = "2.11.1"    # androidx.lifecycle (runtime/viewmodel/compose)
 
-# ---- future utility layers (Phase 1+; verified 2026-09-30) ----------------
-coroutines = "1.11.0"   # kotlinx-coroutines (core + test share the line)
-coil3 = "3.6.3"         # Coil 3;旧的"锁 3.1.0"是为绕开 Gradle 8.13 / Kotlin 2.1.21 天花板(3.2+ 拉入 Kotlin 2.4 stdlib),该天花板已随 wrapper 9.7.1 / Kotlin 2.4.20 解除,故用 3.6.3
-okhttp = "5.5.0"        # OkHttp 5 stable line
-# androidx.navigation3 (runtime + ui). 1.2.0 (ticket U1). The 1.1.7 CEILING was
-# a compileSdk gate only: 1.2.x AARs carry minCompileSdk=37 (same gate as the
-# old androidx.core 1.18 pin) while compileSdk was frozen at 36. compileSdk is
-# 37 now, so 1.2.0 resolves. API shape this repo uses is unchanged (typed NavKey
-# / EntryProviderScope DSL / rememberNavBackStack / NavDisplay) — re-bump
-# together with the AGP/compileSdk baseline.
-navigation3 = "1.2.0"
+# ---- future utility layers (verified 2026-12-11) --------------------------
+coroutines = "1.11.0"   # kotlinx-coroutines (core + test share the line; latest stable)
+coil3 = "3.6.3"         # Coil 3(latest stable;旧的"锁 3.1.0"为 Gradle 8.13 / Kotlin 2.1.21 天花板,已解除)
+okhttp = "5.5.1"        # OkHttp 5 stable line (latest stable)
+# androidx.navigation3 (runtime + ui). 1.2.2 (latest stable; 1.3.0 is alpha-only).
+# API shape this repo uses is unchanged (typed NavKey / EntryProviderScope DSL /
+# rememberNavBackStack / NavDisplay) — same line as the reference repo.
+navigation3 = "1.2.2"
 
-# ---- test stack (verified 2026-09-30) --------------------------------------
+# ---- test stack (verified 2026-12-11) --------------------------------------
 junit = "4.13.2"        # JUnit 4 (legacy-compatible test framework)
-robolectric = "4.17"    # JVM-side Android testing
+robolectric = "4.18.1"  # JVM-side Android testing (latest stable; same as reference)
 turbine = "1.2.1"       # Flow testing (app.cash.turbine)
 
-# ---- screenshot testing (2026-11-19, ticket screenshot-testing) -------------
-# Roborazzi 1.79.0(2026-11-12,Maven Central 实查最新):JVM 截图测试主力,跑在
-# Robolectric NATIVE graphics 上(要求 Robolectric ≥4.10,本仓 4.17;NATIVE 像素断言
+# ---- screenshot testing (ticket screenshot-testing) ------------------------
+# Roborazzi 1.81.0(latest, 2026-12-11 check):JVM 截图测试主力,跑在
+# Robolectric NATIVE graphics 上(要求 Robolectric ≥4.10,本仓 4.18.1;NATIVE 像素断言
 # 已在 :core:chatui 实证)。Gradle 9 实证可用,Windows 无碍。用户裁定:verify 为独立
 # 任务不进 check(2026-11-19)。
-roborazzi = "1.79.0"
-# Paparazzi 2.0.0-alpha05.1(2026-09-28):layoutlib(AS 预览引擎)渲染,作三引擎
-# 对比轨。对本仓 "alpha/beta/rc/dev rejected" 政策的显式豁免(用户计划批准,同
-# detektPlugin 先例):上游尚无 stable 2.x,且 2.0.0-alpha05.1 起才支持 AGP 9 线。
-# 上游仅声明 AGP 9.0.0,本仓 9.4.1 为探针实测(Windows layoutlib 历史上不稳,探针
-# 失败即搁置)。要求 Java 21+(本仓 JDK 21 满足)。
+roborazzi = "1.81.0"
+# Paparazzi 2.0.0-alpha05.1(2026-12-11 复核仍为 2.x 线最新):layoutlib(AS 预览引擎)
+# 渲染,作三引擎对比轨。对本仓 "alpha/beta/rc/dev rejected" 政策的显式豁免(用户计划
+# 批准,同 detektPlugin 先例):上游尚无 stable 2.x,且 2.0.0-alpha05.1 起才支持 AGP 9 线。
+# 要求 Java 21+(本仓 JDK 21 满足)。
 paparazzi = "2.0.0-alpha05.1"
 # 官方 Compose Preview Screenshot Testing(test-suites 路径)引擎版本:模块内
 # testOptions.screenshotTests.create { engineVersion } 引用,单一源在 catalog。
-# 0.0.1-alpha16 = test-suites 文档同代引擎;AGP 9.4.1 实测即出全套任务族。
+# 0.0.1-alpha16 = test-suites 文档同代引擎(参照仓同版本);AGP 9.x 实测即出全套任务族。
 screenshotEngine = "0.0.1-alpha16"
 
-# ---- static analysis (2026-11-19, ticket static-analysis-detekt-ktlint) -----
-# detekt. 2.0.0-alpha.6 = 对本仓 "alpha/beta/rc/dev rejected" 政策的显式豁免(用户
-# 计划批准):Kotlin 2.4.20 下 detekt 1.x 全线报废(detekt#8865,内嵌编译器元数据版本
-# 上限 2.1,closed not planned;1.23.8 = 2025-02 最后一个 1.x,此后 21 个月无更新),
-# 2.0 alpha 线是唯一可用线(官方构建基线 Kotlin 2.4.10 / Gradle 9.6.1 / AGP 9.3.1,
-# 与本仓 Gradle 9.7.1 / AGP 9.4.1 同代)。Maven 坐标与插件 id 均换新组织 dev.detekt
-# (旧 io.gitlab.arturbosch.detekt 止于 1.x)。禁止降回 1.x —— 必然崩。
-detektPlugin = "2.0.0-alpha.6"
+# ---- static analysis (ticket static-analysis-detekt-ktlint) ----------------
+# detekt. 2.0.0-alpha.7 = 对本仓 "alpha/beta/rc/dev rejected" 政策的显式豁免(用户计划
+# 批准):Kotlin 2.5.0 下 detekt 1.x 全线报废(detekt#8865,内嵌编译器元数据版本上限
+# 2.1,closed not planned),2.0 alpha 线是唯一可用线;alpha.7 为最新(参照仓同版本)。
+# Maven 坐标与插件 id 均换新组织 dev.detekt(旧 io.gitlab.arturbosch.detekt 止于 1.x)。
+# 禁止降回 1.x —— 必然崩。
+detektPlugin = "2.0.0-alpha.7"
 # mrmans0n/compose-rules 的 detekt 规则集(Compose 专用,io.nlopez.compose.rules:detekt)。
-# 0.6.8 为稳定版,但其 POM 直接依赖 dev.detekt:detekt-core:2.0.0-alpha.6 —— 必须与
-# detektPlugin 同代对齐,升 detekt 时同步升这里。降档参考:detekt 1.23.x 时代对应 0.4.28。
-composeDetektRules = "0.6.8"
+# 0.6.10 为最新稳定版,其 POM 直接依赖 dev.detekt:detekt-core:2.0.0-alpha.7 —— 必须与
+# detektPlugin 同代对齐,升 detekt 时同步升这里。
+composeDetektRules = "0.6.10"
 
-# ---- migrated verbatim from Phase 0a build scripts (do not bump casually) --
-androidxActivity = "1.13.0"      # also covers activity-compose (same stable line)
+# ---- migrated verbatim from Phase 0a build scripts --------------------------
+androidxActivity = "1.13.0"      # also covers activity-compose (latest stable)
 androidxAnnotation = "1.11.0"
 androidxAppcompat = "1.8.0"
 androidxCollection = "1.7.0"
-androidxCore = "1.19.1"          # 1.19.x needs compileSdk 37 + AGP 9.1; revisit at scaffold upgrade
+androidxCore = "1.19.1"          # latest stable; 1.19.x needs compileSdk 37 + AGP 9.1
 androidxExifinterface = "1.4.2"
 androidxFragment = "1.9.1"
 androidxLoader = "1.2.0"
 androidxMedia = "1.8.0"
-androidxPalette = "1.0.0"
+androidxPalette = "1.1.0"
 androidxPreference = "1.2.1"
 androidxRecyclerview = "1.4.0"
 androidxViewpager = "1.1.0"
+# 2026-12-11: no longer arrives transitively after the androidx upgrade —
+# UIIntentsImpl.kt uses LocalBroadcastManager directly, so declare it.
+androidxLocalbroadcastmanager = "1.1.0"
 material = "1.14.0"
-guava = "33.7.2-android"
+guava = "33.8.0-android"
 jsr305 = "3.0.2"
-libphonenumber = "9.0.41"
+libphonenumber = "9.0.45"
 ezvcard = "0.12.2"
 coreKtx = "1.10.1"
 junitVersion = "1.3.0"
 espressoCore = "3.7.0"       # VCard 解析(S3b,替换 vendor :vendor:vcard 的现代面)
-#detektPlugin = "1.23.8"
-#junit5 = "5.11.3"
-#
-#androidJunit5GradlePlugin = "2.0.1"
 androidxComposeConstraintLayout = "1.1.2"
 
 
@@ -157,6 +153,10 @@ kotlin-gradlePlugin = { module = "org.jetbrains.kotlin:kotlin-gradle-plugin", ve
 compose-compiler-gradlePlugin = { module = "org.jetbrains.kotlin:compose-compiler-gradle-plugin", version.ref = "kotlin" }
 ksp-gradlePlugin = { module = "com.google.devtools.ksp:symbol-processing-gradle-plugin", version.ref = "ksp" }
 hilt-gradlePlugin = { module = "com.google.dagger:hilt-android-gradle-plugin", version.ref = "hilt" }
+# Hilt 2.61 用内嵌 shading 的 kotlin-metadata-jvm 2.3 读 Kotlin 类元数据,拒绝 Kotlin 2.5
+# 产出的 metadata 2.5.0(实测 :app:hiltJavaCompileDebug 报 "maximum supported version is
+# 2.4.0")。参照仓在 Hilt 模块的 ksp 配置里补本条目解决 —— 由 messaging.hilt 约定统一注入。
+kotlin-metadata-jvm = { module = "org.jetbrains.kotlin:kotlin-metadata-jvm", version.ref = "kotlin" }
 # detekt 2.0 gradle plugin(build-logic classpath;静态分析约定插件按 id 应用需要它)。
 # 注意 catalog 命名惯例:每个 "-" 会多一层 accessor 嵌套(detekt-gradle-plugin 会变成
 # libs.detekt.gradle.plugin),所以用单破折号 + 驼峰(ksp-gradlePlugin / hilt-gradlePlugin
@@ -181,7 +181,7 @@ androidx-hilt-navigation-compose = { group = "androidx.hilt", name = "hilt-navig
 # ---- Compose baseline (applied by the messaging.compose convention) --------
 # Versionless entries below resolve through the BOM.
 androidx-compose-bom = { group = "androidx.compose", name = "compose-bom", version.ref = "composeBom" }
-kotlinx-serialization-core = { group = "org.jetbrains.kotlinx", name = "kotlinx-serialization-core", version = "1.7.3" }
+kotlinx-serialization-core = { group = "org.jetbrains.kotlinx", name = "kotlinx-serialization-core", version.ref = "kotlin-serialization" }
 kotlinx-collections-immutable = { group = "org.jetbrains.kotlinx", name = "kotlinx-collections-immutable", version.ref = "kotlinx-collections-immutable" }
 androidx-compose-ui = { group = "androidx.compose.ui", name = "ui" }
 androidx-compose-ui-tooling = { module = "androidx.compose.ui:ui-tooling" }
@@ -288,6 +288,7 @@ androidx-palette = { group = "androidx.palette", name = "palette", version.ref =
 androidx-preference = { group = "androidx.preference", name = "preference", version.ref = "androidxPreference" }
 androidx-recyclerview = { group = "androidx.recyclerview", name = "recyclerview", version.ref = "androidxRecyclerview" }
 androidx-viewpager = { group = "androidx.viewpager", name = "viewpager", version.ref = "androidxViewpager" }
+androidx-localbroadcastmanager = { group = "androidx.localbroadcastmanager", name = "localbroadcastmanager", version.ref = "androidxLocalbroadcastmanager" }
 material = { group = "com.google.android.material", name = "material", version.ref = "material" }
 guava = { group = "com.google.guava", name = "guava", version.ref = "guava" }
 jsr305 = { group = "com.google.code.findbugs", name = "jsr305", version.ref = "jsr305" }

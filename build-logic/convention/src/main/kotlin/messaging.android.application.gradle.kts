@@ -13,10 +13,10 @@ plugins {
 }
 
 android {
-    // Bumped 36 -> 37.2 alongside the AGP 9.4.1 / Kotlin 2.4.20 toolchain
-    // upgrade; see messaging.android.library for the full rationale.
+    // 2026-12-11 user ruling: compileSdk 37.1 — see messaging.android.library
+    // for the toolchain rationale (AGP 9.5.3 / Kotlin 2.5.0 / BOM 2026.12.00).
     compileSdk = 37
-    compileSdkMinor = 0
+    compileSdkMinor = 1
 
     defaultConfig {
         minSdk = 26
