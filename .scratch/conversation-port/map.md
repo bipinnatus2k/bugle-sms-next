@@ -63,6 +63,19 @@
   (`...feature.conversation.port`)落地,资源 `port_` 前缀合并,legacy DTO/util 用兼容层替代;
   port 岛全量编译 BUILD SUCCESSFUL;screen/数据委托/仓储实现暂 park 在 `port-hold/`,
   下一步接适配层与底栏 seam。
+- [真机测试交接(任务)](issues/21-task-device-handoff.md):
+  APK 已出(`app-debug.apk`);测试 `:feature:conversation:test`/`:core:data:test` 绿,
+  detekt plain gate(`:feature:conversation:detekt`/`:app:detekt`)绿(baseline 重生成);
+  交接 11 项真机清单 + 已知缺口(转发/详情导航、加人、联系人卡、链接确认、vCard 详情、
+  附件草稿种子、置顶/未读降级、首载性能观测);设备验证后 P7 删旧屏/补测试/定上游同步。
+- [P4 壳 + lean VM + public 入口(任务)](issues/20-task-shell-lean-vm.md):
+  `PortConversationScreenModel`/`PortConversationViewModel`/`PortConversationScreen`/
+  `PortConversationScreenEntry`;底栏 slot 收敛为 (state, actions) 两参(绕 Compose
+  编译器 10 参 composable lambda 缺陷);三委托 + 本仓 composer 状态;编译绿。
+- [P3 screen 组件接回(任务)](issues/19-task-screen-components.md):
+  Content(+PreviewSupport)/SelectionTopAppBar/BlockedBanner/TargetMessageEffects/
+  AutoScrollPolicy/AttachmentEffects(含 openAttachmentPreview 兼容)/PickContacts/
+  DetailPlaceholder;Effects/Dialogs 待壳回调面;编译绿。
 - [P2b 适配层(任务)](issues/18-task-port-adapters.md):
   上游 `ConversationsRepository` 活接口 + 域适配实现(元数据四流组合/窗口→兼容 DTO/
   动作直传/缺能力显式降级)+ 余下仓储适配(AppSettings/VCard/Blocked/Attachments)+

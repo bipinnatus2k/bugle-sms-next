@@ -626,7 +626,7 @@
         <item quantity="other">You won\'t get notifications from these chats for the selected period.</item>
     </plurals>
 <plurals name="port_conversations_deleted">
-        <item quantity="one">@string/conversation_deleted</item>
+        <item quantity="one">@string/port_conversation_deleted</item>
         <item quantity="other">%d conversations deleted</item>
     </plurals>
 <plurals name="port_failed_to_delete_conversations">
