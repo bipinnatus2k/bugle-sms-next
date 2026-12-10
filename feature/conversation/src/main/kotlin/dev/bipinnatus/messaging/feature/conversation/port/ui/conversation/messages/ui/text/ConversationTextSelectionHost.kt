@@ -20,7 +20,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.PointerInputScope
@@ -83,11 +82,9 @@ internal class ConversationTextSelectionCoordinator(
 internal fun ConversationTextSelectionHost(
     conversationId: ConversationId?,
     onCopyText: (String) -> Unit,
-    onPointerDown: (Offset) -> Unit = {},
     content: @Composable () -> Unit,
 ) {
     val currentOnCopyText by rememberUpdatedState(newValue = onCopyText)
-    val currentOnPointerDown by rememberUpdatedState(newValue = onPointerDown)
     val coordinator = remember(conversationId) {
         ConversationTextSelectionCoordinator(onCopyText = { text -> currentOnCopyText(text) })
     }
@@ -97,12 +94,7 @@ internal fun ConversationTextSelectionHost(
     }
 
     CompositionLocalProvider(LocalConversationTextSelectionCoordinator provides coordinator) {
-        Box(
-            modifier = Modifier.dismissConversationTextSelectionOnTap(
-                coordinator = coordinator,
-                onPointerDown = { position -> currentOnPointerDown(position) },
-            ),
-        ) {
+        Box(modifier = Modifier.dismissConversationTextSelectionOnTap(coordinator = coordinator)) {
             content()
         }
     }
@@ -151,13 +143,11 @@ internal fun ConversationMessageSelectionScope(
 
 private fun Modifier.dismissConversationTextSelectionOnTap(
     coordinator: ConversationTextSelectionCoordinator,
-    onPointerDown: (Offset) -> Unit,
 ): Modifier {
-    return pointerInput(coordinator, onPointerDown) {
+    return pointerInput(coordinator) {
         var dismissingDown: PointerInputChange? = null
         awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-            onPointerDown(down.position)
             when {
                 isRepeatedTap(previousDown = dismissingDown, down = down) -> {
                     // SelectionContainer selects a word on the second down of a double tap.
