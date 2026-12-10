@@ -148,6 +148,8 @@ dependencies {
     implementation(libs.androidx.compose.material3)
     implementation(libs.androidx.compose.material.icons.extended)
     implementation(project(":core:designsystem"))
+    // 会话页移植:底栏 slot 在本层实现(ChatComposerBar 来自 :core:chatui)。
+    implementation(project(":core:chatui"))
     implementation(libs.androidx.navigation3.runtime)
     implementation(libs.androidx.navigation3.ui)
     implementation(libs.androidx.lifecycle.runtime.compose)

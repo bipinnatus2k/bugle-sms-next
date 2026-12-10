@@ -16,58 +16,201 @@
 package com.android.messaging.ui
 
 import androidx.activity.ComponentActivity
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Description
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusManager
 import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.ViewCompositionStrategy
+import androidx.compose.ui.res.stringResource
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import dev.bipinnatus.messaging.core.chatui.ChatComposerAttachment
+import dev.bipinnatus.messaging.core.chatui.ChatComposerBar
+import dev.bipinnatus.messaging.core.chatui.ChatComposerSim
 import dev.bipinnatus.messaging.core.data.di.SyncAccess
 import dev.bipinnatus.messaging.core.designsystem.BugleTheme
-import dev.bipinnatus.messaging.core.domain.OutgoingAttachment
 import dev.bipinnatus.messaging.feature.contactpicker.ContactPickerScreen
 import dev.bipinnatus.messaging.feature.contactpicker.ContactPickerViewModel
 import dev.bipinnatus.messaging.feature.conversation.ComposerPanelExpansion
-import dev.bipinnatus.messaging.feature.conversation.ConversationDraftSeed
-import dev.bipinnatus.messaging.feature.conversation.ConversationScreen
-import dev.bipinnatus.messaging.feature.conversation.ConversationViewModel
 import dev.bipinnatus.messaging.feature.conversation.MediaPick
 import dev.bipinnatus.messaging.feature.conversation.MediaPickerPanelSlot
+import dev.bipinnatus.messaging.feature.conversation.R as ConversationR
+import dev.bipinnatus.messaging.feature.conversation.port.ui.conversation.screen.PortComposerSlot
+import dev.bipinnatus.messaging.feature.conversation.port.ui.conversation.screen.PortConversationScreenEntry
 import dev.bipinnatus.messaging.feature.mediapicker.MediaPickerExpansion
 import dev.bipinnatus.messaging.feature.mediapicker.MediaPickerItem
 import dev.bipinnatus.messaging.feature.mediapicker.MediaPickerPanel
 
 /**
- * 会话页/选人屏的翻转桥装配面(S14/T14.3 拆散,原 ConversationAccess.kt 按 Q9 裁定
- * 按职能拆分删除——本文件承接"绑定装配 + slot 实现 + 三态映射"职能;意图桥见
- * [ConversationIntents.kt])。
+ * 会话页翻转桥(移植版):`ConversationActivity` 壳不变,内容换成上游会话页移植
+ * (`PortConversationScreenEntry`)。
  *
- * U2(phase-5)会话页翻转桥:legacy [ConversationActivity](@AndroidEntryPoint 壳,manifest
- * 不动)把 [ConversationScreen] 装进 ComposeView;VM 由组合内 hiltViewModel 从 Hilt 图解析
- * (S14/T14.2,settings 三屏 c0d8bfb2 同款——EntryPoint 手搓仓库/factory 构造随下线,
- * 旧"K2 IR 嵌套 lambda 限制"绕道一并撤除)。
+ * 底栏按裁定保留**本仓实现**:`ChatComposerBar` + `MediaPickerPanelSlot` 就地装配为
+ * [PortComposerSlot];媒体选择器/相机/SIM 选择器因此完全不进移植包。
+ *
+ * [initialDraft] 目前只投影文本;附件种子(转发/分享链)待移植 VM 扩 assisted 参数
+ * (`initialAttachments`)后接回——旧的 `ConversationDraftSeed.attachments` 路径在
+ * 移植页暂缺(u8 转发的文本部分仍工作)。
  */
+@Composable
+private fun PortConversationContent(
+    activity: ComponentActivity,
+    conversationId: String,
+    focusMessageId: String?,
+    initialDraft: DraftMessage?,
+) {
+    // 真机反馈缓解桩(旧屏同款):进场先挡住进场同步,首窗口到达回调放行。
+    SyncAccess.conversationFirstLoadPresented = false
 
-/** 会话页三态 → 面板三态(下行;COLLAPSED 时页面根本不调到面板,留这条只为穷尽)。 */
-internal fun ComposerPanelExpansion.toMediaPickerExpansion(): MediaPickerExpansion = when (this) {
-    ComposerPanelExpansion.COLLAPSED -> MediaPickerExpansion.CLOSED
-    ComposerPanelExpansion.HALF -> MediaPickerExpansion.HALF
-    ComposerPanelExpansion.FULL -> MediaPickerExpansion.FULL
+    var expansion by rememberSaveable { mutableStateOf(ComposerPanelExpansion.COLLAPSED) }
+    val context = LocalContext.current
+    val focusManager = LocalFocusManager.current
+    val accountAutoLabel = stringResource(ConversationR.string.conversation_compose_account_auto)
+
+    val composerSlot: PortComposerSlot = { state, actions ->
+        val text = state.text
+        val attachments = state.attachments
+        val sims = state.sims
+        val selectedSubId = state.selectedSubId
+        val sendAllowed = state.sendAllowed
+        val onTextChange = actions.onTextChange
+        val onSend = actions.onSend
+        val onAttachmentAdded = actions.onAttachmentAdded
+        val onRemoveAttachment = actions.onRemoveAttachment
+        val onSelectSim = actions.onSelectSim
+        val multiSim = sims.size >= 2
+        val simOptions = if (multiSim) {
+            listOf(ChatComposerSim(id = SIM_OPTION_AUTO, label = accountAutoLabel)) +
+                sims.map { (subId, label) -> ChatComposerSim(id = subId.toString(), label = label) }
+        } else {
+            emptyList()
+        }
+        val selectedSimLabel = if (multiSim) {
+            sims.firstOrNull { (subId, _) -> subId == selectedSubId }?.second ?: accountAutoLabel
+        } else {
+            null
+        }
+
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .imePadding(),
+        ) {
+            Box {
+                ChatComposerBar(
+                    text = text,
+                    onTextChange = onTextChange,
+                    onSend = onSend,
+                    onAttach = {
+                        expansion = if (expansion == ComposerPanelExpansion.COLLAPSED) {
+                            ComposerPanelExpansion.HALF
+                        } else {
+                            ComposerPanelExpansion.COLLAPSED
+                        }
+                    },
+                    panelExpanded = expansion != ComposerPanelExpansion.COLLAPSED,
+                    enabled = sendAllowed,
+                    sendEnabled = sendAllowed &&
+                        (text.isNotBlank() || attachments.isNotEmpty()),
+                    placeholder = if (sendAllowed) {
+                        stringResource(ConversationR.string.conversation_compose_placeholder)
+                    } else {
+                        stringResource(ConversationR.string.conversation_send_disabled_not_default)
+                    },
+                    attachLabel = stringResource(ConversationR.string.conversation_compose_attach),
+                    sendLabel = stringResource(ConversationR.string.conversation_compose_send),
+                    attachIcon = Icons.Default.Add,
+                    sendIcon = Icons.AutoMirrored.Filled.Send,
+                    attachments = attachments.map { (uri, contentType) ->
+                        val isImage = contentType.startsWith("image/")
+                        ChatComposerAttachment(
+                            id = uri,
+                            imageUri = uri.takeIf { isImage },
+                            label = if (isImage) {
+                                context.getString(ConversationR.string.conversation_attachment_image)
+                            } else {
+                                contentType.substringAfter('/', contentType)
+                            },
+                        )
+                    },
+                    onRemoveAttachment = onRemoveAttachment,
+                    removeAttachmentLabel = stringResource(
+                        ConversationR.string.conversation_compose_remove_attachment,
+                    ),
+                    attachmentRemoveIcon = Icons.Default.Close,
+                    attachmentTypeIcon = Icons.Filled.Description,
+                    sims = simOptions,
+                    selectedSimLabel = selectedSimLabel,
+                    onSimSelect = { sim ->
+                        onSelectSim(if (sim.id == SIM_OPTION_AUTO) null else sim.id.toIntOrNull())
+                    },
+                )
+            }
+
+            ClearFocusWhilePanelExpanded(
+                expansion = expansion,
+                focusManager = focusManager,
+            )
+
+            AnimatedVisibility(visible = expansion != ComposerPanelExpansion.COLLAPSED) {
+                mediaPickerPanelSlot(
+                    attachments.map { (uri, contentType) -> MediaPick(uri, contentType) },
+                    { mediaPick -> onAttachmentAdded(mediaPick.uri, mediaPick.contentType) },
+                    onRemoveAttachment,
+                    { expansion = ComposerPanelExpansion.COLLAPSED },
+                    expansion,
+                    { reported -> expansion = reported },
+                )
+            }
+        }
+    }
+
+    PortConversationScreenEntry(
+        conversationId = conversationId,
+        focusMessageId = focusMessageId,
+        initialText = initialDraft?.text,
+        composerSlot = composerSlot,
+        onNavigateBack = { activity.finish() },
+        onAddPeopleClick = { /* 加人屏未移植:后续票接 UIIntents */ },
+        onConversationDetailsClick = {
+            UIIntents.get().launchPeopleAndOptionsActivity(activity, conversationId)
+        },
+        onOpenAttachment = { uri, contentType -> openAttachment(activity, uri, contentType) },
+        onFirstContentPresented = { SyncAccess.conversationFirstLoadPresented = true },
+    )
 }
 
-/** 面板三态 → 会话页三态(上行;把手/惯性手势的收档经此回到页面状态)。 */
-internal fun MediaPickerExpansion.toComposerPanelExpansion(): ComposerPanelExpansion = when (this) {
-    MediaPickerExpansion.CLOSED -> ComposerPanelExpansion.COLLAPSED
-    MediaPickerExpansion.HALF -> ComposerPanelExpansion.HALF
-    MediaPickerExpansion.FULL -> ComposerPanelExpansion.FULL
+@Composable
+private fun ClearFocusWhilePanelExpanded(
+    expansion: ComposerPanelExpansion,
+    focusManager: FocusManager,
+) {
+    LaunchedEffect(expansion) {
+        if (expansion != ComposerPanelExpansion.COLLAPSED) {
+            focusManager.clearFocus()
+        }
+    }
 }
 
 /**
- * MediaPickerPanelSlot 的 :app 实现(T14.3 去重:两个绑定点的就地切换共用同一份——
- * MediaPick ↔ MediaPickerItem 映射 + expansion 双向映射;其余回调纯转发)。
+ * MediaPickerPanelSlot 的 :app 实现(同旧桥:MediaPick ↔ MediaPickerItem 映射 +
+ * expansion 双向映射)。
  */
 private val mediaPickerPanelSlot: MediaPickerPanelSlot =
     { selected, onSelect, onUnselect, onDismiss, expansion, onExpansionChange ->
@@ -76,97 +219,49 @@ private val mediaPickerPanelSlot: MediaPickerPanelSlot =
             onSelect = { onSelect(MediaPick(it.uri, it.contentType)) },
             onUnselect = onUnselect,
             onDismiss = onDismiss,
-            expansion = expansion.toMediaPickerExpansion(),
-            onExpansionChange = { reported -> onExpansionChange(reported.toComposerPanelExpansion()) },
+            expansion = when (expansion) {
+                ComposerPanelExpansion.COLLAPSED -> MediaPickerExpansion.CLOSED
+                ComposerPanelExpansion.HALF -> MediaPickerExpansion.HALF
+                ComposerPanelExpansion.FULL -> MediaPickerExpansion.FULL
+            },
+            onExpansionChange = { reported ->
+                onExpansionChange(
+                    when (reported) {
+                        MediaPickerExpansion.CLOSED -> ComposerPanelExpansion.COLLAPSED
+                        MediaPickerExpansion.HALF -> ComposerPanelExpansion.HALF
+                        MediaPickerExpansion.FULL -> ComposerPanelExpansion.FULL
+                    },
+                )
+            },
             modifier = Modifier.fillMaxWidth(),
         )
     }
 
-/**
- * 会话屏装配体(T14.3 拆散:两个绑定点原先各装配一遍的七件套回调收归一份;
- * VM 由组合内 hiltViewModel 携 conversationId 从图解析)。
- *
- * [focusMessageId] = U7-b(2026-11-09)搜索跳转锚:null = 普通打开;非空经
- * assisted factory 注入 VM(进场一次性换算成反向列表行位,Screen 消费)。
- * 新建会话语权(空的 save-part)落点切换携带 null(建好即到最新,无锚)。
- *
- * [initialDraft] = u8:转发/分享链的草稿载体(draft_data extra,ConversationActivity
- * 读回)。此处投影为域种子 [ConversationDraftSeed] 经 assisted factory 注入 VM,
- * VM init 即顶替进 composer(播种时机归 VM:VM fresh 实例播一次,见其 KDoc)。
- */
-@Composable
-private fun ConversationContent(
-    activity: ComponentActivity,
-    conversationId: String,
-    focusMessageId: String?,
-    initialDraft: DraftMessage?,
-) {
-    // 真机反馈缓解桩:进场先挡住进场同步(Room 单连接串行化——首载窗口里任何同步都
-    // 拉长"加载中"),首载完成回调放行;量完连桩移除。
-    SyncAccess.conversationFirstLoadPresented = false
-    // u8:载体 → 域种子投影(attachment 对 (uri, 类型);无草稿 = null,VM 侧零播种)。
-    val initialSeed = initialDraft?.let { draft ->
-        ConversationDraftSeed(
-            text = draft.text,
-            attachments = draft.attachments.map { attachment ->
-                OutgoingAttachment(
-                    uri = attachment.uri.toString(),
-                    contentType = attachment.contentType,
-                )
-            },
-        )
-    }
-    ConversationScreen(
-        viewModel = hiltViewModel<ConversationViewModel, ConversationViewModel.Factory>(
-            creationCallback = { factory ->
-                factory.create(conversationId, focusMessageId, initialSeed)
-            },
-        ),
-        onBack = { activity.finish() },
-        onOpenAttachment = { uri, contentType ->
-            openAttachment(activity, uri, contentType)
-        },
-        // S7a P4:People & options 入口(旧 ConversationFragment.java:766-769 的
-        // action_people_and_options → launchPeopleAndOptionsActivity 原样)。
-        onOpenPeopleAndOptions = {
-            UIIntents.get().launchPeopleAndOptionsActivity(activity, conversationId)
-        },
-        // S7a.5 P-A/P-B:打电话/添加联系人/转发的意图桥(实现在 ConversationIntents.kt,
-        // 两个绑定点共用)。
-        onDial = { destination -> startDial(activity, destination) },
-        onAddContact = { destination -> startAddContact(activity, destination) },
-        // u8:批量化签名(浮层单条 = 单元素列表,顶栏多选 = 时间正序选中集;桥内合并)。
-        onForwardMessages = { messages -> startForward(activity, messages) },
-        mediaPickerPanel = mediaPickerPanelSlot,
-        onFirstPagePresented = { SyncAccess.conversationFirstLoadPresented = true },
-    )
-}
+private const val SIM_OPTION_AUTO = "auto"
 
 /** 既有会话分支(Java 侧翻转桥,仅 [ConversationActivity] 的 onCreate 一处调用)。 */
 fun ComposeView.bindConversationScreen(
     activity: ComponentActivity,
     conversationId: String,
     focusMessageId: String? = null,
-    // u8:转发/分享草稿(draft_data extra;null = 普通打开)。
     initialDraft: DraftMessage? = null,
 ) {
     setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
     setContent {
         BugleTheme {
-            ConversationContent(activity, conversationId, focusMessageId, initialDraft)
+            PortConversationContent(activity, conversationId, focusMessageId, initialDraft)
         }
     }
 }
 
 /**
- * S2/U3 新建会话选人屏翻转桥:legacy [ConversationActivity] 空会话分支(新会话)经此
- * 装载 [ContactPickerScreen]。会话建好后**就地切换**为 [ConversationScreen](同一
- * ComposeView,保持 document-task 语义,不新开 task):建的 conversationId 落组合状态,
- * 分支重组时经 [ConversationContent] 以 assisted factory 携新 id 从图解析会话 VM。
- * [initialDraft] = u8:转发到新会话链(launchCreateNewConversationActivity)的草稿,
- * 建好就地切换时一并种子进 composer。
+ * 新建会话选人屏翻转桥:空会话分支经此装载 [ContactPickerScreen];建好后**就地切换**为
+ * 移植会话页(同一 ComposeView,document-task 语义不变)。
  */
-fun ComposeView.bindNewConversationScreen(activity: ComponentActivity, initialDraft: DraftMessage? = null) {
+fun ComposeView.bindNewConversationScreen(
+    activity: ComponentActivity,
+    initialDraft: DraftMessage? = null,
+) {
     setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
     var createdConversationId by mutableStateOf<String?>(null)
     setContent {
@@ -181,8 +276,7 @@ fun ComposeView.bindNewConversationScreen(activity: ComponentActivity, initialDr
                     onBack = { activity.finish() },
                 )
             } else {
-                // 就地切换落点(建好即到最新):无锚(focusMessageId null);u8 草稿种子照带。
-                ConversationContent(activity, conversationId, null, initialDraft)
+                PortConversationContent(activity, conversationId, null, initialDraft)
             }
         }
     }

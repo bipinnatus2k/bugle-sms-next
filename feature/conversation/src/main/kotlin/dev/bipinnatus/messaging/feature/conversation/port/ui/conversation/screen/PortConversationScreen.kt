@@ -14,7 +14,9 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
@@ -28,6 +30,7 @@ import dev.bipinnatus.messaging.feature.conversation.port.data.conversation.mode
 import dev.bipinnatus.messaging.feature.conversation.port.ui.common.components.attachment.openAttachmentPreview
 import dev.bipinnatus.messaging.feature.conversation.port.ui.common.components.snackbar.MessagingSnackbarHost
 import dev.bipinnatus.messaging.feature.conversation.port.ui.conversation.messages.ui.text.ConversationTextSelectionHost
+import dev.bipinnatus.messaging.feature.conversation.port.ui.conversation.messages.model.message.ConversationMessagesUiState
 import dev.bipinnatus.messaging.feature.conversation.port.ui.conversation.metadata.model.ConversationMetadataUiState
 import dev.bipinnatus.messaging.feature.conversation.port.ui.conversation.metadata.ui.ConversationTopAppBar
 import dev.bipinnatus.messaging.feature.conversation.port.ui.conversation.screen.model.ConversationScreenEffect
@@ -53,6 +56,10 @@ internal fun PortConversationScreen(
     onNavigateBack: () -> Unit,
     onAddPeopleClick: () -> Unit = {},
     onConversationDetailsClick: () -> Unit = {},
+    /** 附件点击:为 null 时壳内直接 ACTION_VIEW;`:app` 传 photoviewer 路由。 */
+    onOpenAttachment: ((uri: String, contentType: String) -> Unit)? = null,
+    /** 首个消息窗口到达(进场同步门放行的时机,旧 `onFirstPagePresented` 同义)。 */
+    onFirstContentPresented: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val scaffoldUiState by screenModel.scaffoldUiState.collectAsStateWithLifecycle()
@@ -61,6 +68,14 @@ internal fun PortConversationScreen(
 
     BackHandler(enabled = scaffoldUiState.selection.isSelectionMode) {
         screenModel.dismissMessageSelection()
+    }
+
+    var hasPresentedContent by remember { mutableStateOf(false) }
+    LaunchedEffect(scaffoldUiState.messages) {
+        if (!hasPresentedContent && scaffoldUiState.messages is ConversationMessagesUiState.Present) {
+            hasPresentedContent = true
+            onFirstContentPresented()
+        }
     }
 
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
@@ -76,6 +91,7 @@ internal fun PortConversationScreen(
                 context = context,
                 snackbarHostState = snackbarHostState,
                 effect = effect,
+                onOpenAttachment = onOpenAttachment,
             )
         }
     }
@@ -133,16 +149,22 @@ internal fun PortConversationScreen(
             snackbarHost = { MessagingSnackbarHost(hostState = snackbarHostState) },
             bottomBar = {
                 composerSlot(
-                    composerState.text,
-                    composerState.attachments.map { it.uri to it.contentType },
-                    composerState.sims.map { it.subId to it.label },
-                    composerState.selectedSubId,
-                    composerState.sendAllowed,
-                    screenModel::onDraftTextChange,
-                    screenModel::onSendClick,
-                    screenModel::onAttachmentAdded,
-                    screenModel::onRemoveAttachment,
-                    screenModel::onSelectSim,
+                    PortComposerState(
+                        text = composerState.text,
+                        attachments = composerState.attachments.map { it.uri to it.contentType },
+                        sims = composerState.sims.map { it.subId to it.label },
+                        selectedSubId = composerState.selectedSubId,
+                        sendAllowed = composerState.sendAllowed,
+                    ),
+                    remember(screenModel) {
+                        PortComposerActions(
+                            onTextChange = screenModel::onDraftTextChange,
+                            onSend = screenModel::onSendClick,
+                            onAttachmentAdded = screenModel::onAttachmentAdded,
+                            onRemoveAttachment = screenModel::onRemoveAttachment,
+                            onSelectSim = screenModel::onSelectSim,
+                        )
+                    },
                 )
             },
         ) { contentPadding ->
@@ -154,7 +176,7 @@ internal fun PortConversationScreen(
                 pendingScrollMessageId = null,
                 onPendingScrollMessageIdConsumed = {},
                 onAttachmentClick = { contentType, contentUri, _ ->
-                    openAttachmentPreview(
+                    onOpenAttachment?.invoke(contentUri, contentType) ?: openAttachmentPreview(
                         context = context,
                         contentUri = contentUri,
                         contentType = contentType,
@@ -240,6 +262,7 @@ private suspend fun handleEffect(
     context: Context,
     snackbarHostState: SnackbarHostState,
     effect: ConversationScreenEffect,
+    onOpenAttachment: ((uri: String, contentType: String) -> Unit)?,
 ) {
     when (effect) {
         is ConversationScreenEffect.OpenExternalUri -> openUri(context = context, uri = effect.uri)
@@ -251,11 +274,15 @@ private suspend fun handleEffect(
         is ConversationScreenEffect.ShareMessage -> shareMessage(context = context, effect = effect)
 
         is ConversationScreenEffect.OpenAttachmentPreview -> {
-            openAttachmentPreview(
-                context = context,
-                contentUri = effect.contentUri,
-                contentType = effect.contentType,
-            )
+            if (onOpenAttachment != null) {
+                onOpenAttachment(effect.contentUri, effect.contentType)
+            } else {
+                openAttachmentPreview(
+                    context = context,
+                    contentUri = effect.contentUri,
+                    contentType = effect.contentType,
+                )
+            }
         }
 
         is ConversationScreenEffect.ShowSaveAttachmentsResult -> {

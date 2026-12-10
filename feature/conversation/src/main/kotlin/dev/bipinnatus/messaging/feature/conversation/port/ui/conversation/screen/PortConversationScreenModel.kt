@@ -43,19 +43,30 @@ internal data class PortComposerSim(
  * 底栏 slot(沿用本仓跨 feature 的 slot 模式):`:app` 用本仓 `ChatComposerBar` +
  * `MediaPickerPanelSlot` 实现;媒体选择/相机不入移植包。
  *
- * 参数刻意只用公开基础类型(移植包的内部模型不跨模块暴露)。
+ * 收敛成 (state, actions) 两参:Compose 编译器对 10 参 composable lambda 的
+ * `$changed` 掩码有缺陷(`Function with 11 params had 1 changed params but expected 2`),
+ * 两参即可绕开;内部模型仍不跨模块外泄(载体只用公开基础类型)。
  */
+@Immutable
+data class PortComposerState(
+    val text: String = "",
+    val attachments: List<Pair<String, String>> = emptyList(),
+    val sims: List<Pair<Int, String>> = emptyList(),
+    val selectedSubId: Int? = null,
+    val sendAllowed: Boolean = true,
+)
+
+class PortComposerActions(
+    val onTextChange: (String) -> Unit,
+    val onSend: () -> Unit,
+    val onAttachmentAdded: (uri: String, contentType: String) -> Unit,
+    val onRemoveAttachment: (uri: String) -> Unit,
+    val onSelectSim: (subId: Int?) -> Unit,
+)
+
 typealias PortComposerSlot = @Composable (
-    text: String,
-    attachments: List<Pair<String, String>>,
-    sims: List<Pair<Int, String>>,
-    selectedSubId: Int?,
-    sendAllowed: Boolean,
-    onTextChange: (String) -> Unit,
-    onSend: () -> Unit,
-    onAttachmentAdded: (uri: String, contentType: String) -> Unit,
-    onRemoveAttachment: (uri: String) -> Unit,
-    onSelectSim: (subId: Int) -> Unit,
+    state: PortComposerState,
+    actions: PortComposerActions,
 ) -> Unit
 
 /**
@@ -110,5 +121,5 @@ internal interface PortConversationScreenModel {
     fun onSendClick()
     fun onAttachmentAdded(uri: String, contentType: String)
     fun onRemoveAttachment(uri: String)
-    fun onSelectSim(subId: Int)
+    fun onSelectSim(subId: Int?)
 }

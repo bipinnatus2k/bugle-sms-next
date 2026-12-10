@@ -45,6 +45,7 @@ import dev.bipinnatus.messaging.core.data.di.MessagingCoreEntryPoint
 import dev.bipinnatus.messaging.core.data.di.ParticipantRefreshAccess
 import dev.bipinnatus.messaging.core.data.di.QueueEngineAccess
 import dev.bipinnatus.messaging.core.data.di.SyncAccess
+import dev.bipinnatus.messaging.feature.conversation.port.ui.conversation.screen.initializeConversationPort
 import java.lang.Thread.UncaughtExceptionHandler
 
 /**
@@ -82,6 +83,9 @@ class BugleApplication : Application(), UncaughtExceptionHandler {
     override fun onCreate() {
         Trace.beginSection("app.onCreate")
         super.onCreate()
+
+        // 会话页移植:兼容 util 的应用上下文注入(附件预览/时长嗅探/副用户判定)。
+        initializeConversationPort(this)
 
         // S11/T11.4:环形诊断日志挂存储(发送链/通知取证流;跨进程死亡的证据在文件)。
         RingLog.attach(applicationContext)

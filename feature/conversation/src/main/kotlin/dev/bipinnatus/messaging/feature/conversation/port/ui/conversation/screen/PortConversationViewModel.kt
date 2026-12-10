@@ -290,7 +290,7 @@ internal class PortConversationViewModel @AssistedInject constructor(
         attachments.update { current -> current.filterNot { it.uri == uri } }
     }
 
-    override fun onSelectSim(subId: Int) {
+    override fun onSelectSim(subId: Int?) {
         selectedSubId.value = subId
     }
 
