@@ -6,12 +6,15 @@ import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.text.contextmenu.provider.LocalTextContextMenuDropdownProvider
+import androidx.compose.foundation.text.contextmenu.provider.LocalTextContextMenuToolbarProvider
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -29,6 +32,9 @@ import dev.bipinnatus.messaging.feature.conversation.R
 import dev.bipinnatus.messaging.feature.conversation.port.data.conversation.model.ConversationId
 import dev.bipinnatus.messaging.feature.conversation.port.ui.common.components.attachment.openAttachmentPreview
 import dev.bipinnatus.messaging.feature.conversation.port.ui.common.components.snackbar.MessagingSnackbarHost
+import dev.bipinnatus.messaging.feature.conversation.port.ui.conversation.messages.ui.text.ConversationTextContextMenuHostState
+import dev.bipinnatus.messaging.feature.conversation.port.ui.conversation.messages.ui.text.ConversationTextContextMenuPopup
+import dev.bipinnatus.messaging.feature.conversation.port.ui.conversation.messages.ui.text.ConversationTextContextMenuProvider
 import dev.bipinnatus.messaging.feature.conversation.port.ui.conversation.messages.ui.text.ConversationTextSelectionHost
 import dev.bipinnatus.messaging.feature.conversation.port.ui.conversation.messages.model.message.ConversationMessagesUiState
 import dev.bipinnatus.messaging.feature.conversation.port.ui.conversation.metadata.model.ConversationMetadataUiState
@@ -111,10 +117,20 @@ internal fun PortConversationScreen(
         }
     }
 
-    ConversationTextSelectionHost(
-        conversationId = conversationId,
-        onCopyText = screenModel::onCopyTextClick,
+    val contextMenuHost = remember { ConversationTextContextMenuHostState() }
+    val contextMenuProvider = remember(contextMenuHost) {
+        ConversationTextContextMenuProvider(host = contextMenuHost)
+    }
+
+    CompositionLocalProvider(
+        LocalTextContextMenuToolbarProvider provides contextMenuProvider,
+        LocalTextContextMenuDropdownProvider provides contextMenuProvider,
     ) {
+        ConversationTextSelectionHost(
+            conversationId = conversationId,
+            onCopyText = screenModel::onCopyTextClick,
+            onPointerDown = { position -> contextMenuHost.anchor = position },
+        ) {
         Scaffold(
             modifier = modifier.fillMaxSize(),
             topBar = {
@@ -199,6 +215,9 @@ internal fun PortConversationScreen(
                 onUnblockClick = screenModel::onUnblockClick,
             )
         }
+
+        ConversationTextContextMenuPopup(host = contextMenuHost)
+    }
     }
 
     if (scaffoldUiState.isDeleteConversationConfirmationVisible) {

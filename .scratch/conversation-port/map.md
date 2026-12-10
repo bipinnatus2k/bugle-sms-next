@@ -63,6 +63,11 @@
   (`...feature.conversation.port`)落地,资源 `port_` 前缀合并,legacy DTO/util 用兼容层替代;
   port 岛全量编译 BUILD SUCCESSFUL;screen/数据委托/仓储实现暂 park 在 `port-hold/`,
   下一步接适配层与底栏 seam。
+- [真机缺陷:Select message 无反应(任务)](issues/24-task-select-message-fix.md):
+  逐层回归锁定根因 = foundation 1.12.1 平台文本菜单 ActionMode 的
+  `onActionItemClicked` 是 stub(自定义项点击不分发);修复 = 自绘
+  `ConversationTextContextMenuProvider` + Popup 就地渲染并直接分发
+  `item.onClick`;新增委托/VM/壳/菜单四层回归测试;APK 已重建。
 - [P7 清旧 + 移植层测试(任务)](issues/22-task-p7-cleanup-tests.md):
   删旧屏/VM/rows/actions/timeformat/scrollbar + 8 个旧测试 + :app 旧槽冒烟 + `port-hold/`;
   保留底栏/媒体 slot 契约与 People&Options;新增 `PortConversationViewModelTest`(4 例:

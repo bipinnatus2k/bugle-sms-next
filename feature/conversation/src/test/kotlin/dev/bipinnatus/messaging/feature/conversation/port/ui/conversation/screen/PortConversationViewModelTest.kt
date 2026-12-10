@@ -44,6 +44,7 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -145,6 +146,34 @@ class PortConversationViewModelTest {
 
         assertTrue(messages.sent.isEmpty())
         assertEquals("blocked", viewModel.composer.value.text)
+    }
+
+    @Test
+    fun `message long click shows up in scaffold selection state`() = runTest(dispatcher) {
+        val selection = FakeSelectionDelegate()
+        val viewModel = PortConversationViewModel(
+            messagesDelegate = FakeMessagesDelegate(),
+            metadataDelegate = FakeMetadataDelegate(),
+            selectionDelegate = selection,
+            conversations = conversations,
+            messages = messages,
+            defaultSmsAppGate = DefaultSmsAppGate { true },
+            conversationId = CONVERSATION_ID,
+            focusMessageId = null,
+            initialText = null,
+        )
+        backgroundScope.launch(dispatcher) { viewModel.scaffoldUiState.collect {} }
+        advanceUntilIdle()
+
+        assertFalse(viewModel.scaffoldUiState.value.selection.isSelectionMode)
+
+        viewModel.onMessageLongClick(MessageId("message-1"))
+        advanceUntilIdle()
+
+        assertTrue(
+            "选择态必须进入 scaffold(壳据此切顶栏)",
+            viewModel.scaffoldUiState.value.selection.isSelectionMode,
+        )
     }
 
     private fun createViewModel(defaultSmsApp: Boolean = true): PortConversationViewModel {
@@ -312,8 +341,9 @@ class PortConversationViewModelTest {
     }
 
     private class FakeSelectionDelegate : ConversationMessageSelectionDelegate {
-        override val state: StateFlow<ConversationMessageSelectionUiState> =
-            MutableStateFlow(ConversationMessageSelectionUiState())
+        private val mutableState = MutableStateFlow(ConversationMessageSelectionUiState())
+
+        override val state: StateFlow<ConversationMessageSelectionUiState> = mutableState
 
         override val effects: Flow<ConversationScreenEffect> = emptyFlow()
 
@@ -327,7 +357,11 @@ class PortConversationViewModelTest {
 
         override fun onMessageDownloadClick(messageId: MessageId) = Unit
 
-        override fun onMessageLongClick(messageId: MessageId) = Unit
+        override fun onMessageLongClick(messageId: MessageId) {
+            mutableState.value = ConversationMessageSelectionUiState(
+                selectedMessageIds = kotlinx.collections.immutable.persistentSetOf(messageId),
+            )
+        }
 
         override fun onMessageResendClick(messageId: MessageId) = Unit
 
