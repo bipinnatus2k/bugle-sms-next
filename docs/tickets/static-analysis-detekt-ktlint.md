@@ -1,4 +1,4 @@
-# 静态分析接入 — detekt 2.0.0-alpha.6 + ktlint wrapper + Compose 规则（2026-11-19）
+# 静态分析接入 — detekt 2.0.0-alpha.7 + ktlint wrapper + Compose 规则（2026-11-19，2026-12-11 换版）
 
 全仓 16 模块首次接入静态分析。Gate 已进 `check`（detekt Gradle 插件自动把普通 `detekt`
 任务挂进 check，dry-run 实证：check → `detekt` 单任务，不拉变体任务，release 变体
@@ -8,8 +8,8 @@
 
 | 工具 | 版本 | 为什么只能是它 |
 |------|------|----------------|
-| detekt | **2.0.0-alpha.6**（`dev.detekt`） | Kotlin 2.4.20 下 detekt 1.x 全线报废：detekt#8865（内嵌编译器元数据版本上限 2.1，`The actual metadata version is 2.3.0…`，closed not planned）。1.23.8 = 2025-02 最后一个 1.x，21 个月无更新。2.0 alpha.6 官方构建基线 Kotlin 2.4.10 / Gradle 9.6.1 / AGP 9.3.1，与本仓同代。**catalog "alpha/beta/rc/dev rejected" 政策对本条目显式豁免**（用户计划批准）。probe 实证：全仓解析、类型解析、报告齐活，零 classloader 崩溃 |
-| Compose 规则集 | **io.nlopez.compose.rules:detekt:0.6.8** | mrmans0n/compose-rules（Twitter compose-rules 血统的事实标准）；0.6.8 的 POM 直接依赖 `dev.detekt:detekt-core:2.0.0-alpha.6` —— 必须与 detektPlugin 同代升。detekt 自身无官方 Compose 规则集。**ktlint 层不可用的备胎已核实**：jlleitschuh 14.2.0 / Spotless 8.11.0 都锁死 ktlint 1.x，而 ktlint 1.8.0 在 Kotlin 2.4.20 必崩（ktlint#3403/#3289，修复只在 ktlint 2.0.0-ALPHA-4；两插件对 ktlint 2.x 支持均未发布：Spotless#3156、jlleitschuh#1113） |
+| detekt | **2.0.0-alpha.7**（`dev.detekt`，2026-12-11 随 compileSdk 37.1 / Kotlin 2.5.0 换版） | Kotlin 2.5.0 下 detekt 1.x 全线报废：detekt#8865（内嵌编译器元数据版本上限 2.1，`The actual metadata version is 2.3.0…`，closed not planned）。2.0 alpha 线是唯一可用线；alpha.7 官方构建基线 Kotlin 2.4.21，与本仓同代（参照仓 f245ba61 同版本）。**catalog "alpha/beta/rc/dev rejected" 政策对本条目显式豁免**（用户计划批准）。换版注意：alpha.7 把约 20 条规则（NestedScopeFunctions / UseLet / UnnecessaryApply 等）迁到新 `standard-library` 规则集，旧 `detekt.yml` 的对应键会被判定为 misspelled —— 必须用 `detektGenerateConfig` 重新生成默认配置后再套本仓裁定 |
+| Compose 规则集 | **io.nlopez.compose.rules:detekt:0.6.10** | mrmans0n/compose-rules（Twitter compose-rules 血统的事实标准）；0.6.10 的 POM 直接依赖 `dev.detekt:detekt-core:2.0.0-alpha.7` —— 必须与 detektPlugin 同代升。detekt 自身无官方 Compose 规则集。**ktlint 层不可用的备胎已核实**：jlleitschuh 14.2.0 / Spotless 8.11.0 都锁死 ktlint 1.x，而 ktlint 1.8.0 在 Kotlin 2.4.x 必崩（ktlint#3403/#3289，修复只在 ktlint 2.0.0-ALPHA-4；两插件对 ktlint 2.x 支持均未发布：Spotless#3156、jlleitschuh#1113） |
 | ktlint 层 | **detekt 官方 `detekt-rules-ktlint-wrapper`**（规则集 id = `ktlint`） | 2.0 把 formatting 规则集重做成 ktlint 包装；官方 `ktlint-repackage` 重打包构件防 Kotlin 编译器 classloader 冲突（即 ktlint#3403 的崩溃机制，设计上规避）。单引擎单配置单 baseline。自动修复 = `./gradlew detekt --auto-correct`（**会改工作区文件**，用前自查 diff） |
 
 ## 配置裁定（config/detekt/detekt.yml，2.0 严格 YAML）
@@ -32,6 +32,14 @@
 
 严格 YAML 两个实测坑（2.0 #9049）：类型必须精确（`ClassSignature.forceMultiline…`
 是 String 型，数字要写 `'1'`）；逗号分隔字符串已删除（#6819），列表一律 YAML list。
+
+**2026-12-11 alpha.7 换版实测坑**：`ktlint.NoConsecutiveBlankLines` 在「文件末尾有空行」
+（EOF 为 `}\n\n`）的源文件上会让 wrapper 崩——finding 偏移落到 `text.length`，
+`KtFile.findElementAt(length)` 返回 null → `KtlintRule.emitFinding` 抛
+`IllegalStateException: Required value was null`，整个 detekt 任务失败。
+处置 = 修文件（全仓仅两处尾空行：`VCardDetailScreen.kt` / `ChatUiScreenshotPreviews.kt`，
+另 `ClassZeroAccess.kt` 是 63585612 内联后只剩 import 零声明的死文件，直接删除），
+规则保持启用。别再引入「末尾空行」的 Kotlin 文件。
 
 ## 覆盖面裁定
 

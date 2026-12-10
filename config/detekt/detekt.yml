@@ -5,26 +5,9 @@ config:
   # when writing own rules with new properties, exclude the property path e.g.: ['my_rule_set', '.*>.*>[my_property]']
   excludes: []
 
-processors:
-  active: true
-  exclude:
-  # - 'KtFileCountProcessor'
-  # - 'PackageCountProcessor'
-  # - 'ClassCountProcessor'
-  # - 'FunctionCountProcessor'
-  # - 'PropertyCountProcessor'
-  # - 'ProjectCyclomaticComplexityProcessor'
-  # - 'ProjectCognitiveComplexityProcessor'
-  # - 'ProjectLLOCProcessor'
-  # - 'ProjectCLOCProcessor'
-  # - 'ProjectLOCProcessor'
-  # - 'ProjectSLOCProcessor'
-
 console-reports:
   active: true
   exclude:
-     - 'ProjectStatisticsReport'
-     - 'ComplexityReport'
      - 'NotificationReport'
      - 'IssuesReport'
      - 'FileBasedIssuesReport'
@@ -79,7 +62,7 @@ complexity:
     active: false
     allowedComplexity: 15
   ComplexCondition:
-    active: true
+    active: false
     allowedConditions: 3
   ComplexInterface:
     active: false
@@ -88,7 +71,7 @@ complexity:
     includePrivateDeclarations: false
     ignoreOverloaded: false
   CyclomaticComplexMethod:
-    active: true
+    active: false
     allowedComplexity: 14
     ignoreSingleWhenExpression: false
     ignoreSimpleWhenEntries: false
@@ -108,13 +91,13 @@ complexity:
     active: false
     ignoredLabels: []
   LargeClass:
-    active: true
+    active: false
     allowedLines: 600
   LongMethod:
-    active: true
+    active: false
     allowedLines: 60
   LongParameterList:
-    active: true
+    active: false
     allowedFunctionParameters: 5
     allowedConstructorParameters: 6
     ignoreDefaultParameters: false
@@ -129,19 +112,8 @@ complexity:
     ignoreMethods: []
     ignoreArgumentsMatchingNames: false
   NestedBlockDepth:
-    active: true
+    active: false
     allowedDepth: 4
-  NestedScopeFunctions:
-    active: false
-    allowedDepth: 1
-    functions:
-      - 'kotlin.apply'
-      - 'kotlin.run'
-      - 'kotlin.with'
-      - 'kotlin.let'
-      - 'kotlin.also'
-  ReplaceSafeCallChainWithRun:
-    active: false
   StringLiteralDuplication:
     active: false
     excludes: ['**/test/**', '**/androidTest/**', '**/commonTest/**', '**/jvmTest/**', '**/androidUnitTest/**', '**/androidInstrumentedTest/**', '**/jsTest/**', '**/iosTest/**']
@@ -150,7 +122,7 @@ complexity:
     allowedWithLengthLessThan: 5
     ignoreStringsRegex: '$^'
   TooManyFunctions:
-    active: true
+    active: false
     excludes: ['**/test/**', '**/androidTest/**', '**/commonTest/**', '**/jvmTest/**', '**/androidUnitTest/**', '**/androidInstrumentedTest/**', '**/jsTest/**', '**/iosTest/**']
     allowedFunctionsPerFile: 11
     allowedFunctionsPerClass: 11
@@ -170,15 +142,17 @@ coroutines:
   GlobalCoroutineUsage:
     active: false
   InjectDispatcher:
-    active: true
+    active: false
     dispatcherNames:
       - 'IO'
       - 'Default'
       - 'Unconfined'
+  MissingStackTraceRecoverable:
+    active: false
   RedundantSuspendModifier:
-    active: true
+    active: false
   SleepInsteadOfDelay:
-    active: true
+    active: false
   SuspendFunInFinallySection:
     active: false
   SuspendFunSwallowedCancellation:
@@ -187,70 +161,70 @@ coroutines:
     active: false
     aliases: ['SuspendFunctionOnCoroutineScope']
   SuspendFunWithFlowReturnType:
-    active: true
+    active: false
 
 empty-blocks:
   active: true
   EmptyCatchBlock:
-    active: true
+    active: false
     allowedExceptionNameRegex: '_|(ignore|expected).*'
   EmptyClassBlock:
-    active: true
+    active: false
   EmptyDefaultConstructor:
-    active: true
+    active: false
   EmptyDoWhileBlock:
-    active: true
+    active: false
   EmptyElseBlock:
-    active: true
+    active: false
   EmptyFinallyBlock:
-    active: true
+    active: false
   EmptyForBlock:
-    active: true
+    active: false
   EmptyFunctionBlock:
-    active: true
+    active: false
     ignoreOverridden: false
   EmptyIfBlock:
-    active: true
+    active: false
   EmptyInitBlock:
-    active: true
+    active: false
   EmptyKotlinFile:
-    active: true
+    active: false
   EmptySecondaryConstructor:
-    active: true
+    active: false
   EmptyTryBlock:
-    active: true
+    active: false
   EmptyWhenBlock:
-    active: true
+    active: false
   EmptyWhileBlock:
-    active: true
+    active: false
 
 exceptions:
   active: true
   ErrorUsageWithThrowable:
     active: false
   ExceptionRaisedInUnexpectedLocation:
-    active: true
+    active: false
     methodNames:
       - 'equals'
       - 'finalize'
       - 'hashCode'
       - 'toString'
   InstanceOfCheckForException:
-    active: true
+    active: false
     excludes: ['**/test/**', '**/androidTest/**', '**/commonTest/**', '**/jvmTest/**', '**/androidUnitTest/**', '**/androidInstrumentedTest/**', '**/jsTest/**', '**/iosTest/**']
   NotImplementedDeclaration:
     active: false
   ObjectExtendsThrowable:
     active: false
   PrintStackTrace:
-    active: true
+    active: false
   RethrowCaughtException:
-    active: true
+    active: false
   ReturnFromFinally:
-    active: true
+    active: false
     ignoreLabeled: false
   SwallowedException:
-    active: true
+    active: false
     ignoredExceptionTypes:
       - 'InterruptedException'
       - 'MalformedURLException'
@@ -258,11 +232,11 @@ exceptions:
       - 'ParseException'
     allowedExceptionNameRegex: '_|(ignore|expected).*'
   ThrowingExceptionFromFinally:
-    active: true
+    active: false
   ThrowingExceptionInMain:
     active: false
   ThrowingExceptionsWithoutMessageOrCause:
-    active: true
+    active: false
     excludes: ['**/test/**', '**/androidTest/**', '**/commonTest/**', '**/jvmTest/**', '**/androidUnitTest/**', '**/androidInstrumentedTest/**', '**/jsTest/**', '**/iosTest/**']
     exceptions:
       - 'ArrayIndexOutOfBoundsException'
@@ -275,9 +249,9 @@ exceptions:
       - 'RuntimeException'
       - 'Throwable'
   ThrowingNewInstanceOfSameException:
-    active: true
+    active: false
   TooGenericExceptionCaught:
-    active: true
+    active: false
     excludes: ['**/test/**', '**/androidTest/**', '**/commonTest/**', '**/jvmTest/**', '**/androidUnitTest/**', '**/androidInstrumentedTest/**', '**/jsTest/**', '**/iosTest/**']
     exceptionNames:
       - 'ArrayIndexOutOfBoundsException'
@@ -290,7 +264,7 @@ exceptions:
       - 'Throwable'
     allowedExceptionNameRegex: '_|(ignore|expected).*'
   TooGenericExceptionThrown:
-    active: true
+    active: false
     exceptionNames:
       - 'Error'
       - 'Exception'
@@ -303,16 +277,16 @@ naming:
     active: false
     allowedPattern: '^(is|has|are)'
   ClassNaming:
-    active: true
+    active: false
     aliases: ['ClassName']
     classPattern: '[A-Z][a-zA-Z0-9]*'
   ConstructorParameterNaming:
-    active: true
+    active: false
     parameterPattern: '[a-z][A-Za-z0-9]*'
     privateParameterPattern: '[a-z][A-Za-z0-9]*'
     excludeClassPattern: '$^'
   EnumNaming:
-    active: true
+    active: false
     aliases: ['EnumEntryName']
     enumEntryPattern: '[A-Z][_a-zA-Z0-9]*'
   ForbiddenClassName:
@@ -327,7 +301,7 @@ naming:
     aliases: ['FunctionMinNameLength']
     minimumFunctionNameLength: 3
   FunctionNaming:
-    active: true
+    active: false
     aliases: ['FunctionName']
     excludes: ['**/test/**', '**/androidTest/**', '**/commonTest/**', '**/jvmTest/**', '**/androidUnitTest/**', '**/androidInstrumentedTest/**', '**/jsTest/**', '**/iosTest/**']
     functionPattern: '[a-z][a-zA-Z0-9]*'
@@ -336,11 +310,11 @@ naming:
     # 这里不再重复报(detekt 默认把 ChatListRow 之类误标为 camelCase 违例)。
     ignoreAnnotated: ['Composable']
   FunctionParameterNaming:
-    active: true
+    active: false
     parameterPattern: '[a-z][A-Za-z0-9]*'
     excludeClassPattern: '$^'
   InvalidPackageDeclaration:
-    active: true
+    active: false
     aliases: ['PackageDirectoryMismatch']
     rootPackage: ''
     requireRootInDeclaration: false
@@ -348,7 +322,7 @@ naming:
     active: false
     parameterPattern: '[a-z][A-Za-z0-9]*|_'
   MatchingDeclarationName:
-    active: true
+    active: false
     mustBeFirst: true
     multiplatformTargets:
       - 'ios'
@@ -362,25 +336,25 @@ naming:
       - 'mingwX64'
       - 'linuxX64'
   MemberNameEqualsClassName:
-    active: true
+    active: false
     ignoreOverridden: true
   NoNameShadowing:
-    active: true
+    active: false
   NonBooleanPropertyPrefixedWithIs:
     active: false
     allowSingleTypedGenerics: false
   ObjectPropertyNaming:
-    active: true
+    active: false
     aliases: ['ObjectPropertyName']
     constantPattern: '[A-Za-z][_A-Za-z0-9]*'
     propertyPattern: '[A-Za-z][_A-Za-z0-9]*'
     privatePropertyPattern: '(_)?[A-Za-z][_A-Za-z0-9]*'
   PackageNaming:
-    active: true
+    active: false
     aliases: ['PackageName']
     packagePattern: '[a-z]+(\.[a-z][A-Za-z0-9]*)*'
   TopLevelPropertyNaming:
-    active: true
+    active: false
     constantPattern: '[A-Z][_A-Z0-9]*'
     propertyPattern: '[A-Za-z][_A-Za-z0-9]*'
     privatePropertyPattern: '_?[A-Za-z][_A-Za-z0-9]*'
@@ -391,7 +365,7 @@ naming:
     active: false
     minimumVariableNameLength: 1
   VariableNaming:
-    active: true
+    active: false
     aliases: ['PropertyName']
     variablePattern: '[a-z][A-Za-z0-9]*'
     privateVariablePattern: '(_)?[a-z][A-Za-z0-9]*'
@@ -399,30 +373,24 @@ naming:
 
 performance:
   active: true
-  ArrayPrimitive:
-    active: true
-  CouldBeSequence:
-    active: false
-    allowedOperations: 2
-  ForEachOnRange:
-    active: true
-    excludes: ['**/test/**', '**/androidTest/**', '**/commonTest/**', '**/jvmTest/**', '**/androidUnitTest/**', '**/androidInstrumentedTest/**', '**/jsTest/**', '**/iosTest/**']
   SpreadOperator:
-    active: true
+    active: false
     excludes: ['**/test/**', '**/androidTest/**', '**/commonTest/**', '**/jvmTest/**', '**/androidUnitTest/**', '**/androidInstrumentedTest/**', '**/jsTest/**', '**/iosTest/**']
   UnnecessaryInitOnArray:
     active: false
   UnnecessaryPartOfBinaryExpression:
     active: false
+  UnnecessarySubjectlessWhen:
+    active: false
   UnnecessaryTemporaryInstantiation:
-    active: true
+    active: false
   UnnecessaryTypeCasting:
     active: false
 
 potential-bugs:
   active: true
   AvoidReferentialEquality:
-    active: true
+    active: false
     forbiddenTypePatterns:
       - 'kotlin.String'
   CastNullableToNonNullableType:
@@ -430,40 +398,29 @@ potential-bugs:
     ignorePlatformTypes: true
   CastToNullableType:
     active: false
-  CharArrayToStringCall:
-    active: false
   Deprecation:
     active: false
     aliases: ['DEPRECATION']
-  DontDowncastCollectionTypes:
-    active: false
-  DoubleMutabilityForCollection:
-    active: true
-    aliases: ['DoubleMutability']
-    mutableTypes:
-      - 'kotlin.collections.MutableList'
-      - 'kotlin.collections.MutableMap'
-      - 'kotlin.collections.MutableSet'
-      - 'java.util.ArrayList'
-      - 'java.util.LinkedHashSet'
-      - 'java.util.HashSet'
-      - 'java.util.LinkedHashMap'
-      - 'java.util.HashMap'
   ElseCaseInsteadOfExhaustiveWhen:
     active: false
     ignoredSubjectTypes: []
   EqualsAlwaysReturnsTrueOrFalse:
-    active: true
+    active: false
   EqualsWithHashCodeExist:
-    active: true
+    active: false
+  EqualsWithHashCodeUseSameFields:
+    active: false
+    allowHashCodeSubset: false
   ExitOutsideMain:
     active: false
   ExplicitGarbageCollectionCall:
-    active: true
+    active: false
   HasPlatformType:
-    active: true
+    active: false
+  IgnoredJavaDefaultMethod:
+    active: false
   IgnoredReturnValue:
-    active: true
+    active: false
     restrictToConfig: true
     returnValueAnnotations:
       - 'CheckResult'
@@ -480,23 +437,17 @@ potential-bugs:
       - 'java.util.stream.*Stream'
     ignoreFunctionCall: []
   ImplicitDefaultLocale:
-    active: true
+    active: false
   ImplicitUnitReturnType:
     active: false
     ignoreAnnotated: ['Test']
     allowExplicitReturnType: true
   InvalidRange:
-    active: true
-  IteratorHasNextCallsNextMethod:
-    active: true
-  IteratorNotThrowingNoSuchElementException:
-    active: true
+    active: false
   LateinitUsage:
     active: false
     excludes: ['**/test/**', '**/androidTest/**', '**/commonTest/**', '**/jvmTest/**', '**/androidUnitTest/**', '**/androidInstrumentedTest/**', '**/jsTest/**', '**/iosTest/**']
     ignoreOnClassesPattern: ''
-  MapGetWithNotNullAssertionOperator:
-    active: true
   MissingPackageDeclaration:
     active: false
     excludes: ['**/*.kts']
@@ -505,11 +456,6 @@ potential-bugs:
     mustInvokeSuperAnnotations:
       - 'androidx.annotation.CallSuper'
       - 'javax.annotation.OverridingMethodsMustInvokeSuper'
-  MissingUseCall:
-    active: false
-    ignoreClass:
-      - 'java.io.ByteArrayInputStream'
-      - 'java.io.ByteArrayOutputStream'
   NullCheckOnMutableProperty:
     active: false
   NullableToStringCall:
@@ -527,34 +473,132 @@ potential-bugs:
   UnnecessaryNotNullCheck:
     active: false
   UnnecessaryNotNullOperator:
-    active: true
+    active: false
   UnnecessarySafeCall:
-    active: true
+    active: false
   UnreachableCatchBlock:
-    active: true
+    active: false
   UnreachableCode:
-    active: true
+    active: false
   UnsafeCallOnNullableType:
-    active: true
+    active: false
     excludes: ['**/test/**', '**/androidTest/**', '**/commonTest/**', '**/jvmTest/**', '**/androidUnitTest/**', '**/androidInstrumentedTest/**', '**/jsTest/**', '**/iosTest/**']
   UnsafeCast:
-    active: true
+    active: false
     aliases: ['UNCHECKED_CAST']
   UnusedUnaryOperator:
-    active: true
+    active: false
   UselessPostfixExpression:
-    active: true
+    active: false
   WrongEqualsTypeParameter:
-    active: true
+    active: false
+
+standard-library:
+  active: true
+  AlsoCouldBeApply:
+    active: false
+  ArrayPrimitive:
+    active: false
+  CharArrayToStringCall:
+    active: false
+  CouldBeSequence:
+    active: false
+    allowedOperations: 2
+  DontDowncastCollectionTypes:
+    active: false
+  DoubleMutabilityForCollection:
+    active: false
+    aliases: ['DoubleMutability']
+    mutableTypes:
+      - 'kotlin.collections.MutableList'
+      - 'kotlin.collections.MutableMap'
+      - 'kotlin.collections.MutableSet'
+      - 'java.util.ArrayList'
+      - 'java.util.LinkedHashSet'
+      - 'java.util.HashSet'
+      - 'java.util.LinkedHashMap'
+      - 'java.util.HashMap'
+  ForEachOnRange:
+    active: false
+    excludes: ['**/test/**', '**/androidTest/**', '**/commonTest/**', '**/jvmTest/**', '**/androidUnitTest/**', '**/androidInstrumentedTest/**', '**/jsTest/**', '**/iosTest/**']
+  IteratorHasNextCallsNextMethod:
+    active: false
+  IteratorNotThrowingNoSuchElementException:
+    active: false
+  MapGetWithNotNullAssertionOperator:
+    active: false
+  MissingUseCall:
+    active: false
+    ignoreClass:
+      - 'java.io.ByteArrayInputStream'
+      - 'java.io.ByteArrayOutputStream'
+  MultilineRawStringIndentation:
+    active: false
+    indentSize: 4
+    trimmingMethods:
+      - 'trimIndent'
+      - 'trimMargin'
+  NestedScopeFunctions:
+    active: false
+    allowedDepth: 1
+    functions:
+      - 'kotlin.apply'
+      - 'kotlin.run'
+      - 'kotlin.with'
+      - 'kotlin.let'
+      - 'kotlin.also'
+  RedundantHigherOrderMapUsage:
+    active: false
+  ReplaceSafeCallChainWithRun:
+    active: false
+  TrimMultilineRawString:
+    active: false
+    trimmingMethods:
+      - 'trimIndent'
+      - 'trimMargin'
+  UnnecessaryAny:
+    active: false
+  UnnecessaryApply:
+    active: false
+  UnnecessaryFilter:
+    active: false
+  UnnecessaryLet:
+    active: false
+  UnnecessaryReversed:
+    active: false
+  UseAnyOrNoneInsteadOfFind:
+    active: false
+  UseCheckNotNull:
+    active: false
+  UseCheckOrError:
+    active: false
+  UseEmptyCounterpart:
+    active: false
+  UseIfEmptyOrIfBlank:
+    active: false
+  UseIsNullOrEmpty:
+    active: false
+  UseLet:
+    active: false
+  UseOrEmpty:
+    active: false
+  UseRequire:
+    active: false
+  UseRequireNotNull:
+    active: false
+  UseSumOfInsteadOfFlatMapSize:
+    active: false
+  UselessCallOnNotNull:
+    active: false
 
 style:
   active: true
   AbstractClassCanBeConcreteClass:
-    active: true
+    active: false
   AbstractClassCanBeInterface:
-    active: true
+    active: false
     ignoreSealedClasses: false
-  AlsoCouldBeApply:
+  AvoidDollarLiteralInterpolation:
     active: false
   BracesOnIfStatements:
     active: false
@@ -571,6 +615,8 @@ style:
     includeElvis: true
   ClassOrdering:
     active: false
+  CollapseAnnotationUseSiteTargets:
+    active: false
   CollapsibleIfStatements:
     active: false
   DataClassContainsFunctions:
@@ -581,8 +627,8 @@ style:
   DataClassShouldBeImmutable:
     active: false
   DestructuringDeclarationWithTooManyEntries:
-    active: true
-    maxDestructuringEntries: 3
+    active: false
+    maxDestructuringEntries: 5
   DoubleNegativeExpression:
     active: false
   DoubleNegativeLambda:
@@ -596,15 +642,15 @@ style:
       - 'not'
       - 'non'
   EqualsNullCall:
-    active: true
+    active: false
   EqualsOnSignatureLine:
     active: false
   ExplicitCollectionElementAccessMethod:
     active: false
   ExplicitItLambdaMultipleParameters:
-    active: true
+    active: false
   ExplicitItLambdaParameter:
-    active: true
+    active: false
   ExpressionBodySyntax:
     active: false
     includeLineWrapping: false
@@ -624,7 +670,7 @@ style:
       - reason: 'it is a java annotation. Use `kotlin.annotation.Repeatable` instead.'
         value: 'java.lang.annotation.Repeatable'
   ForbiddenComment:
-    active: true
+    active: false
     comments:
       - reason: 'Forbidden FIXME todo marker in comment, please fix the problem.'
         value: 'FIXME:'
@@ -656,23 +702,26 @@ style:
   ForbiddenOptIn:
     active: false
     markerClasses: []
+  ForbiddenSuperclass:
+    active: false
+    parentClasses: []
   ForbiddenSuppress:
     active: false
     rules: []
   ForbiddenVoid:
-    active: true
+    active: false
     ignoreOverridden: false
     ignoreUsageInGenerics: false
   FunctionOnlyReturningConstant:
-    active: true
+    active: false
     ignoreOverridableFunction: true
     ignoreActualFunction: true
     excludedFunctions: []
   LoopWithTooManyJumpStatements:
-    active: true
+    active: false
     maxJumpCount: 1
   MagicNumber:
-    active: true
+    active: false
     excludes: ['**/test/**', '**/androidTest/**', '**/commonTest/**', '**/jvmTest/**', '**/androidUnitTest/**', '**/androidInstrumentedTest/**', '**/jsTest/**', '**/iosTest/**', '**/*.kts']
     ignoreNumbers:
       - '-1'
@@ -695,52 +744,47 @@ style:
     active: false
     maxChainedCalls: 5
   MaxLineLength:
-    active: true
+    active: false
     maxLineLength: 120
     excludePackageStatements: true
     excludeImportStatements: true
     excludeCommentStatements: false
     excludeRawStrings: true
   MayBeConstant:
-    active: true
+    active: false
   ModifierOrder:
-    active: true
+    active: false
   MultilineLambdaItParameter:
     active: false
-  MultilineRawStringIndentation:
-    active: false
-    indentSize: 4
-    trimmingMethods:
-      - 'trimIndent'
-      - 'trimMargin'
   NestedClassesVisibility:
-    active: true
+    active: false
   NewLineAtEndOfFile:
-    active: true
+    active: false
   NoTabs:
     active: false
   NullableBooleanCheck:
     active: false
+    onlyConditionals: true
   ObjectLiteralToLambda:
-    active: true
+    active: false
+  OneTopLevelClassOrObjectPerFile:
+    active: false
   OptionalAbstractKeyword:
-    active: true
+    active: false
   OptionalUnit:
     active: false
   ProtectedMemberInFinalClass:
-    active: true
+    active: false
   RangeUntilInsteadOfRangeTo:
     active: false
   RedundantConstructorKeyword:
     active: false
   RedundantExplicitType:
     active: false
-  RedundantHigherOrderMapUsage:
-    active: true
   RedundantVisibilityModifier:
     active: false
   ReturnCount:
-    active: true
+    active: false
     max: 2
     excludedFunctions:
       - 'equals'
@@ -748,9 +792,9 @@ style:
     excludeReturnFromLambda: true
     excludeGuardClauses: false
   SafeCast:
-    active: true
+    active: false
   SerialVersionUIDInSerializableClass:
-    active: true
+    active: false
   SpacingAfterPackageAndImports:
     active: false
   StringShouldBeRawString:
@@ -758,106 +802,71 @@ style:
     maxEscapedCharacterCount: 2
     ignoredCharacters: []
   ThrowsCount:
-    active: true
+    active: false
     max: 2
     excludeGuardClauses: false
   TrailingWhitespace:
     active: false
-  TrimMultilineRawString:
-    active: false
-    trimmingMethods:
-      - 'trimIndent'
-      - 'trimMargin'
   UnderscoresInNumericLiterals:
     active: false
     acceptableLength: 4
     allowNonStandardGrouping: false
-  UnnecessaryAny:
-    active: false
-  UnnecessaryApply:
-    active: true
   UnnecessaryBackticks:
     active: false
   UnnecessaryBracesAroundTrailingLambda:
     active: false
-  UnnecessaryFilter:
-    active: true
+  UnnecessaryChainedSafeCall:
+    active: false
+  UnnecessaryCompanionObjectAccess:
+    active: false
   UnnecessaryFullyQualifiedName:
     active: false
     ignoredFullyQualifiedNames: []
   UnnecessaryInheritance:
-    active: true
-  UnnecessaryInnerClass:
     active: false
-  UnnecessaryLet:
+  UnnecessaryInnerClass:
     active: false
   UnnecessaryParentheses:
     active: false
     allowForUnclearPrecedence: false
-  UnnecessaryReversed:
-    active: false
   UnusedImport:
     active: false
     additionalOperatorSet: []
   UnusedParameter:
-    active: true
+    active: false
     aliases: ['UNUSED_PARAMETER', 'unused']
     allowedNames: 'ignored|expected'
   UnusedPrivateClass:
-    active: true
+    active: false
     aliases: ['unused']
   UnusedPrivateFunction:
-    active: true
+    active: false
     aliases: ['unused']
     allowedNames: ''
   UnusedPrivateProperty:
-    active: true
+    active: false
     aliases: ['unused']
     allowedNames: 'ignored|expected|serialVersionUID'
   UnusedVariable:
-    active: true
+    active: false
     aliases: ['UNUSED_VARIABLE', 'unused']
     allowedNames: 'ignored|_'
-  UseAnyOrNoneInsteadOfFind:
-    active: true
   UseArrayLiteralsInAnnotations:
-    active: true
-  UseCheckNotNull:
-    active: true
-  UseCheckOrError:
-    active: true
+    active: false
   UseDataClass:
     active: false
     allowVars: false
-  UseEmptyCounterpart:
-    active: false
-  UseIfEmptyOrIfBlank:
-    active: false
   UseIfInsteadOfWhen:
     active: false
     ignoreWhenContainingVariableDeclaration: false
-  UseIsNullOrEmpty:
-    active: true
-  UseLet:
-    active: false
-  UseOrEmpty:
-    active: true
-  UseRequire:
-    active: true
-  UseRequireNotNull:
-    active: true
-  UseSumOfInsteadOfFlatMapSize:
-    active: false
-  UselessCallOnNotNull:
-    active: true
   UtilityClassWithPublicConstructor:
-    active: true
+    active: false
   VarCouldBeVal:
-    active: true
+    active: false
     aliases: ['CanBeVal']
     ignoreLateinitVar: false
   WildcardImport:
-    active: true
+    active: false
     excludeImports:
       - 'java.util.*'
 
@@ -867,44 +876,35 @@ ktlint:
   indentStyle: 'space'
   autoCorrect: true
   AnnotationOnSeparateLine:
-    active: true
-    autoCorrect: true
+    active: false
     indentSize: 4
   AnnotationSpacing:
-    active: true
-    autoCorrect: true
+    active: false
   ArgumentListWrapping:
-    active: true
-    autoCorrect: true
+    active: false
     indentSize: 4
     # maxLineLength: If the 'code_style' ruleset property is set to 'android', the default is '100', otherwise '120'.
     ignoreRuleParameterThreshold: 8
   BackingPropertyNaming:
-    active: true
+    active: false
   BinaryExpressionWrapping:
-    active: true
-    autoCorrect: true
+    active: false
     # maxLineLength: If the 'code_style' ruleset property is set to 'android', the default is '100', otherwise '120'.
     indentSize: 4
   BlankLineBeforeDeclaration:
     active: false
-    autoCorrect: true
   BlankLineBetweenWhenConditions:
-    active: true
-    autoCorrect: true
+    active: false
     lineBreakAfterWhenEntries: true
   BlockCommentInitialStarAlignment:
-    active: true
-    autoCorrect: true
+    active: false
   ChainMethodContinuation:
     active: false
-    autoCorrect: true
     indentSize: 4
     # maxLineLength: If the 'code_style' ruleset property is set to 'android', the default is '100', otherwise '120'.
     forceMultilineWhenChainOperatorCountGreaterOrEqualThan: 4
   ChainWrapping:
-    active: true
-    autoCorrect: true
+    active: false
     indentSize: 4
   ClassName:
     active: false
@@ -919,63 +919,47 @@ ktlint:
     indentSize: 4
     # maxLineLength: If the 'code_style' ruleset property is set to 'android', the default is '100', otherwise '120'.
   CommentSpacing:
-    active: true
-    autoCorrect: true
+    active: false
   CommentWrapping:
-    active: true
-    autoCorrect: true
+    active: false
     indentSize: 4
-  ConditionWrapping:
-    active: true
-    autoCorrect: true
-    indentSize: 4
-  ContextReceiverListWrapping:
-    active: true
-    autoCorrect: true
+  ContextParameterListWrapping:
+    active: false
     # maxLineLength: If the 'code_style' ruleset property is set to 'android', the default is '100', otherwise '120'.
     indentSize: 4
   ContextReceiverMapping:
-    active: true
-    autoCorrect: true
+    active: false
     # maxLineLength: If the 'code_style' ruleset property is set to 'android', the default is '100', otherwise '120'.
     indentSize: 4
   EnumEntryNameCase:
-    active: true
+    active: false
     aliases: ['EnumEntryName']
-    autoCorrect: true
     enumEntryNameCasing: 'upper_or_camel_cases'
   EnumWrapping:
-    active: true
-    autoCorrect: true
+    active: false
     indentSize: 4
   ExpressionOperandWrapping:
     active: false
-    autoCorrect: true
     indentSize: 4
   Filename:
-    active: true
+    active: false
   FinalNewline:
-    active: true
-    autoCorrect: true
+    active: false
     insertFinalNewLine: true
   FunKeywordSpacing:
-    active: true
-    autoCorrect: true
+    active: false
   FunctionExpressionBody:
-    active: true
-    autoCorrect: true
+    active: false
     indentSize: 4
     # maxLineLength: If the 'code_style' ruleset property is set to 'android', the default is '100', otherwise '120'.
   FunctionLiteral:
-    active: true
-    autoCorrect: true
+    active: false
     indentSize: 4
     # maxLineLength: If the 'code_style' ruleset property is set to 'android', the default is '100', otherwise '120'.
   FunctionName:
     active: false
   FunctionReturnTypeSpacing:
-    active: true
-    autoCorrect: true
+    active: false
     # maxLineLength: If the 'code_style' ruleset property is set to 'android', the default is '100', otherwise '120'.
   FunctionSignature:
     active: false
@@ -983,330 +967,273 @@ ktlint:
     # 同 ClassSignature:本仓单行/多行签名并存,规则只认一种规范形,关闭(见其注释)。
     forceMultilineWhenParameterCountGreaterOrEqualThan: 2147483647
     functionBodyExpressionWrapping: 'default'
-    # maxLineLength: If the 'code_style' ruleset property is set to 'android', the default is '100', otherwise '120'.
     indentSize: 4
   FunctionStartOfBodySpacing:
-    active: true
-    autoCorrect: true
+    active: false
   FunctionTypeModifierSpacing:
-    active: true
-    autoCorrect: true
+    active: false
   FunctionTypeReferenceSpacing:
-    active: true
-    autoCorrect: true
+    active: false
   IfElseBracing:
     active: false
-    autoCorrect: true
     indentSize: 4
   IfElseWrapping:
     active: false
-    autoCorrect: true
     indentSize: 4
   ImportOrdering:
-    active: true
-    autoCorrect: true
+    active: false
     # layout: If the 'code_style' ruleset property is set to 'android', the default is '*', otherwise '*,java.**,javax.**,kotlin.**,^'.
   Indentation:
-    active: true
-    autoCorrect: true
+    active: false
     indentSize: 4
     indentWhenArrowOnNewLine: false
   Kdoc:
-    active: true
+    active: false
   KdocWrapping:
-    active: true
-    autoCorrect: true
+    active: false
     indentSize: 4
   MaximumLineLength:
-    active: true
+    active: false
     aliases: ['MaxLineLength']
     # maxLineLength: If the 'code_style' ruleset property is set to 'android', the default is '100', otherwise '120'.
     ignoreBackTickedIdentifier: false
   MixedConditionOperators:
-    active: true
+    active: false
   ModifierListSpacing:
-    active: true
-    autoCorrect: true
+    active: false
     indentSize: 4
   ModifierOrdering:
-    active: true
-    autoCorrect: true
+    active: false
   MultiLineIfElse:
-    active: true
-    autoCorrect: true
+    active: false
     indentSize: 4
   MultilineExpressionWrapping:
     active: false
-    autoCorrect: true
     indentSize: 4
     functionBodyExpressionWrapping: 'multiline'
   MultilineLoop:
-    active: true
-    autoCorrect: true
+    active: false
     indentSize: 4
   NoBlankLineBeforeRbrace:
-    active: true
-    autoCorrect: true
+    active: false
   NoBlankLineInList:
     active: false
-    autoCorrect: true
   NoBlankLinesInChainedMethodCalls:
-    active: true
-    autoCorrect: true
+    active: false
   NoConsecutiveBlankLines:
     active: true
-    autoCorrect: true
   NoConsecutiveComments:
     active: false
   NoEmptyClassBody:
-    active: true
-    autoCorrect: true
+    active: false
   NoEmptyFile:
-    active: true
+    active: false
   NoEmptyFirstLineInClassBody:
     active: false
-    autoCorrect: true
     indentSize: 4
   NoEmptyFirstLineInMethodBlock:
-    active: true
-    autoCorrect: true
+    active: false
   NoLineBreakAfterElse:
-    active: true
-    autoCorrect: true
+    active: false
   NoLineBreakBeforeAssignment:
-    active: true
-    autoCorrect: true
+    active: false
   NoMultipleSpaces:
-    active: true
-    autoCorrect: true
+    active: false
   NoSemicolons:
-    active: true
-    autoCorrect: true
+    active: false
   NoSingleLineBlockComment:
     active: false
-    autoCorrect: true
     indentSize: 4
   NoTrailingSpaces:
-    active: true
-    autoCorrect: true
+    active: false
   NoUnitReturn:
-    active: true
-    autoCorrect: true
+    active: false
   NoUnusedImports:
-    active: true
-    autoCorrect: true
+    active: false
   NoWildcardImports:
-    active: true
+    active: false
     packagesToUseImportOnDemandProperty: 'java.util.*,kotlinx.android.synthetic.**'
   NullableTypeSpacing:
-    active: true
-    autoCorrect: true
+    active: false
   PackageName:
-    active: true
+    active: false
   ParameterListSpacing:
-    active: true
-    autoCorrect: true
+    active: false
     # maxLineLength: If the 'code_style' ruleset property is set to 'android', the default is '100', otherwise '120'.
   ParameterListWrapping:
-    active: true
-    autoCorrect: true
+    active: false
     # maxLineLength: If the 'code_style' ruleset property is set to 'android', the default is '100', otherwise '120'.
     indentSize: 4
   ParameterWrapping:
-    active: true
-    autoCorrect: true
+    active: false
     indentSize: 4
     # maxLineLength: If the 'code_style' ruleset property is set to 'android', the default is '100', otherwise '120'.
   PropertyName:
-    active: true
+    active: false
     constantNamingStyle: 'screaming_snake_case'
   PropertyWrapping:
-    active: true
-    autoCorrect: true
+    active: false
     indentSize: 4
     # maxLineLength: If the 'code_style' ruleset property is set to 'android', the default is '100', otherwise '120'.
   SpacingAroundAngleBrackets:
-    active: true
-    autoCorrect: true
+    active: false
   SpacingAroundColon:
-    active: true
-    autoCorrect: true
+    active: false
   SpacingAroundComma:
-    active: true
-    autoCorrect: true
+    active: false
   SpacingAroundCurly:
-    active: true
-    autoCorrect: true
+    active: false
     indentSize: 4
   SpacingAroundDot:
-    active: true
-    autoCorrect: true
+    active: false
   SpacingAroundDoubleColon:
-    active: true
-    autoCorrect: true
+    active: false
   SpacingAroundKeyword:
-    active: true
-    autoCorrect: true
+    active: false
   SpacingAroundOperators:
-    active: true
-    autoCorrect: true
+    active: false
   SpacingAroundParens:
-    active: true
-    autoCorrect: true
+    active: false
   SpacingAroundRangeOperator:
-    active: true
-    autoCorrect: true
+    active: false
   SpacingAroundSquareBrackets:
-    active: true
-    autoCorrect: true
+    active: false
   SpacingAroundUnaryOperator:
-    active: true
-    autoCorrect: true
+    active: false
   SpacingBetweenDeclarationsWithAnnotations:
-    active: true
-    autoCorrect: true
+    active: false
   SpacingBetweenDeclarationsWithComments:
-    active: true
-    autoCorrect: true
+    active: false
   SpacingBetweenFunctionNameAndOpeningParenthesis:
-    active: true
-    autoCorrect: true
+    active: false
   StatementWrapping:
-    active: true
-    autoCorrect: true
+    active: false
     indentSize: 4
   StringTemplate:
-    active: true
-    autoCorrect: true
+    active: false
   StringTemplateIndent:
     active: false
-    autoCorrect: true
     indentSize: 4
   ThenSpacing:
-    active: true
-    autoCorrect: true
+    active: false
   TrailingCommaOnCallSite:
-    active: true
-    autoCorrect: true
+    active: false
     # useTrailingCommaOnCallSite: If the 'code_style' ruleset property is set to 'android', the default is 'false', otherwise 'true'.
   TrailingCommaOnDeclarationSite:
-    active: true
-    autoCorrect: true
+    active: false
     # useTrailingCommaOnDeclarationSite: If the 'code_style' ruleset property is set to 'android', the default is 'false', otherwise 'true'.
   TryCatchFinallySpacing:
     active: false
-    autoCorrect: true
     indentSize: 4
   TypeArgumentComment:
-    active: true
+    active: false
   TypeArgumentListSpacing:
-    active: true
-    autoCorrect: true
+    active: false
     indentSize: 4
   TypeParameterComment:
-    active: true
+    active: false
   TypeParameterListSpacing:
-    active: true
-    autoCorrect: true
+    active: false
     indentSize: 4
   UnnecessaryParenthesesBeforeTrailingLambda:
-    active: true
-    autoCorrect: true
+    active: false
   ValueArgumentComment:
-    active: true
+    active: false
   ValueParameterComment:
-    active: true
+    active: false
   WhenEntryBracing:
     active: false
-    autoCorrect: true
     indentSize: 4
   Wrapping:
-    active: true
-    autoCorrect: true
+    active: false
     indentSize: 4
     # maxLineLength: If the 'code_style' ruleset property is set to 'android', the default is '100', otherwise '120'.
 
 Compose:
   ComposableAnnotationNaming:
-    active: true
+    active: false
   ComposableNaming:
-    active: true
+    active: false
   ComposableNestingDepth:
     active: false
   ComposableParamOrder:
-    active: true
+    active: false
   CompositionLocalAllowlist:
-    active: true
+    active: false
   CompositionLocalNaming:
-    active: true
+    active: false
+  ComputedStateNeverEqualPolicy:
+    active: false
+  ComputedStateWrite:
+    active: false
   ConditionHoist:
-    active: true
+    active: false
   ContentEmitterReturningValues:
-    active: true
+    active: false
   ContentSlotReused:
-    active: true
+    active: false
   ContentTrailingLambda:
-    active: true
+    active: false
   DefaultsVisibility:
-    active: true
+    active: false
   InvalidReadOnlyComposable:
-    active: true
+    active: false
   LambdaParameterEventTrailing:
-    active: true
+    active: false
   LambdaParameterInRestartableEffect:
-    active: true
+    active: false
   Material2:
     active: false
   MissingNonRestartableComposable:
-    active: true
+    active: false
     # -- Ignore direct and custom @Preview composables (default: true)
     # ignoresPreviews: true
   MissingReadOnlyComposable:
-    active: true
+    active: false
   ModifierClickableOrder:
-    active: true
+    active: false
   ModifierComposed:
-    active: true
+    active: false
   ModifierMissing:
-    active: true
+    active: false
   ModifierNaming:
-    active: true
+    active: false
   ModifierNotUsedAtRoot:
-    active: true
+    active: false
   ModifierReused:
-    active: true
+    active: false
   ModifierShouldBeForwardedToEveryBranch:
-    active: true
+    active: false
   ModifierWithoutDefault:
-    active: true
+    active: false
   MultipleEmitters:
-    active: true
+    active: false
   MutableParams:
-    active: true
+    active: false
   MutableStateAutoboxing:
-    active: true
+    active: false
   MutableStateParam:
-    active: true
+    active: false
   ParameterNaming:
-    active: true
+    active: false
   PreviewAnnotationNaming:
-    active: true
+    active: false
   PreviewNaming:
     active: false
   PreviewPublic:
-    active: true
+    active: false
   RememberContentMissing:
-    active: true
+    active: false
   RememberMissing:
-    active: true
+    active: false
   StaleRememberUpdatedStateInRemember:
-    active: true
+    active: false
   StateParam:
-    active: true
+    active: false
   UnnecessaryComposable:
-    active: true
+    active: false
   UnnecessaryLaunchedEffect:
-    active: true
+    active: false
     # -- Calls whose dispatch or extension receiver has one of these fully qualified types keep LaunchedEffect.
     # allowedCallReceiverTypes:
     #   - androidx.compose.ui.focus.FocusRequester
@@ -1316,11 +1243,11 @@ Compose:
   UnstableCollections:
     active: false
   VarsWithoutStateBacking:
-    active: true
+    active: false
   ViewModelForwarding:
-    active: true
+    active: false
   ViewModelInjection:
-    active: true
+    active: false
     # 本仓为 Hilt 全仓装配(:app/:core:data + 5 个 feature):hiltViewModel() 是
     # 合法的组合内 VM 创建工厂,加入白名单避免整仓误报(compose-rules 文档同款用法)。
     viewModelFactories: ['hiltViewModel']

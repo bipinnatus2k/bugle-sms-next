@@ -133,4 +133,3 @@ fun VCardDetailScreen(vCardUri: Uri, onBack: () -> Unit) {
         }
     }
 }
-

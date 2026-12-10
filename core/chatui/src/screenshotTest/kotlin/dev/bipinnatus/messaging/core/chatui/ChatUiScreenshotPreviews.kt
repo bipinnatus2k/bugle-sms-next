@@ -131,4 +131,3 @@ fun ChatSwipeToRevealClosedPreview() {
  *  **关闭位**(首帧捕获,LaunchedEffect/animateTo 未被泵到收敛;2026-11-19 实证)。
  *  结论登记进 docs/tickets/screenshot-testing.md:**交互后状态是 Roborazzi 独有面**
  *  (它有 compose 测试时钟,waitForIdle 泵到 settle);官方轨只锁静态态。 */
-
