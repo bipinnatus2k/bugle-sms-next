@@ -63,6 +63,13 @@
   (`...feature.conversation.port`)落地,资源 `port_` 前缀合并,legacy DTO/util 用兼容层替代;
   port 岛全量编译 BUILD SUCCESSFUL;screen/数据委托/仓储实现暂 park 在 `port-hold/`,
   下一步接适配层与底栏 seam。
+- [P7 清旧 + 移植层测试(任务)](issues/22-task-p7-cleanup-tests.md):
+  删旧屏/VM/rows/actions/timeformat/scrollbar + 8 个旧测试 + :app 旧槽冒烟 + `port-hold/`;
+  保留底栏/媒体 slot 契约与 People&Options;新增 `PortConversationViewModelTest`(4 例:
+  草稿回流/发送清空+存草稿/附件入框移除/非默认短信门禁);baseline 重生成;
+  assembleDebug/test/detekt 全绿。
+- [移植页测试与截图轨(后续,open)](issues/23-task-port-testing-screenshots.md):
+  会话屏三截图轨、:app 槽冒烟、适配器映射直测、首载耗时对比。
 - [真机测试交接(任务)](issues/21-task-device-handoff.md):
   APK 已出(`app-debug.apk`);测试 `:feature:conversation:test`/`:core:data:test` 绿,
   detekt plain gate(`:feature:conversation:detekt`/`:app:detekt`)绿(baseline 重生成);
