@@ -1,7 +1,7 @@
 # 18 — P2b 适配层:上游 `ConversationsRepository` + 域适配(任务)
 
 Type: task
-Status: claimed
+Status: resolved
 Blocked by: —
 
 ## Question
@@ -42,3 +42,29 @@ ConversationVCardMetadataRepository / ConversationAttachmentsRepository 的干�
 适配 + dispatcher 注入位),再 metadata/selection(需补
 `CheckConversationActionRequirements`/`ArchiveConversation`/`UnarchiveConversation`
 的域实现,替代 legacy `PhoneUtils`/action 链)。
+
+### 接回委托(2026-12-10,已完成)
+
+- 新增活接口 + 适配:
+  - `AppSettingsRepository`:只留 `isYouTubeLinkPreviewsEnabled`/`getLinkOpeningMode`;
+    适配返回旧默认(true / `AskBeforeOpening`),设置屏接入后改读本仓偏好。
+  - `ConversationVCardMetadataRepository`:恒发 `Missing`(本仓无 vCard 数据面,
+    详情屏在排除面)。
+  - `BlockedParticipantsRepository`:`setDestinationBlocked` 直传域仓储;
+    `observeBlockedParticipants` 暂空(域 blocked 列表无 conversationId,阻塞列表屏未移植)。
+  - `ConversationAttachmentsRepository`:`saveAttachmentsToMediaStore` 移植旧
+    SaveAttachmentTask 逻辑(MediaStore Q+,pre-Q 计失败);picker/camera 草稿空流。
+- `CheckConversationActionRequirements` 域重写:去掉 1,039 行 `PhoneUtils`;
+  `FEATURE_TELEPHONY` + 默认短信角色(`RoleManager` API 29+,API 26-28 回退
+  `Telephony.Sms.getDefaultSmsPackage`);"首选短信 SIM"按可用(true)。
+- 接回 `ArchiveConversation`/`UnarchiveConversation`/`ConversationArchiveEvents`。
+- DI:新增上述绑定、dispatcher qualifiers providers、`ClipboardManager` provider。
+- 三处委托接回:`ConversationMessagesDelegate` / `ConversationMetadataDelegate` /
+  `ConversationMessageSelectionDelegate`。
+- 验证:`:feature:conversation:compileDebugKotlin` **BUILD SUCCESSFUL**。
+
+### 剩余
+
+`screen/`(Scaffold/Content/Route/Effects/VM/选择态顶栏)仍 park;下一步是 seam:
+把 screen 骨架接回,`Scaffold(bottomBar)` 换本仓 `ChatComposerBar` + `MediaPickerPanelSlot`,
+并把 VM 的 composer/mediapicker/SIM 依赖裁到本仓实现。
