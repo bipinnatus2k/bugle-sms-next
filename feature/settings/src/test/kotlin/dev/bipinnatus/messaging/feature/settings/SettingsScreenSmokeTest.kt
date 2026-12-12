@@ -57,6 +57,15 @@ class SettingsScreenSmokeTest {
         override suspend fun setSpamFilter(subId: Int, enabled: Boolean) = Unit
         override suspend fun getMmsTransportMode() = MmsTransportPreference.AUTO
         override suspend fun setMmsTransportMode(mode: MmsTransportPreference) = Unit
+
+        override fun observeSearchSettings() = kotlinx.coroutines.flow.flowOf(
+            dev.bipinnatus.messaging.core.domain.SearchSettings(),
+        )
+        override suspend fun setSaveRecentSearches(enabled: Boolean) = Unit
+        override suspend fun setSearchDefaultSortDesc(descending: Boolean) = Unit
+        override suspend fun recordRecentSearch(keyword: String) = Unit
+        override suspend fun removeRecentSearch(keyword: String) = Unit
+        override suspend fun clearRecentSearches() = Unit
     }
 
     @Test

@@ -40,6 +40,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 
 /**
@@ -69,6 +70,37 @@ class DataStoreSettingsRepositoryImpl @Inject constructor(
 
     override fun observeSwipeToDelete(): Flow<Boolean> =
         MessagingDataStore.create(context).observeSwipeToDelete()
+
+    // 方向 B 搜索设置:本机偏好新键,无 legacy 镜像义务(同 u9 垃圾开关口径)。
+    override fun observeSearchSettings(): Flow<dev.bipinnatus.messaging.core.domain.SearchSettings> =
+        MessagingDataStore.create(context).searchSettings
+            .map { payload ->
+                dev.bipinnatus.messaging.core.domain.SearchSettings(
+                    saveRecentSearches = payload.saveRecentSearches,
+                    defaultSortDesc = payload.defaultSortDesc,
+                    recentSearches = payload.recentSearches,
+                )
+            }
+
+    override suspend fun setSaveRecentSearches(enabled: Boolean) {
+        MessagingDataStore.create(context).setSaveRecentSearches(enabled)
+    }
+
+    override suspend fun setSearchDefaultSortDesc(descending: Boolean) {
+        MessagingDataStore.create(context).setSearchDefaultSortDesc(descending)
+    }
+
+    override suspend fun recordRecentSearch(keyword: String) {
+        MessagingDataStore.create(context).recordRecentSearch(keyword)
+    }
+
+    override suspend fun removeRecentSearch(keyword: String) {
+        MessagingDataStore.create(context).removeRecentSearch(keyword)
+    }
+
+    override suspend fun clearRecentSearches() {
+        MessagingDataStore.create(context).clearRecentSearches()
+    }
 
     override suspend fun getGeneralSettings(): GeneralSettings = withContext(Dispatchers.IO) {
         val store = MessagingDataStore.create(context)

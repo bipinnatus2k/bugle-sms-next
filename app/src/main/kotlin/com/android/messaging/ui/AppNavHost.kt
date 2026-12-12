@@ -203,6 +203,10 @@ fun AppNavHost(activity: ComponentActivity) {
                     },
                     // 搜索屏非根目的地:返回 = 出栈(根判定在 conversationListEntries 的接线)。
                     onBack = { backStack.removeLastOrNull() },
+                    // 方向 B:空态底部「搜索设置」→ 通用设置页的搜索分组(同一 SettingsActivity 栈面)。
+                    onOpenSearchSettings = {
+                        UIIntents.get().launchApplicationSettingsActivity(activity, false)
+                    },
                 )
                 // u9 T4:垃圾箱目的地(spamboxEntries 同聚合;非根目的地,返回 = 出栈)。
                 spamboxEntries(

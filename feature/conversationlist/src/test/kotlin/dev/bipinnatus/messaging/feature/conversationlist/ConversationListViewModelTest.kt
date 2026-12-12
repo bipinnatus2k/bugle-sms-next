@@ -84,6 +84,21 @@ class ConversationListViewModelTest {
             mode: dev.bipinnatus.messaging.core.domain.MmsTransportPreference,
         ) = Unit
         override suspend fun setSendSound(enabled: Boolean) = Unit
+
+        // 方向 B 搜索设置(本类不触达;接口完整性)。
+        override fun observeSearchSettings() = kotlinx.coroutines.flow.flowOf(
+            dev.bipinnatus.messaging.core.domain.SearchSettings(),
+        )
+
+        override suspend fun setSaveRecentSearches(enabled: Boolean) = Unit
+
+        override suspend fun setSearchDefaultSortDesc(descending: Boolean) = Unit
+
+        override suspend fun recordRecentSearch(keyword: String) = Unit
+
+        override suspend fun removeRecentSearch(keyword: String) = Unit
+
+        override suspend fun clearRecentSearches() = Unit
     }
 
     @Before
@@ -384,7 +399,6 @@ private class FakeConversationRepository : ConversationRepository {
         conversationId: String,
     ): kotlinx.coroutines.flow.Flow<androidx.paging.PagingData<dev.bipinnatus.messaging.core.domain.Message>> =
         kotlinx.coroutines.flow.flowOf(androidx.paging.PagingData.empty())
-
 
     override fun observeMessages(conversationId: String): Flow<List<Message>> =
         flowOf(emptyList())

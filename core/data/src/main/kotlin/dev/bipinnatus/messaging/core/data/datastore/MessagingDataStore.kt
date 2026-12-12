@@ -96,6 +96,74 @@ class MessagingDataStore private constructor(
     fun observeSwipeToDelete(): Flow<Boolean> =
         dataStore.data.map { prefs -> prefs[KEY_SWIPE_DELETE] ?: false }
 
+    // ---------------------------------------------------------------------------
+    // 搜索设置(方向 B 重设计票;新键新库位,无 legacy 对应——搜索历史是新能力)
+    // ---------------------------------------------------------------------------
+
+    /** 搜索设置的单键 JSON 载体(见 [SearchSettingsPayload] 序列化纪律)。 */
+    val searchSettings: Flow<SearchSettingsPayload> =
+        dataStore.data.map { prefs ->
+            prefs[KEY_SEARCH_SETTINGS_JSON]?.let { decodeSearchSettings(it) }
+                ?: SearchSettingsPayload()
+        }
+
+    suspend fun setSaveRecentSearches(enabled: Boolean) {
+        dataStore.edit { prefs ->
+            val current = prefs[KEY_SEARCH_SETTINGS_JSON]?.let { decodeSearchSettings(it) }
+                ?: SearchSettingsPayload()
+            val next = if (enabled) {
+                current.copy(saveRecentSearches = true)
+            } else {
+                // 关闭即清空:开关与历史同源,防「关了还留着」。
+                current.copy(saveRecentSearches = false, recentSearches = emptyList())
+            }
+            prefs[KEY_SEARCH_SETTINGS_JSON] = encodeSearchSettings(next)
+        }
+    }
+
+    suspend fun setSearchDefaultSortDesc(descending: Boolean) {
+        dataStore.edit { prefs ->
+            val current = prefs[KEY_SEARCH_SETTINGS_JSON]?.let { decodeSearchSettings(it) }
+                ?: SearchSettingsPayload()
+            prefs[KEY_SEARCH_SETTINGS_JSON] =
+                encodeSearchSettings(current.copy(defaultSortDesc = descending))
+        }
+    }
+
+    /** 记录一条历史词条:trim 空白后去重前置,上限 [SearchSettingsPayload.MAX_RECENT]。 */
+    suspend fun recordRecentSearch(keyword: String) {
+        val term = keyword.trim()
+        if (term.isEmpty()) return
+        dataStore.edit { prefs ->
+            val current = prefs[KEY_SEARCH_SETTINGS_JSON]?.let { decodeSearchSettings(it) }
+                ?: SearchSettingsPayload()
+            if (!current.saveRecentSearches) return@edit
+            val deduped = current.recentSearches.filter { it != term }
+            val next = (listOf(term) + deduped).take(SearchSettingsPayload.MAX_RECENT)
+            prefs[KEY_SEARCH_SETTINGS_JSON] =
+                encodeSearchSettings(current.copy(recentSearches = next))
+        }
+    }
+
+    suspend fun removeRecentSearch(keyword: String) {
+        dataStore.edit { prefs ->
+            val current = prefs[KEY_SEARCH_SETTINGS_JSON]?.let { decodeSearchSettings(it) }
+                ?: return@edit
+            prefs[KEY_SEARCH_SETTINGS_JSON] = encodeSearchSettings(
+                current.copy(recentSearches = current.recentSearches.filter { it != keyword }),
+            )
+        }
+    }
+
+    suspend fun clearRecentSearches() {
+        dataStore.edit { prefs ->
+            val current = prefs[KEY_SEARCH_SETTINGS_JSON]?.let { decodeSearchSettings(it) }
+                ?: return@edit
+            prefs[KEY_SEARCH_SETTINGS_JSON] =
+                encodeSearchSettings(current.copy(recentSearches = emptyList()))
+        }
+    }
+
     /** 偏好迁移版本(S7a/P6;0/缺 = 未迁移,1 = 已迁)。 */
     suspend fun getPrefsMigrationVersion(): Int =
         dataStore.data.first()[KEY_PREFS_MIGRATION_VERSION] ?: 0
@@ -155,6 +223,10 @@ class MessagingDataStore private constructor(
         /** 旧 LAST_SYNC_TIME_DEFAULT / LAST_FULL_SYNC_TIME_DEFAULT = -1(BuglePrefsKeys.java:41/49)。 */
         const val LAST_SYNC_TIME_DEFAULT: Long = -1L
 
+        /** 搜索设置单键(方向 B 新键;值为 [encodeSearchSettings] 的长度前缀编码)。 */
+        val KEY_SEARCH_SETTINGS_JSON: Preferences.Key<String> =
+            stringPreferencesKey("search_settings")
+
         /** 按文件路径缓存的实例注册表(DataStore 单文件单实例纪律)。 */
         private val instances = java.util.concurrent.ConcurrentHashMap<String, MessagingDataStore>()
 
@@ -189,4 +261,61 @@ class MessagingDataStore private constructor(
                 produceFile = { context.applicationContext.preferencesDataStoreFile(name) },
             )
     }
+}
+
+/**
+ * 搜索设置载体(方向 B):存储层形状,与 domain `SearchSettings` 一一对应。
+ *
+ * 单键长度前缀编码:`save|desc|n:len1Term1len2Term2...`——关键词可含任意字符
+ * (分隔符/换行/引号),长度前缀保证无损往返且零新依赖(仓库只有
+ * kotlinx-serialization-core,无 JSON 模块)。解码全程容错——头损坏/长度越界
+ * 一律回落默认载体(本机偏好损坏不该崩应用,同 DataStore 键缺省纪律);
+ * 词条按上限 [MAX_RECENT] 收口。
+ */
+data class SearchSettingsPayload(
+    val saveRecentSearches: Boolean = true,
+    val defaultSortDesc: Boolean = true,
+    val recentSearches: List<String> = emptyList(),
+) {
+    companion object {
+        /** 历史词条上限(与 UI 流式标签的展开上限同档,防无限增长)。 */
+        const val MAX_RECENT: Int = 20
+    }
+}
+
+internal fun encodeSearchSettings(payload: SearchSettingsPayload): String {
+    val head = "${if (payload.saveRecentSearches) 1 else 0}|" +
+        "${if (payload.defaultSortDesc) 1 else 0}|"
+    val body = payload.recentSearches
+        .take(SearchSettingsPayload.MAX_RECENT)
+        .joinToString("") { term -> "${term.length}:$term" }
+    return head + body
+}
+
+internal fun decodeSearchSettings(raw: String): SearchSettingsPayload {
+    val parts = raw.split('|', limit = 3)
+    if (parts.size < 2) return SearchSettingsPayload()
+    val save = parts[0] == "1"
+    val desc = parts[1] == "1"
+    val rest = parts.getOrElse(2) { "" }
+    val recent = mutableListOf<String>()
+    var cursor = 0
+    while (cursor < rest.length) {
+        val colon = rest.indexOf(':', startIndex = cursor)
+        if (colon < 0) break
+        val length = rest.substring(cursor, colon).toIntOrNull() ?: break
+        if (length < 0) break
+        val start = colon + 1
+        val end = start + length
+        if (end > rest.length) break
+        val term = rest.substring(start, end)
+        if (term.isNotBlank()) recent += term
+        if (recent.size >= SearchSettingsPayload.MAX_RECENT) break
+        cursor = end
+    }
+    return SearchSettingsPayload(
+        saveRecentSearches = save,
+        defaultSortDesc = desc,
+        recentSearches = recent,
+    )
 }

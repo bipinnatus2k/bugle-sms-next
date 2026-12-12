@@ -327,6 +327,23 @@ fun GeneralSettingsScreen(
                     onClick = onOpenInterceptRules,
                 )
             }
+            // 方向 B 搜索设置:保存开关与默认排序(词条本身不进设置页展示)。
+            item { SectionHeader(stringResource(R.string.search_section)) }
+            item {
+                SwitchRow(
+                    title = stringResource(R.string.save_recent_searches_row),
+                    summary = stringResource(R.string.save_recent_searches_summary),
+                    checked = state.saveRecentSearches,
+                    onCheckedChange = viewModel::setSaveRecentSearches,
+                )
+            }
+            item {
+                SwitchRow(
+                    title = stringResource(R.string.search_default_sort_row),
+                    checked = state.searchDefaultSortDesc,
+                    onCheckedChange = viewModel::setSearchDefaultSortDesc,
+                )
+            }
         }
     }
 }

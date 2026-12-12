@@ -8,11 +8,13 @@ import dagger.assisted.AssistedFactory
 import dagger.assisted.AssistedInject
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.bipinnatus.messaging.core.domain.MmsTransportPreference
+import dev.bipinnatus.messaging.core.domain.SearchSettings
 import dev.bipinnatus.messaging.core.domain.SettingsRepository
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -45,7 +47,32 @@ class GeneralSettingsViewModel @Inject constructor(
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(GeneralSettingsUiState())
-    val state: StateFlow<GeneralSettingsUiState> = _state.asStateFlow()
+
+    /**
+     * 搜索设置子状态(方向 B):保存开关与默认排序同经 [SettingsRepository] 活流;
+     * 本状态只投影这两个布尔,词条本身不进设置页(设置页不展示历史内容)。
+     */
+    private val searchSettings: StateFlow<SearchSettings> =
+        settingsRepository.observeSearchSettings()
+            .stateIn(
+                scope = viewModelScope,
+                started = SharingStarted.Eagerly,
+                initialValue = SearchSettings(),
+            )
+
+    val state: StateFlow<GeneralSettingsUiState> = combine(
+        _state.asStateFlow(),
+        searchSettings,
+    ) { general, search ->
+        general.copy(
+            saveRecentSearches = search.saveRecentSearches,
+            searchDefaultSortDesc = search.defaultSortDesc,
+        )
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.Eagerly,
+        initialValue = GeneralSettingsUiState(),
+    )
 
     /** onResume 重取(旧 updateSmsEnabledPreferences 的运行时刷新语义)。 */
     fun refresh() {
@@ -74,6 +101,16 @@ class GeneralSettingsViewModel @Inject constructor(
     fun setTransportMode(mode: MmsTransportPreference) {
         _state.value = _state.value.copy(transportMode = mode)
         viewModelScope.launch { settingsRepository.setMmsTransportMode(mode) }
+    }
+
+    /** 方向 B:保存最近搜索开关(关闭时仓库同步清历史,见 SettingsRepository 契约)。 */
+    fun setSaveRecentSearches(enabled: Boolean) {
+        viewModelScope.launch { settingsRepository.setSaveRecentSearches(enabled) }
+    }
+
+    /** 方向 B:搜索结果默认排序(true = 时间倒序最新在前)。 */
+    fun setSearchDefaultSortDesc(descending: Boolean) {
+        viewModelScope.launch { settingsRepository.setSearchDefaultSortDesc(descending) }
     }
 
 }

@@ -25,6 +25,8 @@ import androidx.compose.runtime.getValue
 fun EntryProviderScope<NavKey>.messageSearchEntries(
     onOpenResult: (conversationId: String, messageId: String) -> Unit,
     onBack: () -> Unit,
+    /** 空态底部「搜索设置」入口落点(:app 拉起设置页搜索分组;默认空转,旧接线零改动)。 */
+    onOpenSearchSettings: () -> Unit = {},
 ) {
     entry<MessageSearchKey> {
         val viewModel: MessageSearchViewModel =
@@ -36,8 +38,17 @@ fun EntryProviderScope<NavKey>.messageSearchEntries(
             results = results,
             onQueryChange = viewModel::onQueryChange,
             onToggleSubscription = viewModel::toggleSubscription,
+            onDirectionChange = viewModel::setDirection,
+            onTimeRangeChange = viewModel::setTimeRange,
+            onToggleType = viewModel::toggleType,
+            onToggleReadState = viewModel::toggleReadState,
+            onToggleSenderKind = viewModel::toggleSenderKind,
+            onSortChange = viewModel::setSort,
             onOpenResult = onOpenResult,
             onBack = onBack,
+            onOpenSearchSettings = onOpenSearchSettings,
+            onRemoveRecentSearch = viewModel::removeRecentSearch,
+            onClearRecentSearches = viewModel::clearRecentSearches,
         )
     }
 }

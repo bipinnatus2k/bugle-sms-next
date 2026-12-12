@@ -74,8 +74,43 @@ enum class MmsTransportPreference {
     HTTP,
 }
 
+/**
+ * 搜索设置快照(方向 B 重设计票;本机偏好,无 legacy 对应键)。
+ *
+ * @property saveRecentSearches 是否保存最近搜索词条(默认 true;关闭时历史立即清空
+ *                              且不再记录——隐私语义与开关同源)。
+ * @property defaultSortDesc    默认排序方向(true = 时间倒序最新在前;默认 true)。
+ * @property recentSearches     最近搜索词条(按最近使用逆序,首项最新;上限由实现收口)。
+ */
+data class SearchSettings(
+    val saveRecentSearches: Boolean = true,
+    val defaultSortDesc: Boolean = true,
+    val recentSearches: List<String> = emptyList(),
+)
+
 interface SettingsRepository {
     suspend fun getGeneralSettings(): GeneralSettings
+
+    /** 搜索设置活流(保存开关/默认排序/历史词条;DataStore 活流,设置页与搜索屏共读)。 */
+    fun observeSearchSettings(): Flow<SearchSettings>
+
+    /** 写「保存最近搜索」开关(关闭时实现层同步清空历史词条)。 */
+    suspend fun setSaveRecentSearches(enabled: Boolean)
+
+    /** 写默认排序方向(true = 时间倒序)。 */
+    suspend fun setSearchDefaultSortDesc(descending: Boolean)
+
+    /**
+     * 记录一条最近搜索词条(实现层去重并前置,上限收口)。VM 的防抖落定查询时调用,
+     * 不逐键调用。
+     */
+    suspend fun recordRecentSearch(keyword: String)
+
+    /** 删除一条历史词条(不存在则空转)。 */
+    suspend fun removeRecentSearch(keyword: String)
+
+    /** 清空全部历史词条。 */
+    suspend fun clearRecentSearches()
 
     /**
      * 右滑删除偏好的活流(S10/T10.6):会话列表按此切换滑动手势语义(默认双滑 = 归档;

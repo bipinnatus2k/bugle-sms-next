@@ -86,6 +86,15 @@ class SettingsViewModelTest {
         override suspend fun setMmsTransportMode(mode: MmsTransportPreference) {
             calls += "transport=$mode"; transport = mode
         }
+
+        override fun observeSearchSettings() = kotlinx.coroutines.flow.flowOf(
+            dev.bipinnatus.messaging.core.domain.SearchSettings(),
+        )
+        override suspend fun setSaveRecentSearches(enabled: Boolean) = Unit
+        override suspend fun setSearchDefaultSortDesc(descending: Boolean) = Unit
+        override suspend fun recordRecentSearch(keyword: String) = Unit
+        override suspend fun removeRecentSearch(keyword: String) = Unit
+        override suspend fun clearRecentSearches() = Unit
     }
 
     private val repo = FakeSettingsRepository()

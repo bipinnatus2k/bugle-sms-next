@@ -20,6 +20,10 @@ data class GeneralSettingsUiState(
     val sendSound: Boolean = true,
     val swipeToDelete: Boolean = false,
     val transportMode: MmsTransportPreference = MmsTransportPreference.AUTO,
+    /** 方向 B 搜索设置:保存最近搜索词条(默认开;关闭时仓库同步清历史)。 */
+    val saveRecentSearches: Boolean = true,
+    /** 搜索结果默认排序(true = 时间倒序最新在前)。 */
+    val searchDefaultSortDesc: Boolean = true,
 )
 
 /** 每卡设置屏状态(镜像 SubscriptionSettings;加载中用安全默认)。 */

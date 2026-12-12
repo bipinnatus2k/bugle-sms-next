@@ -42,6 +42,8 @@ dependencies {
     // 顶部图标三枚(Search / Close / AutoMirrored.ArrowBack)在 core 桶(material3 不带 icons;
     // conversationlist 加 extended 是 Archive 等扩展集成员,本模块无需)。
     implementation(libs.androidx.compose.material.icons.core)
+    // 方向 B 独立顶栏的屏级 BackHandler(替代 SearchBar PredictiveBackHandler 回归面)。
+    implementation(libs.androidx.activity.compose)
 
     // @Preview 渲染器(同 conversationlist:debug 专用;注解 artifact 走 implementation)。
     debugImplementation(libs.androidx.compose.ui.tooling)

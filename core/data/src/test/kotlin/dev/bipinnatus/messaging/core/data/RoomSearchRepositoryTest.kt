@@ -4,12 +4,19 @@ import android.content.Context
 import androidx.paging.PagingSource
 import androidx.paging.testing.asSnapshot
 import androidx.room.withTransaction
+import dev.bipinnatus.messaging.core.domain.MessageContentKind
+import dev.bipinnatus.messaging.core.domain.MessageReadState
+import dev.bipinnatus.messaging.core.domain.MessageSearchDirection
 import dev.bipinnatus.messaging.core.domain.MessageSearchQuery
+import dev.bipinnatus.messaging.core.domain.MessageSearchSort
+import dev.bipinnatus.messaging.core.domain.MessageSearchTimeRange
+import dev.bipinnatus.messaging.core.domain.MessageSenderKind
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -97,12 +104,15 @@ class RoomSearchRepositoryTest {
         receivedTimestamp: Long,
         selfId: Long? = null,
         subject: String? = null,
+        read: Int? = null,
+        senderParticipantId: Long? = null,
     ) {
         execSql(
             "INSERT INTO messages (_id, conversation_id, message_status, received_timestamp, " +
-                "self_id, mms_subject) " +
+                "self_id, mms_subject, read, sender_id) " +
                 "VALUES ($id, $conversationId, $status, $receivedTimestamp, " +
-                "${selfId?.toString() ?: "NULL"}, ${subject?.let(::sqlLiteral) ?: "NULL"})",
+                "${selfId?.toString() ?: "NULL"}, ${subject?.let(::sqlLiteral) ?: "NULL"}, " +
+                "${read?.toString() ?: "NULL"}, ${senderParticipantId?.toString() ?: "NULL"})",
         )
     }
 
@@ -366,6 +376,205 @@ class RoomSearchRepositoryTest {
         ) as PagingSource.LoadResult.Page
         assertEquals(listOf(11L), second.data.map { it.messageId })
         assertEquals(null, second.nextKey)
+    }
+
+    // ------------------------------------------------------------------
+    // 六维过滤 + 来源投影 + 排序(方向 B 重设计票)
+    // ------------------------------------------------------------------
+
+    /**
+     * 六维 seed:六条同词「验证码」消息,每维各有一条与众不同者:
+     *  - 21 收件·已读·纯文本·联系人(ts 1000)
+     *  - 22 发件·未读·含附件·服务号(ts 2000)
+     *  - 23 收件·未读·纯文本·服务号(ts 3000)
+     *  - 24 收件·已读·纯文本·联系人(ts 4000,自家卡二)
+     *  - 其余行在各子断言里按维剔除验证。
+     * sender_id 指向对话方参与者(2001 联系人 / 2002 服务号)。
+     */
+    private fun seedSixFacets() {
+        insertSelfParticipant(selfSub0, subId = 0, name = "卡一")
+        insertSelfParticipant(selfSub1, subId = 1, name = "卡二")
+        insertOtherParticipant(2001, fullName = "Alice")
+        insertOtherParticipant(2002, displayDestination = "10655000")
+
+        insertConversation(1)
+        linkParticipant(1, 2001)
+        insertMessage(21, 1, status = 100, receivedTimestamp = 1000, selfId = selfSub0, read = 1, senderParticipantId = 2001)
+        insertTextPart(21, 21, 1, "验证码 1111")
+        insertMessage(22, 1, status = 1, receivedTimestamp = 2000, selfId = selfSub0, read = 0, senderParticipantId = 2002)
+        insertTextPart(22, 22, 1, "验证码截图")
+        insertAttachmentPart(23, 22, 1, "image/jpeg", "content://mms/part/23")
+
+        insertConversation(2)
+        linkParticipant(2, 2002)
+        insertMessage(23, 2, status = 100, receivedTimestamp = 3000, selfId = selfSub0, read = 0, senderParticipantId = 2002)
+        insertTextPart(24, 23, 2, "您的验证码 2222")
+
+        insertConversation(3)
+        linkParticipant(3, 2001)
+        insertMessage(24, 3, status = 100, receivedTimestamp = 4000, selfId = selfSub1, read = 1, senderParticipantId = 2001)
+        insertTextPart(25, 24, 3, "验证码 3333")
+    }
+
+    @Test
+    fun projection_carriesDirectionReadAttachmentAndSenderKind() = runBlocking {
+        seedSixFacets()
+
+        val hits = repository.searchMessagesPaged(MessageSearchQuery(keywords = "验证码"))
+            .asSnapshot()
+        assertEquals(listOf("24", "23", "22", "21"), hits.map { it.messageId })
+        val byId = hits.associateBy { it.messageId }
+
+        assertFalse(byId.getValue("21").isOutgoing)
+        assertTrue(byId.getValue("21").isRead)
+        assertFalse(byId.getValue("21").hasAttachment)
+        assertEquals(MessageSenderKind.CONTACT, byId.getValue("21").senderKind)
+
+        assertTrue(byId.getValue("22").isOutgoing)
+        assertFalse(byId.getValue("22").isRead)
+        assertTrue(byId.getValue("22").hasAttachment)
+        assertEquals(MessageSenderKind.SERVICE, byId.getValue("22").senderKind)
+
+        assertEquals(MessageSenderKind.SERVICE, byId.getValue("23").senderKind)
+        assertEquals(MessageSenderKind.CONTACT, byId.getValue("24").senderKind)
+    }
+
+    @Test
+    fun facet_direction_filtersByStatus() = runBlocking {
+        seedSixFacets()
+
+        val incoming = repository.searchMessagesPaged(
+            MessageSearchQuery(keywords = "验证码", direction = MessageSearchDirection.INCOMING),
+        ).asSnapshot().map { it.messageId }
+        assertEquals(listOf("24", "23", "21"), incoming)
+
+        val outgoing = repository.searchMessagesPaged(
+            MessageSearchQuery(keywords = "验证码", direction = MessageSearchDirection.OUTGOING),
+        ).asSnapshot().map { it.messageId }
+        assertEquals(listOf("22"), outgoing)
+
+        val all = repository.searchMessagesPaged(
+            MessageSearchQuery(keywords = "验证码", direction = MessageSearchDirection.ALL),
+        ).asSnapshot().map { it.messageId }
+        assertEquals(listOf("24", "23", "22", "21"), all)
+    }
+
+    @Test
+    fun facet_types_filtersByAttachmentPresence() = runBlocking {
+        seedSixFacets()
+
+        val textOnly = repository.searchMessagesPaged(
+            MessageSearchQuery(keywords = "验证码", types = setOf(MessageContentKind.TEXT)),
+        ).asSnapshot().map { it.messageId }
+        assertEquals(listOf("24", "23", "21"), textOnly)
+
+        val withAttachment = repository.searchMessagesPaged(
+            MessageSearchQuery(keywords = "验证码", types = setOf(MessageContentKind.HAS_ATTACHMENT)),
+        ).asSnapshot().map { it.messageId }
+        assertEquals(listOf("22"), withAttachment)
+
+        val both = repository.searchMessagesPaged(
+            MessageSearchQuery(
+                keywords = "验证码",
+                types = setOf(MessageContentKind.TEXT, MessageContentKind.HAS_ATTACHMENT),
+            ),
+        ).asSnapshot().map { it.messageId }
+        assertEquals(listOf("24", "23", "22", "21"), both)
+    }
+
+    @Test
+    fun facet_readStates_filtersByReadColumn() = runBlocking {
+        seedSixFacets()
+
+        val unread = repository.searchMessagesPaged(
+            MessageSearchQuery(keywords = "验证码", readStates = setOf(MessageReadState.UNREAD)),
+        ).asSnapshot().map { it.messageId }
+        assertEquals(listOf("23", "22"), unread)
+
+        val read = repository.searchMessagesPaged(
+            MessageSearchQuery(keywords = "验证码", readStates = setOf(MessageReadState.READ)),
+        ).asSnapshot().map { it.messageId }
+        assertEquals(listOf("24", "21"), read)
+    }
+
+    @Test
+    fun facet_senderKinds_filtersByContactPresence() = runBlocking {
+        seedSixFacets()
+
+        val contact = repository.searchMessagesPaged(
+            MessageSearchQuery(keywords = "验证码", senderKinds = setOf(MessageSenderKind.CONTACT)),
+        ).asSnapshot().map { it.messageId }
+        assertEquals(listOf("24", "21"), contact)
+
+        val service = repository.searchMessagesPaged(
+            MessageSearchQuery(keywords = "验证码", senderKinds = setOf(MessageSenderKind.SERVICE)),
+        ).asSnapshot().map { it.messageId }
+        assertEquals(listOf("23", "22"), service)
+    }
+
+    @Test
+    fun facet_timeRange_invertedWindowIsEmptyAndAllTimeUnfiltered() = runBlocking {
+        seedSixFacets()
+
+        // 起 > 止的交叉区间恒空(契约面不抛错、零行)。
+        val inverted = repository.searchMessagesPaged(
+            MessageSearchQuery(
+                keywords = "验证码",
+                timeRange = MessageSearchTimeRange.Custom(
+                    startDateEpochDay = 20_798L,
+                    endDateEpochDay = 20_788L,
+                ),
+            ),
+        ).asSnapshot()
+        assertTrue(inverted.isEmpty())
+
+        // 全时间不过滤:四行全量(半开窗的整日界包含语义在下一用例验证)。
+        val all = repository.searchMessagesPaged(MessageSearchQuery(keywords = "验证码"))
+            .asSnapshot()
+        assertEquals(4, all.size)
+    }
+
+    @Test
+    fun facet_customDayWindow_includesWholeEndDay() = runBlocking {
+        insertSelfParticipant(selfSub0, subId = 0, name = "卡一")
+        insertConversation(1)
+        // 2026-12-01 本地零点前后各一条(以系统时区计算锚点,避免写死时区)。
+        val startMillis = java.time.LocalDate.of(2026, 12, 1)
+            .atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
+        val dayMillis = 86_400_000L
+        insertMessage(31, 1, status = 100, receivedTimestamp = startMillis - 1, selfId = selfSub0)
+        insertTextPart(31, 31, 1, "验证码 前")
+        insertMessage(32, 1, status = 100, receivedTimestamp = startMillis, selfId = selfSub0)
+        insertTextPart(32, 32, 1, "验证码 中")
+        insertMessage(33, 1, status = 100, receivedTimestamp = startMillis + dayMillis - 1, selfId = selfSub0)
+        insertTextPart(33, 33, 1, "验证码 后")
+        insertMessage(34, 1, status = 100, receivedTimestamp = startMillis + dayMillis, selfId = selfSub0)
+        insertTextPart(34, 34, 1, "验证码 隔")
+
+        val hits = repository.searchMessagesPaged(
+            MessageSearchQuery(
+                keywords = "验证码",
+                timeRange = MessageSearchTimeRange.Custom(
+                    startDateEpochDay = 20_788L,
+                    endDateEpochDay = 20_788L,
+                ),
+            ),
+        ).asSnapshot().map { it.messageId }
+        assertEquals(listOf("33", "32"), hits)
+    }
+
+    @Test
+    fun sort_ascReversesFullOrder() = runBlocking {
+        seedSixFacets()
+
+        val desc = repository.searchMessagesPaged(MessageSearchQuery(keywords = "验证码"))
+            .asSnapshot().map { it.messageId }
+        assertEquals(listOf("24", "23", "22", "21"), desc)
+
+        val asc = repository.searchMessagesPaged(
+            MessageSearchQuery(keywords = "验证码", sort = MessageSearchSort.OLDEST_FIRST),
+        ).asSnapshot().map { it.messageId }
+        assertEquals(listOf("21", "22", "23", "24"), asc)
     }
 
     @Test

@@ -58,6 +58,12 @@
     <string name="delivery_reports_row">SMS delivery reports</string>
     <string name="delivery_reports_summary">Request a delivery report for each SMS you send</string>
 
+    <!-- 方向 B 搜索设置:历史保存与默认排序(本机偏好,无 legacy 对应键)。 -->
+    <string name="search_section">Search</string>
+    <string name="save_recent_searches_row">Save recent searches</string>
+    <string name="save_recent_searches_summary">Keep recent search terms on this device for quick reuse</string>
+    <string name="search_default_sort_row">Sort search results newest first by default</string>
+
     <!-- S15 T15.3b:原硬编码字面量(返回/更多选项/调试工具)收进资源。 -->
     <string name="settings_action_back">Back</string>
     <string name="settings_action_more_options">More options</string>
