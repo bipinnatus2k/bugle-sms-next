@@ -54,6 +54,11 @@
     <string name="intercept_spam_pattern_label">Keyword or regex</string>
     <string name="intercept_add">Add</string>
     <string name="intercept_delete">Delete</string>
+    <!-- u10 收尾:两域总开关(关 = 该域自定义规则不进快照,内置管线照常)。 -->
+    <string name="intercept_master_code_title">Use custom verification-code rules</string>
+    <string name="intercept_master_code_summary">Off: only the built-in code extractor applies, custom rules above are ignored</string>
+    <string name="intercept_master_spam_title">Use custom spam rules and sender list</string>
+    <string name="intercept_master_spam_summary">Off: custom spam rules and the allow/deny list stop applying, built-in blocking stays on</string>
     <string name="intercept_rules_activity_title">Intercept rules</string>
     <string name="delivery_reports_row">SMS delivery reports</string>
     <string name="delivery_reports_summary">Request a delivery report for each SMS you send</string>

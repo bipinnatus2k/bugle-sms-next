@@ -38,8 +38,17 @@ fun EntryProviderScope<NavKey>.spamboxEntries(
         val state by viewModel.uiState.collectAsStateWithLifecycle()
         SpamboxScreen(
             state = state,
+            onQueryChange = viewModel::onQueryChange,
+            onTierChange = viewModel::onTierChange,
+            onRowLongPress = viewModel::onRowLongPress,
+            onToggleSelected = viewModel::toggleSelected,
+            onSelectAll = viewModel::selectAllVisible,
+            onExitSelection = viewModel::exitSelection,
             onMarkNotSpam = viewModel::markNotSpam,
             onDelete = viewModel::deleteSpamMessage,
+            onBatchRestore = viewModel::markNotSpamBatch,
+            onBatchDelete = viewModel::deleteSpamBatch,
+            onRetry = viewModel::retry,
             onBack = onBack,
         )
     }

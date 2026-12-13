@@ -48,6 +48,11 @@
     <string name="intercept_spam_pattern_label">关键词或正则</string>
     <string name="intercept_add">添加</string>
     <string name="intercept_delete">删除</string>
+    <!-- u10 收尾:两域总开关(关 = 该域自定义规则不进快照,内置管线照常)。 -->
+    <string name="intercept_master_code_title">启用自定义验证码规则</string>
+    <string name="intercept_master_code_summary">关:仅内置验证码提取生效,下方自定义规则不参与</string>
+    <string name="intercept_master_spam_title">启用自定义垃圾规则与发件人名单</string>
+    <string name="intercept_master_spam_summary">关:自定义垃圾规则与白/黑名单停用,内置拦截照常</string>
     <string name="intercept_rules_activity_title">拦截规则</string>
     <string name="delivery_reports_row">短信送达情况报告</string>
     <string name="delivery_reports_summary">了解您发的每条短信的送达情况</string>

@@ -118,7 +118,7 @@ private fun SettingsRow(
 
 /** 开关行(乐观更新由 VM 负责;disabled 态整行置灰,旧 Preference disabled 语义)。 */
 @Composable
-private fun SwitchRow(
+internal fun SwitchRow(
     title: String,
     summary: String? = null,
     checked: Boolean,

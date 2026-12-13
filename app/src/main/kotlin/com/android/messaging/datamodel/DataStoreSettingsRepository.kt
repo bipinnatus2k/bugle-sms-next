@@ -97,6 +97,21 @@ class DataStoreSettingsRepositoryImpl @Inject constructor(
         mirrorAppPrefs(context.getString(R.string.swipe_right_deletes_conversation_key), enabled)
     }
 
+    override fun observeInterceptRulesEnabled(): Flow<Boolean> =
+        MessagingDataStore.create(context).observeInterceptRulesEnabled()
+
+    override suspend fun setInterceptRulesEnabled(enabled: Boolean) {
+        // 新键无 legacy 镜像(自定义规则是 u10 新能力,无 legacy 读点)。
+        MessagingDataStore.create(context).setInterceptRulesEnabled(enabled)
+    }
+
+    override fun observeCodeRulesEnabled(): Flow<Boolean> =
+        MessagingDataStore.create(context).observeCodeRulesEnabled()
+
+    override suspend fun setCodeRulesEnabled(enabled: Boolean) {
+        MessagingDataStore.create(context).setCodeRulesEnabled(enabled)
+    }
+
     /** legacy 应用级镜像(S7a/P6;S7b 删最后一个 legacy 读点时随删)。 */
     private suspend fun mirrorAppPrefs(key: String, value: Boolean) = withContext(Dispatchers.IO) {
         BuglePrefs.getApplicationPrefs().putBoolean(key, value)

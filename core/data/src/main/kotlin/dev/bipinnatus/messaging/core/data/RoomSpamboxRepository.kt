@@ -80,6 +80,11 @@ class RoomSpamboxRepository(
                     senderDestination = row.senderDestination,
                     snippet = row.snippet?.let { concatenatedPartsToText(it) },
                     receivedTimestamp = row.receivedTimestamp ?: 0L,
+                    verdict = runCatching { SpamVerdict.valueOf(row.verdict ?: "") }
+                        .getOrDefault(SpamVerdict.UNKNOWN),
+                    score = row.score.coerceIn(0f, 1f),
+                    source = runCatching { SpamSource.valueOf(row.source ?: "") }
+                        .getOrDefault(SpamSource.NONE),
                 )
             }
         }

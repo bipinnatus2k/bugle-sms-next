@@ -87,6 +87,24 @@ interface SettingsRepository {
 
     suspend fun setSwipeToDelete(enabled: Boolean)
 
+    /**
+     * 自定义拦截规则总开关(全局;关 = 垃圾自定义规则与发件人名单不进分析快照,
+     * 内置词表/管线照常)。与 per-sub 的 [setSpamFilter] 分层:本开关关的是用户自
+     * 定义规则那一层,不关内置拦截判定本身。DataStore 活流,拦截规则屏切换即时生效
+     * (缓存下条短信即按新开关);缺键默认开。
+     */
+    fun observeInterceptRulesEnabled(): Flow<Boolean>
+
+    suspend fun setInterceptRulesEnabled(enabled: Boolean)
+
+    /**
+     * 自定义验证码规则总开关(全局;关 = 仅内置验证码管线,自定义规则库不参与提取)。
+     * 与拦截总开关独立(验证码提取不属拦截语义);DataStore 活流,缺键默认开。
+     */
+    fun observeCodeRulesEnabled(): Flow<Boolean>
+
+    suspend fun setCodeRulesEnabled(enabled: Boolean)
+
     /** hub 行流(旧 SettingsData 自参与者 loader;实现过滤活动订阅并按 旧 197-225 行 排布)。 */
     fun observeSelfRows(): Flow<List<SettingsSelfRow>>
 

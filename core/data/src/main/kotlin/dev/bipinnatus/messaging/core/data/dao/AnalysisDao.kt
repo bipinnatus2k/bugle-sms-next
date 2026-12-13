@@ -65,7 +65,8 @@ interface AnalysisDao {
     @Query(
         "SELECT m._id AS messageId, m.conversation_id AS conversationId, " +
             "p.display_destination AS senderDestination, texts.parts_texts AS snippet, " +
-            "m.received_timestamp AS receivedTimestamp " +
+            "m.received_timestamp AS receivedTimestamp, " +
+            "ma.spam_verdict AS verdict, ma.spam_score AS score, ma.spam_source AS source " +
             "FROM message_analysis ma " +
             "JOIN messages m ON m._id = ma.message_id " +
             "LEFT JOIN participants p ON p._id = m.sender_id " +
@@ -128,6 +129,12 @@ data class SpamRow(
     val senderDestination: String?,
     val snippet: String?,
     val receivedTimestamp: Long,
+    /** 判定名(SPAM/CLEAN/UNKNOWN;UI 分档依据)。 */
+    val verdict: String?,
+    /** 置信度 0..1。 */
+    val score: Float,
+    /** 来源名(RULES/MODEL/NONE)。 */
+    val source: String?,
 )
 
 /**

@@ -31,6 +31,12 @@ data class SpamMessage(
     val snippet: String?,
     /** 接收时间(epoch ms)。 */
     val receivedTimestamp: Long,
+    /** 拦截判定(纯观测;UI 呈现「已确认/疑似」分档的依据)。 */
+    val verdict: SpamVerdict = SpamVerdict.UNKNOWN,
+    /** 拦截置信度 0..1(观测);UI 进度条/百分比的来源。 */
+    val score: Float = 0f,
+    /** 判定来源(规则/模型/手动);UI 依据文案的来源。 */
+    val source: SpamSource = SpamSource.NONE,
 )
 
 /**

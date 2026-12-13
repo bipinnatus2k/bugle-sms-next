@@ -62,6 +62,16 @@ class ConversationListViewModelTest {
             isDefaultSmsApp = true, defaultSmsAppLabel = "x", sendSound = false, swipeToDelete = swipeFlow.value,
         )
         override suspend fun setSwipeToDelete(enabled: Boolean) { swipeFlow.value = enabled }
+
+        // 补接口新成员(u10 总开关;本测试不触达)。
+        override fun observeInterceptRulesEnabled(): kotlinx.coroutines.flow.Flow<Boolean> =
+            kotlinx.coroutines.flow.flowOf(true)
+
+        override suspend fun setInterceptRulesEnabled(enabled: Boolean) = Unit
+        override fun observeCodeRulesEnabled(): kotlinx.coroutines.flow.Flow<Boolean> =
+            kotlinx.coroutines.flow.flowOf(true)
+
+        override suspend fun setCodeRulesEnabled(enabled: Boolean) = Unit
         override fun observeSelfRows(): kotlinx.coroutines.flow.Flow<
             List<dev.bipinnatus.messaging.core.domain.SettingsSelfRow>> = kotlinx.coroutines.flow.flowOf(emptyList())
         override suspend fun getSubscriptionSettings(subId: Int)

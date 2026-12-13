@@ -426,8 +426,9 @@ object DataModule {
     @Singleton
     fun interceptRulesCache(
         database: BugleDatabase,
+        dataStore: MessagingDataStore,
     ): dev.bipinnatus.messaging.core.domain.InterceptRulesSource =
-        dev.bipinnatus.messaging.core.data.InterceptRulesCache(database.interceptRuleDao())
+        dev.bipinnatus.messaging.core.data.InterceptRulesCache(database.interceptRuleDao(), dataStore)
 
     /** u11:自适应模型字节持久化(filesDir;失败语义见域契约 KDoc)。 */
     @Provides

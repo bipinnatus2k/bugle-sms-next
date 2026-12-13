@@ -1,8 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- u9 T4: spambox screen -->
-    <string name="spambox_title">Spam</string>
+    <!-- u9 T4: intercepted (was spambox) screen; renamed to avoid confusion with trash -->
+    <string name="spambox_title">Blocked</string>
+    <string name="spambox_subtitle">%1$s blocked · auto-delete after 30 days</string>
     <string name="spambox_empty">No blocked messages</string>
+    <string name="spambox_empty_hint">Different from messages you delete yourself: blocking is automatic isolation.</string>
     <string name="spambox_unknown_sender">Unknown sender</string>
     <string name="spambox_action_not_spam">Not spam</string>
     <string name="spambox_action_delete">Delete</string>
@@ -10,4 +12,40 @@
     <string name="spambox_not_spam_allow_sender">Also allow this sender (never intercept)</string>
     <string name="spambox_confirm">Confirm</string>
     <string name="spambox_cancel">Cancel</string>
+    <string name="spambox_search_hint">Search sender or content</string>
+    <string name="spambox_filter_all">All</string>
+    <string name="spambox_filter_suspect">Suspect</string>
+    <string name="spambox_filter_confirmed">Confirmed</string>
+    <string name="spambox_tier_confirmed">Confirmed spam</string>
+    <string name="spambox_tier_suspect">Suspected marketing</string>
+    <string name="spambox_score">Confidence %1$s</string>
+    <string name="spambox_delete_title">Delete this message?</string>
+    <string name="spambox_delete_body">This cannot be undone and will not appear in the conversation.</string>
+    <string name="spambox_selected">%1$s selected</string>
+    <string name="spambox_select_all">Select all</string>
+    <string name="spambox_batch_restore">Restore</string>
+    <string name="spambox_loading">Loading blocked messages…</string>
+    <string name="spambox_load_failed">Could not load blocked messages</string>
+    <string name="spambox_load_failed_hint">The local database is temporarily unavailable. Blocked messages are unaffected; try again.</string>
+    <string name="spambox_retry">Retry</string>
+    <string name="spambox_no_result">No matching messages</string>
+    <string name="spambox_no_result_hint">No blocked messages match “%1$s”. Try different keywords.</string>
+    <string name="spambox_clear_search">Clear search</string>
+    <string name="spambox_deleted_snack">Deleted</string>
+    <string name="spambox_restored_snack">Restored to conversation</string>
+    <string name="spambox_batch_deleted_snack">Deleted %1$s blocked messages</string>
+    <string name="spambox_batch_restored_snack">Restored %1$s messages</string>
+    <string name="spambox_undo">Undo</string>
+    <string name="spambox_tip_retain_title">Auto-delete</string>
+    <string name="spambox_tip_retain_body">Messages blocked for more than 30 days are deleted automatically (restorable within the retention period). Unrelated to messages you delete yourself into trash — these never entered a conversation.</string>
+    <string name="spambox_basis">Basis</string>
+    <string name="spambox_basis_model">Model</string>
+    <string name="spambox_basis_rules">Rules</string>
+    <string name="spambox_basis_manual">Marked manually</string>
+    <string name="spambox_basis_unknown">Unknown</string>
+    <string name="spambox_back_to_list">Back to conversations</string>
+    <string name="spambox_overflow_content_desc">More options</string>
+    <string name="spambox_search_content_desc">Search</string>
+    <string name="spambox_clear_search_content_desc">Clear search</string>
+    <string name="spambox_exit_selection_content_desc">Exit selection</string>
 </resources>

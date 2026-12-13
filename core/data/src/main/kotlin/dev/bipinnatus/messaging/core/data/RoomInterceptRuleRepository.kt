@@ -29,7 +29,9 @@ import dev.bipinnatus.messaging.core.domain.SenderVerdict
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import dev.bipinnatus.messaging.core.data.datastore.MessagingDataStore
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -53,6 +55,7 @@ class InterceptRulesSnapshot(
  */
 class InterceptRulesCache(
     private val dao: InterceptRuleDao,
+    private val dataStore: MessagingDataStore? = null,
 ) : InterceptRulesSource {
 
     @Volatile
@@ -62,28 +65,52 @@ class InterceptRulesCache(
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     init {
+        // 两域总开关(全局):关 = 对应规则不进快照(内置管线/词表照常)。
+        // dataStore 为 null = 测试/旧装配回退(恒开)。
+        val codeEnabled = dataStore?.observeCodeRulesEnabled()
+        val spamEnabled = dataStore?.observeInterceptRulesEnabled()
         scope.launch {
-            dao.observeCodeRules().map { rows ->
-                rows.map {
-                    CustomCodeRule(it.id, it.keyword, it.candidateRegex, it.senderPattern)
-                }
-            }.collect { codeRules ->
-                publish(codeRules = codeRules)
+            if (codeEnabled == null) {
+                dao.observeCodeRules().map { rows ->
+                    rows.map {
+                        CustomCodeRule(it.id, it.keyword, it.candidateRegex, it.senderPattern)
+                    }
+                }.collect { codeRules -> publish(codeRules = codeRules) }
+            } else {
+                combine(dao.observeCodeRules(), codeEnabled) { rows, enabled ->
+                    if (enabled) {
+                        rows.map {
+                            CustomCodeRule(it.id, it.keyword, it.candidateRegex, it.senderPattern)
+                        }
+                    } else {
+                        emptyList()
+                    }
+                }.collect { codeRules -> publish(codeRules = codeRules) }
             }
         }
         scope.launch {
-            dao.observeSpamRules().map { rows ->
-                rows.map {
-                    CustomSpamRule(it.id, it.pattern, it.isRegex, it.weight)
-                }
-            }.collect { spamRules ->
-                publish(spamRules = spamRules)
+            val spamFlow = dao.observeSpamRules().map { rows ->
+                rows.map { CustomSpamRule(it.id, it.pattern, it.isRegex, it.weight) }
+            }
+            if (spamEnabled == null) {
+                spamFlow.collect { publish(spamRules = it) }
+            } else {
+                combine(spamFlow, spamEnabled) { rules, enabled ->
+                    if (enabled) rules else emptyList()
+                }.collect { publish(spamRules = it) }
             }
         }
         scope.launch {
-            dao.observeSenderRules().collect { rows ->
-                // u10 收尾:键归一化 + 白优先合并(跨形态重复见 [interceptSenderRuleMap])。
-                publish(senderRules = interceptSenderRuleMap(rows))
+            // 名单与垃圾规则同属拦截域,同吃 spamEnabled;独立协程收集——与上同
+            // 协程顺序收集时 combine 永不返回,名单流会被饿死(rev.2 自查修正)。
+            val senderFlow = dao.observeSenderRules()
+                .map { rows -> interceptSenderRuleMap(rows) }
+            if (spamEnabled == null) {
+                senderFlow.collect { publish(senderRules = it) }
+            } else {
+                combine(senderFlow, spamEnabled) { rules, enabled ->
+                    if (enabled) rules else emptyMap()
+                }.collect { publish(senderRules = it) }
             }
         }
     }

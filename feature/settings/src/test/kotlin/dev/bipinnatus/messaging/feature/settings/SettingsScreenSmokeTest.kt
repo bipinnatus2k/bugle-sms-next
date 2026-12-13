@@ -40,6 +40,16 @@ class SettingsScreenSmokeTest {
 
         override suspend fun setSendSound(enabled: Boolean) = Unit
         override suspend fun setSwipeToDelete(enabled: Boolean) = Unit
+
+        // 补接口新成员(u10 总开关;本测试不触达)。
+        override fun observeInterceptRulesEnabled(): kotlinx.coroutines.flow.Flow<Boolean> =
+            kotlinx.coroutines.flow.flowOf(true)
+
+        override suspend fun setInterceptRulesEnabled(enabled: Boolean) = Unit
+        override fun observeCodeRulesEnabled(): kotlinx.coroutines.flow.Flow<Boolean> =
+            kotlinx.coroutines.flow.flowOf(true)
+
+        override suspend fun setCodeRulesEnabled(enabled: Boolean) = Unit
         override suspend fun getSubscriptionSettings(subId: Int) = SubscriptionSettings(
             subId = subId, groupMmsAllowed = true, deliveryReportsAllowed = true,
             groupMmsEnabled = true, displayPhoneNumber = "+8610086",

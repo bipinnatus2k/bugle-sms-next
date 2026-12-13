@@ -41,6 +41,7 @@ import dev.bipinnatus.messaging.core.domain.CustomCodeRule
 import dev.bipinnatus.messaging.core.domain.CustomSpamRule
 import dev.bipinnatus.messaging.core.domain.InterceptRuleRepository
 import dev.bipinnatus.messaging.core.domain.SenderRule
+import dev.bipinnatus.messaging.core.domain.SettingsRepository
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
@@ -68,11 +69,21 @@ fun InterceptRulesScreen(
         val codeRules by viewModel.codeRules.collectAsStateWithLifecycle()
         val spamRules by viewModel.spamRules.collectAsStateWithLifecycle()
         val senderRules by viewModel.senderRules.collectAsStateWithLifecycle()
+        val codeRulesEnabled by viewModel.codeRulesEnabled.collectAsStateWithLifecycle()
+        val interceptRulesEnabled by viewModel.interceptRulesEnabled.collectAsStateWithLifecycle()
 
         LazyColumn(modifier = modifier) {
-            codeRulesSection(codeRules, viewModel::addCodeRule, viewModel::removeCodeRule)
+            codeRulesSection(
+                codeRules,
+                codeRulesEnabled,
+                viewModel::setCodeRulesEnabled,
+                viewModel::addCodeRule,
+                viewModel::removeCodeRule,
+            )
             spamRulesSection(
                 spamRules,
+                interceptRulesEnabled,
+                viewModel::setInterceptRulesEnabled,
                 onAdd = { pattern, isRegex, strong ->
                     viewModel.addSpamRule(pattern, isRegex, if (strong) 2 else 1)
                 },
@@ -88,10 +99,20 @@ fun InterceptRulesScreen(
 
 private fun LazyListScope.codeRulesSection(
     rules: List<CustomCodeRule>,
+    masterEnabled: Boolean,
+    onMasterChange: (Boolean) -> Unit,
     onAdd: (keyword: String, regex: String, sender: String) -> Unit,
     onDelete: (Long) -> Unit,
 ) {
     item { SectionHeader(stringResource(R.string.intercept_code_rules_section)) }
+    item {
+        SwitchRow(
+            title = stringResource(R.string.intercept_master_code_title),
+            summary = stringResource(R.string.intercept_master_code_summary),
+            checked = masterEnabled,
+            onCheckedChange = onMasterChange,
+        )
+    }
     item { CodeRuleAddCard(onAdd = onAdd) }
     items(rules, key = { it.id }) { rule ->
         RuleRow(
@@ -104,10 +125,20 @@ private fun LazyListScope.codeRulesSection(
 
 private fun LazyListScope.spamRulesSection(
     rules: List<CustomSpamRule>,
+    masterEnabled: Boolean,
+    onMasterChange: (Boolean) -> Unit,
     onAdd: (pattern: String, isRegex: Boolean, strong: Boolean) -> Unit,
     onDelete: (Long) -> Unit,
 ) {
     item { SectionHeader(stringResource(R.string.intercept_spam_rules_section)) }
+    item {
+        SwitchRow(
+            title = stringResource(R.string.intercept_master_spam_title),
+            summary = stringResource(R.string.intercept_master_spam_summary),
+            checked = masterEnabled,
+            onCheckedChange = onMasterChange,
+        )
+    }
     item { SpamRuleAddCard(onAdd = onAdd) }
     items(rules, key = { it.id }) { rule ->
         RuleRow(
@@ -289,6 +320,7 @@ private fun RuleRow(title: String, summary: String, onDelete: () -> Unit) {
 @HiltViewModel
 class InterceptRulesViewModel @Inject constructor(
     private val repository: InterceptRuleRepository,
+    private val settingsRepository: SettingsRepository,
 ) : ViewModel() {
 
     val codeRules: StateFlow<List<CustomCodeRule>> =
@@ -332,5 +364,29 @@ class InterceptRulesViewModel @Inject constructor(
 
     fun removeSenderRule(destination: String) {
         viewModelScope.launch { repository.removeSenderRule(destination) }
+    }
+
+    /** 自定义验证码规则总开关(关 = 自定义规则不进缓存快照,内置提取照常)。 */
+    val codeRulesEnabled: StateFlow<Boolean> =
+        settingsRepository.observeCodeRulesEnabled().stateIn(
+            viewModelScope,
+            SharingStarted.Eagerly,
+            true,
+        )
+
+    fun setCodeRulesEnabled(enabled: Boolean) {
+        viewModelScope.launch { settingsRepository.setCodeRulesEnabled(enabled) }
+    }
+
+    /** 拦截域总开关(关 = 垃圾自定义规则与白/黑名单不进快照,内置拦截照常)。 */
+    val interceptRulesEnabled: StateFlow<Boolean> =
+        settingsRepository.observeInterceptRulesEnabled().stateIn(
+            viewModelScope,
+            SharingStarted.Eagerly,
+            true,
+        )
+
+    fun setInterceptRulesEnabled(enabled: Boolean) {
+        viewModelScope.launch { settingsRepository.setInterceptRulesEnabled(enabled) }
     }
 }

@@ -6,7 +6,6 @@ import dev.bipinnatus.messaging.core.data.entity.InterceptSenderRuleEntity
 import dev.bipinnatus.messaging.core.data.entity.InterceptSpamRuleEntity
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.emptyFlow
 
 /**
  * u10 收尾测试替身:发送人流可推 + 写面记录(缓存/R 仓库测试共用,不触 Room)。
@@ -14,12 +13,16 @@ import kotlinx.coroutines.flow.emptyFlow
 internal class RecordingInterceptRuleDao : InterceptRuleDao {
 
     val senders = MutableStateFlow<List<InterceptSenderRuleEntity>>(emptyList())
+
+    // u10 总开关用例需要可推流(原 emptyFlow 只满足名单读面测试)。
+    val codeRulesFlow = MutableStateFlow<List<InterceptCodeRuleEntity>>(emptyList())
+    val spamRulesFlow = MutableStateFlow<List<InterceptSpamRuleEntity>>(emptyList())
     val inserted = mutableListOf<InterceptSenderRuleEntity>()
     val deleted = mutableListOf<String>()
 
-    override fun observeCodeRules(): Flow<List<InterceptCodeRuleEntity>> = emptyFlow()
+    override fun observeCodeRules(): Flow<List<InterceptCodeRuleEntity>> = codeRulesFlow
 
-    override fun observeSpamRules(): Flow<List<InterceptSpamRuleEntity>> = emptyFlow()
+    override fun observeSpamRules(): Flow<List<InterceptSpamRuleEntity>> = spamRulesFlow
 
     override fun observeSenderRules(): Flow<List<InterceptSenderRuleEntity>> = senders
 

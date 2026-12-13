@@ -143,3 +143,31 @@ InterceptRuleRepository(写面 + 活流):
 **残留**:系统 locale 非常规号码(短号)不归一——同形态两侧仍精确匹配,属既定
 边界;发件人规则库跨形态重复行的 UI 归并(同发现人两行展示)不做,匹配面已
 白优先。
+
+## 6. 两域总开关 + 已拦截屏重设计收尾(2026-12-13,worktree ticket/spam-filter)
+
+**动因**:已拦截屏重设计(骨架/错误/搜索/分档/多选/批量,SpamboxUiState)与两域
+总开关键(custom_intercept_rules_enabled / custom_code_rules_enabled)已落一半但
+未接通:Entries 绑定停在旧签名、测试停在旧形态、开关无 UI 入口。本批接通收尾。
+
+**实现**:
+- 总开关域契约在 `:core:domain` SettingsRepository(observe/set ×2,仿 swipe
+  先例);`:app` DataStoreSettingsRepositoryImpl 转发 DataStore(新键无 legacy
+  镜像);拦截规则屏两 section 顶部加开关行(复用内部化 SwitchRow)。
+- InterceptRulesCache 按开关过滤三流快照;**名单与垃圾规则必须独立协程收集**
+  ——初版同协程顺序收集时 combine(spamFlow) 永不返回,名单流被饿死(rev.2
+  自查修正,已加回归用例)。
+- SpamboxEntries 补齐 13 回调绑定;SpamboxScreenTest 改吃 SpamboxUiState,
+  删除链路因新行更高改单行用例(双行第二行删除钮落小窗可视区外,performClick
+  按语义中心真实触摸被裁)。
+- 已拦截屏清理:裸 dp 全令牌化、顶栏空转搜索图标撤除(搜索常驻内容区)、
+  单条/批量删除确认后补 snackbar 反馈(文案资源既有)。
+- SpamMessage 补 verdict/score/source 观测字段(AnalysisDao 同步透出),
+  行面 TierChip/ScoreChip/ConfidenceBar 呈现。
+
+**测试**:InterceptRulesCacheTest +2(整类转 Robolectric 以跑真 DataStore)、
+spambox 4/4、settings/conversationlist 替身随接口扩容补齐;detekt 全绿、
+assembleDebug 成功。真机复测(开关切换即时性/已拦截屏交互)待装机。
+
+**残留登记**:T5 异步 tag 腿(u9 §3.6)、负规则(u10 §4)、D1 模型状态卡(u11 §4)
+仍按原票后置,各建新票,不在本批。

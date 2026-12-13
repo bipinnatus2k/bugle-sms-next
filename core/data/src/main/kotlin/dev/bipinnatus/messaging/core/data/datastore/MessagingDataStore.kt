@@ -96,6 +96,22 @@ class MessagingDataStore private constructor(
     fun observeSwipeToDelete(): Flow<Boolean> =
         dataStore.data.map { prefs -> prefs[KEY_SWIPE_DELETE] ?: false }
 
+    /** 自定义拦截规则总开关(全局;关 = 仅内置管线)。默认开(行在即生效的旧语义)。 */
+    fun observeInterceptRulesEnabled(): Flow<Boolean> =
+        dataStore.data.map { prefs -> prefs[KEY_INTERCEPT_RULES_ENABLED] ?: true }
+
+    suspend fun setInterceptRulesEnabled(value: Boolean) {
+        dataStore.edit { prefs -> prefs[KEY_INTERCEPT_RULES_ENABLED] = value }
+    }
+
+    /** 自定义验证码规则总开关(全局;关 = 仅内置词表)。默认开。 */
+    fun observeCodeRulesEnabled(): Flow<Boolean> =
+        dataStore.data.map { prefs -> prefs[KEY_CODE_RULES_ENABLED] ?: true }
+
+    suspend fun setCodeRulesEnabled(value: Boolean) {
+        dataStore.edit { prefs -> prefs[KEY_CODE_RULES_ENABLED] = value }
+    }
+
     /** 偏好迁移版本(S7a/P6;0/缺 = 未迁移,1 = 已迁)。 */
     suspend fun getPrefsMigrationVersion(): Int =
         dataStore.data.first()[KEY_PREFS_MIGRATION_VERSION] ?: 0
@@ -147,6 +163,14 @@ class MessagingDataStore private constructor(
         /** 偏好迁移版本键(S7a/P6 新键)。 */
         val KEY_PREFS_MIGRATION_VERSION: Preferences.Key<Int> =
             intPreferencesKey("prefs_migration_version")
+
+        /** 自定义拦截规则总开关键(新键;缺 = 开)。 */
+        val KEY_INTERCEPT_RULES_ENABLED: Preferences.Key<Boolean> =
+            booleanPreferencesKey("custom_intercept_rules_enabled")
+
+        /** 自定义验证码规则总开关键(新键;缺 = 开)。 */
+        val KEY_CODE_RULES_ENABLED: Preferences.Key<Boolean> =
+            booleanPreferencesKey("custom_code_rules_enabled")
 
         /** 小部件绑定键前缀(S7a/P6;完整键 = 前缀 + appWidgetId,对应旧 "conversation_id<id>")。 */
         fun widgetConversationKey(appWidgetId: Int): Preferences.Key<String> =

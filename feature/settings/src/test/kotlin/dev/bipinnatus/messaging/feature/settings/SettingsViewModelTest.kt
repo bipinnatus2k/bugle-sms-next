@@ -53,6 +53,22 @@ class SettingsViewModelTest {
             calls += "swipe=$enabled"; general = general.copy(swipeToDelete = enabled)
         }
 
+        // 补接口新成员(u10 总开关;本测试不触达)。
+        val interceptRulesFlow = MutableStateFlow(true)
+        val codeRulesFlow = MutableStateFlow(true)
+
+        override fun observeInterceptRulesEnabled(): Flow<Boolean> = interceptRulesFlow
+
+        override suspend fun setInterceptRulesEnabled(enabled: Boolean) {
+            calls += "interceptRules=$enabled"; interceptRulesFlow.value = enabled
+        }
+
+        override fun observeCodeRulesEnabled(): Flow<Boolean> = codeRulesFlow
+
+        override suspend fun setCodeRulesEnabled(enabled: Boolean) {
+            calls += "codeRules=$enabled"; codeRulesFlow.value = enabled
+        }
+
         override fun observeSelfRows(): Flow<List<SettingsSelfRow>> = selfRows
         override suspend fun getSubscriptionSettings(subId: Int): SubscriptionSettings =
             subscription.copy(subId = subId)
