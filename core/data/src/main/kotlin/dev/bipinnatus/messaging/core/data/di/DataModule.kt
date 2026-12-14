@@ -114,6 +114,7 @@ object DataModule {
                 BugleDatabase.MIGRATION_4_5,
                 BugleDatabase.MIGRATION_5_6,
                 BugleDatabase.MIGRATION_6_7,
+                BugleDatabase.MIGRATION_7_8,
             ),
         )
 

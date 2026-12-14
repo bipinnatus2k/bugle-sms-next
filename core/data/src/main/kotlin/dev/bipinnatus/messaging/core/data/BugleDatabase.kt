@@ -60,13 +60,14 @@ import dev.bipinnatus.messaging.core.data.view.DraftPartsView
         dev.bipinnatus.messaging.core.data.entity.InterceptSpamRuleEntity::class,
         dev.bipinnatus.messaging.core.data.entity.InterceptSenderRuleEntity::class,
         dev.bipinnatus.messaging.core.data.entity.AnalysisFeedbackEntity::class,
+        dev.bipinnatus.messaging.core.data.entity.InterceptExemptRuleEntity::class,
     ],
     views = [
         ConversationListView::class,
         ConversationImagePartsView::class,
         DraftPartsView::class,
     ],
-    version = 7,
+    version = 8,
     exportSchema = true,
 )
 abstract class BugleDatabase : RoomDatabase() {
@@ -233,6 +234,19 @@ abstract class BugleDatabase : RoomDatabase() {
                         "`_id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
                         "`message_id` INTEGER NOT NULL, `event` TEXT NOT NULL, " +
                         "`previous_verdict` TEXT, `created_at` INTEGER NOT NULL)",
+                )
+            }
+        }
+
+        /**
+         * u14 schema:负规则豁免词表(纯 CREATE TABLE,无回填;兑现 u10 §4 后置)。
+         */
+        val MIGRATION_7_8 = object : androidx.room.migration.Migration(7, 8) {
+            override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `intercept_exempt_rules` (" +
+                        "`_id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                        "`pattern` TEXT NOT NULL, `is_regex` INTEGER NOT NULL)",
                 )
             }
         }

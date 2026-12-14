@@ -17,11 +17,13 @@ package dev.bipinnatus.messaging.core.data
 
 import dev.bipinnatus.messaging.core.data.dao.InterceptRuleDao
 import dev.bipinnatus.messaging.core.data.entity.InterceptCodeRuleEntity
+import dev.bipinnatus.messaging.core.data.entity.InterceptExemptRuleEntity
 import dev.bipinnatus.messaging.core.data.entity.InterceptSenderRuleEntity
 import dev.bipinnatus.messaging.core.data.entity.InterceptSpamRuleEntity
 import dev.bipinnatus.messaging.core.data.intercept.interceptSenderRuleMap
 import dev.bipinnatus.messaging.core.data.intercept.normalizeSenderDestination
 import dev.bipinnatus.messaging.core.domain.CustomCodeRule
+import dev.bipinnatus.messaging.core.domain.CustomExemptRule
 import dev.bipinnatus.messaging.core.domain.CustomSpamRule
 import dev.bipinnatus.messaging.core.domain.InterceptRuleRepository
 import dev.bipinnatus.messaging.core.domain.InterceptRulesSource
@@ -44,6 +46,8 @@ class InterceptRulesSnapshot(
     val spamRules: List<CustomSpamRule>,
     /** destination → allow(白 true);查无 = null(NEUTRAL)。 */
     val senderRules: Map<String, Boolean>,
+    /** u14 负规则豁免词表(空 = 无豁免)。 */
+    val exemptRules: List<CustomExemptRule> = emptyList(),
 )
 
 /**
@@ -57,7 +61,7 @@ class InterceptRulesCache(
 
     @Volatile
     private var snapshot: InterceptRulesSnapshot =
-        InterceptRulesSnapshot(emptyList(), emptyList(), emptyMap())
+        InterceptRulesSnapshot(emptyList(), emptyList(), emptyMap(), emptyList())
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
@@ -80,6 +84,16 @@ class InterceptRulesCache(
                 publish(spamRules = spamRules)
             }
         }
+        // u14:豁免词独立协程收集(同 spam 流隔离纪律——顺序 combine 会饿死后续流)。
+        scope.launch {
+            dao.observeExemptRules().map { rows ->
+                rows.map {
+                    CustomExemptRule(it.id, it.pattern, it.isRegex)
+                }
+            }.collect { exemptRules ->
+                publish(exemptRules = exemptRules)
+            }
+        }
         scope.launch {
             dao.observeSenderRules().collect { rows ->
                 // u10 收尾:键归一化 + 白优先合并(跨形态重复见 [interceptSenderRuleMap])。
@@ -88,13 +102,14 @@ class InterceptRulesCache(
         }
     }
 
-    /** 局部更新:仅覆写给定面,其余面沿用当前快照(三流各自失效互不重置)。
-     *  synchronized = 读改写原子化(rev.1):@Volatile 只保可见性,三 collector 并发
+    /** 局部更新:仅覆写给定面,其余面沿用当前快照(四流各自失效互不重置)。
+     *  synchronized = 读改写原子化(rev.1):@Volatile 只保可见性,多 collector 并发
      *  publish 时后者会整快照覆盖前者——锁住 RMW 消除丢失更新(code-review rev.1)。 */
     private fun publish(
         codeRules: List<CustomCodeRule>? = null,
         spamRules: List<CustomSpamRule>? = null,
         senderRules: Map<String, Boolean>? = null,
+        exemptRules: List<CustomExemptRule>? = null,
     ) {
         synchronized(this) {
             val current = snapshot
@@ -102,6 +117,7 @@ class InterceptRulesCache(
                 codeRules = codeRules ?: current.codeRules,
                 spamRules = spamRules ?: current.spamRules,
                 senderRules = senderRules ?: current.senderRules,
+                exemptRules = exemptRules ?: current.exemptRules,
             )
         }
     }
@@ -109,6 +125,8 @@ class InterceptRulesCache(
     override fun codeRules(): List<CustomCodeRule> = snapshot.codeRules
 
     override fun spamRules(): List<CustomSpamRule> = snapshot.spamRules
+
+    override fun exemptRules(): List<CustomExemptRule> = snapshot.exemptRules
 
     /** 白优先于黑(归一化键合并已显式落实;此处再守护单键语义)。
      *  空表短路:规则库为空(常见态)时接收线程零号码解析成本。 */
@@ -139,6 +157,11 @@ class InterceptRuleRepositoryImpl(
     override fun observeSpamRules(): Flow<List<CustomSpamRule>> =
         dao.observeSpamRules().map { rows ->
             rows.map { CustomSpamRule(it.id, it.pattern, it.isRegex, it.weight) }
+        }
+
+    override fun observeExemptRules(): Flow<List<CustomExemptRule>> =
+        dao.observeExemptRules().map { rows ->
+            rows.map { CustomExemptRule(it.id, it.pattern, it.isRegex) }
         }
 
     override fun observeSenderRules(): Flow<List<dev.bipinnatus.messaging.core.domain.SenderRule>> =
@@ -173,6 +196,18 @@ class InterceptRuleRepositoryImpl(
 
     override suspend fun removeSpamRule(id: Long) = withContext(Dispatchers.IO) {
         dao.deleteSpamRule(id)
+    }
+
+    /** u14:豁免词新增(关键词/正则同表,isRegex 分形态)。 */
+    override suspend fun addExemptRule(pattern: String, isRegex: Boolean): Long =
+        withContext(Dispatchers.IO) {
+            dao.insertExemptRule(
+                InterceptExemptRuleEntity(pattern = pattern, isRegex = isRegex),
+            )
+        }
+
+    override suspend fun removeExemptRule(id: Long) = withContext(Dispatchers.IO) {
+        dao.deleteExemptRule(id)
     }
 
     override suspend fun setSenderRule(destination: String, allow: Boolean) =

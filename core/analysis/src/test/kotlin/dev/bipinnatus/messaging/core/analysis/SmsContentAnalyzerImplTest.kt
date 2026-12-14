@@ -18,8 +18,10 @@ class SmsContentAnalyzerImplTest {
         code: (sender: String, body: String) -> String? = { _, _ -> null },
         spam: SpamEvaluation = SpamEvaluation(0, false, 0f),
         modelScore: (String) -> Float? = { null },
+        exempt: (String) -> Boolean = { false },
         timeoutMillis: Long = DEFAULT_TEST_TIMEOUT_MILLIS,
-    ): SmsContentAnalyzerImpl = SmsContentAnalyzerImpl(code, { spam }, modelScore, timeoutMillis)
+    ): SmsContentAnalyzerImpl =
+        SmsContentAnalyzerImpl(code, { spam }, modelScore, exempt, timeoutMillis)
 
     @Test
     fun spamVerdictPassesThroughWithRulesSource() = runTest {
@@ -111,6 +113,52 @@ class SmsContentAnalyzerImplTest {
         // UNKNOWN = 分析失败(超时/异常),失败安全语义不允许模型晋升。
         val result = analyzer(timeoutMillis = 0).analyze("10086", "任何正文", 4)
         assertEquals(MessageAnalysis.unknown(), result)
+    }
+
+    // ---- u14:负规则强豁免(命中豁免词一票否决;仅次于码守卫)-----------------
+
+    @Test
+    fun exemptOverridesRulesSpam() = runTest {
+        // 豁免命中:规则 SPAM 被压回 CLEAN;计分保留观测,source 仍 RULES(命中事实)。
+        val result = analyzer(
+            spam = SpamEvaluation(2, true, 1f),
+            exempt = { true },
+        ).analyze("10690", "银行回T退订通知", 4)
+        assertEquals(SpamVerdict.CLEAN, result.spamVerdict)
+        assertEquals(SpamSource.RULES, result.spamSource)
+        assertEquals(1f, result.spamScore, 0.001f)
+    }
+
+    @Test
+    fun exemptBlocksModelPromotion() = runTest {
+        // 豁免同时挡模型晋升(强豁免 = 用户意志,规则/模型双双不得拦)。
+        val result = analyzer(
+            spam = SpamEvaluation(0, false, 0f),
+            modelScore = { 0.99f },
+            exempt = { true },
+        ).analyze("10086", "含豁免词的正文", 4)
+        assertEquals(SpamVerdict.CLEAN, result.spamVerdict)
+    }
+
+    @Test
+    fun codeGuardStillWinsWithExempt() = runTest {
+        // 码守卫与豁免同命中:仍 CLEAN 且验证码保留(守卫优先,豁免不吞码)。
+        val result = analyzer(
+            code = { _, _ -> "4321" },
+            spam = SpamEvaluation(2, true, 1f),
+            exempt = { true },
+        ).analyze("10690", "验证码4321回T退订", 4)
+        assertEquals(SpamVerdict.CLEAN, result.spamVerdict)
+        assertEquals("4321", result.verificationCode)
+    }
+
+    @Test
+    fun exemptMissFallsThroughToRules() = runTest {
+        val result = analyzer(
+            spam = SpamEvaluation(2, true, 1f),
+            exempt = { false },
+        ).analyze("10690", "回T退订", 4)
+        assertEquals(SpamVerdict.SPAM, result.spamVerdict)
     }
 
     private companion object {

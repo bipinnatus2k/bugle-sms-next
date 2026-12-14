@@ -15,6 +15,7 @@
  */
 package dev.bipinnatus.messaging.core.analysis
 
+import dev.bipinnatus.messaging.core.domain.CustomExemptRule
 import dev.bipinnatus.messaging.core.domain.CustomSpamRule
 
 /**
@@ -47,12 +48,28 @@ data class SpamEvaluation(
  * 与内置同一条计分管线、同阈值裁决;hits 记 `自定义:pattern×w` 与内置词条并列。
  * 正则编译异常按「规则无效」跳过(用户手滑的正则不炸计分)。
  *
+ * **u14 负规则强豁免**([exemptHits]):命中任一豁免词即一票否决(分析器置 CLEAN,
+ * 压过计分与模型晋升);豁免为独立谓词面,不进 points/hits(观测面仍看计分原样)。
+ *
  * 刻意不做(票面 §3.1 范围裁定):发送方地址特征(银行/运营商通知同为 106/95 短号,
  *  地址维度误伤不可控);URL 特征(正规短信普遍带链)。模型特征位留给 T6。
  */
 class SpamRulesEngine(
     private val customSpamRules: () -> List<CustomSpamRule> = { emptyList() },
+    private val customExemptRules: () -> List<CustomExemptRule> = { emptyList() },
 ) {
+
+    /**
+     * u14:强豁免判定(任一豁免词命中;坏正则按无效跳过,与计分同纪律)。
+     * 空 pattern 恒不命中(`"" in body` 恒真会全豁免——防御性守门,rev.1)。
+     */
+    fun exemptHits(body: String): Boolean = customExemptRules().any { rule ->
+        rule.pattern.isNotEmpty() && if (rule.isRegex) {
+            runCatching { Regex(rule.pattern).containsMatchIn(body) }.getOrDefault(false)
+        } else {
+            rule.pattern in body
+        }
+    }
 
     /**
      * 对 [body] 计分。纯函数:无 IO、无异常出口、大小写敏感(中文词表无大小写面);

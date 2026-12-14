@@ -147,4 +147,33 @@ class SpamRulesEngineTest {
         assertFalse(evaluation.isSpam)
         assertEquals(0, evaluation.points)
     }
+
+    // ---- u14:负规则豁免谓词(强豁免独立面;不进计分)-------------------------
+
+    private fun exemptEngine(vararg rules: dev.bipinnatus.messaging.core.domain.CustomExemptRule) =
+        SpamRulesEngine(customExemptRules = { rules.toList() })
+
+    @Test
+    fun exemptKeywordHit_returnsTrue() {
+        val engine = exemptEngine(
+            dev.bipinnatus.messaging.core.domain.CustomExemptRule(id = 1, pattern = "还款提醒"),
+        )
+        assertTrue(engine.exemptHits("您的还款提醒:本期账单全额"))
+        assertFalse(engine.exemptHits("双11回T退订"))
+    }
+
+    @Test
+    fun exemptRegexHit_returnsTrue_badRegexSkipped() {
+        val engine = exemptEngine(
+            dev.bipinnatus.messaging.core.domain.CustomExemptRule(id = 1, pattern = "尾号\\d{4}", isRegex = true),
+            dev.bipinnatus.messaging.core.domain.CustomExemptRule(id = 2, pattern = "[坏", isRegex = true),
+        )
+        assertTrue(engine.exemptHits("工行尾号1234"))
+        assertFalse(engine.exemptHits("正常正文"))
+    }
+
+    @Test
+    fun exemptEmptyTable_neverHits() {
+        assertFalse(SpamRulesEngine().exemptHits("回T退订"))
+    }
 }

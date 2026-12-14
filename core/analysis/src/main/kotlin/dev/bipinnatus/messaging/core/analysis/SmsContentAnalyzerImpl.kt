@@ -51,11 +51,16 @@ import javax.inject.Singleton
  * u11:**模型晋升缝**([modelScore])——在线自适应模型(u9 预留的 spamSource=MODEL
  * 接口位自此有消费者)对规则 CLEAN 的消息晋升为 SPAM;UNKNOWN 不被晋升(失败安全),
  * 模分进入 spamScore(max 归并)。
+ *
+ * u14:**强豁免缝**([exempt])——命中负规则(豁免词)恒 CLEAN,压过规则 SPAM 与
+ * 模型晋升;仅次于码守卫(有码恒 CLEAN 且码保留)。豁免缝为组合面谓词:真实实现
+ * 见 [SpamRulesEngine.exemptHits](关键词/正则同形,坏正则跳过)。
  */
 class SmsContentAnalyzerImpl(
     private val extractCode: (sender: String, body: String) -> String?,
     private val evaluateSpam: (String) -> SpamEvaluation,
     private val modelScore: (String) -> Float?,
+    private val exempt: (String) -> Boolean = { false },
     private val timeoutMillis: Long,
 ) : SmsContentAnalyzer {
 
@@ -73,13 +78,16 @@ class SmsContentAnalyzerImpl(
     private fun analyzeBody(sender: String, body: String): MessageAnalysis {
         val code = extractCode(sender, body)
         val evaluation = evaluateSpam(body)
+        // u14:带码守卫同查(有码仍须保留码面;豁免只压判定,不吞码)。
+        val exemptHit = exempt(body)
         // u11:模型分(null = 未达训练门槛)仅对规则 CLEAN 晋升——UNKNOWN/SPAM
-        // 不动(失败安全;模型只捕规则漏网的,不推翻规则判定)。
+        // 不动(失败安全;模型只捕规则漏网的,不推翻规则判定)。u14 强豁免同挡。
         val modelScore = modelScore(body)
-        val modelSpam = code == null && !evaluation.isSpam &&
+        val modelSpam = code == null && !exemptHit && !evaluation.isSpam &&
             modelScore != null && modelScore >= MODEL_SPAM_THRESHOLD
         val verdict = when {
             code != null -> SpamVerdict.CLEAN
+            exemptHit -> SpamVerdict.CLEAN
             evaluation.isSpam -> SpamVerdict.SPAM
             modelSpam -> SpamVerdict.SPAM
             else -> SpamVerdict.CLEAN
@@ -165,6 +173,10 @@ object AnalysisModule {
         },
         evaluateSpam = { body ->
             SpamRulesEngine(customSpamRules = rulesSource::spamRules).evaluate(body)
+        },
+        // u14:豁免词谓词与 evaluateSpam 同源构造(独立引擎实例共用快照读,无状态)。
+        exempt = { body ->
+            SpamRulesEngine(customExemptRules = rulesSource::exemptRules).exemptHits(body)
         },
         modelScore = model::score,
         timeoutMillis = ANALYSIS_TIMEOUT_MILLIS,

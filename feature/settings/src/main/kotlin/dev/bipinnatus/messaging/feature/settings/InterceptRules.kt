@@ -32,12 +32,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dev.bipinnatus.messaging.core.designsystem.MessagingSpacing
 import dev.bipinnatus.messaging.core.domain.CustomCodeRule
+import dev.bipinnatus.messaging.core.domain.CustomExemptRule
 import dev.bipinnatus.messaging.core.domain.CustomSpamRule
 import dev.bipinnatus.messaging.core.domain.InterceptRuleRepository
 import dev.bipinnatus.messaging.core.domain.SenderRule
@@ -52,6 +53,9 @@ import javax.inject.Inject
  * 三 section 列表 + 行内添加表单 + 删除。全局一套(非 per-sub——个人习惯不是卡
  * 特征,烤问裁定);白/黑由垃圾箱翻案与会话「标为垃圾」的确认框产生,本屏只读 +
  * 可删(不可新增)。section 装配提取成法(LongMethod 预算)。
+ *
+ * u14:第四 section「负规则/豁免词」——命中恒不拦截(强豁免,仅次于验证码守卫);
+ * 与垃圾规则同表单形态(关键词/正则切换,无强弱档)。
  */
 @Composable
 fun InterceptRulesScreen(
@@ -67,6 +71,7 @@ fun InterceptRulesScreen(
     ) { modifier ->
         val codeRules by viewModel.codeRules.collectAsStateWithLifecycle()
         val spamRules by viewModel.spamRules.collectAsStateWithLifecycle()
+        val exemptRules by viewModel.exemptRules.collectAsStateWithLifecycle()
         val senderRules by viewModel.senderRules.collectAsStateWithLifecycle()
 
         LazyColumn(modifier = modifier) {
@@ -77,6 +82,11 @@ fun InterceptRulesScreen(
                     viewModel.addSpamRule(pattern, isRegex, if (strong) 2 else 1)
                 },
                 onDelete = viewModel::removeSpamRule,
+            )
+            exemptRulesSection(
+                exemptRules,
+                onAdd = viewModel::addExemptRule,
+                onDelete = viewModel::removeExemptRule,
             )
             senderRulesSection(
                 senderRules,
@@ -130,6 +140,29 @@ private fun LazyListScope.spamRulesSection(
     }
 }
 
+/** u14:豁免词 section(关键词/正则切换,无强弱档——命中恒豁免)。 */
+private fun LazyListScope.exemptRulesSection(
+    rules: List<CustomExemptRule>,
+    onAdd: (pattern: String, isRegex: Boolean) -> Unit,
+    onDelete: (Long) -> Unit,
+) {
+    item { SectionHeader(stringResource(R.string.intercept_exempt_rules_section)) }
+    item { ExemptRuleAddCard(onAdd = onAdd) }
+    items(rules, key = { it.id }) { rule ->
+        RuleRow(
+            title = rule.pattern,
+            summary = stringResource(
+                if (rule.isRegex) {
+                    R.string.intercept_rule_kind_regex
+                } else {
+                    R.string.intercept_rule_kind_keyword
+                },
+            ) + " · " + stringResource(R.string.intercept_exempt_summary),
+            onDelete = { onDelete(rule.id) },
+        )
+    }
+}
+
 private fun LazyListScope.senderRulesSection(
     rules: List<SenderRule>,
     onDelete: (String) -> Unit,
@@ -141,7 +174,10 @@ private fun LazyListScope.senderRulesSection(
                 text = stringResource(R.string.intercept_sender_rules_empty),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                modifier = Modifier.padding(
+                    horizontal = MessagingSpacing.l,
+                    vertical = MessagingSpacing.xs,
+                ),
             )
         }
     }
@@ -165,10 +201,13 @@ private fun CodeRuleAddCard(onAdd: (keyword: String, regex: String, sender: Stri
     var keyword by remember { mutableStateOf("") }
     var regex by remember { mutableStateOf("") }
     var sender by remember { mutableStateOf("") }
-    Card(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
+    Card(
+        modifier = Modifier.fillMaxWidth()
+            .padding(horizontal = MessagingSpacing.l, vertical = MessagingSpacing.xs),
+    ) {
         Column(
-            modifier = Modifier.padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
+            modifier = Modifier.padding(MessagingSpacing.m),
+            verticalArrangement = Arrangement.spacedBy(MessagingSpacing.xs),
         ) {
             OutlinedTextField(
                 value = keyword,
@@ -210,10 +249,13 @@ private fun SpamRuleAddCard(onAdd: (pattern: String, isRegex: Boolean, strong: B
     var pattern by remember { mutableStateOf("") }
     var isRegex by remember { mutableStateOf(false) }
     var strong by remember { mutableStateOf(false) }
-    Card(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
+    Card(
+        modifier = Modifier.fillMaxWidth()
+            .padding(horizontal = MessagingSpacing.l, vertical = MessagingSpacing.xs),
+    ) {
         Column(
-            modifier = Modifier.padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
+            modifier = Modifier.padding(MessagingSpacing.m),
+            verticalArrangement = Arrangement.spacedBy(MessagingSpacing.xs),
         ) {
             OutlinedTextField(
                 value = pattern,
@@ -222,7 +264,7 @@ private fun SpamRuleAddCard(onAdd: (pattern: String, isRegex: Boolean, strong: B
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
             )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(MessagingSpacing.s)) {
                 TextButton(onClick = { isRegex = !isRegex }) {
                     Text(
                         stringResource(
@@ -258,13 +300,66 @@ private fun SpamRuleAddCard(onAdd: (pattern: String, isRegex: Boolean, strong: B
     }
 }
 
+/** u14:豁免词添加卡(关键词/正则切换;无强弱档)。 */
+@Composable
+private fun ExemptRuleAddCard(onAdd: (pattern: String, isRegex: Boolean) -> Unit) {
+    var pattern by remember { mutableStateOf("") }
+    var isRegex by remember { mutableStateOf(false) }
+    Card(
+        modifier = Modifier.fillMaxWidth()
+            .padding(horizontal = MessagingSpacing.l, vertical = MessagingSpacing.xs),
+    ) {
+        Column(
+            modifier = Modifier.padding(MessagingSpacing.m),
+            verticalArrangement = Arrangement.spacedBy(MessagingSpacing.xs),
+        ) {
+            OutlinedTextField(
+                value = pattern,
+                onValueChange = { pattern = it },
+                label = { Text(stringResource(R.string.intercept_spam_pattern_label)) },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(MessagingSpacing.s)) {
+                TextButton(onClick = { isRegex = !isRegex }) {
+                    Text(
+                        stringResource(
+                            if (isRegex) {
+                                R.string.intercept_rule_kind_regex
+                            } else {
+                                R.string.intercept_rule_kind_keyword
+                            },
+                        ),
+                    )
+                }
+            }
+            TextButton(
+                onClick = {
+                    if (pattern.isNotBlank()) {
+                        onAdd(pattern.trim(), isRegex)
+                        pattern = ""
+                    }
+                },
+            ) { Text(stringResource(R.string.intercept_add)) }
+        }
+    }
+}
+
 @Composable
 private fun RuleRow(title: String, summary: String, onDelete: () -> Unit) {
-    Card(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
+    Card(
+        modifier = Modifier.fillMaxWidth()
+            .padding(horizontal = MessagingSpacing.l, vertical = MessagingSpacing.xs),
+    ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 12.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
+                .padding(
+                    start = MessagingSpacing.m,
+                    end = MessagingSpacing.xs,
+                    top = MessagingSpacing.s,
+                    bottom = MessagingSpacing.s,
+                ),
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
             Column(modifier = Modifier.weight(1f)) {
@@ -285,6 +380,7 @@ private fun RuleRow(title: String, summary: String, onDelete: () -> Unit) {
 /**
  * 拦截规则 ViewModel(u10):[InterceptRuleRepository] 三流的直读 + CRUD 转发。
  * 添加/删除即时生效(Room 失效 → 缓存刷新 → 下条短信走新规则)。
+ * u14:+豁免第四流(exemptRules)与增删转发。
  */
 @HiltViewModel
 class InterceptRulesViewModel @Inject constructor(
@@ -300,6 +396,14 @@ class InterceptRulesViewModel @Inject constructor(
 
     val spamRules: StateFlow<List<CustomSpamRule>> =
         repository.observeSpamRules().stateIn(
+            viewModelScope,
+            SharingStarted.Eagerly,
+            emptyList(),
+        )
+
+    /** u14:豁免词流(规则屏第四 section 读面)。 */
+    val exemptRules: StateFlow<List<CustomExemptRule>> =
+        repository.observeExemptRules().stateIn(
             viewModelScope,
             SharingStarted.Eagerly,
             emptyList(),
@@ -328,6 +432,15 @@ class InterceptRulesViewModel @Inject constructor(
 
     fun removeSpamRule(id: Long) {
         viewModelScope.launch { repository.removeSpamRule(id) }
+    }
+
+    /** u14:新增豁免词。 */
+    fun addExemptRule(pattern: String, isRegex: Boolean) {
+        viewModelScope.launch { repository.addExemptRule(pattern, isRegex) }
+    }
+
+    fun removeExemptRule(id: Long) {
+        viewModelScope.launch { repository.removeExemptRule(id) }
     }
 
     fun removeSenderRule(destination: String) {

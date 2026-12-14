@@ -33,6 +33,9 @@
     <string name="intercept_rules_row">拦截规则</string>
     <string name="intercept_code_rules_section">自定义验证码规则</string>
     <string name="intercept_spam_rules_section">自定义垃圾规则</string>
+    <!-- u14:负规则 -->
+    <string name="intercept_exempt_rules_section">豁免词(永不拦截)</string>
+    <string name="intercept_exempt_summary">豁免(永不拦截)</string>
     <string name="intercept_sender_rules_section">发件人白/黑名单</string>
     <string name="intercept_sender_rules_empty">暂无发件人规则——由垃圾箱「不是垃圾」勾选或「标为垃圾」产生</string>
     <string name="intercept_any_sender">任意发件人</string>

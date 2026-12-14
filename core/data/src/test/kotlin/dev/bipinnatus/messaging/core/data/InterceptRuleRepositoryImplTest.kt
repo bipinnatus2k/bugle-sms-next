@@ -55,4 +55,18 @@ class InterceptRuleRepositoryImplTest {
 
         assertEquals(listOf("+8613800138000"), dao.deleted)
     }
+
+    // ---- u14:豁免词写面直达 DAO ------------------------------------------------
+
+    @Test
+    fun addAndRemoveExemptRule_delegateToDao() = runTest {
+        val dao = RecordingInterceptRuleDao()
+        val repo = InterceptRuleRepositoryImpl(dao)
+
+        val id = repo.addExemptRule("还款提醒", isRegex = false)
+        repo.removeExemptRule(id)
+
+        assertEquals("还款提醒", dao.insertedExempts.single().pattern)
+        assertEquals(listOf(id), dao.deletedExempts)
+    }
 }

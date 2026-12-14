@@ -51,6 +51,23 @@ data class CustomSpamRule(
 )
 
 /**
+ * 负规则/豁免词(u14,兑现 u10 §4 后置):命中即**强豁免一票否决**——verdict 恒
+ * CLEAN、intercepted=0,压过规则计分与模型晋升;仅次于验证码守卫(产品裁定:
+ * 有码消息恒 CLEAN,豁免不改变此序)。与发件人白名单分工:白名单管「这个发件人
+ * 永不拦」(门禁层),豁免词管「含此词的正文永不拦」(分析层;如银行催收话术里
+ * 的正常还款提醒)。
+ *
+ * @property id      行 id。
+ * @property pattern 豁免关键词(contains)或正则(见 [isRegex])。
+ * @property isRegex true = [pattern] 按正则 containsMatchIn;false = 纯 contains。
+ */
+data class CustomExemptRule(
+    val id: Long,
+    val pattern: String,
+    val isRegex: Boolean = false,
+)
+
+/**
  * 发件人规则裁决(u10):白名单压过一切判定(ALLOW → intercepted=0 强制);
  * 黑名单压过一切判定(DENY → intercepted=1 强制);无记录 = [NEUTRAL](引擎
  * verdict 照旧)。白优先于黑(同一发件人双记录时取 ALLOW——用户最近意志)。
@@ -78,6 +95,9 @@ interface InterceptRulesSource {
 
     fun spamRules(): List<CustomSpamRule>
 
+    /** 豁免词表(u14;空表 = 无豁免,现行为不变)。 */
+    fun exemptRules(): List<CustomExemptRule> = emptyList()
+
     /** 发件人裁决(无记录 = [SenderVerdict.NEUTRAL];白优先于黑;入参按归一化
      * 语义匹配——同发件人的格式变体视为同一发件人)。 */
     fun senderVerdict(destination: String): SenderVerdict
@@ -93,6 +113,8 @@ interface InterceptRuleRepository {
 
     fun observeSpamRules(): Flow<List<CustomSpamRule>>
 
+    fun observeExemptRules(): Flow<List<CustomExemptRule>> = kotlinx.coroutines.flow.flowOf(emptyList())
+
     fun observeSenderRules(): Flow<List<SenderRule>>
 
     /** 新增验证码规则(返回行 id)。 */
@@ -104,6 +126,11 @@ interface InterceptRuleRepository {
     suspend fun addSpamRule(pattern: String, isRegex: Boolean, weight: Int): Long
 
     suspend fun removeSpamRule(id: Long)
+
+    /** 新增豁免词(返回行 id;u14)。 */
+    suspend fun addExemptRule(pattern: String, isRegex: Boolean): Long = 0L
+
+    suspend fun removeExemptRule(id: Long) = Unit
 
     /** 设置发件人规则(已存在则覆写 allow;allow 语义见 [SenderRule])。 */
     suspend fun setSenderRule(destination: String, allow: Boolean)
