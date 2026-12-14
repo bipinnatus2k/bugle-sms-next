@@ -15,9 +15,11 @@
  */
 package dev.bipinnatus.messaging.core.analysis
 
+import android.content.Context
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
+import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import dev.bipinnatus.messaging.core.domain.MessageAnalysis
 import dev.bipinnatus.messaging.core.domain.SmsContentAnalyzer
@@ -96,6 +98,9 @@ class SmsContentAnalyzerImpl(
     }
 }
 
+/** 出厂预训练资产名(u13;离线训练器导出 → :core:analysis assets,见 u13 票面)。 */
+private const val PRETRAINED_ASSET_NAME = "pretrained_spam_model.bin"
+
 /** 超时门预算(毫秒;票面 §3.1 的 100ms 硬顶——诚实边界见 [SmsContentAnalyzerImpl])。 */
 private const val ANALYSIS_TIMEOUT_MILLIS = 100L
 
@@ -119,6 +124,9 @@ private const val MODEL_SPAM_THRESHOLD = 0.9f
  * u11:[AdaptiveSpamModel] 单例(store 注入,经域 [AdaptiveModelStore] bytes 持久化)
  * 同时承载模型分缝([SmsContentAnalyzerImpl] 的 modelScore)与训练缝
  * ([SpamFeedbackTrainer] 绑定——:core:data 的仓库消费),同一实例 = 训练即时反映。
+ *
+ * u13:同单例再灌出厂预训练资产 [PRETRAINED_ASSET_NAME](用户反馈 store 优先,
+ * 资产兜底;trainedCount 出厂即过门槛 → 冷启动直接参与 MODEL 晋升)。
  */
 @Module
 @InstallIn(SingletonComponent::class)
@@ -127,8 +135,16 @@ object AnalysisModule {
     @Provides
     @Singleton
     fun adaptiveSpamModel(
+        @ApplicationContext context: Context,
         store: dev.bipinnatus.messaging.core.domain.AdaptiveModelStore,
-    ): AdaptiveSpamModel = AdaptiveSpamModel(store)
+    ): AdaptiveSpamModel = AdaptiveSpamModel(
+        store = store,
+        // u13:出厂预训练资产(离线训练器导出,≤~64KB);读失败 = null → 纯反馈路径,
+        // 模型永不成为启动失败原因(与 store 失败安全同纪律)。
+        pretrainedBytes = runCatching {
+            context.assets.open(PRETRAINED_ASSET_NAME).use { it.readBytes() }
+        }.getOrNull(),
+    )
 
     @Provides
     @Singleton

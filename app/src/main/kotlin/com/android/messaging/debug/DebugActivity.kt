@@ -50,6 +50,8 @@ class DebugActivity : BugleActionBarActivity() {
      * u9 分析预览引擎(:core:analysis public 面;无状态,与 AnalysisModule 装配同源)。
      * **T6 落地提醒**:模型适配器换 AnalysisModule 装配时,预览面继续读规则引擎即
      * 与生产判定分叉——届时预览应改走新装配(或双引擎并陈),已登记 u9 票面。
+     * u13:预览另并陈生产模型分(经 EntryPoint 取图内 AdaptiveSpamModel 单例,与
+     * SmsContentAnalyzerImpl 的 modelScore 同源;规则引擎仍直探拿 hits)。
      */
     private val spamRules = SpamRulesEngine()
 
@@ -88,6 +90,10 @@ class DebugActivity : BugleActionBarActivity() {
                     analyzePreview = { body ->
                         val evaluation = spamRules.evaluate(body)
                         val code = codeExtractor.extract(body)
+                        // u13:生产模型分并陈(图内单例;未达门槛/未训 = null 显示 -)。
+                        val model = entryPoint.adaptiveSpamModel()
+                        val modelScore = model.score(body)
+                        val status = model.modelStatus()
                         buildString {
                             appendLine(
                                 "verdict=${if (evaluation.isSpam) "SPAM" else "CLEAN"} " +
@@ -97,6 +103,13 @@ class DebugActivity : BugleActionBarActivity() {
                             appendLine("code=${code ?: "-"}")
                             appendLine(
                                 "hits=${evaluation.hits.joinToString(" / ").ifEmpty { "(无)" }}",
+                            )
+                            appendLine(
+                                "model=${modelScore ?: "-"} " +
+                                    "(trained=${status.trainedCount} " +
+                                    "bias=${status.bias} " +
+                                    "nz=${status.nonZeroWeights} " +
+                                    "pretrain=${status.fromPretrain})",
                             )
                         }
                     },
@@ -175,6 +188,9 @@ class DebugActivity : BugleActionBarActivity() {
 
         /** S6/D1:Sync 状态卡的水位读取(DataStore 单例;DataModule @Provides 同源)。 */
         fun messagingDataStore(): dev.bipinnatus.messaging.core.data.datastore.MessagingDataStore
+
+        /** u13:D1 模型状态/模型分并陈(图内 AdaptiveSpamModel 单例,AnalysisModule 同源)。 */
+        fun adaptiveSpamModel(): dev.bipinnatus.messaging.core.analysis.AdaptiveSpamModel
     }
 
     companion object {

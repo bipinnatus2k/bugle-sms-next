@@ -40,15 +40,50 @@ import kotlin.math.abs
  *
  * 线程形态:单例;score 在接收线程、train 在翻案/标垃圾动作线程——train 内加锁,
  * score 读快照引用(@Volatile 发布)。
+ *
+ * **u13 离线预训练**:构造可注入 [pretrainedBytes](资产文件 `pretrained_spam_model.bin`,
+ * 离线训练器以 v2 同构格式导出);来源优先级 = 用户反馈 store > 预训练资产(用户反馈
+ * 永远压过出厂权重)。预训练权重出厂 trainedCount 即 ≥ 门槛 → 冷启动直接出分
+ * (用户裁定「直接启用晋升」;门槛 [MIN_TRAINED_EVENTS] 对纯反馈路径保留)。
+ * 序列化格式 **v2** 与 v1 布局完全一致、仅版本号不同,deserialize 认两版;
+ * serialize 恒写 v2(已含预训练的模型再落盘不得降级)。
  */
 @Singleton
 class AdaptiveSpamModel @Inject constructor(
     private val store: AdaptiveModelStore,
+    private val pretrainedBytes: ByteArray? = null,
 ) : SpamFeedbackTrainer {
 
     /** 不可变模型状态(权重稀疏表 + 偏置 + 训练计数;@Volatile 发布)。 */
     @Volatile
-    private var state: ModelState = loadOrDefault()
+    private var state: ModelState
+
+    /** 初始状态来源(true = 资产预训练;供 D1 状态卡与测试断言)。 */
+    internal val isPretrained: Boolean
+
+    init {
+        // 来源优先级:用户反馈 store > 预训练资产 > 空模型(失败安全:任一坏字节不炸)。
+        val stored = runCatching { store.load() }.getOrNull()
+        val resolved = decodeOrNull(stored)?.let { it to false }
+            ?: decodeOrNull(pretrainedBytes)?.let { it to true }
+            ?: (ModelState.empty() to false)
+        state = resolved.first
+        isPretrained = resolved.second
+    }
+
+    /** 当前模型观测快照(D1 状态卡:训练计数/偏置/非零权重/来源)。 */
+    fun modelStatus(): ModelStatus {
+        val current = state
+        return ModelStatus(
+            trainedCount = current.trainedCount,
+            bias = current.bias,
+            nonZeroWeights = current.weights.size,
+            fromPretrain = isPretrained && current.trainedCount >= MIN_TRAINED_EVENTS,
+        )
+    }
+
+    private fun decodeOrNull(bytes: ByteArray?): ModelState? =
+        bytes?.let { runCatching { deserialize(it) }.getOrNull() }
 
     /**
      * 模型对 [body] 的垃圾分(0..1);**训练计数未达门槛返回 null**(冷启动挡板,
@@ -94,10 +129,8 @@ class AdaptiveSpamModel @Inject constructor(
         return z
     }
 
-    private fun loadOrDefault(): ModelState {
-        val bytes = runCatching { store.load() }.getOrNull() ?: return ModelState.empty()
-        return runCatching { deserialize(bytes) }.getOrDefault(ModelState.empty())
-    }
+    /** 测试专用:第一个特征桶(避免测试手抄哈希与实现漂移;生产路径不走此面)。 */
+    internal fun featureBucketsForTest(body: String): Int = featureIndices(body).first()
 
     /** 特征桶序(去重后的 2/3-gram 哈希;单条消息特征量级 < 数百,稀疏安全)。 */
     private fun featureIndices(body: String): List<Int> {
@@ -113,11 +146,14 @@ class AdaptiveSpamModel @Inject constructor(
         return indices.toList()
     }
 
-    /** 稀疏文本序列化(v1 自描述格式;DataStream 族写、DataInputStream 族读,对偶)。 */
+    /**
+     * 稀疏文本序列化(u13 起恒写 v2;v1/v2 布局一致,仅版本号不同——存量 v1 文件仍可读,
+     * 再落盘统一升 v2,防止含预训练权重的模型被降级回写)。
+     */
     private fun serialize(state: ModelState): ByteArray {
         val bytes = ByteArrayOutputStream()
         DataOutputStream(bytes).use { out ->
-            out.writeByte(FORMAT_VERSION)
+            out.writeByte(FORMAT_VERSION_V2)
             out.writeInt(state.trainedCount)
             out.writeFloat(state.bias)
             out.writeInt(state.weights.size)
@@ -132,7 +168,9 @@ class AdaptiveSpamModel @Inject constructor(
     private fun deserialize(bytes: ByteArray): ModelState =
         DataInputStream(ByteArrayInputStream(bytes)).use { input ->
             val version = input.readByte().toInt()
-            require(version == FORMAT_VERSION) { "未知模型格式版本 $version" }
+            require(version == FORMAT_VERSION_V1 || version == FORMAT_VERSION_V2) {
+                "未知模型格式版本 $version"
+            }
             val trainedCount = input.readInt()
             val bias = input.readFloat()
             val size = input.readInt()
@@ -142,6 +180,14 @@ class AdaptiveSpamModel @Inject constructor(
             }
             ModelState(bias = bias, weights = weights, trainedCount = trainedCount)
         }
+
+    /** 模型观测快照(D1 状态卡消费;不进门禁分支、不进域契约)。 */
+    data class ModelStatus(
+        val trainedCount: Int,
+        val bias: Float,
+        val nonZeroWeights: Int,
+        val fromPretrain: Boolean,
+    )
 
     /** 不可变模型状态(权重稀疏表 + 偏置 + 训练计数)。 */
     private data class ModelState(
@@ -172,7 +218,11 @@ class AdaptiveSpamModel @Inject constructor(
         /** 贡献门槛:训练事件 ≥ 10 才出分(冷启动噪声挡板)。 */
         internal const val MIN_TRAINED_EVENTS = 10
 
-        const val FORMAT_VERSION = 1
+        /** v1(u11 反馈模型)/ v2(u13 离线预训练)布局一致,仅版本号增 1。 */
+        const val FORMAT_VERSION_V1 = 1
+        const val FORMAT_VERSION_V2 = 2
+        /** 兼容别名(旧测试/外部引用);新代码用 V2。 */
+        const val FORMAT_VERSION = FORMAT_VERSION_V2
 
         fun sigmoid(z: Float): Float = 1f / (1f + kotlin.math.exp(-z))
     }

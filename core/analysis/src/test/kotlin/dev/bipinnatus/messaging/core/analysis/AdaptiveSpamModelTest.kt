@@ -108,4 +108,60 @@ class AdaptiveSpamModelTest {
         val model = AdaptiveSpamModel(store)
         assertNull("损坏字节 = 空模型重来(失败安全)", model.score("任何正文"))
     }
+
+    // ---- u13:离线预训练(资产兜底 / 用户反馈优先 / 直接启用)------------------
+
+    /** 以 v2 布局内存拼装的预训练替身(大 trainedCount 使其直接过门槛)。 */
+    private fun fakePretrainedBytes(bias: Float = 0f, weight: Float = 4f): ByteArray {
+        // 复用一条真实参与训练正文的桶:用模型自身算桶比手抄哈希更稳(trust the impl)。
+        val probe = AdaptiveSpamModel(MemoryStore())
+        val bucket = probe.featureBucketsForTest("中奖")
+        val out = java.io.ByteArrayOutputStream()
+        java.io.DataOutputStream(out).use { d ->
+            d.writeByte(AdaptiveSpamModel.FORMAT_VERSION_V2)
+            d.writeInt(192666)
+            d.writeFloat(bias)
+            d.writeInt(1)
+            d.writeInt(bucket)
+            d.writeFloat(weight)
+        }
+        return out.toByteArray()
+    }
+
+    @Test
+    fun pretrainedAsset_scoresImmediatelyWithoutFeedback() {
+        val model = AdaptiveSpamModel(MemoryStore(), fakePretrainedBytes())
+        assertTrue("预训练来源标记", model.isPretrained)
+        assertTrue("出厂即过门槛直接出分(直接启用)", model.score("中奖了")!! > 0.9f)
+        assertEquals(192666, model.modelStatus().trainedCount)
+        assertTrue(model.modelStatus().fromPretrain)
+    }
+
+    @Test
+    fun storedFeedback_winsOverPretrainedAsset() {
+        val store = MemoryStore()
+        val feedback = AdaptiveSpamModel(store)
+        repeat(AdaptiveSpamModel.MIN_TRAINED_EVENTS) {
+            feedback.train("正常通知正文", isSpam = false)
+        }
+        // 同 store 新实例 + 预训练资产:必须读 store(反馈优先),不得被资产盖过。
+        val model = AdaptiveSpamModel(store, fakePretrainedBytes())
+        assertTrue("反馈优先于资产", !model.isPretrained)
+        assertEquals(10, model.modelStatus().trainedCount)
+    }
+
+    @Test
+    fun v1Bytes_stillDecode() {
+        val store = MemoryStore()
+        val trained = AdaptiveSpamModel(store)
+        repeat(AdaptiveSpamModel.MIN_TRAINED_EVENTS) {
+            trained.train("中奖了点击领取奖金", isSpam = true)
+        }
+        val v1 = store.bytes!!.copyOf().apply { this[0] = 1 }
+        val restored = AdaptiveSpamModel(object : AdaptiveModelStore {
+            override fun load(): ByteArray? = v1
+            override fun save(bytes: ByteArray) = Unit
+        })
+        assertNotNull("v1 存量字节仍可读", restored.score("中奖了点击领取奖金"))
+    }
 }
