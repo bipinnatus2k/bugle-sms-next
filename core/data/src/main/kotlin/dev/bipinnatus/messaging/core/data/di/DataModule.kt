@@ -399,6 +399,7 @@ object DataModule {
         legacy: LegacySmsReceiveOperations,
         analyzer: dev.bipinnatus.messaging.core.domain.SmsContentAnalyzer,
         interceptRules: dev.bipinnatus.messaging.core.domain.InterceptRulesSource,
+        tagClassifier: dev.bipinnatus.messaging.core.domain.MessageTagClassifier,
     ): ReceiveSmsUseCase = ReceiveSmsUseCase(
         context = context,
         database = database,
@@ -415,6 +416,8 @@ object DataModule {
             dev.bipinnatus.messaging.core.data.datastore.SubscriptionDataStore
                 .create(context, subId).getSpamFilter(true)
         },
+        // T5(u15):异步打标分类器(图内单例,:core:analysis 绑定)。
+        tagClassifier = tagClassifier,
         orchestratorFactory = receiveOrchestratorFactory(context, database),
     )
 

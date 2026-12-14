@@ -13,12 +13,18 @@ import dev.bipinnatus.messaging.core.data.sync.SyncParticipant
 import dev.bipinnatus.messaging.core.data.sync.SyncPhoneCodec
 import dev.bipinnatus.messaging.core.domain.InterceptRulesSource
 import dev.bipinnatus.messaging.core.domain.MessageAnalysis
+import dev.bipinnatus.messaging.core.domain.MessageTag
+import dev.bipinnatus.messaging.core.domain.MessageTagClassifier
 import dev.bipinnatus.messaging.core.domain.MessageState
 import dev.bipinnatus.messaging.core.domain.SmsContentAnalyzer
 import dev.bipinnatus.messaging.core.domain.SpamSource
 import dev.bipinnatus.messaging.core.domain.SpamVerdict
 import dev.bipinnatus.messaging.core.domain.SyncService
 import dev.bipinnatus.messaging.core.domain.TelephonySmsGateway
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.advanceUntilIdle
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -53,6 +59,11 @@ class ReceiveSmsUseCaseTest {
     /** per-sub 门禁开关(用例内翻动;默认开 = 票面 §7 裁定 5)。 */
     private var spamFilterOn = true
 
+    /** T5(u15):打标腿受控调度器(advanceUntilIdle 后断言落库)。 */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private val tagDispatcher = StandardTestDispatcher()
+    private val tagScope = CoroutineScope(tagDispatcher)
+
     @Before
     fun setUp() {
         context = RuntimeEnvironment.getApplication() as Context
@@ -73,6 +84,11 @@ class ReceiveSmsUseCaseTest {
             analyzer = analyzer,
             interceptRules = interceptRules,
             spamFilterEnabled = { spamFilterOn },
+            // T5(u15):打标分类器替身(含「放款」→ AD_LOAN;受控调度器断言异步落库)。
+            tagClassifier = MessageTagClassifier { body ->
+                if (body.contains("放款")) listOf(MessageTag.AD_LOAN) else null
+            },
+            tagScope = tagScope,
             orchestratorFactory = { gw ->
                 val codec = SyncPhoneCodec(
                     simCountryForSub = { null },
@@ -323,6 +339,35 @@ class ReceiveSmsUseCaseTest {
         // verdict=SPAM 但 intercepted=0(排除谓词锚,不进垃圾箱/不排除)。
         assertEquals("SPAM", queryRow("SELECT spam_verdict FROM message_analysis").getString(0))
         assertEquals(0, queryRow("SELECT intercepted FROM message_analysis").getInt(0))
+    }
+
+    // ---- T5(u15):异步打标腿(通知落定后 fire-and-forget 写 tags)----------------
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun asyncTagging_writesTagsAfterReceive() {
+        val values = deliverStyleValues(2).apply { put(Sms.BODY, "当天放款无抵押贷款") }
+
+        useCase.receive(values)
+        tagDispatcher.scheduler.advanceUntilIdle()
+
+        // Room 写在自身执行器上(测试时钟推不完它):短轮询等落库(上限 5s)。
+        val deadline = System.currentTimeMillis() + 5_000
+        var tags: String? = null
+        while (tags == null && System.currentTimeMillis() < deadline) {
+            tags = queryRow("SELECT tags FROM message_analysis").getString(0)
+            if (tags == null) Thread.sleep(20)
+        }
+        assertEquals("[\"AD_LOAN\"]", tags)
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun asyncTagging_noHit_leavesTagsNull() {
+        useCase.receive(deliverStyleValues(2))
+        tagDispatcher.scheduler.advanceUntilIdle()
+
+        assertNull(queryRow("SELECT tags FROM message_analysis").getString(0))
     }
 
     @Test

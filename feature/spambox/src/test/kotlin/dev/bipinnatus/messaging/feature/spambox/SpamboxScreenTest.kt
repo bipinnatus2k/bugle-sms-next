@@ -9,6 +9,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
+import dev.bipinnatus.messaging.core.domain.MessageTag
 import dev.bipinnatus.messaging.core.domain.SpamMessage
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -87,6 +88,30 @@ class SpamboxScreenTest {
         composeRule.onAllNodesWithTag(SPAMBOX_DELETE_TAG)[1].performClick()
         assertEquals(listOf("51" to false), notSpamClicks)
         assertEquals(listOf("52"), deleteClicks)
+    }
+
+    @Test
+    fun rowWithTag_showsPrimaryTagChip() {
+        composeRule.setContent {
+            SpamboxScreen(
+                state = listOf(
+                    SpamMessage(
+                        messageId = "61",
+                        conversationId = "50",
+                        senderDestination = "1065710",
+                        snippet = "当天放款无抵押贷款",
+                        receivedTimestamp = 1_000L,
+                        tags = listOf(MessageTag.AD_LOAN),
+                    ),
+                ),
+                onMarkNotSpam = { _, _ -> },
+                onDelete = {},
+                onBack = {},
+            )
+        }
+        composeRule.onNodeWithTag(SPAMBOX_TAG_TAG).assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.spambox_tag_ad_loan))
+            .assertIsDisplayed()
     }
 
     @Test

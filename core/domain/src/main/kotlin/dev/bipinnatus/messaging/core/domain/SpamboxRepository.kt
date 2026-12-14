@@ -31,6 +31,8 @@ data class SpamMessage(
     val snippet: String?,
     /** 接收时间(epoch ms)。 */
     val receivedTimestamp: Long,
+    /** T5 异步打标标签(u15;空 = 未打标)。 */
+    val tags: List<MessageTag> = emptyList(),
 )
 
 /**

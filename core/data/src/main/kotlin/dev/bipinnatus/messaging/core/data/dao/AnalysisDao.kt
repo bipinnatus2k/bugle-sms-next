@@ -65,6 +65,7 @@ interface AnalysisDao {
     @Query(
         "SELECT m._id AS messageId, m.conversation_id AS conversationId, " +
             "p.display_destination AS senderDestination, texts.parts_texts AS snippet, " +
+            "ma.tags AS tags, " +
             "m.received_timestamp AS receivedTimestamp " +
             "FROM message_analysis ma " +
             "JOIN messages m ON m._id = ma.message_id " +
@@ -119,6 +120,14 @@ interface AnalysisDao {
     /** u11:反馈事件落表(与翻案/标垃圾同事务;审计 + T6 语料)。 */
     @Insert
     suspend fun insertFeedback(entity: AnalysisFeedbackEntity)
+
+    /**
+     * T5 异步打标(u15):分析行 tags 列补写(门禁不读;无行 = no-op)。
+     * 接收链通知落定后 fire-and-forget 调用;tags 为 [dev.bipinnatus.messaging.core.domain.MessageTag]
+     * 名 JSON 数组。
+     */
+    @Query("UPDATE message_analysis SET tags = :tags WHERE message_id = :messageId")
+    suspend fun updateTags(messageId: Long, tags: String)
 }
 
 /** 垃圾箱行([AnalysisDao.observeSpamRows] 的载体;snippet 为聚合编码形态)。 */
@@ -127,6 +136,8 @@ data class SpamRow(
     val conversationId: Long,
     val senderDestination: String?,
     val snippet: String?,
+    /** T5 异步打标 JSON(u15;null = 未打标/打标失败)。 */
+    val tags: String? = null,
     val receivedTimestamp: Long,
 )
 

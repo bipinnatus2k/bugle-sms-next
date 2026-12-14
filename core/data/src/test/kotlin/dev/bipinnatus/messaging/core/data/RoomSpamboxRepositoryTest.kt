@@ -4,6 +4,7 @@ import android.content.Context
 import dev.bipinnatus.messaging.core.data.dao.AnalysisDao
 import dev.bipinnatus.messaging.core.data.sync.SyncConversationOrchestrator
 import dev.bipinnatus.messaging.core.domain.MessageRepository
+import dev.bipinnatus.messaging.core.domain.MessageTag
 import dev.bipinnatus.messaging.core.domain.MessagingNotifier
 import dev.bipinnatus.messaging.core.domain.SpamboxRepository
 import kotlinx.coroutines.flow.first
@@ -135,6 +136,21 @@ class RoomSpamboxRepositoryTest {
         assertEquals("1555", rows.single().senderDestination)
         assertEquals("促销回T退订", rows.single().snippet)
         assertEquals(500L, rows.single().receivedTimestamp)
+        // 存量未打标行:tags 空(种子行 tags=null)。
+        assertEquals(emptyList<MessageTag>(), rows.single().tags)
+    }
+
+    @Test
+    fun observeSpamMessages_decodesStoredTags() = runTest {
+        seed()
+        analysisDao.updateTags(51, "[\"AD_LOAN\",\"IL_GAMBLING\"]")
+
+        val rows = repository.observeSpamMessages().first()
+
+        assertEquals(
+            listOf(MessageTag.AD_LOAN, MessageTag.IL_GAMBLING),
+            rows.single().tags,
+        )
     }
 
     @Test

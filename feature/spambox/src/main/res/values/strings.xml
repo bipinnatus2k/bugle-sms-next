@@ -10,4 +10,19 @@
     <string name="spambox_not_spam_allow_sender">Also allow this sender (never intercept)</string>
     <string name="spambox_confirm">Confirm</string>
     <string name="spambox_cancel">Cancel</string>
+    <!-- u15 T5: FBS 14-category tag labels (display only) -->
+    <string name="spambox_tag_ad_loan">Loan ads</string>
+    <string name="spambox_tag_ad_network_service">Network services</string>
+    <string name="spambox_tag_ad_other">Other ads</string>
+    <string name="spambox_tag_ad_real_estate">Real estate</string>
+    <string name="spambox_tag_ad_retail">Retail promos</string>
+    <string name="spambox_tag_fr_financial">Financial fraud</string>
+    <string name="spambox_tag_fr_other">Other fraud</string>
+    <string name="spambox_tag_fr_phishing_bank">Bank phishing</string>
+    <string name="spambox_tag_fr_phishing_other">Phishing</string>
+    <string name="spambox_tag_il_escort_service">Escort services</string>
+    <string name="spambox_tag_il_fake_id_and_invoice">Fake IDs / invoices</string>
+    <string name="spambox_tag_il_gambling">Gambling</string>
+    <string name="spambox_tag_il_political_propaganda">Political propaganda</string>
+    <string name="spambox_tag_other">Other</string>
 </resources>

@@ -51,6 +51,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import dev.bipinnatus.messaging.core.domain.MessageTag
 import dev.bipinnatus.messaging.core.domain.SpamMessage
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -166,6 +167,15 @@ private fun SpamRow(
                 style = MaterialTheme.typography.bodyMedium,
                 maxLines = SPAMBOX_SNIPPET_MAX_LINES,
             )
+            // T5(u15):主标签徽标(第一标签 = 主类;空 = 未打标,不渲染)。
+            message.tags.firstOrNull()?.let { primaryTag ->
+                Text(
+                    text = stringResource(tagLabelRes(primaryTag)),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.testTag(SPAMBOX_TAG_TAG),
+                )
+            }
             Text(
                 text = formatReceived(message.receivedTimestamp),
                 style = MaterialTheme.typography.labelSmall,
@@ -239,6 +249,24 @@ private fun NotSpamConfirmDialog(
     )
 }
 
+/** T5(u15):[MessageTag] → 展示字符串资源(FBS 14 类原样)。 */
+internal fun tagLabelRes(tag: MessageTag): Int = when (tag) {
+    MessageTag.AD_LOAN -> R.string.spambox_tag_ad_loan
+    MessageTag.AD_NETWORK_SERVICE -> R.string.spambox_tag_ad_network_service
+    MessageTag.AD_OTHER -> R.string.spambox_tag_ad_other
+    MessageTag.AD_REAL_ESTATE -> R.string.spambox_tag_ad_real_estate
+    MessageTag.AD_RETAIL -> R.string.spambox_tag_ad_retail
+    MessageTag.FR_FINANCIAL -> R.string.spambox_tag_fr_financial
+    MessageTag.FR_OTHER -> R.string.spambox_tag_fr_other
+    MessageTag.FR_PHISHING_BANK -> R.string.spambox_tag_fr_phishing_bank
+    MessageTag.FR_PHISHING_OTHER -> R.string.spambox_tag_fr_phishing_other
+    MessageTag.IL_ESCORT_SERVICE -> R.string.spambox_tag_il_escort_service
+    MessageTag.IL_FAKE_ID_AND_INVOICE -> R.string.spambox_tag_il_fake_id_and_invoice
+    MessageTag.IL_GAMBLING -> R.string.spambox_tag_il_gambling
+    MessageTag.IL_POLITICAL_PROPAGANDA -> R.string.spambox_tag_il_political_propaganda
+    MessageTag.OTHER -> R.string.spambox_tag_other
+}
+
 /** 接收时间简式(MM-dd HH:mm;垃圾箱低频浏览面,不做日历聚合)。 */
 internal fun formatReceived(timestampMillis: Long): String =
     SimpleDateFormat("MM-dd HH:mm", Locale.getDefault()).format(Date(timestampMillis))
@@ -247,6 +275,8 @@ internal fun formatReceived(timestampMillis: Long): String =
 internal const val SPAMBOX_EMPTY_TAG = "spambox_empty"
 internal const val SPAMBOX_LIST_TAG = "spambox_list"
 internal const val SPAMBOX_ROW_TAG = "spambox_row"
+/** T5(u15):主标签徽标测试锚(断言文本走资源值,Robolectric 默认 en)。 */
+internal const val SPAMBOX_TAG_TAG = "spambox_row_tag"
 internal const val SPAMBOX_NOT_SPAM_TAG = "spambox_row_not_spam"
 internal const val SPAMBOX_DELETE_TAG = "spambox_row_delete"
 internal const val BACK_CONTENT_DESCRIPTION = "spambox_back"

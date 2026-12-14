@@ -26,6 +26,7 @@ import dev.bipinnatus.messaging.core.data.intercept.normalizeSenderDestination
 import dev.bipinnatus.messaging.core.data.mapping.concatenatedPartsToText
 import dev.bipinnatus.messaging.core.data.sync.SyncConversationOrchestrator
 import dev.bipinnatus.messaging.core.domain.MessageRepository
+import dev.bipinnatus.messaging.core.domain.MessageTagsJson
 import dev.bipinnatus.messaging.core.domain.MessagingNotifier
 import dev.bipinnatus.messaging.core.domain.SpamFeedbackTrainer
 import dev.bipinnatus.messaging.core.domain.SpamMessage
@@ -79,7 +80,9 @@ class RoomSpamboxRepository(
                     conversationId = row.conversationId.toString(),
                     senderDestination = row.senderDestination,
                     snippet = row.snippet?.let { concatenatedPartsToText(it) },
-                    receivedTimestamp = row.receivedTimestamp ?: 0L,
+                    receivedTimestamp = row.receivedTimestamp,
+                    // T5(u15):tags JSON 解码(未知标签跳过;非 JSON 串无引号枚举名则为空)。
+                    tags = MessageTagsJson.decode(row.tags),
                 )
             }
         }

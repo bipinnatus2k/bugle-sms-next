@@ -159,6 +159,12 @@ object AnalysisModule {
     fun spamFeedbackTrainer(model: AdaptiveSpamModel): dev.bipinnatus.messaging.core.domain.SpamFeedbackTrainer =
         model
 
+    /** T5(u15):异步打标分类器(域接口绑定;:core:data 接收链尾消费,门禁不读)。 */
+    @Provides
+    @Singleton
+    fun messageTagClassifier(): dev.bipinnatus.messaging.core.domain.MessageTagClassifier =
+        MessageTagClassifier()
+
     @Provides
     @Singleton
     fun smsContentAnalyzer(

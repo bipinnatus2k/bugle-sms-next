@@ -18,6 +18,7 @@ import dev.bipinnatus.messaging.core.data.sync.SyncConversationOrchestrator
 import dev.bipinnatus.messaging.core.data.sync.SyncParticipant
 import dev.bipinnatus.messaging.core.domain.InterceptRulesSource
 import dev.bipinnatus.messaging.core.domain.MessageAnalysis
+import dev.bipinnatus.messaging.core.domain.MessageTagsJson
 import dev.bipinnatus.messaging.core.domain.MessageState
 import dev.bipinnatus.messaging.core.domain.Protocol
 import dev.bipinnatus.messaging.core.domain.SelfIdAutoSwitch
@@ -25,6 +26,10 @@ import dev.bipinnatus.messaging.core.domain.SenderVerdict
 import dev.bipinnatus.messaging.core.domain.SmsContentAnalyzer
 import dev.bipinnatus.messaging.core.domain.SpamVerdict
 import dev.bipinnatus.messaging.core.domain.TelephonySmsGateway
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 
 /**
@@ -105,6 +110,15 @@ class ReceiveSmsUseCase(
      * 见 MessageAnalysisEntity KDoc)。
      */
     private val spamFilterEnabled: suspend (Int) -> Boolean = { true },
+    /**
+     * T5 异步打标分类器(u15;:core:analysis 实现经图注入)。null = 不打标
+     * (既有装配/测试替身零波;生产由 DataModule 注入真实分类器)。
+     */
+    private val tagClassifier: dev.bipinnatus.messaging.core.domain.MessageTagClassifier? = null,
+    /**
+     * T5 打标腿作用域(缺省 IO 单例;测试注入受控调度器以断言落库)。
+     */
+    private val tagScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
     /**
      * 编排器工厂(**每次 receive 新建一个**):新实例 = 无跨条缓存(threadToConversationId
      * 等),与旧接收路径"逐次查库、无 ThreadInfoCache"的语义一致(缓存等价物只属于 sync 链)。
@@ -310,6 +324,10 @@ class ReceiveSmsUseCase(
             legacy.notifyReceiveHandled(conversationId)
         }
 
+        // T5(u15):通知落定后异步打标(fire-and-forget;失败 = tags 空,不影响接收)。
+        // 拦截行同样打标(垃圾箱子分类展示需要;分类无命中不写)。
+        enqueueTagging(messageId, text)
+
         return ReceiveSmsUseCaseResult(
             subId = subId,
             inserted = inserted,
@@ -319,6 +337,28 @@ class ReceiveSmsUseCase(
             // 排除面锚在 message_analysis.intercepted 位)。
             spamVerdict = gate.analysis.spamVerdict,
         )
+    }
+
+    /**
+     * T5 异步打标入队(u15):通知落定后 fire-and-forget——分类在 IO 作用域执行,
+     * 写 message_analysis.tags(门禁不读;无命中/无分类器/无消息行 = 静默跳过;
+     * 任何异常只落 RingLog,永不回抛接收链)。
+     */
+    private fun enqueueTagging(messageId: String?, text: String) {
+        val classifier = tagClassifier ?: return
+        val id = messageId?.toLongOrNull() ?: return
+        tagScope.launch {
+            runCatching {
+                val tags = classifier.classify(text)
+                val encoded = tags?.let { MessageTagsJson.encode(it) }
+                if (encoded != null) {
+                    database.analysisDao().updateTags(id, encoded)
+                    RingLog.log("TAG", "message=$id tags=$encoded")
+                }
+            }.onFailure { error ->
+                RingLog.log("TAG", "message=$id failed=${error.javaClass.simpleName}")
+            }
+        }
     }
 
     /**
