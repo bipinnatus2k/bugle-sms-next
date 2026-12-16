@@ -1,57 +1,33 @@
-# BuglesNext
+# Architecture Validation Worktree (`ticket/arch-validation`)
 
-**English** | [简体中文](README.zh-CN.md)
+Minimal, deliberately structured validation project for the target architecture described in
+`docs/architecture/00-architecture.md`. It keeps only three modules and verifies the
+reliability/performance claims that motivated the redesign:
 
-![Status: active development](https://img.shields.io/badge/status-active%20development-orange)
-![Platform: Android 8.0+](https://img.shields.io/badge/platform-Android%208.0%2B-3DDC84?logo=android&logoColor=white)
-![Kotlin 2.4.20](https://img.shields.io/badge/Kotlin-2.4.20-7F52FF?logo=kotlin&logoColor=white)
-![Jetpack Compose](https://img.shields.io/badge/Jetpack%20Compose-BOM%202026.09.00-4285F4?logo=jetpackcompose&logoColor=white)
-![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-green)
+- `:core:model` — pure Kotlin domain model + deterministic policies (send gate, result/MMS
+  classification, delivery-report normalization, notification policy, Class 0 state machine,
+  inbound charset decoding).
+- `:core:data` — Room schema/DAOs, single write path (`MessageStore`), keyset read queries,
+  incremental sync, send outbox + receipt ledger, MMS download lane, notification publisher
+  with persistent alert ledger, Direct Boot spool + unlock reconciliation, quick reply use case.
+- `:app` — minimal Compose validation UI (Chats / Chat / Diagnostics) with a manual
+  composition root, platform notification sink, and in-app self-checks.
 
-Free, open-source SMS & MMS for Android — the next-generation Bugle, intended to
-replace the vendor's built-in messaging app.
+## Docs
+- `docs/architecture/00-architecture.md` — complete target architecture design.
+- `docs/architecture/01-validation-plan.md` — validation scope and scenario matrix.
+- `docs/architecture/02-validation-report.md` — executed results, coverage map, gaps/risks.
 
-<p align="center">
-  <img src="docs/assets/marketing/conversations.png" width="270" alt="Conversation list" />
-  <img src="docs/assets/marketing/conversation.png" width="270" alt="Conversation view" />
-</p>
-
-## Features
-
-- **SMS & MMS** — delivery reports, group conversations, notification quick reply
-- **Dual SIM** — per-conversation SIM, automatic SIM switch
-- **Attachments** — gallery, camera, audio, documents; full-screen photo viewer
-- **Search** — keyword × SIM
-- **Spam protection, on-device** — spam scoring, verification-code copy, keyword
-  and sender rules, junk folder, self-learning model
-- **Widgets** — conversation list, single conversation
-
-## Privacy
-
-On-device analysis. No analytics, no crash reporting, no uploads.
-
-## Requirements
-
-Android 8.0+ · set as default SMS app
-
-## Install
-
+## Build & test
 ```bash
-./gradlew assembleDebug
+./gradlew test                      # 186 tests across :core:model, :core:data, :app
+./gradlew :app:assembleDebug        # APK at app/build/outputs/apk/debug/app-debug.apk
 ```
 
-APK: `app/build/outputs/apk/debug/app-debug.apk` · [Developer guide](docs/DEVELOPING.md)
+The diagnostics tab exposes snapshot controls (SIM removal/swap, default-SMS role, secondary
+user, lock state, radio/network, simulated SMS send/receive permissions), the real
+`POST_NOTIFICATIONS` runtime permission prompt + system notification settings shortcut,
+transport modes, fake provider sync, process-kill/reboot simulation, notification dismissal,
+outbox/ledger inspection, and "Run self checks" (11 deterministic checks).
 
-## Status
-
-Active development · usable daily · mid-migration
-
-## License
-
-Apache-2.0 · third-party notices in [`assets/licenses.html`](assets/licenses.html)
-
-## Acknowledgements
-
-Built on AOSP Messaging (Bugle) and LineageOS Messaging. Thanks to their authors
-and contributors, and to the authors of every open-source library this project
-depends on.
+Status: uncommitted on branch `ticket/arch-validation`, created from `dev` @ `e41e312f`.

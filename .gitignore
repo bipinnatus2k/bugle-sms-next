@@ -4,3 +4,8 @@ build/
 .idea/
 .kotlin/
 /.idea/
+
+# Local TLA+ tooling binaries (tla2tools.jar / TLAToolbox zip) are not committed.
+/tla/*.jar
+/tla/*.zip
+/tla/TLAToolbox*/

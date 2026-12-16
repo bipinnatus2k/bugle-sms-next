@@ -1,23 +1,13 @@
 import dev.bipinnatus.messaging.buildlogic.configureRobolectricUnitTestDefaults
-import dev.bipinnatus.messaging.buildlogic.setupDevDetekt
 import org.gradle.api.JavaVersion
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import org.jetbrains.kotlin.gradle.tasks.KotlinJvmCompile
 
-// Base convention for every Android library module in the repo (vendor modules
-// today; :core:* modules from V2a/V2b onward). This is the ONLY place where
-// compileSdk / minSdk / Java 17 / lint policy / Kotlin's JVM target / Robolectric
-// testOptions may be declared (phase-0b V1: configuration duplication must be
-// zero; 2026-10-06 review T2.4 folded the per-module kotlinOptions/testOptions
-// copies back in here).
 plugins {
     id("com.android.library")
 }
 
 android {
-    // 2026-12-11 user ruling: compileSdk 37.1 alongside the AGP 9.5.3 /
-    // Kotlin 2.5.0 / Compose BOM 2026.12.00 line — the exact baseline the
-    // reference repo f245ba61 builds with. android-37.1 is installed locally.
     compileSdk = 37
     compileSdkMinor = 1
 
@@ -31,13 +21,9 @@ android {
     }
 
     lint {
-        // Legacy codebase: lint findings must not fail assembly (policy from Phase 0a).
         abortOnError = false
     }
 
-    // Robolectric unit-test defaults (X3 precedent, single-sourced by T2.4):
-    // merged resources for R.* resolution + Windows-only path overrides — the
-    // latter live in DevTestDefaults so application/library cannot drift apart.
     testOptions {
         unitTests {
             isIncludeAndroidResources = true
@@ -46,19 +32,8 @@ android {
     }
 }
 
-// Pin the Kotlin JVM target to the repo-wide Java 17 policy. Without this,
-// kotlin-android on Gradle's JDK 23 defaults jvmTarget=23 and fails the
-// JVM-target consistency check against compile<Variant>JavaWithJavac (17).
-// Lazily matches every Kotlin compile task the module gets — Compose modules
-// (messaging.compose) and plain kotlin-android modules alike; :app's mirror of
-// this lives in messaging.android.application.
 tasks.withType<KotlinJvmCompile>().configureEach {
     compilerOptions {
         jvmTarget.set(JvmTarget.JVM_17)
     }
 }
-
-// Static analysis (detekt + ktlint wrapper + Compose rules): single implementation
-// source in DevDetektSetup; config/baseline under config/detekt/. Vendored modules
-// opt out in their own build file (see :core:chiptextfield).
-setupDevDetekt()
