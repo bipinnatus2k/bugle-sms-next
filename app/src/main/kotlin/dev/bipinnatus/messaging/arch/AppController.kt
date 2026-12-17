@@ -62,7 +62,11 @@ class AppController(private val graph: AppGraph) {
             } catch (t: Throwable) {
                 addLog("ERROR ${t.javaClass.simpleName}: ${t.message}")
             }
-            runCatching { refreshInternal() }
+            try {
+                refreshInternal()
+            } catch (t: Throwable) {
+                addLog("REFRESH ERROR ${t.javaClass.simpleName}: ${t.message}")
+            }
             onDone?.invoke()
         }
     }

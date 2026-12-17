@@ -62,6 +62,8 @@ class NotifBasicTest {
                 lines = listOf("Alice: hello"),
                 summary = false,
                 redacted = false,
+                messageIds = listOf(outcome.messageId),
+                alertMessageIds = listOf(outcome.messageId),
             ),
             post.notification,
         )

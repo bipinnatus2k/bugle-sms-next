@@ -9,3 +9,8 @@ build/
 /tla/*.jar
 /tla/*.zip
 /tla/TLAToolbox*/
+
+# TLA+ model-checker scratch files
+/formal/*/states/
+/formal/*/*.old
+/formal/*/*_TTrace_*

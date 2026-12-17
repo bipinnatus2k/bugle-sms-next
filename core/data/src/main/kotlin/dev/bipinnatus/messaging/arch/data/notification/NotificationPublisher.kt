@@ -92,6 +92,8 @@ class NotificationPublisher(
                     lines = lines,
                     summary = false,
                     redacted = redacted,
+                    messageIds = decision.contentMessageIds,
+                    alertMessageIds = if (decision.shouldAlert) decision.alertMessageIds.toList() else emptyList(),
                 )
                 val needsPost = key !in activeKeys ||
                     lastSignatures[conversationId] != signature ||
@@ -218,6 +220,8 @@ class NotificationPublisher(
             lines = lines,
             summary = false,
             redacted = false,
+            messageIds = failed.map { it.messageId },
+            alertMessageIds = if (shouldAlert) alertWorthy.map { it.messageId } else emptyList(),
         )
         if (shouldAlert) {
             db.withTransaction {

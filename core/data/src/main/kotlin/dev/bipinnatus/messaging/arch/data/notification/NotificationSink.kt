@@ -9,6 +9,10 @@ data class RenderedNotification(
     val lines: List<String>,
     val summary: Boolean = false,
     val redacted: Boolean = false,
+    /** Message ids included in this render; lets diagnostics/trace assertions map alerts to messages. */
+    val messageIds: List<Long> = emptyList(),
+    /** Message ids that caused this post to alert (empty for silent posts). */
+    val alertMessageIds: List<Long> = emptyList(),
 )
 
 /**

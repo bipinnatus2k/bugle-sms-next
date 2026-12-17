@@ -80,12 +80,15 @@ interface OutboxDao {
     )
     suspend fun resetForResend(id: Long, now: Long): Int
 
-    @Query("UPDATE messages SET status = 2, sent_timestamp = :now, reason = NULL WHERE id = :id")
+    @Query(
+        "UPDATE messages SET status = 2, sent_timestamp = :now, reason = NULL " +
+            "WHERE id = :id AND status IN (1, 8)",
+    )
     suspend fun markDelivered(id: Long, now: Long): Int
 
     @Query(
         "UPDATE messages SET status = 8, sent_timestamp = :now, reason = :reason, " +
-            "failure_epoch = failure_epoch + 1 WHERE id = :id AND status <> 2",
+            "failure_epoch = failure_epoch + 1 WHERE id = :id AND status = 1",
     )
     suspend fun markDeliveryFailed(id: Long, now: Long, reason: String): Int
 

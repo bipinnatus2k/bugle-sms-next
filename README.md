@@ -17,11 +17,19 @@ reliability/performance claims that motivated the redesign:
 - `docs/architecture/00-architecture.md` — complete target architecture design.
 - `docs/architecture/01-validation-plan.md` — validation scope and scenario matrix.
 - `docs/architecture/02-validation-report.md` — executed results, coverage map, gaps/risks.
+- `docs/architecture/03-observability-and-trace-replay.md` — structured trace journal, logical
+  snapshots, replay harness, time-travel diff and fuzz invariants.
+- `docs/architecture/04-formal-verification.md` — TLA+/PlusCal models for outbox+receipts and
+  notification ledger, TLC results and how to rerun (`formal/`).
+- `tla/` — local TLA+ tooling (`tla2tools.jar`, TLAToolbox zip), git-ignored (not committed).
 
 ## Build & test
 ```bash
-./gradlew test                      # 186 tests across :core:model, :core:data, :app
+./gradlew test                      # 202 tests across :core:model, :core:data, :app
 ./gradlew :app:assembleDebug        # APK at app/build/outputs/apk/debug/app-debug.apk
+# TLA+ model checks (uses local tla/tla2tools.jar):
+bash formal/outbox/run.sh
+bash formal/notification/run.sh
 ```
 
 The diagnostics tab exposes snapshot controls (SIM removal/swap, default-SMS role, secondary

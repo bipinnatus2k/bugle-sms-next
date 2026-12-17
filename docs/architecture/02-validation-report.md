@@ -10,10 +10,12 @@
 
 | 项目 | 结果 |
 |---|---|
-| `./gradlew test` | **BUILD SUCCESSFUL** — 23 个测试类，**194 tests / 0 failed / 0 skipped** |
+| `./gradlew test` | **BUILD SUCCESSFUL** — 26 个测试类，**202 tests / 0 failed / 0 skipped** |
 | `./gradlew :app:assembleDebug` | **BUILD SUCCESSFUL** — `app/build/outputs/apk/debug/app-debug.apk`（~13.6MB） |
-| 验证工程源码规模 | main 4,710 行 / 42 文件（app 1,398 + core:model 770 + core:data 2,542）；test 4,856 行 / 25 文件 |
-| 验证 app | 单 Activity Compose 最小 UI（Chats / Chat / Diagnostics）+ 内置 SelfChecks（11 项，Robolectric 测试 `AppSelfCheckTest` 锁定全过）；app manifest 声明 `POST_NOTIFICATIONS`，Diagnostics 可申请通知权限并模拟撤销/恢复短信权限 |
+| 验证工程源码规模 | main 5,845 行 / 50 文件；test 5,587 行 / 28 文件 |
+| 验证 app | 单 Activity Compose 最小 UI（Chats / Chat / Diagnostics）+ 内置 SelfChecks（12 项，Robolectric 测试 `AppSelfCheckTest` 锁定全过）；app manifest 声明 `POST_NOTIFICATIONS`，Diagnostics 可申请通知权限并模拟撤销/恢复短信权限 |
+| 可观测性（2026-12-17 追加） | `core:data/trace/`：TraceJournal + 逻辑快照/hash + Snapshotter + ReplayHarness + ScenarioEnvironment；`TraceReplayTest`（2）+ `TraceFuzzTest`（6 seeds × 80 步）全过；详见 `03-observability-and-trace-replay.md` |
+| TLA+ 形式化（2026-12-17 追加） | `formal/outbox/` 与 `formal/notification/` PlusCal/TLC 模型；详见 `04-formal-verification.md` |
 | 真机/模拟器运行 | **未执行**（本机无虚拟化，无法起模拟器；APK 可手动 `adb install`；自检逻辑已在 Robolectric 跑通） |
 | 工作树剪枝 | 删除原仓库 1,380 个受控文件/模块与旧 docs/资源；保留 3 个模块（`:app`、`:core:model`、`:core:data`）与裁剪后的 build-logic；未提交 |
 
@@ -33,7 +35,7 @@ cd D:/Project/kotlin/worktrees/messaging-arch-validation
 | DATA-1/2/3/4/6, PERF-1 | `CoreDataTest`（6） | keyset 列表 25 条三页无重漏；消息窗口 100 条只取页内 20 + 1 次 parts 查询语义；bigram CJK 搜索及 LIKE 单字回退；单写入口 URI 去重/摘要维护/已读/重发 epoch；`EXPLAIN QUERY PLAN` 断言会话列表与消息窗口走索引且无 `TEMP B-TREE FOR ORDER BY`；bigram 计划使用索引；80 会话×10 消息 seeded 计时：list 18ms / window 33ms / search 8ms（JVM Robolectric，非真机） |
 | DATA-5 | `SyncEngineTest`（6） | 分页增量、水位推进与幂等重放；仅拉水位后新行；运行中 trailing event 触发二次 pass；已有 URI 跳过但水位仍推进；fullReconcile 删除 provider 缺失行并级联清理 parts/bigrams；导入行 `suppress_alert=1` |
 | SEND-1/2/3/4/5/6/7 + timeout + trigger | `OutboxBasicTest`（17）、`OutboxRecoveryTest`（6）、`OutboxCarrierTest`（8） | 多 part 聚合与幂等；退避 5s→10s→20s、到期前 poke 不发送、3 次重试后第 4 次失败（legacy 语义）；GENERIC/NO_SERVICE 可重试、RADIO_OFF 等待不耗预算、NULL_PDU/紧急号码终态；进程死亡由新 owner 识别 → `INTERRUPTED`、预算不变、grace 后重发且 attemptId+1；重启 bootId 变化 heal；旧 attempt 回执被忽略；重发仅从 FAILED、epoch+1/预算清零、双击幂等、再失败走全新预算；SIM 身份不同（同 subId 被回收）→ 永不发送；角色丢失/副用户暂停不判死；telephony-lost 终态 |
-| SEND-8 | `DeliveryReportTest`（7） | 3gpp2 complete/failed/pending 归一化、3gpp 透传；SENT→DELIVERED；失败报告→FAILED 且 failure_epoch+1；不降级已 DELIVERED；不依赖 sent gate/在途/当前订阅 |
+| SEND-8 | `DeliveryReportTest`（7）、`LateDeliveryReportGuardTest`（5） | 3gpp2 complete/failed/pending 归一化、3gpp 透传；SENT→DELIVERED；失败报告→FAILED 且 failure_epoch+1；不降级已 DELIVERED；不依赖 sent gate/在途/当前订阅；**TLA+ 模型暴露并修复的迟到回执缺口**：queued/awaiting/sending 行不被旧回执改为 DELIVERED/FAILED，FAILED 不被重复 failure 报告再次计失败，FAILED→DELIVERED 允许，DELIVERED 不可降级 |
 | SEND-9 | `MmsDownloadTest`（7） | MMS 过期先判 107 且不调 transport；transient AUTO_RETRY 退避重试后成功；NO_RETRY→107、MANUAL_RETRY→106；platform→HTTP fallback 仅在 `transportFailure=true` 且只一次；自动下载中断 heal 回 104 不耗预算、手动下载中断回 101；网络断开 Wait 不尝试 |
 | NOTIF-1..8 | `NotifBasicTest`（6）、`NotifLedgerTest`（3）、`NotifFailureTest`（2）、`NotifDiffTest`（2）、`NotifConcurrencyTest`（2） | 后台未读只 alert 一次；重复 reconcile/重复 URI 不再响；已读取消通知、seen 仅静默保留、同步导入首次即静默；dismiss 后不复活、新消息再现且只响一次；`beforeAlertPost` 抛异常模拟崩溃 → 台账已写，下次静默恢复存在；锁定脱敏→解锁静默更新→重启清空后静默重建；失败通知每失败 epoch 只响一次/修复静默清；5 并发 reconcile 恰好 1 次 alert、reconcile+markRead 收敛到 DB；diff 更新不取消无关会话、summary 永不响铃 |
 | ENC-1/2 | `InboundDecoderTest`（23）、`SendPolicyTest` 中 MMS/HTTP 分类 | charset 阶梯 UTF-8/UTF-16 BOM/Shift_JIS/ISO-8859-1/GBK/GB18030、声明错误与未知 MIB 回退、坏字节不抛异常；SMS 多段乱序重排、缺段、重复段、空列表；emoji 代理对安全截断；MmsFailurePolicy 全部状态区间 + HTTP 分类 + fallback 条件 |
@@ -42,7 +44,9 @@ cd D:/Project/kotlin/worktrees/messaging-arch-validation
 | SYS-3 | `QuickReplyTest`（4） | 快速回复与 UI 发送走同一 `MessageStore.createOutgoing`，生成 YET_TO_SEND 行（epoch 0）、部件/bigram/摘要更新；副用户/非默认应用/未知会话拒绝 |
 | PERM-1 | `PermissionPolicyTest`（5）、`PermissionGateTest`（3）、`NotifBasicTest.disabledSinkWritesNoLedgerAndPostsNothing` | 缺 `smsSend` → `SendGate.Wait(PERMISSION_DENIED)`（先于窗口过期，不耗预算）且 `canMutateMessages=false`；`permissionGranted` 显式覆盖；缺 `smsReceive` → `SystemIngress.Denied`（不 spool/不落库，含 locked 分支）、MMS 下载 Wait 不调 transport；授予后发送/下载恢复完成；`canReceiveMessages=false` |
 | 纯策略 | `SendPolicyTest`（42）、`ReceiptPolicyTest`（11）、`NotificationPolicyTest`（16） | 新/旧结果分类对照表；MMS 状态与 HTTP/IO/fallback；退避常量与 2h 封顶；SendGate 全矩阵；CDMA 归一化表；通知可见性/提醒/焦点/失效/失败 epoch 判定 |
-| app 集成 | `AppSelfCheckTest`（1） | 在 Robolectric 内跑 app 内置 11 项自检（写入口、退避、进程恢复、SIM 门、角色门、重发、通知去重/划掉、未解锁 spool、provider 同步、权限门、编码），全部 PASS |
+| app 集成 | `AppSelfCheckTest`（1） | 在 Robolectric 内跑 app 内置 12 项自检（写入口、退避、进程恢复、SIM 门、角色门、重发、通知去重/划掉、未解锁 spool、provider 同步、权限门、trace 回放确定性、编码），全部 PASS |
+| OBS-1 / OBS-2 | `TraceReplayTest`（2） | 约 45 步复合场景（收件/重试退避/权限暂停恢复/dismiss 复活/派发中被杀+迟到回执/重启 heal/换卡/送达报告/provider 同步/锁屏 spool）逐步 hash 全部一致；JSON 落盘读回一致；checkpoint/stateAt/diff；篡改 hash 恰在该步 divergence；逻辑快照 JSON 往返与 restore 后 hash 相同 |
+| FUZZ-1 | `TraceFuzzTest`（1，6 seeds × 80 步） | 每步不变量（状态合法、预算≤3、同 epoch 单调、终态稳定、Reconcile 后无 in-flight、每条消息 alert≤1、ledger 单调、shade=DB 可见未读、summary 仅多会话）；整条 journal 回放逐步 hash 一致 |
 
 ---
 
@@ -75,7 +79,7 @@ cd D:/Project/kotlin/worktrees/messaging-arch-validation
 
 ## 5. 建议的下一步
 
-1. 在真机上安装 `app-debug.apk`，走一遍 Diagnostics 面板的 11 项自检与操作按钮（通知权限拒绝/授予、SIM 切换、角色丢失、锁定、杀进程/重启模拟、通知划掉）确认系统通知表现与权限行为。
+1. 在真机上安装 `app-debug.apk`，走一遍 Diagnostics 面板的 12 项自检与操作按钮（通知权限拒绝/授予、SIM 切换、角色丢失、锁定、杀进程/重启模拟、通知划掉）确认系统通知表现与权限行为。
 2. 把验证结论回写主仓票面：优先做 `:core:model` 纯策略 + `:core:data` 数据内核/outbox/通知 ledger 的正式迁移（行为对照测试即现成 oracle）；UI 移植层和遗留删除再跟进。
 3. 用真机 Macrobenchmark 对会话列表/打开会话/搜索/同步做 legacy vs 新实现基线，替代 JVM 计时作为 "100×" 验收依据。
 4. 就设计文档 §11 的待拍板项（GENERIC/RADIO_OFF 新策略、重启不确定消息重发策略、Direct Boot 回复策略、解锁后是否补响等）做一次快速裁定。

@@ -1,7 +1,9 @@
 # 架构验证计划（`ticket/arch-validation` 工作树）
 
-> 状态（2026-12-16）：已执行完成，结果见 `02-validation-report.md`。下文的场景矩阵与实现一致；
-> 验证实现额外补上了 MMS 下载状态机（`MmsDownloadEngine`），使 SEND-9 可执行验证。
+> 状态（2026-12-17）：已执行完成，结果见 `02-validation-report.md`；可观测性/回放见
+> `03-observability-and-trace-replay.md`；TLA+ 形式化见 `04-formal-verification.md`。
+> 验证实现额外补上了 MMS 下载状态机（`MmsDownloadEngine`）与轨迹日志/回放
+> （`core:data/trace`），使 SEND-9 与 OBS/FUZZ 场景可执行验证。
 
 基线：`dev` @ `e41e312f`；工作树：`D:/Project/kotlin/worktrees/messaging-arch-validation`
 分支：`ticket/arch-validation`
@@ -145,6 +147,15 @@ config、jni、tools 等。Gradle wrapper 与 `gradle/libs.versions.toml` 版本
 | ID | 验证点 | 期望 |
 |---|---|---|
 | PERF-1 | seeded 库（如 200 会话/2k 消息）下读取 | 各屏查询计数固定、查询计划走索引；记录耗时用于对比 legacy-like 基线（view 双 JOIN + 全表 group_concat + OFFSET） |
+
+### F. 可观测性 / 回放 / 形式化（2026-12-17 追加）
+| ID | 验证点 | 期望 |
+|---|---|---|
+| OBS-1 | 复合脚本场景 journal 记录 + 回放 | 每步状态 hash 一致；JSON 落盘/读回一致；checkpoint 与 `stateAt` 一致；篡改某步 hash 恰在该步报 divergence；`diff(from,to)` 产出非空行级差异 |
+| OBS-2 | 逻辑快照往返/还原 | `toJsonString`→`fromJsonString` hash 相同；`Snapshotter.restore` 后新环境 hash 相同 |
+| FUZZ-1 | 随机动作序列不变量 + 确定性回放 | 6 seeds × 80 步：状态合法、预算 ≤3、同 epoch 内 epoch/attemptId/budget 单调、终态稳定、Reconcile 后无 in-flight、每条消息 alert ≤1、ledger 单调、shade 与 DB 可见未读一致、summary 仅在 >1 会话时存在；整条 journal 重放 hash 全一致 |
+| FORM-1 | TLA+ Outbox+Receipt 模型 | TLC 检查 TypeOK/BudgetBound/BudgetZeroAfterResend/NoDispatchWithoutGate/InFlightOwned/EpochMonotonic/AttemptMonotonic/BudgetMonotonic/InterruptedDoesNotConsumeBudget/NoDoubleSettlement/DeliveredNoDowngrade/StaleReceiptIgnored 全部通过，无错误 |
+| FORM-2 | TLA+ Notification ledger 模型 | TLC 检查 TypeOK/AlertAtMostOnce/AlertedImpliesPostedOrPending/PendingImpliesAlerted/DismissedStaysDismissed/AlertedStaysAlerted/DismissDoesNotRead 等全部通过，无错误 |
 
 > 说明：验证 app 不运行真实 radio，因此 SEND/运营商类场景通过注入 fake transport/provider
 > 与 fake clock 在单测与 app 内置自检中复现；真机手测项见 app 诊断面板（通知、锁屏、重启

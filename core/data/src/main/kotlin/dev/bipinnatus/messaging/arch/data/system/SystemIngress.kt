@@ -18,6 +18,8 @@ class SystemIngress(
     private val store: MessageStore,
     private val spool: PendingInboundStore,
     private val clock: EngineClock,
+    /** Injectable id generator so trace replay can be deterministic. */
+    private val idGenerator: () -> String = { UUID.randomUUID().toString() },
 ) {
     sealed interface Result {
         data class Stored(
@@ -42,7 +44,7 @@ class SystemIngress(
         if (!snapshot.isUnlocked) {
             spool.append(
                 PendingInbound(
-                    id = UUID.randomUUID().toString(),
+                    id = idGenerator(),
                     threadId = incoming.threadId,
                     sender = incoming.sender,
                     body = incoming.body,

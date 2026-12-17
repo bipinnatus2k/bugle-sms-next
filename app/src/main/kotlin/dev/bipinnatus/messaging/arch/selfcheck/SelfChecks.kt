@@ -20,6 +20,11 @@ import dev.bipinnatus.messaging.arch.data.sync.SyncEngine
 import dev.bipinnatus.messaging.arch.data.sync.TelephonyProviderSource
 import dev.bipinnatus.messaging.arch.data.system.PendingInboundStore
 import dev.bipinnatus.messaging.arch.data.system.SystemIngress
+import dev.bipinnatus.messaging.arch.data.trace.ReplayHarness
+import dev.bipinnatus.messaging.arch.data.trace.ScenarioEnvironment
+import dev.bipinnatus.messaging.arch.data.trace.TraceAction
+import dev.bipinnatus.messaging.arch.data.trace.TraceJournal
+import dev.bipinnatus.messaging.arch.data.trace.TraceRunner
 import dev.bipinnatus.messaging.arch.model.EngineClock
 import dev.bipinnatus.messaging.arch.model.InboundDecoder
 import dev.bipinnatus.messaging.arch.model.LockState
@@ -369,6 +374,30 @@ object SelfChecks {
                 "paused without permission, resumed after grant"
             } finally {
                 db.close()
+            }
+        })
+
+        results.add(check("trace journal replay determinism") {
+            val env = ScenarioEnvironment(context)
+            try {
+                val runner = TraceRunner(env, checkpointEvery = 2)
+                runner.perform(
+                    TraceAction.Incoming(1, "+1", "trace", env.clock.nowMillis(), 0, "content://sms/trace-1"),
+                )
+                runner.perform(TraceAction.Reconcile)
+                runner.perform(TraceAction.Send(1, "out", 0, "sim-A", recipient = "+1"))
+                runner.perform(TraceAction.Reconcile)
+                val json = runner.journal.toJson(includeCheckpoints = true)
+                val loaded = TraceJournal.fromJson(json)
+                val result = ReplayHarness(context).verify(loaded)
+                try {
+                    require(result.ok, "replay diverged at ${result.divergedAt}")
+                } finally {
+                    result.close()
+                }
+                "events=${loaded.events.size} replay=ok"
+            } finally {
+                env.close()
             }
         })
 

@@ -31,7 +31,11 @@ data class IngestOutcome(
  * class-0 save), outgoing creation, read/seen, resend and deletions all go through here;
  * conversation preview fields are maintained inside the same transaction.
  */
-class MessageStore(private val db: ValidationDatabase) {
+class MessageStore(
+    private val db: ValidationDatabase,
+    /** Injectable id generator so trace replay can be deterministic. */
+    private val idGenerator: () -> String = { UUID.randomUUID().toString() },
+) {
 
     private val conversations = db.conversationDao()
     private val messages = db.messageDao()
@@ -96,7 +100,7 @@ class MessageStore(private val db: ValidationDatabase) {
     ): Long? = db.withTransaction {
         val conversation = conversations.findById(conversationId) ?: return@withTransaction null
         val scheme = if (protocol == MessageProtocol.MMS) "content://mms/out" else "content://sms/out"
-        val uri = "$scheme-${UUID.randomUUID()}"
+        val uri = "$scheme-${idGenerator()}"
         val id = messages.insertMessage(
             MessageEntity(
                 conversationId = conversationId,
@@ -141,8 +145,9 @@ class MessageStore(private val db: ValidationDatabase) {
         simId: String,
         mmsExpiry: Long?,
         autoDownload: Boolean,
-        uri: String = "content://mms/in-${UUID.randomUUID()}",
+        uri: String? = null,
     ): Long = db.withTransaction {
+        val resolvedUri = uri ?: "content://mms/in-${idGenerator()}"
         val conversation = conversations.findByThreadId(threadId)
             ?: ConversationEntity(
                 threadId = threadId,
@@ -158,7 +163,7 @@ class MessageStore(private val db: ValidationDatabase) {
                 read = 0,
                 seen = 0,
                 receivedTimestamp = receivedAt,
-                smsMessageUri = uri,
+                smsMessageUri = resolvedUri,
                 sender = sender,
                 selfSubId = subId,
                 threadId = threadId,

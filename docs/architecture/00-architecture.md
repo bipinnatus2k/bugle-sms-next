@@ -233,6 +233,12 @@ evaluate(item, snapshot) → Ready | Wait(reason) | Expire(reason)
 - Delivery report 独立于 sent 闸：按 URI 读回消息行，`3gpp2` 归一化，写 telephony 状态与
   本地状态；允许 `SENT → DELIVERED`；失败报告可转失败；不要求当前订阅存在；保留 legacy
   微秒 quirk 或单独迁移修正（二选一需测试）。
+- **迟到/旧轮 delivery report 守卫**（TLA+ 模型暴露、验证代码已加）：COMPLETE 类报告只
+  可作用于 `COMPLETE`/`FAILED` 行（失败后迟到证明可升级为 `DELIVERED`）；失败类报告只可
+  把 `COMPLETE` 转 `FAILED`；`YET/AWAITING/SENDING/RESENDING` 行忽略旧报告，`DELIVERED`
+  不可降级，`FAILED` 不再计一次 failure_epoch。生产加固：DELIVERED PendingIntent extras
+  带 `epoch/attempt_id` 并在处理器里按 attempt 关联（仅 URI 在重发复用 URI 时不足以区分
+  旧轮），相关契约由 `LateDeliveryReportGuardTest` 锁定。
 
 ### 4.6 中断恢复（杀进程 / 重启 / 切用户 / 手动重发）
 
@@ -354,7 +360,7 @@ evaluate(item, snapshot) → Ready | Wait(reason) | Expire(reason)
   `SystemIngress.Denied`、MMS 下载权限等待；app manifest 声明 `POST_NOTIFICATIONS`，Diagnostics
   通过 `ActivityResultContracts.RequestPermission` 申请并显示权限/渠道状态；`AppPermissions` 检查
   permission + `areNotificationsEnabled()` + 双渠道 importance；Diagnostics 可模拟撤销/恢复
-  `smsSend`/`smsReceive`；测试 `PermissionPolicyTest` / `PermissionGateTest` / SelfChecks 第 11 项。
+  `smsSend`/`smsReceive`；测试 `PermissionPolicyTest` / `PermissionGateTest` / SelfChecks 第 10 项。
 
 ---
 
