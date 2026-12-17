@@ -1,7 +1,9 @@
 # 架构验证计划（`ticket/arch-validation` 工作树）
 
 > 状态（2026-12-17）：已执行完成，结果见 `02-validation-report.md`；可观测性/回放见
-> `03-observability-and-trace-replay.md`；TLA+ 形式化见 `04-formal-verification.md`。
+> `03-observability-and-trace-replay.md`；TLA+ 形式化见 `04-formal-verification.md`；
+> 面向人/真实数据的可用性层（场景卡片、数据集、Repro Pack、真机清单）见
+> `05-test-ergonomics-and-real-data.md`。
 > 验证实现额外补上了 MMS 下载状态机（`MmsDownloadEngine`）与轨迹日志/回放
 > （`core:data/trace`），使 SEND-9 与 OBS/FUZZ 场景可执行验证。
 

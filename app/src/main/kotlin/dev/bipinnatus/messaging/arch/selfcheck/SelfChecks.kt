@@ -12,6 +12,8 @@ import dev.bipinnatus.messaging.arch.data.queue.SmsSendRequest
 import dev.bipinnatus.messaging.arch.data.queue.SmsTransport
 import dev.bipinnatus.messaging.arch.data.queue.TelephonyGateway
 import dev.bipinnatus.messaging.arch.data.queue.TransportResult
+import dev.bipinnatus.messaging.arch.data.scenario.ScenarioCatalog
+import dev.bipinnatus.messaging.arch.data.scenario.ScenarioRunner
 import dev.bipinnatus.messaging.arch.data.store.IncomingSms
 import dev.bipinnatus.messaging.arch.data.store.MessageStore
 import dev.bipinnatus.messaging.arch.data.store.ReadQueries
@@ -399,6 +401,18 @@ object SelfChecks {
             } finally {
                 env.close()
             }
+        })
+
+        results.add(check("human scenario catalog") {
+            val runner = ScenarioRunner(context)
+            val definitions = ScenarioCatalog.all()
+            val failures = ArrayList<String>()
+            for (definition in definitions) {
+                val result = runner.run(definition)
+                if (!result.passed) failures.add("${definition.id}: ${result.summary}")
+            }
+            require(failures.isEmpty(), failures.joinToString("；"))
+            "passed=${definitions.size}"
         })
 
         results.add(check("encoding fallback + surrogate-safe truncate") {

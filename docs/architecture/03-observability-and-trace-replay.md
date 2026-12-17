@@ -65,7 +65,12 @@
 | `TraceReplayTest.scriptedComplexScenario_replaysToIdenticalHashesAndSupportsTimeTravel` | 约 45 步复合场景：收短信+alert、NO_SERVICE 重试 5s 退避后成功、权限撤销暂停后恢复、dismiss 后新消息复活、派发中被杀后迟到回执结算、重启 boot 变化 heal 重试、SIM 换卡阻断、delivery report（3gpp）、provider 增量同步静默导入、锁屏 spool→解锁导入；验证 JSON 落盘/读回、逐步 hash 全部一致、checkpoint 一致、`stateAt`/`diff`、以及篡改一个 hash 恰好在该步报 divergence |
 | `TraceReplayTest.logicalSnapshot_roundTripAndRestore` | 快照 JSON 往返 hash 相同；新环境 `restore` 后 hash 相同 |
 | `TraceFuzzTest.fuzzSeedsHoldInvariantsAndReplayDeterministically` | 6 个种子 × 80 步随机动作（收件/发送/失败模式/回执含 stale/送达报告/重试/权限/SIM/角色/锁屏/杀进程/重启/断网/读完划掉/同步/spool/崩溃注入），每步断言不变量（状态合法、预算 ≤3、同 epoch 内 epoch/attemptId/budget 单调、终态稳定（含 FAILED→DELIVERED 迟到升级例外）、Reconcile 后无 in-flight、每条消息 alert 至多一次、ledger alerted/dismissed 单调、Reconcile 后 shade 与 DB 可见未读集合一致、summary 仅在 >1 会话时存在）；结束后整条 journal 重放逐步 hash 必须一致 |
-| `app/.../SelfChecks` 第 11 项 | 应用内快速自检 trace journal replay determinism（4 步，ReplayHarness.verify ok） |
+| `app/.../SelfChecks` 第 12 项 | 应用内快速自检 trace journal replay determinism（4 步，ReplayHarness.verify ok） |
+| `ScenarioCatalogTest`（3） | 12 个场景逐步执行并把 journal/hash/diff 包装为 `ScenarioResult`；`ReproPack` JSON 导出/导入回放一致；篡改发送正文后 `replayPack` 在对应步报分叉（2026-12-17 追加，详见 `05-test-ergonomics-and-real-data.md` §8） |
+
+> 2026-12-17：`ReproPack`（journal + metadata + checkpoints）与 `ScenarioRunner.replayPack`
+> 已接入验证 app「场景」页——选中场景结果可经系统文件选择器导出/导入复现包并查看逐步时
+> 间线与 diff；生产 app 的自动采集/导出仍按 §5 待接线。
 
 ---
 

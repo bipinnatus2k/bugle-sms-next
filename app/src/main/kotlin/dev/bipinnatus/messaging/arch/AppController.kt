@@ -1,19 +1,33 @@
 package dev.bipinnatus.messaging.arch
 
 import android.content.Intent
+import android.net.Uri
 import android.provider.Settings
+import dev.bipinnatus.messaging.arch.data.dataset.DatasetGenerator
+import dev.bipinnatus.messaging.arch.data.dataset.DatasetPreset
+import dev.bipinnatus.messaging.arch.data.dataset.DatasetStats
+import dev.bipinnatus.messaging.arch.data.scenario.PackReplay
+import dev.bipinnatus.messaging.arch.data.scenario.ReproPack
+import dev.bipinnatus.messaging.arch.data.scenario.ScenarioCatalog
+import dev.bipinnatus.messaging.arch.data.scenario.ScenarioDefinition
+import dev.bipinnatus.messaging.arch.data.scenario.ScenarioResult
+import dev.bipinnatus.messaging.arch.data.scenario.ScenarioRunner
 import dev.bipinnatus.messaging.arch.data.store.IncomingSms
 import dev.bipinnatus.messaging.arch.data.store.LedgerDiagRow
 import dev.bipinnatus.messaging.arch.data.store.OutboxDiagRow
 import dev.bipinnatus.messaging.arch.model.LockState
+import dev.bipinnatus.messaging.arch.model.Message
 import dev.bipinnatus.messaging.arch.model.PlatformSnapshot
 import dev.bipinnatus.messaging.arch.model.SimIdentity
 import dev.bipinnatus.messaging.arch.model.SmsRole
 import dev.bipinnatus.messaging.arch.model.UserRole
 import dev.bipinnatus.messaging.arch.model.canMutateMessages
 import dev.bipinnatus.messaging.arch.platform.AppPermissions
+import dev.bipinnatus.messaging.arch.selfcheck.ChecklistEntry
+import dev.bipinnatus.messaging.arch.selfcheck.DeviceChecklist
 import dev.bipinnatus.messaging.arch.selfcheck.SelfCheckResult
 import dev.bipinnatus.messaging.arch.selfcheck.SelfChecks
+import java.io.File
 import java.util.UUID
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -41,6 +55,20 @@ data class UiState(
     val gatewayFail: Boolean = false,
     val notificationPermissionGranted: Boolean = false,
     val notificationsAvailable: Boolean = false,
+    val conversationLimit: Int = 50,
+    // ---- human-facing test layers ----
+    val scenarios: List<ScenarioDefinition> = ScenarioCatalog.all(),
+    val scenarioResults: Map<String, ScenarioResult> = emptyMap(),
+    val selectedScenarioId: String? = null,
+    val runningScenarioId: String? = null,
+    val packReplay: PackReplay? = null,
+    val packStatus: String? = null,
+    val datasetStats: DatasetStats? = null,
+    val datasetBusy: Boolean = false,
+    val datasetSeed: String = "42",
+    val checklist: Map<String, ChecklistEntry> = DeviceChecklist.initialEntries(),
+    val searchQuery: String = "",
+    val searchResults: List<Message> = emptyList(),
 )
 
 /** Screen-facing orchestration: every action calls the same use cases as the unit tests. */
@@ -52,8 +80,12 @@ class AppController(private val graph: AppGraph) {
     val state: StateFlow<UiState> = _state.asStateFlow()
 
     private val logLines = ArrayDeque<String>()
+    private val scenarioRunner = ScenarioRunner(graph.appContext)
+    private val checklistFile: File get() = File(graph.appContext.filesDir, "device-checklist.json")
 
-    fun start() = runAsync { }
+    fun start() = runAsync {
+        loadChecklist()
+    }
 
     internal fun runAsync(onDone: (() -> Unit)? = null, block: suspend () -> Unit) {
         graph.scope.launch {
@@ -81,6 +113,10 @@ class AppController(private val graph: AppGraph) {
     fun selectConversation(id: Long) = runAsync {
         _state.update { it.copy(selectedId = id) }
         refreshInternal()
+    }
+
+    fun closeConversation() {
+        _state.update { it.copy(selectedId = null, messages = emptyList()) }
     }
 
     fun seedDemo() = runAsync {
@@ -316,10 +352,195 @@ class AppController(private val graph: AppGraph) {
         addLog("self checks done: ${results.count { it.passed }}/${results.size} passed")
     }
 
+    // ---- human-facing test layers -----------------------------------------
+
+    fun selectScenario(id: String?) {
+        _state.update { it.copy(selectedScenarioId = id, packReplay = null) }
+    }
+
+    fun runScenario(id: String) = runAsync {
+        val definition = ScenarioCatalog.byId(id) ?: return@runAsync
+        _state.update { it.copy(selectedScenarioId = id, runningScenarioId = id, packReplay = null) }
+        try {
+            val result = scenarioRunner.run(definition)
+            _state.update {
+                it.copy(
+                    scenarioResults = it.scenarioResults + (id to result),
+                    runningScenarioId = null,
+                )
+            }
+            addLog("scenario ${definition.id} -> ${if (result.passed) "PASS" else "FAIL"}")
+        } finally {
+            _state.update { it.copy(runningScenarioId = null) }
+        }
+    }
+
+    private fun buildReproPackJson(scenarioId: String): String? {
+        val result = _state.value.scenarioResults[scenarioId] ?: return null
+        val base = ReproPack.fromResult(result)
+        val pack = ReproPack(
+            journal = base.journal,
+            metadata = base.metadata + mapOf(
+                "exportedAt" to graph.clock.nowMillis().toString(),
+                "app" to "arch-validation",
+            ),
+        )
+        return pack.toJson(includeCheckpoints = true)
+    }
+
+    fun exportReproPackUri(scenarioId: String, uri: Uri) = runAsync {
+        val json = buildReproPackJson(scenarioId)
+        if (json == null) {
+            _state.update { it.copy(packStatus = "没有可导出的结果，请先运行场景") }
+            return@runAsync
+        }
+        graph.appContext.contentResolver.openOutputStream(uri)?.bufferedWriter()?.use { it.write(json) }
+            ?: error("无法打开导出文件")
+        _state.update { it.copy(packStatus = "已导出复现包（${json.length} 字节）") }
+        addLog("exported repro pack for $scenarioId (${json.length} bytes)")
+    }
+
+    fun importReproPackUri(uri: Uri) = runAsync {
+        _state.update { it.copy(packStatus = "正在导入回放…") }
+        val text = graph.appContext.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
+        if (text == null) {
+            _state.update { it.copy(packStatus = "无法读取导入文件") }
+            return@runAsync
+        }
+        try {
+            val replay = scenarioRunner.replayPack(text)
+            _state.update {
+                it.copy(
+                    packReplay = replay,
+                    packStatus = if (replay.ok) {
+                        "回放通过：${replay.steps.size} 步状态 hash 全部一致"
+                    } else {
+                        "回放发现分叉：${replay.failures.joinToString("；")}"
+                    },
+                    selectedScenarioId = replay.metadata["scenarioId"] ?: it.selectedScenarioId,
+                )
+            }
+            addLog("imported repro pack: ok=${replay.ok} steps=${replay.steps.size}")
+        } catch (t: Throwable) {
+            _state.update { it.copy(packStatus = "导入失败：${t.javaClass.simpleName}: ${t.message}") }
+            addLog("import repro pack failed: ${t.message}")
+        }
+    }
+
+    fun loadDataset(preset: DatasetPreset, seedText: String) = runAsync {
+        val seed = seedText.trim().toIntOrNull() ?: 42
+        _state.update { it.copy(datasetBusy = true, datasetSeed = seedText, packStatus = null) }
+        try {
+            val generator = DatasetGenerator(graph.db, graph.store, graph.clock.nowMillis())
+            val stats = generator.generate(preset, seed)
+            graph.sink.clearAllForSimulation()
+            _state.update {
+                it.copy(
+                    datasetStats = stats,
+                    datasetBusy = false,
+                    selectedId = null,
+                    conversationLimit = 50,
+                    searchQuery = "",
+                    searchResults = emptyList(),
+                )
+            }
+            addLog(
+                "dataset ${preset.name} seed=$seed conversations=${stats.conversations} " +
+                    "messages=${stats.messages} unread=${stats.unread} failed=${stats.failed} " +
+                    "mms=${stats.mms} in ${stats.elapsedMs}ms",
+            )
+        } finally {
+            _state.update { it.copy(datasetBusy = false) }
+        }
+    }
+
+    fun loadMoreConversations() = runAsync {
+        _state.update { it.copy(conversationLimit = it.conversationLimit + 50) }
+    }
+
+    fun updateSearchQuery(query: String) {
+        _state.update { it.copy(searchQuery = query) }
+    }
+
+    fun runSearch() = runAsync {
+        val query = _state.value.searchQuery
+        val hits = if (query.isBlank()) emptyList() else graph.queries.search(query, limit = 100)
+        _state.update { it.copy(searchResults = hits) }
+        addLog("search \"$query\" -> ${hits.size} hits")
+    }
+
+    fun setDatasetSeed(text: String) {
+        _state.update { it.copy(datasetSeed = text) }
+    }
+
+    /** Appends a simulated incoming message to the currently selected conversation. */
+    fun simulateIncomingToSelected(body: String) = runAsync {
+        if (body.isBlank()) return@runAsync
+        val conversationId = _state.value.selectedId ?: return@runAsync
+        val conv = graph.queries.conversation(conversationId) ?: return@runAsync
+        val now = graph.clock.nowMillis()
+        val incoming = IncomingSms(
+            threadId = conv.threadId,
+            sender = conv.title,
+            body = body,
+            receivedAt = now,
+            subId = graph.snapshot.activeSims.firstOrNull()?.subId ?: AppGraph.SUB_ID,
+            uri = "content://sms/live-${UUID.randomUUID()}",
+        )
+        val result = graph.ingress.receive(incoming, graph.snapshot)
+        addLog("incoming -> $result")
+        graph.publisher.reconcile(graph.snapshot)
+    }
+
+    fun selectChecklistResult(id: String, passed: Boolean?) {
+        val current = _state.value.checklist[id] ?: ChecklistEntry()
+        val updated = _state.value.checklist + (id to current.copy(passed = passed))
+        _state.update { it.copy(checklist = updated) }
+        graph.scope.launch(Dispatchers.IO) { saveChecklist(updated) }
+    }
+
+    fun setChecklistNote(id: String, note: String) {
+        val current = _state.value.checklist[id] ?: ChecklistEntry()
+        val updated = _state.value.checklist + (id to current.copy(note = note))
+        _state.update { it.copy(checklist = updated) }
+        graph.scope.launch(Dispatchers.IO) { saveChecklist(updated) }
+    }
+
+    fun exportChecklistReportUri(uri: Uri) = runAsync {
+        val snap = graph.snapshot
+        val snapshotText = "user=${snap.userRole} smsRole=${snap.smsRole} lock=${snap.lockState} " +
+            "sims=${snap.activeSims.joinToString { "${it.subId}:${it.simId}" }} " +
+            "radio=${snap.radioState} network=${snap.networkState} boot=${snap.bootId} " +
+            "notifPermission=${AppPermissions.hasNotificationPermission(graph.appContext)} " +
+            "notificationsAvailable=${AppPermissions.notificationsAvailable(graph.appContext)}"
+        val report = DeviceChecklist.report(_state.value.checklist, snapshotText, graph.clock.nowMillis())
+        graph.appContext.contentResolver.openOutputStream(uri)?.bufferedWriter()?.use { it.write(report) }
+            ?: error("无法打开导出文件")
+        _state.update { it.copy(packStatus = "已导出真机验收报告") }
+        addLog("exported device checklist report")
+    }
+
+    private fun loadChecklist() {
+        val entries = runCatching {
+            if (checklistFile.exists()) DeviceChecklist.fromJson(checklistFile.readText()) else null
+        }.getOrNull()
+        if (entries != null) {
+            _state.update { it.copy(checklist = entries) }
+        }
+    }
+
+    private fun saveChecklist(entries: Map<String, ChecklistEntry>) {
+        runCatching {
+            checklistFile.parentFile?.mkdirs()
+            checklistFile.writeText(DeviceChecklist.toJson(entries))
+        }.onFailure { addLog("checklist save failed: ${it.message}") }
+    }
+
     private suspend fun refreshInternal() = withContext(Dispatchers.IO) {
         val snap = graph.snapshot
         val selected = _state.value.selectedId
-        val conversations = runCatching { graph.queries.conversationsPage(limit = 50) }.getOrDefault(emptyList())
+        val limit = _state.value.conversationLimit
+        val conversations = runCatching { graph.queries.conversationsPage(limit = limit) }.getOrDefault(emptyList())
         val messages = if (selected == null) {
             emptyList()
         } else {

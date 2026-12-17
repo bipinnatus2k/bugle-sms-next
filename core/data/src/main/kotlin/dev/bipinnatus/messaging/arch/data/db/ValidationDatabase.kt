@@ -26,6 +26,7 @@ abstract class ValidationDatabase : RoomDatabase() {
     abstract fun outboxDao(): OutboxDao
     abstract fun notificationDao(): NotificationDao
     abstract fun syncDao(): SyncDao
+    abstract fun datasetDao(): DatasetDao
 
     companion object {
         fun build(context: Context, name: String = "validation.db"): ValidationDatabase =
