@@ -12,6 +12,9 @@ interface ConversationDao {
     @Query("SELECT * FROM conversations WHERE id = :id LIMIT 1")
     suspend fun findById(id: Long): ConversationEntity?
 
+    @Query("SELECT * FROM conversations WHERE title = :title LIMIT 1")
+    suspend fun findByTitle(title: String): ConversationEntity?
+
     @Insert
     suspend fun insert(entity: ConversationEntity): Long
 

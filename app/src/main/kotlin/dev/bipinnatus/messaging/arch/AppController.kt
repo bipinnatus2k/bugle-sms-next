@@ -15,6 +15,11 @@ import dev.bipinnatus.messaging.arch.data.scenario.ScenarioRunner
 import dev.bipinnatus.messaging.arch.data.store.IncomingSms
 import dev.bipinnatus.messaging.arch.data.store.LedgerDiagRow
 import dev.bipinnatus.messaging.arch.data.store.OutboxDiagRow
+import dev.bipinnatus.messaging.arch.data.system.SystemIngress
+import dev.bipinnatus.messaging.arch.model.ClassZeroEvent
+import dev.bipinnatus.messaging.arch.model.ClassZeroMessage
+import dev.bipinnatus.messaging.arch.model.MessageProtocol
+import dev.bipinnatus.messaging.arch.model.MessageState
 import dev.bipinnatus.messaging.arch.model.LockState
 import dev.bipinnatus.messaging.arch.model.Message
 import dev.bipinnatus.messaging.arch.model.PlatformSnapshot
@@ -22,7 +27,9 @@ import dev.bipinnatus.messaging.arch.model.SimIdentity
 import dev.bipinnatus.messaging.arch.model.SmsRole
 import dev.bipinnatus.messaging.arch.model.UserRole
 import dev.bipinnatus.messaging.arch.model.canMutateMessages
+import dev.bipinnatus.messaging.arch.platform.ActiveNotificationInfo
 import dev.bipinnatus.messaging.arch.platform.AppPermissions
+import dev.bipinnatus.messaging.arch.platform.NotificationDebugEvent
 import dev.bipinnatus.messaging.arch.selfcheck.ChecklistEntry
 import dev.bipinnatus.messaging.arch.selfcheck.DeviceChecklist
 import dev.bipinnatus.messaging.arch.selfcheck.SelfCheckResult
@@ -30,10 +37,13 @@ import dev.bipinnatus.messaging.arch.selfcheck.SelfChecks
 import java.io.File
 import java.util.UUID
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -69,6 +79,16 @@ data class UiState(
     val checklist: Map<String, ChecklistEntry> = DeviceChecklist.initialEntries(),
     val searchQuery: String = "",
     val searchResults: List<Message> = emptyList(),
+    // ---- lab / realistic entries ----
+    val selectedTab: Int = 0,
+    val lastAction: String? = null,
+    val classZeroVisible: ClassZeroMessage? = null,
+    val classZeroQueued: Int = 0,
+    val classZeroAutoSaveAt: Long? = null,
+    val mmsTransportMode: MmsTransportMode = MmsTransportMode.SUCCESS,
+    val notificationEvents: List<NotificationDebugEvent> = emptyList(),
+    val activeNotifications: List<ActiveNotificationInfo> = emptyList(),
+    val notificationChannelReport: String = "",
 )
 
 /** Screen-facing orchestration: every action calls the same use cases as the unit tests. */
@@ -82,9 +102,119 @@ class AppController(private val graph: AppGraph) {
     private val logLines = ArrayDeque<String>()
     private val scenarioRunner = ScenarioRunner(graph.appContext)
     private val checklistFile: File get() = File(graph.appContext.filesDir, "device-checklist.json")
+    private var tickerJob: Job? = null
+    private val classZeroLock = Any()
+    private var classZeroIdCounter = 0L
+    private var lastHadPendingWork = false
 
     fun start() = runAsync {
         loadChecklist()
+        // A real process start reconciles persisted outbox/Downloads/notifications.
+        graph.engine.reconcile()
+        graph.mmsEngine.reconcile()
+        graph.publisher.reconcile(graph.snapshot)
+        startTicker()
+    }
+
+    private fun startTicker() {
+        if (tickerJob?.isActive == true) return
+        tickerJob = graph.scope.launch {
+            while (isActive) {
+                delay(1_000)
+                try {
+                    tickInternal()
+                } catch (t: Throwable) {
+                    addLog("TICK ERROR ${t.javaClass.simpleName}: ${t.message}")
+                }
+            }
+        }
+    }
+
+    /** Wall-clock driven background simulation: retry/backoff, MMS retry, Class 0 auto-save. */
+    private suspend fun tickInternal() {
+        val now = graph.clock.nowMillis()
+        var changed = false
+        val pendingSends = graph.db.outboxDao().pendingRows().isNotEmpty()
+        val pendingDownloads = graph.db.outboxDao().pendingDownloadSubIds().isNotEmpty()
+        val classZeroVisible = synchronized(classZeroLock) { graph.classZero.visible != null }
+        val hasPending = pendingSends || pendingDownloads
+        if (pendingSends || pendingDownloads) {
+            graph.engine.reconcile()
+            graph.mmsEngine.reconcile()
+            graph.publisher.reconcile(graph.snapshot)
+            changed = true
+        }
+        val events = synchronized(classZeroLock) { graph.classZero.tick(now) }
+        if (events.isNotEmpty()) {
+            handleClassZeroEvents(events)
+            changed = true
+        }
+        if (changed || hasPending || lastHadPendingWork || classZeroVisible) {
+            refreshInternal()
+        } else {
+            _state.update { it.copy(clockNow = now) }
+        }
+        lastHadPendingWork = hasPending || classZeroVisible
+    }
+
+    fun selectTab(index: Int) {
+        _state.update { it.copy(selectedTab = index) }
+    }
+
+    fun handleNotificationIntent(intent: Intent?) {
+        if (intent?.action != MainActivity.ACTION_OPEN_CONVERSATION) return
+        val conversationId = intent.getLongExtra(MainActivity.EXTRA_CONVERSATION_ID, -1L)
+        if (conversationId >= 0L) openConversationFromNotification(conversationId)
+    }
+
+    fun openConversationFromNotification(conversationId: Long) = runAsync {
+        val changed = graph.store.markConversationRead(conversationId)
+        graph.publisher.reconcile(graph.snapshot)
+        _state.update {
+            it.copy(selectedTab = 2, selectedId = conversationId, lastAction = "从通知进入会话 #$conversationId（已读 $changed 条）")
+        }
+        addLog("notification open conversation=$conversationId read=$changed")
+    }
+
+    fun quickReplyFromNotification(conversationId: Long, text: String, onDone: () -> Unit = {}) {
+        runAsync(onDone) {
+            val body = text.trim()
+            if (body.isEmpty()) return@runAsync
+            val sim = graph.snapshot.activeSims.firstOrNull() ?: AppGraph.SIM_A
+            val result = graph.quickReply.reply(
+                conversationId = conversationId,
+                body = body,
+                subId = sim.subId,
+                simId = sim.simId,
+                snapshot = graph.snapshot,
+            )
+            addLog("quick reply conv=$conversationId -> $result")
+            when (result) {
+                is dev.bipinnatus.messaging.arch.data.system.QuickReplyUseCase.ReplyResult.Queued -> {
+                    graph.store.markConversationRead(conversationId)
+                    graph.engine.reconcile()
+                    graph.publisher.reconcile(graph.snapshot)
+                    _state.update { it.copy(lastAction = "通知快捷回复已排队：#${result.messageId}") }
+                }
+                else -> _state.update { it.copy(lastAction = "快捷回复被拒绝（当前角色/权限不允许发送）") }
+            }
+        }
+    }
+
+    fun markConversationReadFromNotification(conversationId: Long, onDone: () -> Unit = {}) {
+        runAsync(onDone) {
+            val changed = graph.store.markConversationRead(conversationId)
+            graph.publisher.reconcile(graph.snapshot)
+            addLog("notification mark read conv=$conversationId rows=$changed")
+        }
+    }
+
+    fun dismissAllFromNotification(onDone: () -> Unit = {}) {
+        runAsync(onDone) {
+            graph.publisher.dismissAllConversations()
+            graph.publisher.reconcile(graph.snapshot)
+            addLog("notification summary dismissed -> all conversations dismissed")
+        }
     }
 
     internal fun runAsync(onDone: (() -> Unit)? = null, block: suspend () -> Unit) {
@@ -135,17 +265,264 @@ class AppController(private val graph: AppGraph) {
 
     fun simulateIncoming(body: String) = runAsync {
         if (body.isBlank()) return@runAsync
+        deliverIncomingSms("+8613800138000", body)
+    }
+
+    private fun threadIdFor(sender: String): Long =
+        700_000L + (sender.hashCode().toLong() and 0x0fff_ffffL)
+
+    private suspend fun deliverIncomingSms(sender: String, body: String) {
         val now = graph.clock.nowMillis()
+        val existing = graph.queries.conversationByTitle(sender)
+        val threadId = existing?.threadId ?: threadIdFor(sender)
+        val subId = graph.snapshot.activeSims.firstOrNull()?.subId ?: AppGraph.SUB_ID
         val incoming = IncomingSms(
-            threadId = 9001,
-            sender = "+8613800138000",
+            threadId = threadId,
+            sender = sender,
             body = body,
             receivedAt = now,
-            subId = AppGraph.SUB_ID,
+            subId = subId,
             uri = "content://sms/live-${UUID.randomUUID()}",
         )
         val result = graph.ingress.receive(incoming, graph.snapshot)
-        addLog("incoming -> $result")
+        val outcome = when (result) {
+            is SystemIngress.Result.Stored -> {
+                _state.update { it.copy(selectedId = result.conversationId) }
+                "已入库（会话 #${result.conversationId}，未读）"
+            }
+            SystemIngress.Result.Spooled -> "设备锁定：已暂存到 spool，解锁后导入"
+            SystemIngress.Result.NotifyOnly -> "副用户模式：仅通知，不落库"
+            SystemIngress.Result.Denied -> "被拒绝：缺少接收权限或不是默认短信应用"
+        }
+        _state.update { it.copy(lastAction = "模拟收到短信（$sender）：$outcome") }
+        addLog("incoming sms $sender -> $result")
+        graph.publisher.reconcile(graph.snapshot)
+    }
+
+    /** "New conversation" composer: pick recipient/SIM/type and optionally schedule after delay. */
+    fun sendFromComposer(
+        recipient: String,
+        body: String,
+        subId: Int,
+        simId: String,
+        protocol: MessageProtocol,
+        delaySeconds: Int,
+    ) = runAsync {
+        val to = recipient.trim()
+        val text = body.trim()
+        if (to.isEmpty() || text.isEmpty()) {
+            _state.update { it.copy(lastAction = "请填写收件人和短信内容") }
+            return@runAsync
+        }
+        val now = graph.clock.nowMillis()
+        val conversationId = graph.store.openConversation(to, now)
+        val delayMs = delaySeconds.coerceAtLeast(0) * 1000L
+        val notBefore = if (delayMs > 0) now + delayMs else null
+        val id = graph.store.createOutgoing(
+            conversationId = conversationId,
+            body = text,
+            subId = subId,
+            simId = simId,
+            now = now,
+            protocol = protocol,
+            recipient = to,
+            notBefore = notBefore,
+        )
+        if (id == null) {
+            _state.update { it.copy(lastAction = "创建消息失败（会话不存在）") }
+            return@runAsync
+        }
+        if (delayMs > 0) {
+            graph.trigger.pokeAfter(delayMs, subId)
+            _state.update {
+                it.copy(
+                    selectedId = conversationId,
+                    lastAction = "已创建定时消息 #$id 给 $to：约 ${delaySeconds} 秒后自动发送（${protocol.name}，SIM=$simId）",
+                )
+            }
+        } else {
+            _state.update {
+                it.copy(
+                    selectedId = conversationId,
+                    lastAction = "已创建消息 #$id 给 $to（${protocol.name}，SIM=$simId，传输模式=${graph.transport.mode.label}）",
+                )
+            }
+        }
+        addLog("composer send #$id to=$to delay=${delaySeconds}s protocol=${protocol.name}")
+        graph.engine.reconcile()
+        graph.publisher.reconcile(graph.snapshot)
+    }
+
+    /** Simulate an incoming SMS to an arbitrary sender, optionally after a delay. */
+    fun simulateIncomingSms(sender: String, body: String, delaySeconds: Int) = runAsync {
+        val from = sender.trim().ifEmpty { "+10086" }
+        val text = body.trim()
+        if (text.isEmpty()) {
+            _state.update { it.copy(lastAction = "请填写短信内容") }
+            return@runAsync
+        }
+        val delayMs = delaySeconds.coerceAtLeast(0) * 1000L
+        if (delayMs > 0) {
+            _state.update { it.copy(lastAction = "计划 $delaySeconds 秒后收到来自 $from 的短信") }
+            addLog("scheduled incoming sms from=$from in ${delaySeconds}s")
+            delay(delayMs)
+        }
+        deliverIncomingSms(from, text)
+    }
+
+    /** Simulate an incoming MMS placeholder (auto/manual download, expired). */
+    fun simulateIncomingMms(
+        sender: String,
+        body: String,
+        autoDownload: Boolean,
+        expired: Boolean,
+    ) = runAsync {
+        val from = sender.trim().ifEmpty { "+10086" }
+        val text = body.trim().ifEmpty { "彩信：图片/视频占位内容" }
+        val now = graph.clock.nowMillis()
+        val existing = graph.queries.conversationByTitle(from)
+        val threadId = existing?.threadId ?: threadIdFor(from)
+        val sim = graph.snapshot.activeSims.firstOrNull() ?: AppGraph.SIM_A
+        val expiry = if (expired) now - 1_000L else now + 5L * 60L * 1000L
+        val id = graph.store.createMmsPlaceholder(
+            threadId = threadId,
+            sender = from,
+            text = text,
+            receivedAt = now,
+            subId = sim.subId,
+            simId = sim.simId,
+            mmsExpiry = expiry,
+            autoDownload = autoDownload,
+        )
+        val message = graph.queries.message(id)
+        _state.update {
+            it.copy(
+                selectedId = message?.conversationId ?: existing?.id ?: it.selectedId,
+                lastAction = "已生成彩信占位 #$id（${if (expired) "已过期" else if (autoDownload) "自动下载" else "手动下载"}）",
+            )
+        }
+        addLog("mms incoming #$id from=$from auto=$autoDownload expired=$expired")
+        graph.mmsEngine.reconcile()
+        graph.publisher.reconcile(graph.snapshot)
+    }
+
+    fun downloadMms(messageId: Long) = runAsync {
+        val now = graph.clock.nowMillis()
+        val changed = graph.db.outboxDao().requestManualDownload(messageId, now)
+        if (changed == 0) {
+            _state.update { it.copy(lastAction = "彩信 #$messageId 当前状态不可手动下载") }
+            return@runAsync
+        }
+        _state.update { it.copy(lastAction = "开始下载彩信 #$messageId（模式：${graph.mmsTransport.mode.label}）") }
+        addLog("manual mms download #$messageId")
+        graph.mmsEngine.reconcile()
+        graph.publisher.reconcile(graph.snapshot)
+    }
+
+    fun setMmsTransportMode(mode: MmsTransportMode) = runAsync {
+        graph.mmsTransport.mode = mode
+        _state.update { it.copy(lastAction = "彩信下载模式 → ${mode.label}") }
+        addLog("mms transport mode -> $mode")
+    }
+
+    fun simulateDeliveryReport(messageId: Long, success: Boolean) = runAsync {
+        val message = graph.queries.message(messageId)
+        val uri = message?.smsMessageUri
+        if (uri == null) {
+            _state.update { it.copy(lastAction = "消息 #$messageId 没有可用的回执 URI") }
+            return@runAsync
+        }
+        val outcome = graph.delivery.process(
+            messageUri = uri,
+            resultCode = if (success) 0 else 64,
+            format = "3gpp",
+            now = graph.clock.nowMillis(),
+        )
+        _state.update {
+            it.copy(lastAction = "送达报告（${if (success) "成功" else "失败"}）→ $outcome（消息 #$messageId）")
+        }
+        addLog("delivery report #$messageId success=$success -> $outcome")
+        graph.publisher.reconcile(graph.snapshot)
+    }
+
+    // ---- Class 0 (flash SMS) simulation ----------------------------------
+
+    fun simulateClassZero(sender: String, body: String) = runAsync {
+        val from = sender.trim().ifEmpty { "+10086" }
+        val text = body.trim()
+        if (text.isEmpty()) {
+            _state.update { it.copy(lastAction = "请填写 Class 0 闪信内容") }
+            return@runAsync
+        }
+        val now = graph.clock.nowMillis()
+        val subId = graph.snapshot.activeSims.firstOrNull()?.subId ?: AppGraph.SUB_ID
+        classZeroIdCounter++
+        val message = ClassZeroMessage(
+            id = classZeroIdCounter,
+            sender = from,
+            body = text,
+            receivedAt = now,
+            subId = subId,
+            uri = "content://sms/class0-${UUID.randomUUID()}",
+        )
+        val events = synchronized(classZeroLock) { graph.classZero.enqueue(message, now) }
+        handleClassZeroEvents(events)
+        _state.update { it.copy(lastAction = "收到 Class 0 闪信（来自 $from）") }
+        addLog("class0 incoming from=$from visible=${graph.classZero.visible?.id}")
+    }
+
+    fun saveClassZero() = runAsync {
+        val current = synchronized(classZeroLock) { graph.classZero.visible }
+        if (current == null) return@runAsync
+        persistClassZero(current)
+        val events = synchronized(classZeroLock) { graph.classZero.userSaved(graph.clock.nowMillis()) }
+        handleClassZeroEvents(events)
+        _state.update { it.copy(lastAction = "已保存 Class 0 闪信（来自 ${current.sender}）") }
+        addLog("class0 saved #${current.id}")
+    }
+
+    fun discardClassZero() = runAsync {
+        val current = synchronized(classZeroLock) { graph.classZero.visible }
+        if (current == null) return@runAsync
+        val events = synchronized(classZeroLock) { graph.classZero.discard(graph.clock.nowMillis()) }
+        handleClassZeroEvents(events)
+        _state.update { it.copy(lastAction = "已丢弃 Class 0 闪信（来自 ${current.sender}）") }
+        addLog("class0 discarded #${current.id}")
+    }
+
+    private suspend fun handleClassZeroEvents(events: List<ClassZeroEvent>) {
+        for (event in events) {
+            when (event) {
+                is ClassZeroEvent.Show -> addLog("class0 show #${event.message.id}")
+                is ClassZeroEvent.AutoSaved -> {
+                    persistClassZero(event.message)
+                    addLog("class0 auto-saved #${event.message.id}")
+                }
+            }
+        }
+        _state.update {
+            it.copy(
+                classZeroVisible = graph.classZero.visible,
+                classZeroQueued = graph.classZero.queued.size,
+                classZeroAutoSaveAt = graph.classZero.autoSaveAt,
+            )
+        }
+    }
+
+    private suspend fun persistClassZero(message: ClassZeroMessage) {
+        val existing = graph.queries.conversationByTitle(message.sender)
+        val threadId = existing?.threadId ?: threadIdFor(message.sender)
+        graph.store.ingestIncoming(
+            IncomingSms(
+                threadId = threadId,
+                sender = message.sender,
+                body = message.body,
+                receivedAt = message.receivedAt,
+                subId = message.subId,
+                uri = message.uri,
+                suppressAlert = true,
+            ),
+        )
         graph.publisher.reconcile(graph.snapshot)
     }
 
@@ -205,14 +582,18 @@ class AppController(private val graph: AppGraph) {
 
     fun reconcileAll() = runAsync {
         graph.engine.reconcile()
+        graph.mmsEngine.reconcile()
         graph.publisher.reconcile(graph.snapshot)
-        addLog("reconciled queue+notifications")
+        addLog("reconciled queue+download+notifications")
     }
 
     fun advanceClock(ms: Long) = runAsync {
         graph.clock.advance(ms)
         addLog("clock +${ms}ms")
+        val events = synchronized(classZeroLock) { graph.classZero.tick(graph.clock.nowMillis()) }
+        if (events.isNotEmpty()) handleClassZeroEvents(events)
         graph.engine.reconcile()
+        graph.mmsEngine.reconcile()
         graph.publisher.reconcile(graph.snapshot)
     }
 
@@ -220,12 +601,15 @@ class AppController(private val graph: AppGraph) {
         graph.updateSnapshot { it.copy(activeSims = if (sim == null) emptyList() else listOf(sim)) }
         addLog("active sim -> ${sim?.simId ?: "none"}")
         graph.engine.reconcile()
+        graph.mmsEngine.reconcile()
+        graph.publisher.reconcile(graph.snapshot)
     }
 
     fun setDefaultSmsRole(role: SmsRole) = runAsync {
         graph.updateSnapshot { it.copy(smsRole = role) }
         addLog("smsRole -> $role")
         graph.engine.reconcile()
+        graph.mmsEngine.reconcile()
         graph.publisher.reconcile(graph.snapshot)
     }
 
@@ -233,12 +617,22 @@ class AppController(private val graph: AppGraph) {
         graph.updateSnapshot { it.copy(userRole = role) }
         addLog("userRole -> $role")
         graph.engine.reconcile()
+        graph.mmsEngine.reconcile()
         graph.publisher.reconcile(graph.snapshot)
     }
 
     fun setLockState(lockState: LockState) = runAsync {
         graph.updateSnapshot { it.copy(lockState = lockState) }
         addLog("lockState -> $lockState")
+        if (lockState == LockState.UNLOCKED) {
+            val imported = graph.ingress.reconcileUnlock(graph.snapshot)
+            if (imported > 0) {
+                _state.update { it.copy(lastAction = "解锁后从 spool 导入 $imported 条短信（静默）") }
+            }
+            addLog("unlock spool imported=$imported")
+        }
+        graph.engine.reconcile()
+        graph.mmsEngine.reconcile()
         graph.publisher.reconcile(graph.snapshot)
     }
 
@@ -254,6 +648,8 @@ class AppController(private val graph: AppGraph) {
         }
         addLog("radio -> ${graph.snapshot.radioState}")
         graph.engine.reconcile()
+        graph.mmsEngine.reconcile()
+        graph.publisher.reconcile(graph.snapshot)
     }
 
     fun toggleNetwork() = runAsync {
@@ -268,15 +664,19 @@ class AppController(private val graph: AppGraph) {
         }
         addLog("network -> ${graph.snapshot.networkState}")
         graph.engine.reconcile()
+        graph.mmsEngine.reconcile()
+        graph.publisher.reconcile(graph.snapshot)
     }
 
     fun setTransportMode(mode: TransportMode) = runAsync {
         graph.transport.mode = mode
+        _state.update { it.copy(lastAction = "短信传输模式 → ${mode.label}") }
         addLog("transport mode -> ${mode.label}")
     }
 
     fun setGatewayFail(fail: Boolean) = runAsync {
         graph.gateway.failUpdates = fail
+        _state.update { it.copy(lastAction = "Telephony 状态回写失败 → $fail") }
         addLog("gateway failUpdates -> $fail")
     }
 
@@ -284,6 +684,7 @@ class AppController(private val graph: AppGraph) {
         graph.updateSnapshot { it.copy(permissions = it.permissions.copy(smsSend = granted)) }
         addLog("permission smsSend -> $granted")
         graph.engine.reconcile()
+        graph.mmsEngine.reconcile()
         graph.publisher.reconcile(graph.snapshot)
     }
 
@@ -291,6 +692,7 @@ class AppController(private val graph: AppGraph) {
         graph.updateSnapshot { it.copy(permissions = it.permissions.copy(smsReceive = granted)) }
         addLog("permission smsReceive -> $granted")
         graph.engine.reconcile()
+        graph.mmsEngine.reconcile()
         graph.publisher.reconcile(graph.snapshot)
     }
 
@@ -307,8 +709,7 @@ class AppController(private val graph: AppGraph) {
     fun simulateProcessKill() = runAsync {
         graph.recreateProcess()
         addLog("process killed -> new owner, same DB")
-        graph.engine.reconcile()
-        graph.publisher.reconcile(graph.snapshot)
+        graph.reconcileAllInternal()
     }
 
     fun simulateReboot() = runAsync {
@@ -316,8 +717,7 @@ class AppController(private val graph: AppGraph) {
         graph.sink.clearAllForSimulation()
         graph.recreateProcess()
         addLog("reboot simulated: bootId=${graph.snapshot.bootId}, shade cleared")
-        graph.engine.reconcile()
-        graph.publisher.reconcile(graph.snapshot)
+        graph.reconcileAllInternal()
     }
 
     fun dismissSelectedNotification() = runAsync {
@@ -489,6 +889,7 @@ class AppController(private val graph: AppGraph) {
         )
         val result = graph.ingress.receive(incoming, graph.snapshot)
         addLog("incoming -> $result")
+        _state.update { it.copy(lastAction = "模拟收到短信：$result") }
         graph.publisher.reconcile(graph.snapshot)
     }
 
@@ -517,8 +918,7 @@ class AppController(private val graph: AppGraph) {
         graph.appContext.contentResolver.openOutputStream(uri)?.bufferedWriter()?.use { it.write(report) }
             ?: error("无法打开导出文件")
         _state.update { it.copy(packStatus = "已导出真机验收报告") }
-        addLog("exported device checklist report")
-    }
+        addLog("exported device checklist report")    }
 
     private fun loadChecklist() {
         val entries = runCatching {
@@ -549,6 +949,12 @@ class AppController(private val graph: AppGraph) {
         val outbox = runCatching { graph.diagnostics.outboxRows() }.getOrDefault(emptyList())
         val ledger = runCatching { graph.diagnostics.ledgerRows() }.getOrDefault(emptyList())
         val logs = synchronized(logLines) { logLines.toList() }
+        val classZeroVisible = synchronized(classZeroLock) { graph.classZero.visible }
+        val classZeroQueued = synchronized(classZeroLock) { graph.classZero.queued.size }
+        val classZeroAutoSaveAt = synchronized(classZeroLock) { graph.classZero.autoSaveAt }
+        val notificationEvents = graph.sink.debugEvents()
+        val activeNotifications = graph.sink.activeNotifications()
+        val channelReport = graph.sink.channelReport()
         _state.update {
             it.copy(
                 conversations = conversations,
@@ -567,6 +973,13 @@ class AppController(private val graph: AppGraph) {
                 gatewayFail = graph.gateway.failUpdates,
                 notificationPermissionGranted = AppPermissions.hasNotificationPermission(graph.appContext),
                 notificationsAvailable = AppPermissions.notificationsAvailable(graph.appContext),
+                classZeroVisible = classZeroVisible,
+                classZeroQueued = classZeroQueued,
+                classZeroAutoSaveAt = classZeroAutoSaveAt,
+                mmsTransportMode = graph.mmsTransport.mode,
+                notificationEvents = notificationEvents,
+                activeNotifications = activeNotifications,
+                notificationChannelReport = channelReport,
             )
         }
     }

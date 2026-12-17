@@ -88,6 +88,20 @@ class MessageStore(
         IngestOutcome(id, conversation.id, inserted = true)
     }
 
+    /** Returns the existing conversation for [title] or creates one for the composer. */
+    suspend fun openConversation(title: String, now: Long): Long = db.withTransaction {
+        conversations.findByTitle(title)?.let { return@withTransaction it.id }
+        var threadId = 600_000L + (title.hashCode().toLong() and 0x0fff_ffffL)
+        while (conversations.findByThreadId(threadId) != null) threadId++
+        conversations.insert(
+            ConversationEntity(
+                threadId = threadId,
+                title = title,
+                sortTimestamp = now,
+            ),
+        )
+    }
+
     suspend fun createOutgoing(
         conversationId: Long,
         body: String,
@@ -97,10 +111,13 @@ class MessageStore(
         protocol: MessageProtocol = MessageProtocol.SMS,
         mmsExpiry: Long? = null,
         recipient: String? = null,
+        /** Optional "send after" timestamp for scheduled sends; null means send now. */
+        notBefore: Long? = null,
     ): Long? = db.withTransaction {
         val conversation = conversations.findById(conversationId) ?: return@withTransaction null
         val scheme = if (protocol == MessageProtocol.MMS) "content://mms/out" else "content://sms/out"
         val uri = "$scheme-${idGenerator()}"
+        val scheduledAt = notBefore ?: now
         val id = messages.insertMessage(
             MessageEntity(
                 conversationId = conversationId,
@@ -111,8 +128,8 @@ class MessageStore(
                 receivedTimestamp = now,
                 sentTimestamp = 0,
                 smsMessageUri = uri,
-                retryStartTimestamp = now,
-                nextAttemptAt = now,
+                retryStartTimestamp = scheduledAt,
+                nextAttemptAt = scheduledAt,
                 routeSubId = subId,
                 routeSimId = simId,
                 mmsExpiry = mmsExpiry,

@@ -10,12 +10,15 @@ reliability/performance claims that motivated the redesign:
 - `:core:data` — Room schema/DAOs, single write path (`MessageStore`), keyset read queries,
   incremental sync, send outbox + receipt ledger, MMS download lane, notification publisher
   with persistent alert ledger, Direct Boot spool + unlock reconciliation, quick reply use case.
-- `:app` — minimal Compose validation UI in four tabs: 场景 (12 human-readable scenario
-  cards with step timeline, state diff, run/export/import Repro Pack), 数据 (deterministic
-  realistic dataset presets + search + conversations/chat with human-readable status),
-  真机验收 (11-item device checklist persisted + report export), 高级 (diagnostics, permissions,
-  environment controls, outbox/ledger, self-checks). Manual composition root, platform
-  notification sink, and in-app self-checks (13).
+- `:app` — minimal Compose validation UI in five tabs: 场景 (12 human-readable scenario
+  cards with step timeline, state diff, run/export/import Repro Pack), 操作台 (normal-app
+  composer with contacts/SIM/SMS-MMS/delayed send, incoming SMS/MMS/Class 0 simulation,
+  platform snapshot controls, transport/MMS modes), 数据 (dataset presets + search +
+  conversations/chat with download/resend/delivery-report actions), 验收 (13-item checklist
+  tagged real-system vs simulated, persisted + report export), 高级 (diagnostics incl.
+  notification debug events/active list, permissions, environment, outbox/ledger, self-checks).
+  Manual composition root, Android-conventional grouped MessagingStyle notification sink with
+  reply/mark-read/dismiss receivers, and in-app self-checks (13).
 
 ## Docs
 - `docs/architecture/00-architecture.md` — complete target architecture design.
@@ -32,22 +35,24 @@ reliability/performance claims that motivated the redesign:
 
 ## Build & test
 ```bash
-./gradlew test                      # 210 tests across :core:model, :core:data, :app
+./gradlew test                      # 214 tests across :core:model, :core:data, :app
 ./gradlew :app:assembleDebug        # APK at app/build/outputs/apk/debug/app-debug.apk
 # TLA+ model checks (uses local tla/tla2tools.jar):
 bash formal/outbox/run.sh
 bash formal/notification/run.sh
 ```
 
-The 场景 / 真实感测试数据 tabs run the same deterministic `ScenarioEnvironment`/production
+The 场景 / 操作台 / 数据 tabs run the same deterministic `ScenarioEnvironment`/production
 classes as the tests; Repro Pack JSON can be exported/imported through the system file picker
-and replayed step-by-step. The 高级 tab retains the snapshot controls (SIM removal/swap,
-default-SMS role, secondary user, lock state, radio/network, simulated SMS send/receive
-permissions), the real `POST_NOTIFICATIONS` runtime permission prompt + system notification
-settings shortcut, transport modes, fake provider sync, process-kill/reboot simulation,
-notification dismissal, outbox/ledger inspection, and "Run self checks" (13 deterministic
-checks).
+and replayed step-by-step. The 操作台 tab provides normal-app entry points (contact/number
+composer with SIM/SMS-MMS/delayed send, incoming SMS/MMS/Class 0 simulation, MMS download
+modes, platform snapshot controls, transport modes, time advance, process-kill/reboot) so every
+验收 checklist item is executable; checklist items are tagged 真实系统 vs 模拟触发 and an
+explicit not-wired note lists capabilities still backed by snapshots/fakes. The 高级 tab keeps
+the raw diagnostics (including notification debug events/active list), permissions, fake
+provider sync, outbox/ledger inspection, and "Run self checks" (13 deterministic checks).
 
-Status: validation baseline, trace/formal work, and the 2026-12-17 test-ergonomics layer
-(scenarios, datasets, Repro Pack UI, device checklist) are committed on branch
-`ticket/arch-validation`; not pushed.
+Status: validation baseline, trace/formal work, the 2026-12-17 test-ergonomics layer, and the
+2026-12-17 testability follow-up (操作台 entries, delayed send, MMS/Class 0 simulation,
+grouped MessagingStyle notifications with reply/mark-read/dismiss actions, notification
+diagnostics, executable checklist) are committed on branch `ticket/arch-validation`; not pushed.

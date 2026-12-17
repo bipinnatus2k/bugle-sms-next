@@ -128,6 +128,30 @@ fun AdvancedTab(ui: UiState, controller: AppController) {
             )
         }
 
+        Section("通知诊断（真实系统）")
+        Text(
+            "permission=${ui.notificationPermissionGranted} available=${ui.notificationsAvailable}；${ui.notificationChannelReport}",
+            style = MaterialTheme.typography.labelSmall,
+        )
+        Text("活动通知（${ui.activeNotifications.size}）", style = MaterialTheme.typography.labelMedium)
+        ui.activeNotifications.forEach { n ->
+            Text(
+                "[${n.tag}#${n.id}] ch=${n.channel} group=${n.group} summary=${n.summary} alert=${n.alert} " +
+                    "redacted=${n.redacted} title=${n.title} lines=${n.lines.joinToString(" | ")}",
+                style = MaterialTheme.typography.labelSmall,
+            )
+        }
+        Text("最近通知事件（最新 ${ui.notificationEvents.size}，看 app 实际 post 了什么）", style = MaterialTheme.typography.labelMedium)
+        ui.notificationEvents.takeLast(30).reversed().forEach { e ->
+            Text(
+                "${e.action} [${e.tag}#${e.id}] ch=${e.channel} group=${e.group} summary=${e.summary} " +
+                    "alert=${e.alert} redacted=${e.redacted} title=${e.title} lines=${e.lines.joinToString(" | ")}" +
+                    (e.note?.let { " note=$it" } ?: ""),
+                style = MaterialTheme.typography.labelSmall,
+            )
+        }
+        ActionButton("刷新通知诊断") { controller.refreshPermissions() }
+
         Section("Self checks")
         ActionButton("Run self checks") { controller.runSelfChecks() }
         ui.selfChecks.forEach { r ->

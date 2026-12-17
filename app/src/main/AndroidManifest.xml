@@ -11,6 +11,7 @@
         android:theme="@android:style/Theme.Material.Light.NoActionBar">
         <activity
             android:name=".MainActivity"
+            android:launchMode="singleTop"
             android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -19,6 +20,12 @@
         </activity>
         <receiver
             android:name=".platform.DismissReceiver"
+            android:exported="false" />
+        <receiver
+            android:name=".platform.ReplyReceiver"
+            android:exported="false" />
+        <receiver
+            android:name=".platform.MarkReadReceiver"
             android:exported="false" />
     </application>
 </manifest>

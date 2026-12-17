@@ -28,6 +28,9 @@ class ReadQueries(private val db: ValidationDatabase) {
     suspend fun conversation(conversationId: Long): Conversation? =
         conversations.findById(conversationId)?.toDomain()
 
+    suspend fun conversationByTitle(title: String): Conversation? =
+        conversations.findByTitle(title)?.toDomain()
+
     suspend fun conversationByIdList(ids: List<Long>): List<Conversation> =
         conversations.all().filter { it.id in ids }.map { it.toDomain() }
 
@@ -109,5 +112,6 @@ class ReadQueries(private val db: ValidationDatabase) {
         epoch = epoch,
         attemptId = attemptId,
         budgetUsed = budgetUsed,
+        nextAttemptAt = nextAttemptAt,
     )
 }

@@ -73,16 +73,28 @@ class NotificationPublisher(
             for (decision in desired) {
                 val conversationId = decision.conversationId
                 val key = MESSAGES_TAG to conversationId.toInt()
-                val title = titlesByConversation[conversationId] ?: ""
                 val redacted = snapshot.lockState == LockState.LOCKED
                 val lines = if (redacted) {
-                    listOf("New message")
+                    listOf("内容已隐藏")
                 } else {
                     decision.contentMessageIds.mapNotNull { messageId ->
                         val row = rowsById[messageId] ?: return@mapNotNull null
                         row.sender?.let { "$it: ${row.text}" } ?: row.text
                     }
                 }
+                val messages: List<NotificationMessage> = if (redacted) {
+                    emptyList()
+                } else {
+                    decision.contentMessageIds.mapNotNull { messageId ->
+                        val row = rowsById[messageId] ?: return@mapNotNull null
+                        NotificationMessage(
+                            sender = row.sender,
+                            text = row.text,
+                            timestamp = row.receivedTimestamp,
+                        )
+                    }
+                }
+                val title = if (redacted) "新消息" else (titlesByConversation[conversationId] ?: "")
                 val signature = "$redacted|$title|${decision.contentMessageIds.joinToString(",")}"
                 val notification = RenderedNotification(
                     tag = MESSAGES_TAG,
@@ -94,6 +106,7 @@ class NotificationPublisher(
                     redacted = redacted,
                     messageIds = decision.contentMessageIds,
                     alertMessageIds = if (decision.shouldAlert) decision.alertMessageIds.toList() else emptyList(),
+                    messages = messages,
                 )
                 val needsPost = key !in activeKeys ||
                     lastSignatures[conversationId] != signature ||
@@ -148,6 +161,22 @@ class NotificationPublisher(
                 for (id in ids) {
                     dao.ensureLedger(id)
                     dao.markDismissed(id, now)
+                }
+            }
+        }
+    }
+
+    /** Marks every currently visible unread incoming row dismissed (group summary swipe). */
+    suspend fun dismissAllConversations() {
+        mutex.withLock {
+            if (!sink.isEnabled()) return
+            val now = clock.nowMillis()
+            val rows = dao.unreadRows(now - MAX_AGE_MS)
+            if (rows.isEmpty()) return
+            db.withTransaction {
+                for (row in rows) {
+                    dao.ensureLedger(row.messageId)
+                    dao.markDismissed(row.messageId, now)
                 }
             }
         }

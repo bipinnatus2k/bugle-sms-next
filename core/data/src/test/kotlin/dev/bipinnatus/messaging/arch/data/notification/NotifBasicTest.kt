@@ -64,6 +64,7 @@ class NotifBasicTest {
                 redacted = false,
                 messageIds = listOf(outcome.messageId),
                 alertMessageIds = listOf(outcome.messageId),
+                messages = listOf(NotificationMessage("Alice", "hello", clock.now)),
             ),
             post.notification,
         )
@@ -85,6 +86,24 @@ class NotifBasicTest {
         assertEquals(1, sink.posts.size)
         assertEquals(1, sink.alertPosts().size)
         assertEquals(setOf(key), sink.activeKeys())
+    }
+
+    @Test
+    fun dismissAllConversationsDismissesEveryUnreadConversation() = runBlocking {
+        val alice = seedIncoming(store, 1L, "Alice", "one", clock.now, "content://sms/inbox/all-1")
+        val bob = seedIncoming(store, 2L, "Bob", "two", clock.now, "content://sms/inbox/all-2")
+        val publisher = NotificationPublisher(db, clock, sink)
+        publisher.reconcile(unlocked())
+        assertEquals(2, sink.alertPosts().size)
+        assertEquals(3, sink.activeKeys().size)
+
+        publisher.dismissAllConversations()
+        publisher.reconcile(unlocked())
+
+        assertTrue(sink.activeKeys().isEmpty())
+        assertEquals(2, sink.alertPosts().size)
+        assertTrue(queries.message(alice.messageId)?.read == false)
+        assertTrue(queries.message(bob.messageId)?.read == false)
     }
 
     @Test

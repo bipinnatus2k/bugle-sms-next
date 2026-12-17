@@ -202,4 +202,11 @@ interface OutboxDao {
             "in_flight_boot = NULL WHERE id = :id AND status = 103",
     )
     suspend fun markManualWaiting(id: Long, now: Long): Int
+
+    @Query(
+        "UPDATE messages SET status = 102, next_attempt_at = :now, retry_start_timestamp = :now, " +
+            "budget_used = 0, reason = NULL, in_flight_owner = NULL, in_flight_boot = NULL " +
+            "WHERE id = :id AND status IN (101, 106)",
+    )
+    suspend fun requestManualDownload(id: Long, now: Long): Int
 }

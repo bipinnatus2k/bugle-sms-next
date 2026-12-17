@@ -2,7 +2,7 @@
 
 分支：`ticket/arch-validation`（基于 `dev` @ `e41e312f`）
 工作树：`D:/Project/kotlin/worktrees/messaging-arch-validation`
-状态：**验证工程完成，测试全绿，APK 可构建；2026-12-17 测试可用性层（场景/数据集/Repro Pack/真机清单）已实现并提交。**
+状态：**验证工程完成，测试全绿，APK 可构建；2026-12-17 测试可用性层与第二轮可测试性修正（操作台/延时/彩信/Class 0/通知规范/可执行 checklist）已实现并提交。**
 
 ---
 
@@ -10,12 +10,12 @@
 
 | 项目 | 结果 |
 |---|---|
-| `./gradlew test` | **BUILD SUCCESSFUL** — 29 个测试类，**210 tests / 0 failed / 0 skipped** |
-| `./gradlew :app:assembleDebug` | **BUILD SUCCESSFUL** — `app/build/outputs/apk/debug/app-debug.apk`（~13.8MB） |
-| 验证工程源码规模 | main 7,598 行 / 61 文件；test 5,850 行 / 31 文件 |
-| 验证 app | 单 Activity Compose 四页 UI：**场景**（12 张场景卡片/步骤时间线/diff/导入导出 Repro Pack）/ **数据**（真实感数据集+搜索+会话/聊天+人话状态）/ **真机验收**（11 项 checklist+备注+导出报告）/ **高级**（原诊断/权限/环境控制/台账/日志）；内置 SelfChecks（13 项，`AppSelfCheckTest` 锁定全过）；manifest 声明 `POST_NOTIFICATIONS`，高级页可申请通知权限并模拟撤销/恢复短信权限 |
+| `./gradlew test` | **BUILD SUCCESSFUL** — 30 个测试类，**214 tests / 0 failed / 0 skipped** |
+| `./gradlew :app:assembleDebug` | **BUILD SUCCESSFUL** — `app/build/outputs/apk/debug/app-debug.apk`（~13.9MB） |
+| 验证工程源码规模 | main 9,075 行 / 64 文件；test 6,025 行 / 32 文件 |
+| 验证 app | 单 Activity Compose 五页 UI：**场景**（12 张场景卡片/步骤时间线/diff/导入导出 Repro Pack）/ **操作台**（联系人+任意号码新建消息、SIM/SMS/MMS/延时发送、模拟收件短信/彩信/Class 0、平台快照与传输/彩信模式开关）/ **数据**（真实感数据集+搜索+会话/聊天+人话状态+重发/下载/送达报告）/ **验收**（13 项带真实/模拟标签的 checklist+备注+导出报告）/ **高级**（诊断/通知诊断/权限/环境控制/台账/日志）；内置 SelfChecks（13 项，`AppSelfCheckTest` 锁定全过）；manifest 声明 `POST_NOTIFICATIONS` 并申请，通知采用分组 MessagingStyle + 快捷回复/标记已读/划掉 Receiver |
 | 可观测性（2026-12-17 追加） | `core:data/trace/`：TraceJournal + 逻辑快照/hash + Snapshotter + ReplayHarness + ScenarioEnvironment；`TraceReplayTest`（2）+ `TraceFuzzTest`（6 seeds × 80 步）全过；详见 `03-observability-and-trace-replay.md`；`ReproPack`/`PackReplay` 已接入场景页导入导出/回放 |
-| 测试可用性（2026-12-17 追加） | `core:data/scenario/`（12 场景 + ScenarioRunner + ReproPack）、`core:data/dataset/`（DatasetGenerator small/realistic/large）、`app/ui/` 四页 UI、`app/selfcheck/DeviceChecklist`；`ScenarioCatalogTest`（3）、`DatasetGeneratorTest`（3）全过；详见 `05-test-ergonomics-and-real-data.md` §8 |
+| 测试可用性（2026-12-17 追加） | `core:data/scenario/`（12 场景 + ScenarioRunner + ReproPack）、`core:data/dataset/`（DatasetGenerator small/realistic/large）、`app/ui/` 五页 UI（含 `LabTab` 操作台）、`app/selfcheck/DeviceChecklist`（13 项可执行 checklist）、通知诊断事件；`ScenarioCatalogTest`（3）、`DatasetGeneratorTest`（3）、`AppControllerTest`（3）、`AndroidNotificationSinkTest`（1）全过；详见 `05-test-ergonomics-and-real-data.md` §8–§9 |
 | TLA+ 形式化（2026-12-17 追加） | `formal/outbox/` 与 `formal/notification/` PlusCal/TLC 模型；详见 `04-formal-verification.md` |
 | 真机/模拟器运行 | **未执行**（本机无虚拟化，无法起模拟器；APK 可手动 `adb install`；自检逻辑已在 Robolectric 跑通） |
 | 工作树剪枝 | 删除原仓库 1,380 个受控文件/模块与旧 docs/资源；保留 3 个模块（`:app`、`:core:model`、`:core:data`）与裁剪后的 build-logic；基线/轨迹/TLA 与 2026-12-17 可用性层均已提交在 `ticket/arch-validation` |
@@ -70,20 +70,20 @@ cd D:/Project/kotlin/worktrees/messaging-arch-validation
 1. **设计文档修正（已回写 `00-architecture.md` §4）**：attempt 字段拆为 `attempt_id`（单调派发序号，回执键）与 `budget_used`（失败计费）；否则"中断不耗预算"与"旧回执隔离"无法同时满足。
 2. **`MessageStore.createOutgoing` 本身不做角色门**：当前由 `AppController` 和 `QuickReplyUseCase` 调用前检查 `canMutateMessages()`。生产落地应把门收进唯一的 `SendMessageUseCase`，避免未来新入口绕过（验证工程里两条入口都正确守门并有测试，但这是 API 形状的隐患）。
 3. **验证工程直接暴露了 `ValidationDatabase`/Room 类型给 :app**（`api(room-runtime)`），只是为最小验证；正式实现应让 :app 只见用例/读模型接口，DB 构造藏在 :core:data 内部。
-4. **验证 app 无真实 WorkManager/Telephony/Notification 系统集成**：触发、SIM、provider、transport 均为注入 fake；`AndroidNotificationSink` 用平台 NotificationManager 且已接 `POST_NOTIFICATIONS` 权限检查/申请，但未真机验证其通知表现。真机 checklist（首次权限引导、拒权限再授予、锁屏、重启、切用户、杀进程、通知回复）仍需在一台设备上跑一遍。真实 app 的完整权限/角色语（READ_SMS/RECEIVE_SMS/READ_PHONE_STATE/READ_CONTACTS/ROLE_SMS/FOREGROUND_SERVICE/CAMERA/RECORD_AUDIO/USE_FULL_SCREEN_INTENT）按 `00-architecture.md` §6.6 接入，验证工程只用 `PermissionSnapshot` 模拟 SMS 权限、用真实 `POST_NOTIFICATIONS` 验证通知权限路径。
+4. **验证 app 无真实 WorkManager/Telephony/Notification 系统集成**：触发、SIM、provider、transport、MMS 下载均为注入 fake/快照；通知已接真实 `NotificationManager`（分组 MessagingStyle、渠道、RemoteInput 回复、标记已读、deleteIntent），但未真机验证系统表现。真机 checklist 13 项已改成可执行步骤（带真实/模拟标签）；真实 app 的完整权限/角色语（READ_SMS/RECEIVE_SMS/READ_PHONE_STATE/READ_CONTACTS/ROLE_SMS/FOREGROUND_SERVICE/CAMERA/RECORD_AUDIO/USE_FULL_SCREEN_INTENT）按 `00-architecture.md` §6.6 接入，验证工程只用 `PermissionSnapshot` 模拟 SMS 权限、用真实 `POST_NOTIFICATIONS` 验证通知权限路径。
 5. **性能只做了 JVM/Robolectric 级验证**：断言了索引使用与无临时排序，记录了 seeded 读取耗时（list 18ms / window 33ms / search 8ms on 800 消息），但没有做旧实现对比、也没有真机 Macrobenchmark/"100×" 端到端测量；100× 结论仍需真机基线与基线 profile/R8 实施后验证。
 6. **MMS 验证为策略+下载状态机级**，不包含真实 PDU 编解码、HTTP/APN 网络请求、SMIL/附件落盘；完整 `:core:mms` 仍需独立实现与真实样例语料。
-7. **手动下载入口**：`101 → 102` 的"用户点下载"迁移在验证 app/引擎里没有独立用例类，测试直接置 102 模拟；生产需要一个 `RequestManualDownloadUseCase` 并在 UI/通知动作接线。
+7. **手动下载入口**：已在验证 app 接线（会话内 101/106 状态「下载彩信」→ `OutboxDao.requestManualDownload` → `MmsDownloadEngine`）；生产需要正式 `RequestManualDownloadUseCase` 并在通知动作接线。
 8. **重试预算语义**沿用 legacy：`MAX_SEND_RETRIES=3` 表示 3 次重试（首次 + 3 次 = 4 次派发），由 `OutboxBasicTest.send2_threeRetriesExhaustBudgetThenFail` 锁定；如果产品想要"总计 3 次"，需改 `SendSettler` 判定并同步测试与票据。
-9. **通知渠道策略**：验证 app 用 alert/silent 双渠道实现；正式实现需要在单渠道 + `setOnlyAlertOnce` 与双渠道之间按用户设置/Android 版本做一次真机确认（设计文档 §7.3 已列出约束）。
+9. **通知渠道策略**：验证 app 已改为显式分组（`MESSAGES_GROUP` + `setGroupSummary` + `InboxStyle`）+ `MessagingStyle` + 双渠道（响铃 HIGH / 静默 LOW，中文渠道名）；仍需按用户设置/Android 版本做一次真机确认单/双渠道语义与锁屏 `publicVersion` 表现。
 10. **工作树状态**：基线（`db2e8a93`）、轨迹/TLA（`668c9a90`）与 2026-12-17 可用性层（场景/数据集/Repro Pack UI/真机清单/文档 05）均已提交在 `ticket/arch-validation`；未 push。
-11. **可用性层的剩余边界**（详见 `05-test-ergonomics-and-real-data.md` §8.2）：生产 app 的结构化 debug journal 导出尚未接线；Repro Pack 仅完整本地模式（脱敏档待做）；100k 消息性能预设未加入；真机 checklist 11 项仍待人工实跑。
+11. **可用性层的剩余边界**（详见 `05-test-ergonomics-and-real-data.md` §8.2 与 §9.4）：真实 SmsManager/Telephony Provider/SubscriptionManager/RoleManager/Keyguard/UserManager/真实网络/APN 下载/系统 Class 0 广播仍是快照或假适配器模拟；生产 app 的结构化 debug journal 导出尚未接线；Repro Pack 仅完整本地模式（脱敏档待做）；100k 消息性能预设未加入；真机 checklist 13 项仍待人工实跑。
 
 ---
 
 ## 5. 建议的下一步
 
-1. 在真机上安装 `app-debug.apk`：先跑「场景」页 12 张卡片与「高级」自检，按「真机验收」11 项清单走一遍（通知权限/真实收发/只响一次/锁屏脱敏/快捷回复/重启/弱网/拔卡/副用户等），导出验收报告；「数据」页加载 REALISTIC 数据集复测分页/搜索/聊天状态。
+1. 在真机上安装 `app-debug.apk`：先跑「场景」页 12 张卡片与「高级」自检，在「操作台」新建联系人发送/模拟收件，按「验收」页 13 项 checklist 走一遍（真实通知/权限/分组/快捷回复/滑掉脱敏 + 模拟发送/延时/彩信/Class 0/平台状态），导出验收报告；「数据」页加载 REALISTIC 数据集复测分页/搜索/聊天状态。
 2. 把验证结论回写主仓票面：优先做 `:core:model` 纯策略 + `:core:data` 数据内核/outbox/通知 ledger 的正式迁移（行为对照测试即现成 oracle）；UI 移植层和遗留删除再跟进。
 3. 用真机 Macrobenchmark 对会话列表/打开会话/搜索/同步做 legacy vs 新实现基线，替代 JVM 计时作为 "100×" 验收依据。
 4. 就设计文档 §11 的待拍板项（GENERIC/RADIO_OFF 新策略、重启不确定消息重发策略、Direct Boot 回复策略、解锁后是否补响等）做一次快速裁定。

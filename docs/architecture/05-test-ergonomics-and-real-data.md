@@ -159,3 +159,78 @@
    集中在真机 checklist 页，未在卡片内重复列出。
 5. **真机复测**：本机无虚拟化/真机，UI 编译与 Android 自检（Robolectric）已跑通；
    真机 checklist 11 项与通知声/锁屏/真实 radio 仍需在一台设备上人工走一遍并导出报告。
+
+---
+
+## 9. 可测试性第二轮修正（2026-12-17，回应真机反馈）
+
+反馈：场景卡片能通过，但真机验收页仍缺可操作入口——没有普通短信应用式"选联系人→发"入口、
+不能延时发送、不能模拟彩信/零级短信收发；通知呈现不符合 Android 规范，无法区分是系统自动
+合并、应用实现还是样式问题；checklist 实际不可执行。本轮把"缺失的功能入口"补齐，并把
+checklist 改写成每项都有可执行入口。
+
+### 9.1 操作台（新增「操作台」Tab，`app/ui/LabTab.kt`）
+
+- **新建消息**：联系人快捷按钮（妈妈/同事/银行/10086/快递员）+ 任意号码输入；SIM A/B（同
+  subId 换卡）/SIM C（副卡）；SMS/MMS 类型；延时发送（立即/5s/15s/30s 或自定义秒数）。
+  对应 `MessageStore.openConversation` + `createOutgoing(notBefore=...)`。
+- **延时发送真正自动触发**：`RecordingTrigger` 按延迟真实调度 wake-up，控制器 1s ticker 在
+  有待发/下载/Class 0 时自动 reconcile/刷新；`Message.nextAttemptAt` 驱动气泡显示
+  「定时发送（约 N 秒后）」；`AppController.start()` 启动时 reconcile 持久化队列，模拟进程
+  重启恢复。
+- **模拟收件**：任意发件人/内容 + 延时；短信；彩信（自动下载/手动下载/过期）；Class 0 闪信。
+- **平台状态**：无 SIM/原卡 A/换卡 B/副卡 C、默认/非默认短信应用、主/副用户、锁屏/解锁
+  （解锁自动导入 spool）、radio/网络切换、发送/接收权限撤销与恢复、Telephony 回写失败、
+  6 种短信传输模式、对账/快进 15s/5min/模拟进程被杀/模拟重启；通知权限状态与授权/设置入口。
+- **彩信下载**：`AppGraph` 接入 `MmsDownloadEngine` + `ScriptedMmsTransport`（成功/一次临时
+  失败自动重试/下载失败 106/永久失败 107 不可用/一次超时）；会话内 101/106 状态提供
+  「下载彩信」按钮（`OutboxDao.requestManualDownload`）；操作台可切下载器模式。
+- **Class 0**：`ClassZeroSession` 接入应用（`AppGraph.classZero`）。操作台「收到 Class 0 闪信」
+  以全屏弹层按 FIFO 展示（队列计数、保存/丢弃/快进 5 分钟），5 分钟自动保存写入会话
+  （`MessageStore.ingestIncoming`，suppressAlert 静默）；保存/丢弃推进下一条。Class 0 语义
+  是网络下发/终端展示，应用侧无发送方向，故只提供接收模拟。
+- **送达报告**：会话内已发送气泡可点「模拟送达成功/失败」，驱动 `DeliveryReportProcessor`，
+  显示已送达或发送失败（送达失败）。
+
+### 9.2 通知规范化与诊断（`platform/AndroidNotificationSink.kt`）
+
+- **MessagingStyle**：会话通知使用 `Notification.MessagingStyle`（会话标题 + 发件人/内容/
+  时间戳；`RenderedNotification.messages` 结构化承载）。
+- **显式分组**：所有会话通知与组摘要共用 group key（`MESSAGES_GROUP`），摘要
+  `setGroupSummary(true)` + `InboxStyle`「N 个未读会话」，`GROUP_ALERT_CHILDREN`；不再依赖
+  系统自动 group。
+- **渠道**：「消息提醒（响铃）」(HIGH，响铃/振动) 与「静默更新（仅显示）」(LOW，无声)；
+  摘要走静默渠道且 `setOnlyAlertOnce(true)`；`lockscreenVisibility=PRIVATE`。
+- **锁屏脱敏**：Publisher 在 LOCKED 状态下输出标题「新消息」+「内容已隐藏」（不再泄露会话
+  标题/号码）；非脱敏通知 `VISIBILITY_PRIVATE` + 脱敏 `publicVersion`（系统锁屏只显示
+  「新消息/内容已隐藏」）；脱敏通知 `VISIBILITY_PUBLIC` 以便锁屏可见且无敏感内容。
+- **交互**：contentIntent 带会话 id 打开 MainActivity 并直达会话（标记已读、清除通知）；
+  「回复」RemoteInput 动作 → `ReplyReceiver` → `QuickReplyUseCase.reply`（同一发送写入口，
+  随后标记已读）；「标记已读」动作 → `MarkReadReceiver`；`deleteIntent` 单条/摘要划掉
+  （`DismissReceiver`，摘要划掉调用 `NotificationPublisher.dismissAllConversations()`）。
+- **通知诊断（高级页）**：显示权限/渠道被禁状态、当前活动通知（tag/id/channel/group/summary/
+  alert/redacted/title/lines）、最近 post/cancel/clearAll 事件（含 `post-failed`），用于区分
+  「系统合并 vs 应用分组 vs 样式/渠道」问题。
+
+### 9.3 Checklist 重写（`DeviceChecklist`，13 项）
+
+- 每项带 `ChecklistKind`：`[真实系统]`（走真实通知/权限/RemoteInput/划掉，消息输入为模拟）或
+  `[模拟触发]`（走快照/假传输/假 Provider）；步骤直接引用操作台/数据页/通知栏按钮标签。
+- 覆盖：通知权限渠道；联系人发送 + 自动重试；延时发送后台调度；通知样式/分组/只响一次；
+  点通知进会话/标记已读清除；划掉不复活；通知快捷回复；锁屏脱敏/解锁；失败通知 + 重发；
+  SIM/网络/角色/权限等待恢复；杀进程/重启 + 锁屏 spool；彩信接收/下载/发送；Class 0 FIFO。
+- 页面底部与报告附加 `NOT_WIRED_NOTE`：明确真实 SmsManager/Telephony Provider/
+  SubscriptionManager/RoleManager/Keyguard/UserManager/真实网络/APN 下载/系统 Class 0 广播
+  仍是快照模拟，不是真机真实链路。
+
+### 9.4 测试与结果
+
+- `./gradlew test`：**30 个测试类，214 tests / 0 failed / 0 skipped**
+  - `AppControllerTest` 新增：联系人发送 + 延时发送（未到期不发/到点发出）+ 快捷回复；
+    彩信自动/手动下载/下载失败 106/过期 107；Class 0 FIFO + 保存 + 5 分钟自动保存。
+  - `AndroidNotificationSinkTest`：子通知/摘要的 channel、group、summary、alert、redacted
+    事件与活动通知跟踪。
+  - `NotifBasicTest` 新增摘要划掉 `dismissAllConversations`；通知脱敏断言更新为
+    「新消息 / 内容已隐藏」并校验 `messages` 结构。
+- `./gradlew :app:assembleDebug`：成功（~13.9MB）。
+- 本机无真机/模拟器，仍**未执行真机人工复测**；需安装 APK 按新 checklist 走一遍。

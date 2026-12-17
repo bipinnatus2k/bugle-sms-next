@@ -1,11 +1,21 @@
 package dev.bipinnatus.messaging.arch.ui
 
+import dev.bipinnatus.messaging.arch.TransportMode
 import dev.bipinnatus.messaging.arch.model.FailureReason
 import dev.bipinnatus.messaging.arch.model.Message
 import dev.bipinnatus.messaging.arch.model.MessageState
 
 /** Human-language rendering of internal states; internal IDs/enums stay in Advanced. */
 object StatusText {
+    fun transport(mode: TransportMode): String = when (mode) {
+        TransportMode.SUCCESS -> "成功"
+        TransportMode.NO_SERVICE_ONCE -> "一次无服务失败"
+        TransportMode.GENERIC_ONCE -> "一次通用失败"
+        TransportMode.NULL_PDU -> "永久失败（NULL_PDU）"
+        TransportMode.RADIO_OFF_ONCE -> "一次飞行模式失败"
+        TransportMode.TIMEOUT_ONCE -> "一次超时"
+    }
+
     fun reason(reason: FailureReason?): String = when (reason) {
         null, FailureReason.NONE -> ""
         FailureReason.NO_SERVICE -> "无服务"
@@ -56,7 +66,10 @@ object StatusText {
         MessageState.INCOMING_EXPIRED_OR_NOT_AVAILABLE -> "彩信已过期或不可用"
     }
 
-    fun message(msg: Message): String = when {
+    fun message(msg: Message, now: Long = 0L): String = when {
+        msg.isOutgoing && msg.state == MessageState.OUTGOING_YET_TO_SEND &&
+            now > 0L && msg.nextAttemptAt > now ->
+            "定时发送（约 ${((msg.nextAttemptAt - now) / 1000L).coerceAtLeast(1L)} 秒后）"
         msg.isOutgoing && msg.state == MessageState.OUTGOING_AWAITING_RETRY ->
             state(msg.state, msg.failureReason, msg.budgetUsed)
         msg.isOutgoing -> state(msg.state, msg.failureReason)

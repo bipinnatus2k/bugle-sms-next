@@ -42,6 +42,7 @@ private fun DataHome(ui: UiState, controller: AppController) {
     LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         item {
             Text("真实感测试数据", style = MaterialTheme.typography.titleMedium)
+            Button(onClick = { controller.selectTab(1) }) { Text("新建消息 / 模拟收件（操作台）") }
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 OutlinedTextField(
                     value = ui.datasetSeed,
@@ -147,12 +148,25 @@ private fun ChatView(ui: UiState, controller: AppController) {
                 Card(Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(6.dp)) {
                         Text(
-                            "${if (msg.isOutgoing) "发出" else "收到"} · ${StatusText.message(msg)}",
+                            "${if (msg.isOutgoing) "发出" else "收到"} · ${StatusText.message(msg, ui.clockNow)}",
                             style = MaterialTheme.typography.labelSmall,
                         )
                         Text(msg.text ?: "(无文本)", style = MaterialTheme.typography.bodyMedium)
                         if (msg.isOutgoing && msg.state == MessageState.OUTGOING_FAILED) {
                             TextButton(onClick = { controller.resendMessage(msg.id) }) { Text("重发") }
+                        }
+                        if (msg.isOutgoing && msg.state == MessageState.OUTGOING_COMPLETE) {
+                            TextButton(onClick = { controller.simulateDeliveryReport(msg.id, success = true) }) {
+                                Text("模拟送达成功")
+                            }
+                            TextButton(onClick = { controller.simulateDeliveryReport(msg.id, success = false) }) {
+                                Text("模拟送达失败")
+                            }
+                        }
+                        if (!msg.isOutgoing && (msg.state == MessageState.INCOMING_YET_TO_MANUAL_DOWNLOAD ||
+                                msg.state == MessageState.INCOMING_DOWNLOAD_FAILED)
+                        ) {
+                            TextButton(onClick = { controller.downloadMms(msg.id) }) { Text("下载彩信") }
                         }
                     }
                 }

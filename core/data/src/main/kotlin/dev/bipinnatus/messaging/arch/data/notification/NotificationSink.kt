@@ -1,5 +1,12 @@
 package dev.bipinnatus.messaging.arch.data.notification
 
+/** One message line for MessagingStyle rendering. */
+data class NotificationMessage(
+    val sender: String?,
+    val text: String,
+    val timestamp: Long,
+)
+
 /** Platform-neutral rendered notification consumed by the app's NotificationSink adapter. */
 data class RenderedNotification(
     val tag: String,
@@ -13,6 +20,8 @@ data class RenderedNotification(
     val messageIds: List<Long> = emptyList(),
     /** Message ids that caused this post to alert (empty for silent posts). */
     val alertMessageIds: List<Long> = emptyList(),
+    /** Structured content for MessagingStyle; empty for summary/error/redacted renders. */
+    val messages: List<NotificationMessage> = emptyList(),
 )
 
 /**
