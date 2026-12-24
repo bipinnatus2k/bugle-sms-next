@@ -89,21 +89,27 @@ class NotifBasicTest {
     }
 
     @Test
-    fun dismissAllConversationsDismissesEveryUnreadConversation() = runBlocking {
+    fun dismissOneConversationLeavesOtherNotificationsActive() = runBlocking {
         val alice = seedIncoming(store, 1L, "Alice", "one", clock.now, "content://sms/inbox/all-1")
         val bob = seedIncoming(store, 2L, "Bob", "two", clock.now, "content://sms/inbox/all-2")
         val publisher = NotificationPublisher(db, clock, sink)
         publisher.reconcile(unlocked())
         assertEquals(2, sink.alertPosts().size)
-        assertEquals(3, sink.activeKeys().size)
+        assertEquals(2, sink.activeKeys().size)
 
-        publisher.dismissAllConversations()
+        publisher.dismissConversation(alice.conversationId)
         publisher.reconcile(unlocked())
 
-        assertTrue(sink.activeKeys().isEmpty())
+        assertFalse((NotificationPublisher.MESSAGES_TAG to alice.conversationId.toInt()) in sink.activeKeys())
+        assertTrue((NotificationPublisher.MESSAGES_TAG to bob.conversationId.toInt()) in sink.activeKeys())
+        assertEquals(
+            1,
+            sink.cancelsFor(NotificationPublisher.MESSAGES_TAG, alice.conversationId.toInt()).size,
+        )
+        assertTrue(sink.cancelsFor(NotificationPublisher.MESSAGES_TAG, bob.conversationId.toInt()).isEmpty())
         assertEquals(2, sink.alertPosts().size)
-        assertTrue(queries.message(alice.messageId)?.read == false)
-        assertTrue(queries.message(bob.messageId)?.read == false)
+        assertFalse(queries.message(alice.messageId)!!.read)
+        assertFalse(queries.message(bob.messageId)!!.read)
     }
 
     @Test

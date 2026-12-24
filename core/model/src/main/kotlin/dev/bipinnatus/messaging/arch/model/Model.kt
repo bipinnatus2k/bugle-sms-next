@@ -101,6 +101,9 @@ data class Message(
     val budgetUsed: Int = 0,
     /** Earliest time the queue may attempt this row; future value = scheduled send/backoff. */
     val nextAttemptAt: Long = 0L,
+    /** Route snapshot for UI wait hints. */
+    val routeSubId: Int = -1,
+    val routeSimId: String = "",
 ) {
     val isIncoming: Boolean get() = state.isIncoming
     val isOutgoing: Boolean get() = state.isOutgoing

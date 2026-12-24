@@ -22,6 +22,7 @@ enum class FailureReason {
     NO_NETWORK,
     NO_CAPABILITY,
     PERMISSION_DENIED,
+    DEVICE_LOCKED,
     INTERRUPTED,
 }
 
@@ -211,6 +212,8 @@ object SendGate {
         if (snapshot.userRole != UserRole.PRIMARY) return GateDecision.Wait(FailureReason.NO_CAPABILITY)
         if (!snapshot.isDefaultSmsApp) return GateDecision.Wait(FailureReason.NOT_DEFAULT_APP)
         if (!permissionGranted) return GateDecision.Wait(FailureReason.PERMISSION_DENIED)
+        // Direct Boot / before first unlock: user-locked may not send; WAIT consumes no budget.
+        if (!snapshot.isUnlocked) return GateDecision.Wait(FailureReason.DEVICE_LOCKED)
 
         val expiry = item.mmsExpiryMillis ?: 0L
         if (item.protocol == MessageProtocol.MMS && expiry > 0L && now >= expiry) {

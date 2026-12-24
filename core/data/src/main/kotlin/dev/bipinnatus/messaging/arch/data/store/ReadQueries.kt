@@ -113,5 +113,7 @@ class ReadQueries(private val db: ValidationDatabase) {
         attemptId = attemptId,
         budgetUsed = budgetUsed,
         nextAttemptAt = nextAttemptAt,
+        routeSubId = routeSubId,
+        routeSimId = routeSimId,
     )
 }

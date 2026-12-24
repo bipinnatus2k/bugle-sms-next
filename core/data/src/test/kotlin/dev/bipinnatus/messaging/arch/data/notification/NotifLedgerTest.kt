@@ -141,9 +141,13 @@ class NotifLedgerTest {
         assertTrue(bobLocked.alert)
         assertTrue(bobLocked.notification.redacted)
         assertEquals(2, sink.alertPosts().size)
-        val summaryLocked = sink.postsFor(NotificationPublisher.SUMMARY_ID).single()
-        assertFalse(summaryLocked.alert)
-        assertEquals(listOf("2"), summaryLocked.notification.lines)
+        assertEquals(
+            setOf(
+                NotificationPublisher.MESSAGES_TAG to aliceId,
+                NotificationPublisher.MESSAGES_TAG to bobId,
+            ),
+            sink.activeKeys(),
+        )
 
         // Unlock: content is restored under the same keys, silently.
         clock.now += 1_000
@@ -160,7 +164,6 @@ class NotifLedgerTest {
         assertEquals(setOf(
             NotificationPublisher.MESSAGES_TAG to aliceId,
             NotificationPublisher.MESSAGES_TAG to bobId,
-            NotificationPublisher.MESSAGES_TAG to NotificationPublisher.SUMMARY_ID,
         ), sink.activeKeys())
 
         // Reboot: shade cleared in the system and a fresh publisher in the new process.
@@ -169,7 +172,7 @@ class NotifLedgerTest {
         val rebooted = NotificationPublisher(db, clock, sink)
         rebooted.reconcile(unlocked())
 
-        assertEquals(3, sink.posts.size - postsBeforeReboot)
+        assertEquals(2, sink.posts.size - postsBeforeReboot)
         assertTrue(sink.posts.drop(postsBeforeReboot).none { it.alert })
         assertEquals(2, sink.alertPosts().size)
         val rebuiltAlice = sink.activeNotification(NotificationPublisher.MESSAGES_TAG, aliceId)
@@ -178,10 +181,6 @@ class NotifLedgerTest {
         val rebuiltBob = sink.activeNotification(NotificationPublisher.MESSAGES_TAG, bobId)
         assertNotNull(rebuiltBob)
         assertEquals(listOf("Bob: secret two"), rebuiltBob!!.lines)
-        assertNotNull(
-            sink.activeNotification(NotificationPublisher.MESSAGES_TAG, NotificationPublisher.SUMMARY_ID),
-        )
-        assertTrue(sink.posts.filter { it.notification.summary }.none { it.alert })
-        assertTrue(sink.alertPosts().none { it.notification.summary })
+        assertTrue(sink.posts.none { it.notification.summary })
     }
 }

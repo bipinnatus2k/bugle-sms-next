@@ -31,6 +31,8 @@ import dev.bipinnatus.messaging.arch.TransportMode
 import dev.bipinnatus.messaging.arch.UiState
 import dev.bipinnatus.messaging.arch.model.LockState
 import dev.bipinnatus.messaging.arch.model.MessageProtocol
+import dev.bipinnatus.messaging.arch.model.NetworkState
+import dev.bipinnatus.messaging.arch.model.RadioState
 import dev.bipinnatus.messaging.arch.model.SmsRole
 import dev.bipinnatus.messaging.arch.model.UserRole
 import dev.bipinnatus.messaging.arch.platform.AppPermissions
@@ -186,16 +188,38 @@ fun LabTab(ui: UiState, controller: AppController) {
                         )
                     }) { Text("收到短信") }
                     Button(onClick = {
-                        controller.simulateIncomingMms(incomingSender, incomingBody, autoDownload = true, expired = false)
+                        controller.simulateIncomingMms(
+                            incomingSender,
+                            incomingBody,
+                            autoDownload = true,
+                            expired = false,
+                            delaySeconds = incomingDelayText.toIntOrNull() ?: 0,
+                        )
                     }) { Text("收到彩信（自动下载）") }
                     Button(onClick = {
-                        controller.simulateIncomingMms(incomingSender, incomingBody, autoDownload = false, expired = false)
+                        controller.simulateIncomingMms(
+                            incomingSender,
+                            incomingBody,
+                            autoDownload = false,
+                            expired = false,
+                            delaySeconds = incomingDelayText.toIntOrNull() ?: 0,
+                        )
                     }) { Text("收到彩信（手动下载）") }
                     Button(onClick = {
-                        controller.simulateIncomingMms(incomingSender, incomingBody, autoDownload = true, expired = true)
+                        controller.simulateIncomingMms(
+                            incomingSender,
+                            incomingBody,
+                            autoDownload = true,
+                            expired = true,
+                            delaySeconds = incomingDelayText.toIntOrNull() ?: 0,
+                        )
                     }) { Text("收到过期彩信") }
                     Button(onClick = {
-                        controller.simulateClassZero(incomingSender, incomingBody)
+                        controller.simulateClassZero(
+                            incomingSender,
+                            incomingBody,
+                            incomingDelayText.toIntOrNull() ?: 0,
+                        )
                     }) { Text("收到 Class 0 闪信") }
                 }
                 Text("彩信下载器模式：${ui.mmsTransportMode.label}", style = MaterialTheme.typography.labelSmall)
@@ -215,10 +239,15 @@ fun LabTab(ui: UiState, controller: AppController) {
             Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text("平台状态模拟（快照，不改真实系统）", style = MaterialTheme.typography.titleSmall)
                 Text(
-                    "用户=${snap.userRole} 角色=${snap.smsRole} 锁屏=${snap.lockState} " +
+                    "用户=${snap.userRole} 角色=${snap.smsRole} 解锁状态=${snap.lockState} " +
                         "SIM=${snap.activeSims.joinToString { "${it.subId}:${it.simId}" }.ifEmpty { "无" }} " +
                         "radio=${snap.radioState} net=${snap.networkState} " +
                         "发送权限=${snap.permissions.smsSend} 接收权限=${snap.permissions.smsReceive}",
+                    style = MaterialTheme.typography.labelSmall,
+                )
+                Text(
+                    "注意：「用户锁定」模拟首次解锁前（Direct Boot），不是普通熄屏锁屏；" +
+                        "普通锁屏脱敏由系统锁屏显示 + publicVersion 处理。",
                     style = MaterialTheme.typography.labelSmall,
                 )
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -234,10 +263,14 @@ fun LabTab(ui: UiState, controller: AppController) {
                     ToggleButton("副用户", snap.userRole == UserRole.SECONDARY) { controller.setUserRole(UserRole.SECONDARY) }
                 }
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    ToggleButton("解锁", snap.lockState == LockState.UNLOCKED) { controller.setLockState(LockState.UNLOCKED) }
-                    ToggleButton("锁屏", snap.lockState == LockState.LOCKED) { controller.setLockState(LockState.LOCKED) }
-                    ToggleButton("radio 开", snap.radioState == dev.bipinnatus.messaging.arch.model.RadioState.ON) { controller.toggleRadio() }
-                    ToggleButton("网络断开", snap.networkState == dev.bipinnatus.messaging.arch.model.NetworkState.DISCONNECTED) { controller.toggleNetwork() }
+                    ToggleButton("已解锁（首次解锁后）", snap.lockState == LockState.UNLOCKED) { controller.setLockState(LockState.UNLOCKED) }
+                    ToggleButton("用户锁定（首次解锁前/Direct Boot）", snap.lockState == LockState.LOCKED) { controller.setLockState(LockState.LOCKED) }
+                }
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    ToggleButton("radio 开（正常信号）", snap.radioState == RadioState.ON) { controller.setRadio(RadioState.ON) }
+                    ToggleButton("飞行模式（radio 关）", snap.radioState == RadioState.OFF) { controller.setRadio(RadioState.OFF) }
+                    ToggleButton("网络连接", snap.networkState == NetworkState.CONNECTED) { controller.setNetwork(NetworkState.CONNECTED) }
+                    ToggleButton("网络断开", snap.networkState == NetworkState.DISCONNECTED) { controller.setNetwork(NetworkState.DISCONNECTED) }
                 }
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     ToggleButton("允许发送权限", snap.permissions.smsSend) { controller.setSmsSendPermission(true) }
@@ -250,6 +283,10 @@ fun LabTab(ui: UiState, controller: AppController) {
                     ToggleButton("状态回写失败", ui.gatewayFail) { controller.setGatewayFail(true) }
                 }
                 Text("短信传输模式：${StatusText.transport(ui.transportMode)}", style = MaterialTheme.typography.labelSmall)
+                Text(
+                    "传输模式选择后保持到手动切换（不会再自动重置）；飞行模式请用上面的「飞行模式（radio 关）」。",
+                    style = MaterialTheme.typography.labelSmall,
+                )
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     TransportMode.entries.forEach { mode ->
                         ToggleButton(StatusText.transport(mode), ui.transportMode == mode) {

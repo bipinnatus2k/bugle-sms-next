@@ -8,6 +8,7 @@ import android.app.RemoteInput
 import android.content.Context
 import android.content.Intent
 import android.graphics.drawable.Icon
+import android.net.Uri
 import android.os.Build
 import dev.bipinnatus.messaging.arch.MainActivity
 import dev.bipinnatus.messaging.arch.data.notification.NotificationMessage
@@ -46,10 +47,12 @@ data class ActiveNotificationInfo(
 
 /**
  * Platform adapter implementing the NotificationSink contract with Android-conventional
- * rendering: one notification per conversation using Notification.MessagingStyle, explicit
- * group + group summary (so grouping is deterministic and not left to auto-bundling),
- * private visibility with a redacted public version, content intent into the conversation,
- * and notification actions for quick reply / mark-read / dismiss.
+ * rendering: one independent notification per conversation/error using
+ * Notification.MessagingStyle, private visibility with a redacted public version, content
+ * intent into the conversation, and notification actions for quick reply / mark-read /
+ * dismiss. No app-level group summary is posted: swiping one conversation notification
+ * dismisses only that conversation (system-level auto grouping is left to the OS and is
+ * identifiable in diagnostics because app group is null).
  */
 class AndroidNotificationSink(private val context: Context) : NotificationSink {
 
@@ -88,44 +91,19 @@ class AndroidNotificationSink(private val context: Context) : NotificationSink {
 
     override fun post(notification: RenderedNotification, alert: Boolean) {
         val now = System.currentTimeMillis()
-        val channelId = if (alert && !notification.summary) ALERT_CHANNEL_ID else SILENT_CHANNEL_ID
-        val group = if (notification.summary || notification.conversationId != null) MESSAGES_GROUP else null
+        val channelId = if (alert) ALERT_CHANNEL_ID else SILENT_CHANNEL_ID
         val builder = Notification.Builder(context, channelId)
             .setSmallIcon(android.R.drawable.ic_dialog_email)
-            .setAutoCancel(!notification.summary)
-            .setOnlyAlertOnce(!alert || notification.summary)
+            .setAutoCancel(true)
+            .setOnlyAlertOnce(!alert)
             .setCategory(Notification.CATEGORY_MESSAGE)
             .setVisibility(Notification.VISIBILITY_PRIVATE)
             .setShowWhen(true)
             .setWhen(now)
-        if (group != null) {
-            builder.setGroup(group)
-            builder.setGroupAlertBehavior(Notification.GROUP_ALERT_CHILDREN)
-        }
 
-        val title: String
-        val lines: List<String>
-        if (notification.summary) {
-            val count = notification.lines.firstOrNull()?.toIntOrNull() ?: 0
-            title = "消息"
-            lines = listOf("$count 个未读会话")
-            builder
-                .setContentTitle(title)
-                .setContentText("$count 个未读会话")
-                .setStyle(
-                    Notification.InboxStyle()
-                        .setBigContentTitle(title)
-                        .setSummaryText("$count 个未读会话")
-                        .addLine("点击查看全部未读会话"),
-                )
-                .setGroupSummary(true)
-                .setGroupAlertBehavior(Notification.GROUP_ALERT_CHILDREN)
-                .setAutoCancel(false)
-                .setOnlyAlertOnce(true)
-                .setContentIntent(openAppIntent())
-        } else {
-            title = notification.title
-            lines = notification.lines
+        val title = if (notification.redacted) "新消息" else notification.title
+        val lines = notification.lines
+        if (notification.conversationId != null) {
             val intent = openConversationIntent(notification)
             builder.setContentIntent(intent)
             builder.setNumber(notification.messageIds.size.takeIf { it > 0 } ?: lines.size)
@@ -140,38 +118,29 @@ class AndroidNotificationSink(private val context: Context) : NotificationSink {
                     .setContentTitle(title)
                     .setContentText(lines.lastOrNull() ?: "")
                     .setStyle(messagingStyle(notification, now))
-                    .setPublicVersion(redactedPublicVersion(channelId, notification, group, intent))
-                if (notification.conversationId != null) {
-                    builder.addAction(replyAction(notification))
-                    builder.addAction(markReadAction(notification))
-                }
+                    .setPublicVersion(redactedPublicVersion(channelId, intent))
+                builder.addAction(replyAction(notification))
+                builder.addAction(markReadAction(notification))
             }
-            if (notification.conversationId != null) {
-                val dismissIntent = Intent(context, DismissReceiver::class.java)
-                    .setAction(DismissReceiver.ACTION_DISMISS)
-                    .putExtra(DismissReceiver.EXTRA_CONVERSATION_ID, notification.conversationId)
-                builder.setDeleteIntent(
-                    PendingIntent.getBroadcast(
-                        context,
-                        notification.id,
-                        dismissIntent,
-                        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-                    ),
-                )
-            }
-        }
-        if (notification.summary) {
-            val dismissAllIntent = Intent(context, DismissReceiver::class.java)
+            val dismissIntent = Intent(context, DismissReceiver::class.java)
                 .setAction(DismissReceiver.ACTION_DISMISS)
-                .putExtra(DismissReceiver.EXTRA_CONVERSATION_ID, DismissReceiver.ALL_CONVERSATIONS)
+                .setData(Uri.parse("dev.bipinnatus.messaging.arch://dismiss/${notification.conversationId}"))
+                .putExtra(DismissReceiver.EXTRA_CONVERSATION_ID, notification.conversationId ?: -1L)
             builder.setDeleteIntent(
                 PendingIntent.getBroadcast(
                     context,
-                    SUMMARY_DISMISS_REQUEST_CODE,
-                    dismissAllIntent,
+                    notification.id,
+                    dismissIntent,
                     PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
                 ),
             )
+        } else {
+            // Failure/error notification (no conversation target, no actions).
+            builder
+                .setContentTitle(notification.title)
+                .setContentText(lines.joinToString("\n"))
+                .setStyle(Notification.BigTextStyle().bigText(lines.joinToString("\n")))
+                .setContentIntent(openAppIntent())
         }
 
         try {
@@ -182,8 +151,8 @@ class AndroidNotificationSink(private val context: Context) : NotificationSink {
                     tag = notification.tag,
                     id = notification.id,
                     channel = channelId,
-                    group = group,
-                    summary = notification.summary,
+                    group = null,
+                    summary = false,
                     title = title,
                     lines = lines,
                     redacted = notification.redacted,
@@ -197,8 +166,8 @@ class AndroidNotificationSink(private val context: Context) : NotificationSink {
                     tag = notification.tag,
                     id = notification.id,
                     channel = channelId,
-                    group = group,
-                    summary = notification.summary,
+                    group = null,
+                    summary = false,
                     alert = alert,
                     title = title,
                     lines = lines,
@@ -213,8 +182,8 @@ class AndroidNotificationSink(private val context: Context) : NotificationSink {
                     tag = notification.tag,
                     id = notification.id,
                     channel = channelId,
-                    group = group,
-                    summary = notification.summary,
+                    group = null,
+                    summary = false,
                     alert = alert,
                     title = title,
                     lines = lines,
@@ -249,6 +218,7 @@ class AndroidNotificationSink(private val context: Context) : NotificationSink {
 
     private fun openAppIntent(): PendingIntent {
         val intent = Intent(context, MainActivity::class.java)
+            .setData(Uri.parse("dev.bipinnatus.messaging.arch://open"))
             .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
         return PendingIntent.getActivity(
             context,
@@ -259,9 +229,11 @@ class AndroidNotificationSink(private val context: Context) : NotificationSink {
     }
 
     private fun openConversationIntent(notification: RenderedNotification): PendingIntent {
+        val conversationId = notification.conversationId
         val intent = Intent(context, MainActivity::class.java)
             .setAction(MainActivity.ACTION_OPEN_CONVERSATION)
-            .putExtra(MainActivity.EXTRA_CONVERSATION_ID, notification.conversationId)
+            .setData(Uri.parse("dev.bipinnatus.messaging.arch://conversation/$conversationId"))
+            .putExtra(MainActivity.EXTRA_CONVERSATION_ID, conversationId ?: -1L)
             .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
         return PendingIntent.getActivity(
             context,
@@ -273,11 +245,9 @@ class AndroidNotificationSink(private val context: Context) : NotificationSink {
 
     private fun redactedPublicVersion(
         channelId: String,
-        notification: RenderedNotification,
-        group: String?,
         contentIntent: PendingIntent,
     ): Notification {
-        val builder = Notification.Builder(context, channelId)
+        return Notification.Builder(context, channelId)
             .setSmallIcon(android.R.drawable.ic_dialog_email)
             .setContentTitle("新消息")
             .setContentText("内容已隐藏")
@@ -285,20 +255,18 @@ class AndroidNotificationSink(private val context: Context) : NotificationSink {
             .setCategory(Notification.CATEGORY_MESSAGE)
             .setContentIntent(contentIntent)
             .setAutoCancel(true)
-        if (group != null) {
-            builder.setGroup(group)
-            builder.setGroupAlertBehavior(Notification.GROUP_ALERT_CHILDREN)
-        }
-        return builder.build()
+            .build()
     }
 
     private fun replyAction(notification: RenderedNotification): Notification.Action {
+        val conversationId = notification.conversationId
         val remoteInput = RemoteInput.Builder(ReplyReceiver.KEY_REPLY_TEXT)
             .setLabel("回复")
             .build()
         val intent = Intent(context, ReplyReceiver::class.java)
             .setAction(ReplyReceiver.ACTION_REPLY)
-            .putExtra(ReplyReceiver.EXTRA_CONVERSATION_ID, notification.conversationId)
+            .setData(Uri.parse("dev.bipinnatus.messaging.arch://reply/$conversationId"))
+            .putExtra(ReplyReceiver.EXTRA_CONVERSATION_ID, conversationId ?: -1L)
         val flags = PendingIntent.FLAG_UPDATE_CURRENT or mutableFlag()
         val pending = PendingIntent.getBroadcast(context, notification.id, intent, flags)
         return Notification.Action.Builder(
@@ -312,9 +280,11 @@ class AndroidNotificationSink(private val context: Context) : NotificationSink {
     }
 
     private fun markReadAction(notification: RenderedNotification): Notification.Action {
+        val conversationId = notification.conversationId
         val intent = Intent(context, MarkReadReceiver::class.java)
             .setAction(MarkReadReceiver.ACTION_MARK_READ)
-            .putExtra(MarkReadReceiver.EXTRA_CONVERSATION_ID, notification.conversationId)
+            .setData(Uri.parse("dev.bipinnatus.messaging.arch://markread/$conversationId"))
+            .putExtra(MarkReadReceiver.EXTRA_CONVERSATION_ID, conversationId ?: -1L)
         val pending = PendingIntent.getBroadcast(
             context,
             notification.id,
@@ -365,8 +335,8 @@ class AndroidNotificationSink(private val context: Context) : NotificationSink {
                 tag = tag,
                 id = id,
                 channel = info?.channel,
-                group = info?.group,
-                summary = info?.summary ?: false,
+                group = null,
+                summary = false,
                 alert = false,
                 title = info?.title ?: "",
                 lines = info?.lines ?: emptyList(),
@@ -391,7 +361,7 @@ class AndroidNotificationSink(private val context: Context) : NotificationSink {
                 tag = null,
                 id = -1,
                 channel = null,
-                group = MESSAGES_GROUP,
+                group = null,
                 summary = false,
                 alert = false,
                 title = "",
@@ -405,9 +375,7 @@ class AndroidNotificationSink(private val context: Context) : NotificationSink {
     companion object {
         const val ALERT_CHANNEL_ID = "arch_alerts"
         const val SILENT_CHANNEL_ID = "arch_silent"
-        const val MESSAGES_GROUP = "dev.bipinnatus.messaging.arch.MESSAGES"
         private const val MAX_EVENTS = 80
         private const val OPEN_APP_REQUEST_CODE = 10_000
-        private const val SUMMARY_DISMISS_REQUEST_CODE = 10_001
     }
 }

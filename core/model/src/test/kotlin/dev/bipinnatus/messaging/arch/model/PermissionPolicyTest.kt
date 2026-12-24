@@ -69,4 +69,23 @@ class PermissionPolicyTest {
                 .canReceiveMessages(),
         )
     }
+
+    @Test
+    fun sendGate_lockedDeviceWaitsWithoutBudgetAndBlocksMutation() {
+        val locked = baseSnapshot.copy(lockState = LockState.LOCKED)
+        val expired = item().copy(retryStartTimestamp = 0L)
+        assertEquals(
+            GateDecision.Wait(FailureReason.DEVICE_LOCKED),
+            SendGate.evaluate(expired, locked, now = 10_000_000L),
+        )
+        assertEquals(
+            GateDecision.Wait(FailureReason.DEVICE_LOCKED),
+            SendGate.evaluate(item(), locked, now = 2_000L),
+        )
+        assertFalse(locked.canMutateMessages())
+        assertEquals(
+            GateDecision.Ready,
+            SendGate.evaluate(item(), baseSnapshot, now = 2_000L),
+        )
+    }
 }

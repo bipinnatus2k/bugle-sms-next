@@ -34,6 +34,7 @@ import dev.bipinnatus.messaging.arch.selfcheck.ChecklistEntry
 import dev.bipinnatus.messaging.arch.selfcheck.DeviceChecklist
 import dev.bipinnatus.messaging.arch.selfcheck.SelfCheckResult
 import dev.bipinnatus.messaging.arch.selfcheck.SelfChecks
+import dev.bipinnatus.messaging.arch.ui.StatusText
 import java.io.File
 import java.util.UUID
 import kotlinx.coroutines.Dispatchers
@@ -196,7 +197,12 @@ class AppController(private val graph: AppGraph) {
                     graph.publisher.reconcile(graph.snapshot)
                     _state.update { it.copy(lastAction = "通知快捷回复已排队：#${result.messageId}") }
                 }
-                else -> _state.update { it.copy(lastAction = "快捷回复被拒绝（当前角色/权限不允许发送）") }
+                else -> _state.update {
+                    it.copy(
+                        lastAction = "快捷回复被拒绝：" +
+                            (StatusText.waitHint(graph.snapshot) ?: "当前角色/权限不允许发送"),
+                    )
+                }
             }
         }
     }
@@ -206,14 +212,6 @@ class AppController(private val graph: AppGraph) {
             val changed = graph.store.markConversationRead(conversationId)
             graph.publisher.reconcile(graph.snapshot)
             addLog("notification mark read conv=$conversationId rows=$changed")
-        }
-    }
-
-    fun dismissAllFromNotification(onDone: () -> Unit = {}) {
-        runAsync(onDone) {
-            graph.publisher.dismissAllConversations()
-            graph.publisher.reconcile(graph.snapshot)
-            addLog("notification summary dismissed -> all conversations dismissed")
         }
     }
 
@@ -314,6 +312,13 @@ class AppController(private val graph: AppGraph) {
             _state.update { it.copy(lastAction = "请填写收件人和短信内容") }
             return@runAsync
         }
+        val snap = graph.snapshot
+        if (!snap.canMutateMessages()) {
+            val why = StatusText.waitHint(snap, protocol, subId, simId) ?: "当前状态不允许发送"
+            _state.update { it.copy(lastAction = "已拒绝发送：$why") }
+            addLog("composer rejected: $why")
+            return@runAsync
+        }
         val now = graph.clock.nowMillis()
         val conversationId = graph.store.openConversation(to, now)
         val delayMs = delaySeconds.coerceAtLeast(0) * 1000L
@@ -332,25 +337,22 @@ class AppController(private val graph: AppGraph) {
             _state.update { it.copy(lastAction = "创建消息失败（会话不存在）") }
             return@runAsync
         }
-        if (delayMs > 0) {
-            graph.trigger.pokeAfter(delayMs, subId)
-            _state.update {
-                it.copy(
-                    selectedId = conversationId,
-                    lastAction = "已创建定时消息 #$id 给 $to：约 ${delaySeconds} 秒后自动发送（${protocol.name}，SIM=$simId）",
-                )
-            }
-        } else {
-            _state.update {
-                it.copy(
-                    selectedId = conversationId,
-                    lastAction = "已创建消息 #$id 给 $to（${protocol.name}，SIM=$simId，传输模式=${graph.transport.mode.label}）",
-                )
-            }
-        }
         addLog("composer send #$id to=$to delay=${delaySeconds}s protocol=${protocol.name}")
+        if (delayMs > 0) graph.trigger.pokeAfter(delayMs, subId)
         graph.engine.reconcile()
         graph.publisher.reconcile(graph.snapshot)
+        val after = graph.queries.message(id)
+        val waitHint = if (after?.state == dev.bipinnatus.messaging.arch.model.MessageState.OUTGOING_YET_TO_SEND) {
+            StatusText.waitHint(graph.snapshot, protocol, subId, simId)
+        } else {
+            null
+        }
+        val prefix = when {
+            waitHint != null -> "消息 #$id 保持待发送（等待：$waitHint）"
+            delayMs > 0 -> "已创建定时消息 #$id 给 $to：约 ${delaySeconds} 秒后自动发送（${protocol.name}，SIM=$simId）"
+            else -> "已创建消息 #$id 给 $to（${protocol.name}，SIM=$simId，传输模式=${graph.transport.mode.label}，当前状态=${after?.state?.name ?: "?"}）"
+        }
+        _state.update { it.copy(selectedId = conversationId, lastAction = prefix) }
     }
 
     /** Simulate an incoming SMS to an arbitrary sender, optionally after a delay. */
@@ -370,15 +372,22 @@ class AppController(private val graph: AppGraph) {
         deliverIncomingSms(from, text)
     }
 
-    /** Simulate an incoming MMS placeholder (auto/manual download, expired). */
+    /** Simulate an incoming MMS placeholder (auto/manual download, expired), optionally delayed. */
     fun simulateIncomingMms(
         sender: String,
         body: String,
         autoDownload: Boolean,
         expired: Boolean,
+        delaySeconds: Int = 0,
     ) = runAsync {
         val from = sender.trim().ifEmpty { "+10086" }
         val text = body.trim().ifEmpty { "彩信：图片/视频占位内容" }
+        val delayMs = delaySeconds.coerceAtLeast(0) * 1000L
+        if (delayMs > 0) {
+            _state.update { it.copy(lastAction = "计划 $delaySeconds 秒后收到来自 $from 的彩信") }
+            addLog("scheduled incoming mms from=$from in ${delaySeconds}s")
+            delay(delayMs)
+        }
         val now = graph.clock.nowMillis()
         val existing = graph.queries.conversationByTitle(from)
         val threadId = existing?.threadId ?: threadIdFor(from)
@@ -447,12 +456,17 @@ class AppController(private val graph: AppGraph) {
 
     // ---- Class 0 (flash SMS) simulation ----------------------------------
 
-    fun simulateClassZero(sender: String, body: String) = runAsync {
+    fun simulateClassZero(sender: String, body: String, delaySeconds: Int = 0) = runAsync {
         val from = sender.trim().ifEmpty { "+10086" }
         val text = body.trim()
         if (text.isEmpty()) {
             _state.update { it.copy(lastAction = "请填写 Class 0 闪信内容") }
             return@runAsync
+        }
+        val delayMs = delaySeconds.coerceAtLeast(0) * 1000L
+        if (delayMs > 0) {
+            _state.update { it.copy(lastAction = "计划 $delaySeconds 秒后收到来自 $from 的 Class 0 闪信") }
+            delay(delayMs)
         }
         val now = graph.clock.nowMillis()
         val subId = graph.snapshot.activeSims.firstOrNull()?.subId ?: AppGraph.SUB_ID
@@ -624,10 +638,20 @@ class AppController(private val graph: AppGraph) {
     fun setLockState(lockState: LockState) = runAsync {
         graph.updateSnapshot { it.copy(lockState = lockState) }
         addLog("lockState -> $lockState")
-        if (lockState == LockState.UNLOCKED) {
+        if (lockState == LockState.LOCKED) {
+            _state.update {
+                it.copy(lastAction = "设备未解锁（首次解锁前/Direct Boot）：新短信进 spool，发送/快捷回复被阻止")
+            }
+        } else {
             val imported = graph.ingress.reconcileUnlock(graph.snapshot)
-            if (imported > 0) {
-                _state.update { it.copy(lastAction = "解锁后从 spool 导入 $imported 条短信（静默）") }
+            _state.update {
+                it.copy(
+                    lastAction = if (imported > 0) {
+                        "已解锁：从 spool 导入 $imported 条短信（静默），待发消息继续发送"
+                    } else {
+                        "已解锁（首次解锁完成）：发送/通知恢复完整功能"
+                    },
+                )
             }
             addLog("unlock spool imported=$imported")
         }
@@ -636,37 +660,55 @@ class AppController(private val graph: AppGraph) {
         graph.publisher.reconcile(graph.snapshot)
     }
 
-    fun toggleRadio() = runAsync {
-        graph.updateSnapshot {
+    fun setRadio(state: dev.bipinnatus.messaging.arch.model.RadioState) = runAsync {
+        graph.updateSnapshot { it.copy(radioState = state) }
+        _state.update {
             it.copy(
-                radioState = if (it.radioState == dev.bipinnatus.messaging.arch.model.RadioState.ON) {
-                    dev.bipinnatus.messaging.arch.model.RadioState.OFF
+                lastAction = if (state == dev.bipinnatus.messaging.arch.model.RadioState.OFF) {
+                    "飞行模式已开启（radio 关）：待发消息保持等待，不耗重试预算"
                 } else {
-                    dev.bipinnatus.messaging.arch.model.RadioState.ON
+                    "radio 已开启（正常信号）：恢复发送"
                 },
             )
         }
-        addLog("radio -> ${graph.snapshot.radioState}")
+        addLog("radio -> $state")
         graph.engine.reconcile()
         graph.mmsEngine.reconcile()
         graph.publisher.reconcile(graph.snapshot)
     }
 
-    fun toggleNetwork() = runAsync {
-        graph.updateSnapshot {
+    fun toggleRadio() = setRadio(
+        if (graph.snapshot.radioState == dev.bipinnatus.messaging.arch.model.RadioState.ON) {
+            dev.bipinnatus.messaging.arch.model.RadioState.OFF
+        } else {
+            dev.bipinnatus.messaging.arch.model.RadioState.ON
+        },
+    )
+
+    fun setNetwork(state: dev.bipinnatus.messaging.arch.model.NetworkState) = runAsync {
+        graph.updateSnapshot { it.copy(networkState = state) }
+        _state.update {
             it.copy(
-                networkState = if (it.networkState == dev.bipinnatus.messaging.arch.model.NetworkState.CONNECTED) {
-                    dev.bipinnatus.messaging.arch.model.NetworkState.DISCONNECTED
+                lastAction = if (state == dev.bipinnatus.messaging.arch.model.NetworkState.DISCONNECTED) {
+                    "网络已断开：彩信下载/发送保持等待"
                 } else {
-                    dev.bipinnatus.messaging.arch.model.NetworkState.CONNECTED
+                    "网络已连接：恢复彩信下载/发送"
                 },
             )
         }
-        addLog("network -> ${graph.snapshot.networkState}")
+        addLog("network -> $state")
         graph.engine.reconcile()
         graph.mmsEngine.reconcile()
         graph.publisher.reconcile(graph.snapshot)
     }
+
+    fun toggleNetwork() = setNetwork(
+        if (graph.snapshot.networkState == dev.bipinnatus.messaging.arch.model.NetworkState.CONNECTED) {
+            dev.bipinnatus.messaging.arch.model.NetworkState.DISCONNECTED
+        } else {
+            dev.bipinnatus.messaging.arch.model.NetworkState.CONNECTED
+        },
+    )
 
     fun setTransportMode(mode: TransportMode) = runAsync {
         graph.transport.mode = mode

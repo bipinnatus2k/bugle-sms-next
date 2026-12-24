@@ -2,7 +2,7 @@
 
 分支：`ticket/arch-validation`（基于 `dev` @ `e41e312f`）
 工作树：`D:/Project/kotlin/worktrees/messaging-arch-validation`
-状态：**验证工程完成，测试全绿，APK 可构建；2026-12-17 测试可用性层与第二轮可测试性修正（操作台/延时/彩信/Class 0/通知规范/可执行 checklist）已实现并提交。**
+状态：**验证工程完成，测试全绿，APK 可构建；2026-12-17 测试可用性层与第二轮可测试性修正（操作台/延时/彩信/Class 0/通知规范/可执行 checklist）已实现并提交；2026-12-25 又修复真机复测问题（彩信延时、通知单条划掉隔离、首次解锁前发送门、飞行模式门、传输模式持久化）。**
 
 ---
 
@@ -10,12 +10,12 @@
 
 | 项目 | 结果 |
 |---|---|
-| `./gradlew test` | **BUILD SUCCESSFUL** — 30 个测试类，**214 tests / 0 failed / 0 skipped** |
+| `./gradlew test` | **BUILD SUCCESSFUL** — 30 个测试类，**218 tests / 0 failed / 0 skipped** |
 | `./gradlew :app:assembleDebug` | **BUILD SUCCESSFUL** — `app/build/outputs/apk/debug/app-debug.apk`（~13.9MB） |
-| 验证工程源码规模 | main 9,075 行 / 64 文件；test 6,025 行 / 32 文件 |
-| 验证 app | 单 Activity Compose 五页 UI：**场景**（12 张场景卡片/步骤时间线/diff/导入导出 Repro Pack）/ **操作台**（联系人+任意号码新建消息、SIM/SMS/MMS/延时发送、模拟收件短信/彩信/Class 0、平台快照与传输/彩信模式开关）/ **数据**（真实感数据集+搜索+会话/聊天+人话状态+重发/下载/送达报告）/ **验收**（13 项带真实/模拟标签的 checklist+备注+导出报告）/ **高级**（诊断/通知诊断/权限/环境控制/台账/日志）；内置 SelfChecks（13 项，`AppSelfCheckTest` 锁定全过）；manifest 声明 `POST_NOTIFICATIONS` 并申请，通知采用分组 MessagingStyle + 快捷回复/标记已读/划掉 Receiver |
+| 验证工程源码规模 | main 9,097 行 / 64 文件；test 6,142 行 / 32 文件 |
+| 验证 app | 单 Activity Compose 五页 UI：**场景**（12 张场景卡片/步骤时间线/diff/导入导出 Repro Pack）/ **操作台**（联系人+任意号码新建消息、SIM/SMS/MMS/延时发送、模拟收件短信/彩信/Class 0、平台快照与传输/彩信模式开关）/ **数据**（真实感数据集+搜索+会话/聊天+人话状态+重发/下载/送达报告）/ **验收**（13 项带真实/模拟标签的 checklist+备注+导出报告）/ **高级**（诊断/通知诊断/权限/环境控制/台账/日志）；内置 SelfChecks（13 项，`AppSelfCheckTest` 锁定全过）；manifest 声明 `POST_NOTIFICATIONS` 并申请，通知采用独立 MessagingStyle（无应用级组摘要，划掉一条只清该会话）+ 快捷回复/标记已读/划掉 Receiver |
 | 可观测性（2026-12-17 追加） | `core:data/trace/`：TraceJournal + 逻辑快照/hash + Snapshotter + ReplayHarness + ScenarioEnvironment；`TraceReplayTest`（2）+ `TraceFuzzTest`（6 seeds × 80 步）全过；详见 `03-observability-and-trace-replay.md`；`ReproPack`/`PackReplay` 已接入场景页导入导出/回放 |
-| 测试可用性（2026-12-17 追加） | `core:data/scenario/`（12 场景 + ScenarioRunner + ReproPack）、`core:data/dataset/`（DatasetGenerator small/realistic/large）、`app/ui/` 五页 UI（含 `LabTab` 操作台）、`app/selfcheck/DeviceChecklist`（13 项可执行 checklist）、通知诊断事件；`ScenarioCatalogTest`（3）、`DatasetGeneratorTest`（3）、`AppControllerTest`（3）、`AndroidNotificationSinkTest`（1）全过；详见 `05-test-ergonomics-and-real-data.md` §8–§9 |
+| 测试可用性（2026-12-17 追加） | `core:data/scenario/`（12 场景 + ScenarioRunner + ReproPack）、`core:data/dataset/`（DatasetGenerator small/realistic/large）、`app/ui/` 五页 UI（含 `LabTab` 操作台）、`app/selfcheck/DeviceChecklist`（13 项可执行 checklist）、通知诊断事件；`ScenarioCatalogTest`（3）、`DatasetGeneratorTest`（3）、`AppControllerTest`（5）、`AndroidNotificationSinkTest`（1）全过；详见 `05-test-ergonomics-and-real-data.md` §8–§10 |
 | TLA+ 形式化（2026-12-17 追加） | `formal/outbox/` 与 `formal/notification/` PlusCal/TLC 模型；详见 `04-formal-verification.md` |
 | 真机/模拟器运行 | **未执行**（本机无虚拟化，无法起模拟器；APK 可手动 `adb install`；自检逻辑已在 Robolectric 跑通） |
 | 工作树剪枝 | 删除原仓库 1,380 个受控文件/模块与旧 docs/资源；保留 3 个模块（`:app`、`:core:model`、`:core:data`）与裁剪后的 build-logic；基线/轨迹/TLA 与 2026-12-17 可用性层均已提交在 `ticket/arch-validation` |

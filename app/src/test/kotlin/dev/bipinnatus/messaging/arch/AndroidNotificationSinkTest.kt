@@ -17,7 +17,7 @@ import org.robolectric.annotation.Config
 class AndroidNotificationSinkTest {
 
     @Test
-    fun childAndSummaryUseExplicitGroupChannelsAndRedaction() {
+    fun conversationNotificationUsesStandardChannelAndRedactionWithoutGroupSummary() {
         val sink = AndroidNotificationSink(RuntimeEnvironment.getApplication())
         val child = RenderedNotification(
             tag = "messages",
@@ -28,22 +28,22 @@ class AndroidNotificationSinkTest {
             messages = listOf(NotificationMessage("妈妈", "你好", 1_000L)),
         )
         sink.post(child, alert = true)
-        sink.post(
-            RenderedNotification(tag = "messages", id = 0, title = "Messages", lines = listOf("1"), summary = true),
-            alert = false,
-        )
 
         val events = sink.debugEvents()
-        assertEquals(2, events.size)
+        assertEquals(1, events.size)
         assertEquals(AndroidNotificationSink.ALERT_CHANNEL_ID, events[0].channel)
-        assertEquals(AndroidNotificationSink.MESSAGES_GROUP, events[0].group)
+        assertEquals(null, events[0].group)
         assertFalse(events[0].summary)
         assertTrue(events[0].alert)
-        assertEquals(AndroidNotificationSink.SILENT_CHANNEL_ID, events[1].channel)
-        assertEquals(AndroidNotificationSink.MESSAGES_GROUP, events[1].group)
-        assertTrue(events[1].summary)
-        assertFalse(events[1].alert)
+        assertEquals(1, sink.activeNotifications().size)
+
+        // A second conversation is an independent notification (no app-level summary).
+        val other = child.copy(id = 8, conversationId = 8L, title = "同事", lines = listOf("同事: 在吗"))
+        sink.post(other, alert = false)
         assertEquals(2, sink.activeNotifications().size)
+        val secondEvent = sink.debugEvents().last()
+        assertEquals(AndroidNotificationSink.SILENT_CHANNEL_ID, secondEvent.channel)
+        assertFalse(secondEvent.alert)
 
         // Redacted update switches to the silent channel and records the redaction.
         sink.post(
@@ -60,8 +60,10 @@ class AndroidNotificationSinkTest {
         assertEquals(AndroidNotificationSink.SILENT_CHANNEL_ID, redacted.channel)
         assertEquals("新消息", redacted.title)
 
+        // Cancelling one conversation only removes that key.
         sink.cancel("messages", 7)
         assertEquals(1, sink.activeNotifications().size)
         assertEquals("cancel", sink.debugEvents().last().action)
+        assertEquals(8, sink.activeNotifications().single().id)
     }
 }

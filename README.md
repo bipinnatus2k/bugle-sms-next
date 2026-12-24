@@ -17,8 +17,7 @@ reliability/performance claims that motivated the redesign:
   conversations/chat with download/resend/delivery-report actions), 验收 (13-item checklist
   tagged real-system vs simulated, persisted + report export), 高级 (diagnostics incl.
   notification debug events/active list, permissions, environment, outbox/ledger, self-checks).
-  Manual composition root, Android-conventional grouped MessagingStyle notification sink with
-  reply/mark-read/dismiss receivers, and in-app self-checks (13).
+  Manual composition root, Android-conventional MessagingStyle notification sink (one independent notification per conversation, no app-level group summary) with reply/mark-read/dismiss receivers, and in-app self-checks (13).
 
 ## Docs
 - `docs/architecture/00-architecture.md` — complete target architecture design.
@@ -35,7 +34,7 @@ reliability/performance claims that motivated the redesign:
 
 ## Build & test
 ```bash
-./gradlew test                      # 214 tests across :core:model, :core:data, :app
+./gradlew test                      # 218 tests across :core:model, :core:data, :app
 ./gradlew :app:assembleDebug        # APK at app/build/outputs/apk/debug/app-debug.apk
 # TLA+ model checks (uses local tla/tla2tools.jar):
 bash formal/outbox/run.sh
@@ -52,7 +51,9 @@ explicit not-wired note lists capabilities still backed by snapshots/fakes. The 
 the raw diagnostics (including notification debug events/active list), permissions, fake
 provider sync, outbox/ledger inspection, and "Run self checks" (13 deterministic checks).
 
-Status: validation baseline, trace/formal work, the 2026-12-17 test-ergonomics layer, and the
-2026-12-17 testability follow-up (操作台 entries, delayed send, MMS/Class 0 simulation,
-grouped MessagingStyle notifications with reply/mark-read/dismiss actions, notification
-diagnostics, executable checklist) are committed on branch `ticket/arch-validation`; not pushed.
+Status: validation baseline, trace/formal work, the 2026-12-17 test-ergonomics layer,
+the 2026-12-17 testability follow-up (操作台 entries, delayed send, MMS/Class 0 simulation,
+MessagingStyle notifications with reply/mark-read/dismiss actions, notification diagnostics,
+executable checklist) and the 2026-12-25 device-test fixes (MMS/Class 0 receive delay,
+per-conversation notification dismissal, user-locked send gate, explicit airplane-mode toggle,
+sticky transport modes) are committed on branch `ticket/arch-validation`; not pushed.

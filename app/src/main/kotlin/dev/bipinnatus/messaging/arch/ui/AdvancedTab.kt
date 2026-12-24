@@ -87,14 +87,11 @@ fun AdvancedTab(ui: UiState, controller: AppController) {
         }
 
         Section("Transport mode")
-        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            TransportMode.entries.take(3).forEach { mode ->
-                ActionButton(mode.label) { controller.setTransportMode(mode) }
-            }
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            TransportMode.entries.drop(3).forEach { mode ->
-                ActionButton(mode.label) { controller.setTransportMode(mode) }
+        TransportMode.entries.chunked(2).forEach { rowModes ->
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                rowModes.forEach { mode ->
+                    ActionButton(StatusText.transport(mode)) { controller.setTransportMode(mode) }
+                }
             }
         }
 

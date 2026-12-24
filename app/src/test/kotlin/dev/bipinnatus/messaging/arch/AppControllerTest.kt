@@ -1,14 +1,17 @@
 package dev.bipinnatus.messaging.arch
 
 import dev.bipinnatus.messaging.arch.data.dataset.DatasetPreset
+import dev.bipinnatus.messaging.arch.model.LockState
 import dev.bipinnatus.messaging.arch.model.MessageProtocol
 import dev.bipinnatus.messaging.arch.model.MessageState
+import dev.bipinnatus.messaging.arch.model.RadioState
 import dev.bipinnatus.messaging.arch.selfcheck.DeviceChecklist
 import java.io.File
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -127,9 +130,10 @@ class AppControllerTest {
         }
 
         controller.simulateClassZero("+15550007", "flash one")
-        controller.simulateClassZero("+15550007", "flash two")
         await { controller.state.value.classZeroVisible?.body == "flash one" }
-        assertEquals(1, controller.state.value.classZeroQueued)
+        controller.simulateClassZero("+15550007", "flash two")
+        await { controller.state.value.classZeroQueued == 1 }
+        assertEquals("flash one", controller.state.value.classZeroVisible?.body)
         controller.saveClassZero()
         await { controller.state.value.classZeroVisible?.body == "flash two" }
         await {
@@ -141,6 +145,102 @@ class AppControllerTest {
         await {
             val conv = graph.queries.conversationByTitle("+15550007")
             conv != null && graph.queries.messageWindowNewest(conv.id, 10).any { it.text == "flash two" }
+        }
+    }
+
+    @Test
+    fun lockedDeviceAndAirplaneModeBlockSendUntilRestored() = runBlocking {
+        val app = RuntimeEnvironment.getApplication() as ValidationApp
+        val controller = app.graph.controller
+        val graph = app.graph
+
+        controller.setLockState(LockState.LOCKED)
+        await { controller.state.value.snapshot.lockState == LockState.LOCKED }
+        controller.sendFromComposer("+15550010", "locked", 0, "sim-A", MessageProtocol.SMS, 0)
+        await { controller.state.value.lastAction?.contains("已拒绝发送") == true }
+        assertEquals(0, graph.transport.sends)
+        assertNull(graph.queries.conversationByTitle("+15550010"))
+
+        controller.setLockState(LockState.UNLOCKED)
+        await { controller.state.value.snapshot.lockState == LockState.UNLOCKED }
+        controller.sendFromComposer("+15550010", "unlocked", 0, "sim-A", MessageProtocol.SMS, 0)
+        await {
+            controller.state.value.messages.any {
+                it.text == "unlocked" && it.state == MessageState.OUTGOING_COMPLETE
+            }
+        }
+        val sendsBeforeAirplane = graph.transport.sends
+
+        controller.setRadio(RadioState.OFF)
+        await { controller.state.value.snapshot.radioState == RadioState.OFF }
+        controller.sendFromComposer("+15550011", "airplane", 0, "sim-A", MessageProtocol.SMS, 0)
+        await {
+            controller.state.value.messages.any {
+                it.text == "airplane" && it.state == MessageState.OUTGOING_YET_TO_SEND
+            }
+        }
+        delay(1200)
+        assertEquals(sendsBeforeAirplane, graph.transport.sends)
+        await { controller.state.value.snapshot.radioState == RadioState.OFF }
+
+        // Turning radio back on while user-locked must still NOT send.
+        controller.setLockState(LockState.LOCKED)
+        controller.setRadio(RadioState.ON)
+        await { controller.state.value.snapshot.radioState == RadioState.ON }
+        delay(400)
+        assertEquals(sendsBeforeAirplane, graph.transport.sends)
+        await {
+            controller.state.value.messages.any {
+                it.text == "airplane" && it.state == MessageState.OUTGOING_YET_TO_SEND
+            }
+        }
+
+        controller.setLockState(LockState.UNLOCKED)
+        await {
+            controller.state.value.messages.any {
+                it.text == "airplane" && it.state == MessageState.OUTGOING_COMPLETE
+            }
+        }
+        assertEquals(sendsBeforeAirplane + 1, graph.transport.sends)
+    }
+
+    @Test
+    fun transportModeStaysStickyAndDelayedMmsHonorsDelay() = runBlocking {
+        val app = RuntimeEnvironment.getApplication() as ValidationApp
+        val controller = app.graph.controller
+        val graph = app.graph
+
+        controller.setTransportMode(TransportMode.NO_SERVICE)
+        await { controller.state.value.transportMode == TransportMode.NO_SERVICE }
+        controller.sendFromComposer("+15550012", "will retry", 0, "sim-A", MessageProtocol.SMS, 0)
+        await {
+            controller.state.value.messages.any {
+                it.text == "will retry" && it.state == MessageState.OUTGOING_AWAITING_RETRY
+            }
+        }
+        assertEquals(TransportMode.NO_SERVICE, controller.state.value.transportMode)
+        assertEquals(1, graph.transport.sends)
+
+        controller.setTransportMode(TransportMode.SUCCESS)
+        controller.advanceClock(5_000)
+        await {
+            controller.state.value.messages.any {
+                it.text == "will retry" && it.state == MessageState.OUTGOING_COMPLETE
+            }
+        }
+        assertEquals(TransportMode.SUCCESS, controller.state.value.transportMode)
+
+        controller.setMmsTransportMode(MmsTransportMode.SUCCESS)
+        controller.simulateIncomingMms("+15550013", "mms delayed", autoDownload = true, expired = false, delaySeconds = 1)
+        await { controller.state.value.lastAction?.contains("计划") == true }
+        delay(200)
+        assertNull(graph.queries.conversationByTitle("+15550013"))
+        await { graph.queries.conversationByTitle("+15550013") != null }
+        await {
+            val conv = graph.queries.conversationByTitle("+15550013")
+            conv != null && graph.queries.messageWindowNewest(conv.id, 10).any {
+                it.text == "mms delayed" && it.state == MessageState.INCOMING_COMPLETE
+            }
         }
     }
 }

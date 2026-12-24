@@ -4,6 +4,7 @@ import dev.bipinnatus.messaging.arch.data.db.ConversationEntity
 import dev.bipinnatus.messaging.arch.data.db.ValidationDatabase
 import dev.bipinnatus.messaging.arch.data.store.MessageStore
 import dev.bipinnatus.messaging.arch.model.EngineClock
+import dev.bipinnatus.messaging.arch.model.LockState
 import dev.bipinnatus.messaging.arch.model.MessageState
 import dev.bipinnatus.messaging.arch.model.PlatformSnapshot
 import dev.bipinnatus.messaging.arch.model.SmsRole
@@ -153,6 +154,22 @@ class QuickReplyTest {
             subId = 1,
             simId = "sim-1",
             snapshot = PlatformSnapshot(),
+        )
+
+        assertEquals(QuickReplyUseCase.ReplyResult.Rejected, result)
+        assertEquals(0, messageCount())
+    }
+
+    @Test
+    fun sys3_lockedDeviceIsRejected() = runBlocking {
+        val conversationId = seedConversation()
+
+        val result = useCase.reply(
+            conversationId = conversationId,
+            body = "locked reply",
+            subId = 1,
+            simId = "sim-1",
+            snapshot = PlatformSnapshot(lockState = LockState.LOCKED),
         )
 
         assertEquals(QuickReplyUseCase.ReplyResult.Rejected, result)

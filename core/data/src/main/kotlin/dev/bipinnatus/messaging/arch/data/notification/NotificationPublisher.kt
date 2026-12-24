@@ -32,7 +32,6 @@ class NotificationPublisher(
     private val dao: NotificationDao = db.notificationDao()
     private val mutex = Mutex()
     private val lastSignatures = mutableMapOf<Long, String>()
-    private var lastSummarySignature: String? = null
     private var lastErrorSignature: String? = null
 
     suspend fun reconcile(snapshot: PlatformSnapshot) {
@@ -132,7 +131,7 @@ class NotificationPublisher(
             val desiredIds = desired.map { it.conversationId.toInt() }.toSet()
             val desiredLongIds = desired.map { it.conversationId }.toSet()
             val staleKeys = activeKeys.filter { (tag, id) ->
-                tag == MESSAGES_TAG && id != SUMMARY_ID && id !in desiredIds
+                tag == MESSAGES_TAG && id !in desiredIds
             }
             for ((tag, id) in staleKeys) {
                 sink.cancel(tag, id)
@@ -141,7 +140,6 @@ class NotificationPublisher(
             }
             lastSignatures.keys.retainAll(desiredLongIds)
 
-            updateSummary(desired.size, activeKeys)
             updateFailures(snapshot, activeKeys)
         }
     }
@@ -163,51 +161,6 @@ class NotificationPublisher(
                     dao.markDismissed(id, now)
                 }
             }
-        }
-    }
-
-    /** Marks every currently visible unread incoming row dismissed (group summary swipe). */
-    suspend fun dismissAllConversations() {
-        mutex.withLock {
-            if (!sink.isEnabled()) return
-            val now = clock.nowMillis()
-            val rows = dao.unreadRows(now - MAX_AGE_MS)
-            if (rows.isEmpty()) return
-            db.withTransaction {
-                for (row in rows) {
-                    dao.ensureLedger(row.messageId)
-                    dao.markDismissed(row.messageId, now)
-                }
-            }
-        }
-    }
-
-    private fun updateSummary(count: Int, activeKeys: MutableSet<Pair<String, Int>>) {
-        val summaryKey = MESSAGES_TAG to SUMMARY_ID
-        if (count > 1) {
-            val signature = count.toString()
-            if (summaryKey !in activeKeys || lastSummarySignature != signature) {
-                sink.post(
-                    RenderedNotification(
-                        tag = MESSAGES_TAG,
-                        id = SUMMARY_ID,
-                        conversationId = null,
-                        title = "Messages",
-                        lines = listOf(count.toString()),
-                        summary = true,
-                        redacted = false,
-                    ),
-                    alert = false,
-                )
-                activeKeys.add(summaryKey)
-                lastSummarySignature = signature
-            }
-        } else {
-            if (summaryKey in activeKeys) {
-                sink.cancel(MESSAGES_TAG, SUMMARY_ID)
-                activeKeys.remove(summaryKey)
-            }
-            lastSummarySignature = null
         }
     }
 
@@ -270,7 +223,6 @@ class NotificationPublisher(
 
     companion object {
         const val MESSAGES_TAG = "messages"
-        const val SUMMARY_ID = 0
         const val ERROR_TAG = "error"
         const val ERROR_ID = 1
         const val MAX_AGE_MS = 3L * 24 * 60 * 60 * 1000

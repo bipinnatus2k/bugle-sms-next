@@ -43,31 +43,22 @@ class NotifDiffTest {
     }
 
     @Test
-    fun notif8_contentChangeUpdatesOnlyThatConversationAndSummaryStaysSilent() = runBlocking {
+    fun notif8_contentChangeUpdatesOnlyThatConversationAndNoSummaryIsPosted() = runBlocking {
         val alice = seedIncoming(store, 1L, "Alice", "one", clock.now, "content://sms/inbox/diff-1")
         val bob = seedIncoming(store, 2L, "Bob", "hi", clock.now, "content://sms/inbox/diff-2")
         val aliceId = alice.conversationId.toInt()
         val bobId = bob.conversationId.toInt()
-        val summaryId = NotificationPublisher.SUMMARY_ID
         val publisher = NotificationPublisher(db, clock, sink)
 
         publisher.reconcile(unlocked())
 
-        // Two alerting conversations + one silent summary.
-        assertEquals(3, sink.posts.size)
+        // One independent notification per alerting conversation; no app summary notification.
+        assertEquals(2, sink.posts.size)
         assertEquals(2, sink.alertPosts().size)
-        assertTrue(sink.posts.filter { it.notification.summary }.none { it.alert })
-        val summary = sink.activeNotification(NotificationPublisher.MESSAGES_TAG, summaryId)
-        assertNotNull(summary)
-        assertTrue(summary!!.summary)
-        assertEquals("Messages", summary.title)
-        assertEquals(listOf("2"), summary.lines)
-        assertNull(summary.conversationId)
         assertEquals(
             setOf(
                 NotificationPublisher.MESSAGES_TAG to aliceId,
                 NotificationPublisher.MESSAGES_TAG to bobId,
-                NotificationPublisher.MESSAGES_TAG to summaryId,
             ),
             sink.activeKeys(),
         )
@@ -90,45 +81,30 @@ class NotifDiffTest {
         assertEquals(listOf("Alice: one", "Alice: two"), aliceActive!!.lines)
         assertTrue((NotificationPublisher.MESSAGES_TAG to bobId) in sink.activeKeys())
 
-        // Third conversation updates the summary count silently.
+        // Third conversation adds its own notification; no summary count to update.
         clock.now += 1_000
         val carol = seedIncoming(store, 3L, "Carol", "hey", clock.now, "content://sms/inbox/diff-4")
         val postsBeforeCarol = sink.posts.size
         publisher.reconcile(unlocked())
 
         assertTrue(sink.cancels.isEmpty())
-        assertTrue(sink.posts.size >= postsBeforeCarol + 2)
-        val summaryAfterCarol = sink.activeNotification(NotificationPublisher.MESSAGES_TAG, summaryId)
-        assertNotNull(summaryAfterCarol)
-        assertEquals(listOf("3"), summaryAfterCarol!!.lines)
-        assertEquals(false, sink.posts.last().alert)
-        assertTrue(sink.posts.last().notification.summary)
-        assertTrue(sink.posts.filter { it.notification.summary }.none { it.alert })
+        assertEquals(postsBeforeCarol + 1, sink.posts.size)
+        assertTrue((NotificationPublisher.MESSAGES_TAG to carol.conversationId.toInt()) in sink.activeKeys())
 
-        // Reading Bob cancels only Bob's key and lowers the summary count silently.
+        // Reading Bob cancels only Bob's key.
         store.markConversationRead(bob.conversationId)
         publisher.reconcile(unlocked())
 
         assertFalse((NotificationPublisher.MESSAGES_TAG to bobId) in sink.activeKeys())
         assertTrue((NotificationPublisher.MESSAGES_TAG to aliceId) in sink.activeKeys())
         assertEquals(1, sink.cancelsFor(NotificationPublisher.MESSAGES_TAG, bobId).size)
-        assertEquals(
-            listOf("2"),
-            sink.activeNotification(NotificationPublisher.MESSAGES_TAG, summaryId)!!.lines,
-        )
-        assertTrue(sink.posts.filter { it.notification.summary }.none { it.alert })
 
-        // Down to one conversation: summary is cancelled too; Alice stays active.
+        // Reading Carol cancels only Carol; Alice stays active.
         store.markConversationRead(carol.conversationId)
         publisher.reconcile(unlocked())
-        assertFalse((NotificationPublisher.MESSAGES_TAG to summaryId) in sink.activeKeys())
-        assertEquals(
-            1,
-            sink.cancelsFor(NotificationPublisher.MESSAGES_TAG, summaryId).size,
-        )
         assertTrue((NotificationPublisher.MESSAGES_TAG to aliceId) in sink.activeKeys())
         assertEquals(1, sink.cancelsFor(NotificationPublisher.MESSAGES_TAG, carol.conversationId.toInt()).size)
-        assertTrue(sink.posts.filter { it.notification.summary }.none { it.alert })
+        assertTrue(sink.posts.none { it.notification.summary })
     }
 
     @Test
@@ -148,7 +124,7 @@ class NotifDiffTest {
         assertTrue(sink.alertPostsFor(bobId).single().alert)
         assertEquals(1, sink.alertPosts().size)
         assertNull(db.notificationDao().unreadRows(0).first { it.messageId == alice.messageId }.alertedAt)
-        assertTrue(sink.posts.filter { it.notification.summary }.none { it.alert })
+        assertTrue(sink.posts.none { it.notification.summary })
 
         // Unfocused now: Alice becomes alert-worthy once; Bob is not alerted again.
         publisher.reconcile(unlocked())

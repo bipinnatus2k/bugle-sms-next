@@ -196,18 +196,18 @@ checklist 改写成每项都有可执行入口。
 
 - **MessagingStyle**：会话通知使用 `Notification.MessagingStyle`（会话标题 + 发件人/内容/
   时间戳；`RenderedNotification.messages` 结构化承载）。
-- **显式分组**：所有会话通知与组摘要共用 group key（`MESSAGES_GROUP`），摘要
-  `setGroupSummary(true)` + `InboxStyle`「N 个未读会话」，`GROUP_ALERT_CHILDREN`；不再依赖
-  系统自动 group。
+- **通知独立呈现（§10 修正）**：每会话一条独立通知，**不再建应用级 group/组摘要**
+  （§10 修复「划掉一条清空全部」）；每会话 PendingIntent 带独立 data URI；系统对 4+ 条
+  通知的自动合并属于 OS 行为（诊断里 app group=null/summary=false 可区分）。
 - **渠道**：「消息提醒（响铃）」(HIGH，响铃/振动) 与「静默更新（仅显示）」(LOW，无声)；
-  摘要走静默渠道且 `setOnlyAlertOnce(true)`；`lockscreenVisibility=PRIVATE`。
+  `lockscreenVisibility=PRIVATE`。
 - **锁屏脱敏**：Publisher 在 LOCKED 状态下输出标题「新消息」+「内容已隐藏」（不再泄露会话
   标题/号码）；非脱敏通知 `VISIBILITY_PRIVATE` + 脱敏 `publicVersion`（系统锁屏只显示
   「新消息/内容已隐藏」）；脱敏通知 `VISIBILITY_PUBLIC` 以便锁屏可见且无敏感内容。
 - **交互**：contentIntent 带会话 id 打开 MainActivity 并直达会话（标记已读、清除通知）；
   「回复」RemoteInput 动作 → `ReplyReceiver` → `QuickReplyUseCase.reply`（同一发送写入口，
-  随后标记已读）；「标记已读」动作 → `MarkReadReceiver`；`deleteIntent` 单条/摘要划掉
-  （`DismissReceiver`，摘要划掉调用 `NotificationPublisher.dismissAllConversations()`）。
+  随后标记已读）；「标记已读」动作 → `MarkReadReceiver`；`deleteIntent` 仅按当前会话划掉
+  （`DismissReceiver`，无全局 dismiss-all 路径）。
 - **通知诊断（高级页）**：显示权限/渠道被禁状态、当前活动通知（tag/id/channel/group/summary/
   alert/redacted/title/lines）、最近 post/cancel/clearAll 事件（含 `post-failed`），用于区分
   「系统合并 vs 应用分组 vs 样式/渠道」问题。
@@ -234,3 +234,37 @@ checklist 改写成每项都有可执行入口。
     「新消息 / 内容已隐藏」并校验 `messages` 结构。
 - `./gradlew :app:assembleDebug`：成功（~13.9MB）。
 - 本机无真机/模拟器，仍**未执行真机人工复测**；需安装 APK 按新 checklist 走一遍。
+
+---
+
+## 10. 真机复测问题修正（2026-12-25）
+
+### 10.1 问题 → 根因 → 修复
+
+| 真机反馈 | 根因 | 修复 |
+|---|---|---|
+| 模拟延时收到短信时，彩信立即收到 | 只有 `simulateIncomingSms` 读取收件延时；操作台彩信/Class 0 按钮没传延时 | `simulateIncomingMms`/`simulateClassZero` 增加 `delaySeconds`；操作台所有收件按钮（短信/彩信自动/手动/过期/Class 0）共用「收件延时（秒）」；测试 `mmsDelayedHonorsDelay` |
+| 划掉一条通知，其他会话通知也被划掉（不论渠道） | 应用级 group 摘要的 deleteIntent 调 `dismissAllConversations()`，划掉摘要/收起组会清空全部；且 PendingIntent 仅靠 requestCode+extras 区分 | 移除应用级 group/summary 与 `dismissAllConversations()`；每会话一条独立通知，PendingIntent 增加唯一 data URI（`arch://dismiss/{id}` 等）；DismissReceiver 只按单个 `conversationId` 处理，缺失/负值直接忽略；`NotifDiffTest`/`NotifBasicTest` 改断言并新增单会话 dismiss 不影响其他会话 |
+| 锁屏时未解锁仍然发送成功 | 语义混淆：`LockState.LOCKED` 之前只用于收件 spool 与通知脱敏，`SendGate`/`canMutateMessages`/QuickReply/Composer 都没检查解锁；且普通熄屏锁屏与 Direct Boot 首次解锁前未区分 | 明确 `LockState.LOCKED` = **首次解锁前（Direct Boot）**（普通熄屏锁屏不阻止发信，由系统锁屏显示 + publicVersion 脱敏）；`SendGate` 新增 `Wait(DEVICE_LOCKED)`（在窗口过期之前，不耗预算）；`canMutateMessages()` 要求 `isUnlocked`；`sendFromComposer`/QuickReply 拒绝；已在队列的消息在锁定期间保持待发送，解锁后恢复；操作台按钮改名「用户锁定（首次解锁前/Direct Boot）」/「已解锁（首次解锁后）」并加说明；测试覆盖锁定拒绝 + 已排队在锁定期间不发、解锁后发送 |
+| 飞行模式测试仍发送成功 | 两个原因：①操作台只有「radio 开」切换按钮（点它反而把 ON 切 OFF），无明确飞行模式按钮；②传输模式「一次飞行模式失败」返回 RADIO_OFF 后 `SendSettler` 置 `WAIT_RADIO` 且 `nextAttemptAt=now`，但快照 radio 仍 ON，1 秒 ticker 立即重发且模式已自动回到成功 → 成功 | 操作台提供显式「radio 开（正常信号）/飞行模式（radio 关）」与「网络连接/网络断开」；移除传输模式的 RADIO_OFF 种类（飞行模式统一走 radio 状态门）；`SendGate` 在 radio OFF 时 Wait 不发送；气泡显示「待发送（等待：飞行模式（radio 关））」；恢复 radio 后才发送；测试锁定/飞行模式均不发送、恢复后只发一次 |
+| 操作台传输模式（无服务/超时/通用/飞行模式）状态被重置，难测试 | `ScriptedTransport` 的 ONCE 模式在第一次发送后把 mode 自动改回 SUCCESS，导致操作台选中态瞬间重置；后台 ticker 也可能提前消耗这次失败 | `TransportMode` 改为 5 个**持久**模式：成功 / 无服务失败（持续）/ 通用失败（持续）/ 超时（持续）/ 永久失败（NULL_PDU）；选择保持到手动切换，不再自动重置；高级页与操作台共用同一套中文标签；`StatusText` 对 `WAIT_RADIO`/`NO_NETWORK` 显示「等待飞行模式关闭/等待网络恢复（不耗预算）」而不是重试计数；测试断言发送后模式仍保持选中 |
+
+### 10.2 语义澄清
+
+- `PlatformSnapshot.lockState = LOCKED` 在验证工程中代表 **Direct Boot / 首次解锁前**
+  （`UserManager.isUserUnlocked() == false`）：入站进 spool、通知脱敏、禁止发送/快捷回复，
+  解锁后恢复。它**不代表普通熄屏锁屏**；普通锁屏下 Android 允许已经首次解锁的用户发短信，
+  验证 app 通过通知 `VISIBILITY_PRIVATE + publicVersion` 验证锁屏只显示「新消息/内容已隐藏」。
+- 操作台「飞行模式（radio 关）」是信号/radio 前置条件门（不发请求、不耗预算）；传输模式
+  「无服务/通用/超时」是运营商/传输失败结果码路径（按退避消耗重试预算，最终失败）。
+
+### 10.3 测试结果（2026-12-25）
+
+- `./gradlew test`：**30 个测试类，218 tests / 0 failed / 0 skipped**
+  - 新增：`PermissionPolicyTest` 锁定门；`QuickReplyTest` 锁定拒绝；
+    `AppControllerTest` 锁定/飞行模式阻止发送并在恢复后发送、传输模式保持选中、彩信延时；
+  - 更新：`NotifDiffTest`、`NotifLedgerTest`、`NotifBasicTest`、`TraceFuzzTest`（移除应用级
+    summary/group 断言，新增单会话 dismiss 隔离）；`AndroidNotificationSinkTest` 无组摘要/
+    独立通知/脱敏断言。
+- `./gradlew :app:assembleDebug`：成功（APK 大小见构建输出）。
+- 仍未真机人工复测；本轮修复需重新安装 APK 按更新后的 checklist 验证。

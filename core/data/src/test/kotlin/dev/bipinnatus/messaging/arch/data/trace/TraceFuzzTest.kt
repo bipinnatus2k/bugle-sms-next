@@ -175,11 +175,9 @@ class TraceFuzzTest {
             if (action == TraceAction.Reconcile) {
                 val unread = visibleUnreadConversationIds(env)
                 val active = env.sink.activeKeys()
-                val activeConvIds = active.filter { it.first == "messages" && it.second != 0 }
+                val activeConvIds = active.filter { it.first == "messages" }
                     .map { it.second.toLong() }.toSet()
                 assertEquals("shade presence mismatch", unread, activeConvIds)
-                val summaryKey = "messages" to 0
-                assertEquals("summary presence mismatch", unread.size > 1, summaryKey in active)
             }
             prev = current.associateBy { it.id }
         }

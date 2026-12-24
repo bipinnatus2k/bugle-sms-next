@@ -51,15 +51,18 @@ class MockClock : EngineClock {
 }
 
 enum class TransportMode(val label: String) {
-    SUCCESS("success"),
-    NO_SERVICE_ONCE("no-service once"),
-    GENERIC_ONCE("generic once"),
-    NULL_PDU("null-pdu terminal"),
-    RADIO_OFF_ONCE("radio-off once"),
-    TIMEOUT_ONCE("timeout once"),
+    SUCCESS("成功"),
+    NO_SERVICE("无服务失败（持续）"),
+    GENERIC_FAILURE("通用失败（持续）"),
+    TIMEOUT("超时（持续）"),
+    NULL_PDU("永久失败（NULL_PDU）"),
 }
 
-/** Deterministic fake transport for the diagnostics screen; unit tests script their own. */
+/**
+ * Deterministic fake transport for the validation lab. Modes are sticky until the user
+ * changes them, so the selected mode stays visible and repeatable; switch back to SUCCESS
+ * to let queued rows succeed on their next retry/reconcile.
+ */
 class ScriptedTransport : SmsTransport {
     @Volatile
     var mode: TransportMode = TransportMode.SUCCESS
@@ -71,23 +74,10 @@ class ScriptedTransport : SmsTransport {
         sends++
         return when (mode) {
             TransportMode.SUCCESS -> TransportResult(listOf(SmsResultCodes.RESULT_OK))
-            TransportMode.NO_SERVICE_ONCE -> {
-                mode = TransportMode.SUCCESS
-                TransportResult(listOf(SmsResultCodes.RESULT_ERROR_NO_SERVICE))
-            }
-            TransportMode.GENERIC_ONCE -> {
-                mode = TransportMode.SUCCESS
-                TransportResult(listOf(SmsResultCodes.RESULT_ERROR_GENERIC_FAILURE))
-            }
+            TransportMode.NO_SERVICE -> TransportResult(listOf(SmsResultCodes.RESULT_ERROR_NO_SERVICE))
+            TransportMode.GENERIC_FAILURE -> TransportResult(listOf(SmsResultCodes.RESULT_ERROR_GENERIC_FAILURE))
             TransportMode.NULL_PDU -> TransportResult(listOf(SmsResultCodes.RESULT_ERROR_NULL_PDU))
-            TransportMode.RADIO_OFF_ONCE -> {
-                mode = TransportMode.SUCCESS
-                TransportResult(listOf(SmsResultCodes.RESULT_ERROR_RADIO_OFF))
-            }
-            TransportMode.TIMEOUT_ONCE -> {
-                mode = TransportMode.SUCCESS
-                TransportResult(timedOut = true)
-            }
+            TransportMode.TIMEOUT -> TransportResult(timedOut = true)
         }
     }
 }

@@ -148,7 +148,7 @@ private fun ChatView(ui: UiState, controller: AppController) {
                 Card(Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(6.dp)) {
                         Text(
-                            "${if (msg.isOutgoing) "发出" else "收到"} · ${StatusText.message(msg, ui.clockNow)}",
+                            "${if (msg.isOutgoing) "发出" else "收到"} · ${StatusText.message(msg, ui.clockNow, ui.snapshot)}",
                             style = MaterialTheme.typography.labelSmall,
                         )
                         Text(msg.text ?: "(无文本)", style = MaterialTheme.typography.bodyMedium)
